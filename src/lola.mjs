@@ -24,15 +24,30 @@ function sample(field,n,u,v){
  return (field[k]*(1-t)+field[k+1]*t)*(1-r)+(field[k+n]*(1-t)+field[k+n+1]*t)*r
 }
 const limit=(a,b)=>Math.max(0,Math.min(b,a))
+// Same raster, same posts as elevation(). The regional DEM is spaced
+// ten times further apart. A continuous derivative matters at a rim.
+function cubic(field,n,u,v){
+ const i=Math.floor(u),j=Math.floor(v),k=i+j*n
+ const blend=(a,b,c,d,t)=>b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)))
+ const row=k=>blend(field[k-1],field[k],field[k+1],field[k+2],u-i)
+ return blend(row(k-n),row(k),row(k+n),row(k+2*n),v-j)
+}
+export function regionalElevation(x,y){
+ const a=c*x+s*y,b=s*x-c*y,d=Math.max(Math.abs(a),Math.abs(b))
+ if(d<=2790)return elevation(x,y)
+ const u=62.5+a/200,v=62.5+b/200
+ if(u<1||v<1||u>=124||v>=124)return elevation(x,y)
+ const h=cubic(regional,126,u,v)
+ if(d>=2990)return h
+ const t=(d-2790)/200
+ return elevation(x,y)+t*(h-sample(regional,126,u,v))
+}
 // Optional interpolation for the sub-pixel relief in the title ride.
 // Keep the original pixel registration and all measured sample values.
 export function cubicElevation(x,y){
  const u=149.5+(c*x+s*y)/20,v=149.5+(s*x-c*y)/20
  if(u<1||v<1||u>=298||v>=298)return elevation(x,y)
- const i=Math.floor(u),j=Math.floor(v),k=i+j*300
- const blend=(a,b,c,d,t)=>b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)))
- const row=k=>blend(local[k-1],local[k],local[k+1],local[k+2],u-i)
- return blend(row(k-300),row(k),row(k+300),row(k+600),v-j)
+ return cubic(local,300,u,v)
 }
 // The source raster remains in polar stereographic axes. Map local east,
 // north into increasing sample, line respectively. No re-levelling.

@@ -2,7 +2,9 @@
 // Subsequent requests update only immutable heights and gradients.
 // The view retains the wheel contacts and the pressure history.
 import {Mesh} from 'three'
-import {futureGround} from './future-plan.mjs'
+import {futureGround,plan} from './future-plan.mjs'
+import {lunarSky} from './future-sky.mjs'
+import {highlandAtlas} from './future-highlands.mjs'
 import {terrainMesh} from './ground-grid.mjs'
 import {terrainSurvey,distantRelief} from './winter-relief.mjs'
 import {integrateRooms} from './future-room-grid.mjs'
@@ -16,7 +18,8 @@ export function surveyWorker(worker){
  worker.onmessage=({data:{x,y,beds,rooms,spare}})=>{
   if(beds){
    const strip=opticalBeds()
-   worker.postMessage({beds:strip},[strip.data.buffer,strip.cover.buffer])
+   strip.hills=highlandAtlas(lunarSky(plan.utc),futureGround)
+   worker.postMessage({beds:strip},[strip.data.buffer,strip.cover.buffer,strip.hills.buffer])
    return
   }
   if(rooms){

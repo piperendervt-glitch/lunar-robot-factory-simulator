@@ -6,6 +6,30 @@ import {panelMasks,panelFinish} from './future-panel-stock.mjs'
 export const signFont=size=>'bold '+size+'px "Helvetica Neue", Arial, sans-serif'
 export const panelWords=['DC','AUX','PULL']
 export const inkWidth=n=>(n-1)*.044+.0334
+export const pullScale=.37
+
+// Small skips in the transfer, in millimetres on the *printed* part.
+// Erode the ink coverage only, before the linear mip chain is made.
+export function skipInk(bytes){
+ let state=173
+ const random=()=>((state=Math.imul(1664525,state)+1013904223)>>>0)/4294967296
+ for(const [row,word] of panelWords.entries()){
+  const scale=word==='PULL'?pullScale:1
+  const width=1000*inkWidth(word.length)*scale,height=42*scale
+  const dx=width/512,dy=height/96
+  for(let i=0;i<width*height/66;i++){
+   const x=width*random(),y=height*random()
+   const rx=.6+1.6*random(),ry=.5+.6*random()
+   const loss=.4+.5*random()
+   for(let t=Math.max(0,Math.floor((y-ry)/dy));t<96&&(t+.5)*dy<y+ry;t++)
+    for(let s=Math.max(0,Math.floor((x-rx)/dx));s<512&&(s+.5)*dx<x+rx;s++){
+     const d=((s+.5)*dx-x)**2/(rx*rx)+((t+.5)*dy-y)**2/(ry*ry)
+     const k=4*(512*(128*row+16+t)+s)+3
+     bytes[k]=Math.round(bytes[k]*(1-loss*Math.max(0,1-d)))
+    }
+  }
+ }
+}
 let inkMap
 function lettering(){
  if(inkMap)return inkMap
@@ -29,6 +53,7 @@ function lettering(){
  // Keep the unassociated colour planes independent of the glyph alpha.
  // A canvas upload would discard the three masks at transparent pixels.
  const {data}=ctx.getImageData(0,0,canvas.width,canvas.height)
+ skipInk(data)
  panelMasks(data)
  inkMap=new DataTexture(new Uint8Array(data.buffer),canvas.width,canvas.height)
  inkMap.flipY=inkMap.generateMipmaps=inkMap.needsUpdate=true
@@ -68,6 +93,13 @@ const highlight=`
     // A wiped lip retains a narrow lobe. Bare aluminium, oxidised
     // paint and the remaining dust use distinct slope distributions.
     float a=mix(.125,.052,polished);
+    #if defined(SURFACE_SCANS) && !defined(USE_INSTANCING) && !defined(SIGN_BACK)
+     // Keep the area under the rolled highlight. Its width now
+     // follows the filtered GGX alpha of the rubbed or dusty lip.
+     if(vFinish.w>.5&&(stockCode==25.||stockCode==21.||
+        (stockCode==3.&&stockPoint.x>1.29&&stockPoint.z>1.24)))
+      a=clamp(material.roughness*material.roughness,.052,.38);
+    #endif
     float w=a*a+along*along;
     float span=smoothstep(-a,a,across)*smoothstep(-a,a,up-across);
     float d=a*a/(2.*w*sqrt(w));
@@ -81,15 +113,24 @@ const highlight=`
   }
  #endif
 `
-export function polishedEdges(shader){
+export function polishedEdges(shader,atlas=lettering()){
  let src=shader.fragmentShader
+ // The occupied frame is stock bank 224. Restore bank 64 for all
+ // existing material tests, carrying the distinction in the spare
+ // component of vFinish. No new vertex stream or program variant.
+ const finish='varying vec3 vSurf;varying vec4 vFinish;'
+ shader.vertexShader=shader.vertexShader
+  .replace('varying vec3 vSurf,vFinish;',finish)
+  .replace('vFinish=vec3(finish.x,finish.yz/255.);',
+    'vFinish=vec4(finish.x,finish.yz/255.,step(224.,finish.x));vFinish.x-=160.*vFinish.w;')
+ src=src.replace('varying vec3 vSurf,vFinish;',finish)
  const rolled=src.includes('nonPerturbedNormal')
  if(!shader.vertexShader.includes('vEdge')){
   shader.vertexShader='attribute vec3 edgeDist;varying vec3 vEdge;\n'+shader.vertexShader
    .replace('#include <begin_vertex>','$&\n vEdge=edgeDist;')
   src='varying vec3 vEdge;\n'+src
  }
- shader.uniforms.cabPrint={value:lettering()}
+ shader.uniforms.cabPrint={value:atlas}
  src='uniform sampler2D cabPrint;\n'+src
   .replace('IncidentLight directLight;',panelFinish+'$&')
   // The close shadow map can resolve the same physical fin. Bound
@@ -117,6 +158,9 @@ export function polishedEdges(shader){
    float stockCode=mod(floor(vFinish.x+.5),32.);
    float liveMetal=stockCode==17.?polished*step(.4,vSurf.x):
     stockCode==21.?polished:step(.48,vSurf.x)*float(stockCode<=3.||stockCode==18.||stockCode==22.||stockCode==23.);
+   #if defined(SURFACE_SCANS) && !defined(USE_INSTANCING) && !defined(SIGN_BACK)
+    if(vFinish.w>.5&&stockCode==25.)liveMetal=1.;
+   #endif
    // The mirror of the pixel across the corner accounts for the first
    // half-pixel and keeps the area integral equal to the roll radius.
    float r=${rolledRadius};

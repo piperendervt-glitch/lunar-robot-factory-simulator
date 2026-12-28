@@ -116,7 +116,7 @@ function roundSkin(g,stock){
  }
 }
 
-function exposure(g,radius,service){
+function exposure(g,radius,service,cabin=false){
  const {position:p,finish,dust,color,surf,normal,visibility}=g.attributes
  const labels=[]
  for(let i=0;i<p.count;i++){
@@ -181,6 +181,10 @@ function exposure(g,radius,service){
   }
   dust.setX(i,clamp(deposit)*service)
   finish.setY(i,Math.round(255*service*clamp(polish)))
+  // Only the occupied frame gets the close finish. Reserve the last
+  // 32 stock codes, keeping the five substrate bits for the chart,
+  // exposure and deposit passes. polishedEdges decodes them at upload.
+  if(cabin)finish.setX(i,224|(finish.getX(i)&31))
  }
  dust.needsUpdate=finish.needsUpdate=true
  if(labels.length){
@@ -705,7 +709,7 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead
  if(fine)roundSkin(frame.geometry,[canvas,bend,pad,headrest])
  access(frame.geometry,'car','body',stations)
  const service=driver?.95:.68
- exposure(frame.geometry,0,service)
+ exposure(frame.geometry,0,service,driver&&fine&&!lead)
  if(driver)convexDistances(frame.geometry)
  if(lead){
   // The chart cache also holds a weak reference to the first full

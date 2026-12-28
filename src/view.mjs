@@ -390,7 +390,10 @@ function landscape(s,grade,start,channel,renderer){
     #endif`)
   sh.fragmentShader=(grains?reliefFunctions:gravelShader)+sh.fragmentShader
   solarShader(sh,true);wearerReceiver(sh)
-  contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh)
+  contact.bind(sh,groundMat.defines.PHOTO_CONTACT)
+  // Only the playable site updates the 20 m ice-basin shadow. On
+  // the tour use that sampler slot for the regional solar survey.
+  if(!grade)basin.bind(sh)
   // The tour has its own finished guideway and no open excavation.
   // Retain early depth rejection on this opaque surface and its shadow.
   if(!grade){slot.bind(sh);clipCut(sh)}

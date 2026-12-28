@@ -2,7 +2,7 @@
 // passes as their supports. The observer looks along +X, screen right -Y.
 import {box as B,cyl as C,along,sheet,lathe} from './mesh.mjs'
 import {both,cable,steel,alloy,dark,seal} from './heavy-geometry.mjs'
-import {inkWidth,panelWords} from './future-polish.mjs'
+import {inkWidth,panelWords,pullScale} from './future-polish.mjs'
 
 // These are exporter keys. The mill's original colours are restored in
 // the packed vertex buffer before any shading or weathering.
@@ -96,13 +96,14 @@ export function upholstery(){
  const fold=[[-.592,-.048],[-.600,-.056],[-.606,-.041],
   [-.606,.041],[-.600,.056],[-.592,.048]]
  sheet(fold.map(([x,u])=>both.map(d=>[x,y+u,z+.014*d])),'565754')
- legend(-.606,y,z,'PULL',.37,'c6bfae')
+ legend(-.606,y,z,'PULL',pullScale,'c6bfae')
 }
 
 // Only the ensemble of instrument covers and the upholstered head rests
 // bypass the large, oxidised foundry scan. Use the existing tangent frame
 // and explicit gradients so all four effects stay fixed to the car.
 export const cabinFinish=layer=>`
+ #if !defined(USE_INSTANCING) && !defined(SIGN_BACK)
  if(id==25.||id==26.){
   float dustC=vExposure.z*uEnable.y;
   float roughC=vSurf.y;
@@ -151,6 +152,20 @@ export const cabinFinish=layer=>`
    vec2 rib=vec2(6.2831853/.004)*metres;
    vec2 phase=1.-smoothstep(vec2(.0008),vec2(.002),sqrt(mx*mx+my*my));
    slopeC=vec2(.095,.16)*sin(rib)*phase;
+   if(vFinish.w>.5&&faceS.x<-.65){
+    // Indents under the actual stitches in upholstery(). The seam
+    // tucks the cloth in at each end of a 6 mm stitch on 9.5 mm centres.
+    float centreY=stockPoint.x<-.8?.485:stockPoint.y<0.?-.485:.548;
+    vec2 q=stockPoint.yz-vec2(centreY,stockPoint.x<-.8?2.017:1.817);
+    float tuck=abs(q.y)-.026;
+    float thread=abs(mod(q.x+.00475,.0095)-.00475)-.003;
+    float row=(1.-smoothstep(.179,.185,abs(q.x)))*(1.-smoothstep(.002,.007,pitchS));
+    float gather=1.-smoothstep(.002,.009,abs(tuck));
+    float pin=1.-smoothstep(.0005,.003,abs(thread));
+    float foldC=row*gather*(.44+.56*pin);
+    slopeC.y-=.18*foldC*sign(q.y)*clamp(tuck/.003,-1.,1.);
+    roughC-=.17*foldC;
+   }
    if(stockReady&&strapReady){
     vec4 sampleC=stockSpec[19];
     vec2 uvC=metres*sampleC.yz,dxC=mx*sampleC.yz,dyC=my*sampleC.yz;
@@ -173,4 +188,87 @@ export const cabinFinish=layer=>`
    wearMask=vec3(0.,0.,scuffC);
   #endif
  }
+ // Only the close frame has these raised ribs, screw cups and split
+ // cuffs. Distances are measured on the unposed part, never in pixels.
+ if(vFinish.w>.5&&pitchS<.020){
+  vec3 p=vec3(stockPoint.x,abs(stockPoint.y),stockPoint.z);
+  bool lidC=(id==6.||id==3.||id==2.)&&p.x>1.29&&p.x<2.02&&p.z>1.21&&p.z<1.27;
+  bool hoodC=(id==6.||id==7.)&&p.x>1.007&&p.x<1.17&&abs(p.z-1.297)<.059;
+  bool railC=(id==19.||id==21.)&&p.y>.87&&p.z>1.15;
+  bool leadsC=(id==7.||id==14.)&&p.x>1.086&&p.x<1.136&&p.y<.182&&p.z>.9&&p.z<1.24&&
+              (p.x<1.116||p.y<.060);
+  if(lidC||hoodC||railC||leadsC||id==25.){
+   // The blue plane is independent random grain. Keep one texel
+   // at 2 mm for the enamel and 8 mm for discontinuous rub marks
+   // across texture quality settings. Their mips have mean 1/2.
+   float mm=.001*float(textureSize(uMicro,0).x);
+   float fleck=textureGrad(uMicro,metres/(2.*mm),mx/(2.*mm),my/(2.*mm)).b-.5;
+   float rub=textureGrad(uMicro,metres/(8.*mm),mx/(8.*mm),my/(8.*mm)).b;
+   float wiped=smoothstep(.26,.75,rub+.18*fleck);
+   float closeC=1.-smoothstep(.008,.020,pitchS);
+   float wear=0.,pocket=0.;
+   if(lidC){
+    // The flat between a raised rib and the lip holds fines. The
+    // outer edges of the rib and the lid itself are wiped instead.
+    float x=abs(p.x-1.656-.242*round((p.x-1.656)/.242));
+    float y=abs(p.y-.374);
+    float rim=min(.1175-x,.3635-y);
+    float rib=abs(x-.091)-.0105;
+    float nut=abs(length(vec2(x-.09,abs(p.y-.372)-.313))-.011);
+    float toe=1.-smoothstep(.001,.010,abs(rib));
+    float corner=1.-smoothstep(.006,.018,nut);
+    if(id==6.){
+     pocket=max(.28*toe,.94*corner);
+     wear=1.-smoothstep(.014,.020,rim);
+     // A broken 0.6 mm bevel over the inner 6 mm of the paint lip.
+     // Keep the outside shape, including the existing metal return.
+     float lip=smoothstep(.008,.014,rim)*wear*wiped*closeC;
+     vec3 across=.1175-x<.3635-y?tu*sign(p.x-1.656-.242*round((p.x-1.656)/.242))
+                                :tv*sign(stockPoint.y)*sign(p.y-.374);
+     normal=normalize(normal+.10*lip*across);
+    }else wear=(1.-corner)*mix(.35,.93,toe);
+   }else if(hoodC){
+    // The 374 x 112 mm switch plate has four 12 mm cup washers.
+    vec2 q=abs(p.yz-vec2(.375,1.297));
+    float rim=max(q.x-.187,q.y-.056);
+    float nut=abs(length(q-vec2(.165,.033))-.012);
+    pocket=.37*(1.-smoothstep(.001,.011,min(nut,abs(rim))));
+    wear=1.-smoothstep(.002,.013,min(abs(p.x-1.0175),abs(q.y-.0585)));
+   }else if(id==25.){
+    vec2 q=stockPoint.yz-vec2(stockPoint.y>-.0365?${coverCentres[0][0]}:${coverCentres[1][0]},1.023);
+    float rim=max(abs(q.x)-.166,abs(q.y)-.137);
+    float nut=abs(length(abs(q)-vec2(.145,.117))-.012);
+    wear=(1.-smoothstep(.002,.010,abs(rim)))*step(0.,q.y);
+    pocket=.33*(1.-smoothstep(.002,.012,nut));
+   }else if(railC){
+    float h=p.x<-.42?1.813:p.x<.42?1.632:1.589;
+    float band=abs(abs(h-p.z-.205)-.115);
+    pocket=.25*(1.-smoothstep(.004,.012,band))*step(.98,p.y);
+    wear=id==21.?vFinish.y:.46;
+   }else{
+    // Bands on the sheaths leave compressed rings in the jacket.
+    float tie=min(min(abs(p.z-1.038),abs(p.z-.985)),abs(p.z-1.208));
+    wear=1.-smoothstep(.007,.014,tie);
+   }
+   float bare=wiped*wear*(1.-coating);
+   float clean=lidC&&id==6.?mix(.78,.21,smoothstep(.28,.62,pocket)):.78;
+   float grit=closeC*pocket*(1.-clean*wiped)*uEnable.y;
+   // A shallower finish on the engraved plates keeps the grazing
+   // solar reflection from breaking up the printing underneath.
+   float peel=(id==6.?.038:id==25.?.012:.018)*closeC*(1.-coating);
+   normal=normalize(normal+peel*(tu*fleck+tv*(rub-.5)));
+   float textureC=(id==25.?.35:1.)*(.15*fleck+.19*(rub-.5));
+   float roughC=clamp(roughnessFactor+textureC-.24*bare,.18,.96);
+   roughnessFactor=mix(mix(roughnessFactor,roughC,closeC),.94,grit);
+   vec3 fines=vec3(.1375,.1345,.1295);
+   diffuseColor.rgb=mix(diffuseColor.rgb,fines,grit);
+   metalnessFactor*=1.-grit;
+   coating=mix(coating,1.,grit);
+   #ifdef WEATHERED
+    mixedDiffuse=mix(mixedDiffuse,fines,grit);
+    lunarCover=coating;
+   #endif
+  }
+ }
+ #endif
 `

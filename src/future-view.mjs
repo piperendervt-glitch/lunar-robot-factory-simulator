@@ -443,7 +443,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   camera.userData.controls=auto.root.visible&&!frame.boarding?auto.moving:null
   camera.userData.walkingExposure=motion
   lock.open(door,p.s,(g.tourVR||rear)&&eye.distanceToSquared(lock.root.position)>(g.tourVR?140:225)**2)
-  auto.cabin?.(start,door)
+  auto.cabin?.(start,door,drive.lead.matrixWorld)
   viewport(u)
   if(g!==quality){
    quality=g

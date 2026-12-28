@@ -133,6 +133,128 @@ const declarations=`
   return mix(outside,indoor,(1.-hatch)*smoothstep(0.,.5,e-abs(p.x)));
  }
 `
+// Only the two rigid gold draws carry this program variant. The opaque
+// cut, the visitor, and the pressure vessel retain their original probes.
+const roadImage=`
+ #if defined(SEATED_FOIL) && defined(TOUR_IRRADIANCE)
+ uniform mat4 mirrorCar,mirrorLead,mirrorSeat[2],mirrorPalm[4];
+ uniform vec3 mirrorElbow[4];
+
+ // Optical constants of the noble metals (Phys. Rev. B 6, 4370).
+ // 616.8, 548.6, 450.9 nm. Unpolarized Fresnel power for a 35 nm Au
+ // film on n=1.58 polymer, tabulated in cos(theta). Keep the existing
+ // amber filter at normal incidence. Absorb along its refracted path.
+ vec3 visorGold(float mu){
+  vec3 a=vec3(.76446,.56230,.39119);
+  vec3 b=vec3(.76997,.57796,.39098);
+  vec3 c=vec3(.77032,.60310,.41096);
+  vec3 d=vec3(.79342,.68313,.50900);
+  vec3 e=vec3(.85650,.79305,.65872);
+  vec3 f=vec3(.92018,.88654,.80153);
+  vec3 r=mu>=.75?mix(b,a,4.*mu-3.):mu>=.5?mix(c,b,4.*mu-2.):
+   mu>=.25?mix(d,c,4.*mu-1.):mu>=.125?mix(e,d,8.*mu-1.):
+   mu>=.06?mix(f,e,(mu-.06)/.065):mix(vec3(1.),f,mu/.06);
+  float path=inversesqrt(1.-(1.-mu*mu)/(1.58*1.58));
+  return r*pow(vec3(.702,.407,.064)/a,vec3(path));
+ }
+
+ // The ground survey stores height, reflected irradiance and slope.
+ // Blend the two moving grids by range. Use the large, fixed grid for
+ // the outer skyline. No atmospheric term above the terrain tangent.
+ vec4 visorLand(vec2 p,int k){
+  return textureLod(tourFlux,soilUV(p,0.,k),0.);
+ }
+ float visorSoil(vec3 p,vec3 d,vec3 light,float cone,out float bounce){
+  vec2 az=d.xy/max(.0001,length(d.xy));
+  vec4 bed=visorLand(p.xy,0);
+  vec4 rim=visorLand(p.xy+54.*az,1);
+  vec4 hill=visorLand(p.xy+220.*az,2);
+  float horizon=max((rim.x-p.z)/54.,(hill.x-p.z)/220.);
+  float land=1.-smoothstep(-cone,cone,d.z-horizon*length(d.xy));
+  float t=clamp((p.z-bed.x)/max(.01,dot(d.xy,bed.zw)-d.z),.5,54.);
+  vec2 q=p.xy+d.xy*t;
+  vec4 soil=mix(visorLand(q,0),visorLand(q,1),smoothstep(8.,13.,t));
+  soil=mix(soil,rim,smoothstep(36.,54.,t));
+  vec3 n=normalize(vec3(-soil.zw,1.));
+  // Same lunar disk function as the terrain. The survey already
+  // contains the incident cosine. Average grazing rays over the cone.
+  float i=max(.0,dot(light,n)),v=max(cone,-dot(d,n));
+  float phase=clamp(-dot(light,d),-1.,1.);
+  float halfSin=sqrt(.5*(1.-phase));
+  float surge=1.+.7/(1.+halfSin*inversesqrt(max(.00001,.5*(1.+phase)))/.06);
+  float disk=2.*surge/(max(.025,i+v)*(1.+.28*halfSin*(2.-i-v)));
+  vec4 sides=textureLod(tourFlux,soilUV(p.xy,3.,0),0.);
+  bounce=dot(sides,vec4(.25));
+  return land*soil.y*disk;
+ }
+
+ // A box projected perpendicular to the mirror ray is bounded by
+ // three pairs of parallel lines. Filter their signed distances in
+ // metres, including the subpixel silhouette of the preceding tender.
+ void visorBox(inout float image,vec3 c,vec3 r,vec3 d,vec3 light,float cone,float bounce,float rho){
+  float t=dot(c,d);
+  if(t<=0.)return;
+  float w=cone*t;
+  vec3 u=abs(d),gap=u.yzx*r.zxy+u.zxy*r.yzx-abs(cross(c,d));
+  vec3 projected=sqrt(max(vec3(.0),vec3(1.)-d*d));
+  // A pair parallel to the viewing axis no longer bounds the image.
+  gap=mix(vec3(w),gap/max(projected,vec3(.0001)),smoothstep(vec3(0.),vec3(.001),projected));
+  float edge=min(gap.x,min(gap.y,gap.z));
+  if(edge<=-w)return;
+  vec3 entry=(c*sign(d)-r)/max(u,vec3(.00001));
+  float nearT=max(entry.x,max(entry.y,entry.z));
+  vec3 face=normalize(-sign(d)*smoothstep(vec3(-w),vec3(0.),(entry-nearT)*u));
+  float mu=max(0.,dot(face,light));
+  image=mix(image,rho*(mu+bounce*(1.-face.z)),smoothstep(-w,w,edge));
+ }
+
+ // Project the actual articulated elbow, wrist and curled glove onto
+ // the ray. Round caps meet at the wrist even when the hand is raised.
+ void visorSleeve(inout float image,vec3 a,vec3 b,float radius,vec3 d,vec3 light,float cone,float bounce,float rho){
+  vec3 arm=b-a,across=arm-d*dot(arm,d);
+  float u=clamp(-dot(a,across)/max(.000001,dot(across,across)),0.,1.);
+  vec3 c=a+arm*u;
+  float t=dot(c,d);
+  if(t<=0.)return;
+  vec3 radial=t*d-c;
+  float h=length(radial),w=cone*t;
+  if(h>=radius+w)return;
+  vec3 face=normalize(radial-d*sqrt(max(0.,radius*radius-h*h)));
+  float mu=max(.0,dot(face,light));
+  image=mix(image,rho*(mu+bounce*(1.-face.z)),smoothstep(-w,w,radius-h));
+ }
+ float visorScene(vec3 p,vec3 d,vec3 light,float cone,float visible){
+  float bounce;
+  float image=visorSoil(p,d,light,cone,bounce);
+  vec3 delta=mirrorLead[3].xyz-p;
+  if(dot(delta,d)>3.){
+   vec3 c=delta*mat3(mirrorLead),r=d*mat3(mirrorLead),l=light*mat3(mirrorLead);
+   visorBox(image,c+vec3(0.,0.,.693),vec3(1.98,1.24,.44),r,l,cone,bounce,.11);
+   visorBox(image,c+vec3(-1.08,.485,1.73),vec3(.36,.34,.62),r,l,cone,bounce,.36);
+   visorBox(image,c+vec3(-1.87,0.,1.14),vec3(.22,.72,.52),r,l,cone,bounce,.44);
+  }
+  vec3 at=(p-mirrorCar[3].xyz)*mat3(mirrorCar);
+  vec3 r=d*mat3(mirrorCar),l=visible*light*mat3(mirrorCar);
+  visorBox(image,vec3(0.,0.,.595)-at,vec3(1.98,.79,.15),r,l,cone,bounce,.19);
+  visorBox(image,vec3(1.653,0.,.902)-at,vec3(.367,.747,.351),r,l,cone,bounce,.67);
+  visorBox(image,vec3(1.183,0.,1.084)-at,vec3(.095,.765,.245),r,l,cone,bounce,.065);
+  visorBox(image,vec3(-1.878,0.,1.14)-at,vec3(.224,.72,.52),r,l,cone,bounce,.42);
+  // The seat on the opposite row and its occupant.
+  vec3 back=at.x>-.42?vec3(-1.24,.485,1.655):vec3(.065,.548,1.455);
+  visorBox(image,back-at,vec3(.275,.279,.567),r,l,cone,bounce,.34);
+  for(int j=0;j<4;j++){
+   mat4 seat=mirrorSeat[j/2];
+   mat4 hand=seat*mirrorPalm[j];
+   vec3 elbow=(seat*vec4(mirrorElbow[j],1.)).xyz-at;
+   vec3 wrist=hand[3].xyz-at;
+   vec3 grip=(hand*vec4((j==0||j==2)?.044:-.044,0.,-.084,1.)).xyz-at;
+   visorSleeve(image,elbow,wrist,.083,r,l,cone,bounce,.36);
+   visorSleeve(image,wrist,grip,.063,r,l,cone,bounce,.23);
+  }
+  return image/3.14159265;
+ }
+ #endif
+`
 const reflection=`
  vec3 cabinPoint=cameraPosition-lockAxis.xyz-vViewPosition*mat3(viewMatrix);
  reflectedLight.indirectSpecular=cabinImage(cabinPoint,world,span,
@@ -140,6 +262,29 @@ const reflection=`
  #ifdef TOUR_IRRADIANCE
   if(inLock)reflectedLight.directSpecular+=(1.-body)*tint*
    helmetStrips(lockPoint,world,vSuit.y,stripVisible);
+  #ifdef SEATED_FOIL
+   // The foil mesh already carries the smooth ellipsoid gradient
+   // (173, 198, 193 mm). Keep dirt scattering out of its mirror ray.
+   vec3 specRay=reflect(-normalize(vViewPosition),nonPerturbedNormal)*mat3(viewMatrix);
+   vec3 dx=dFdx(specRay),dy=dFdy(specRay);
+   // Mean variance along the two image axes plus the 0.087 GGX core.
+   float cone=sqrt((5./24.)*(dot(dx,dx)+dot(dy,dy))+.00975*.00975);
+   float exterior=lockBounds.x<=0.?1.:smoothstep(0.,.5,
+     max(abs(cabinPoint.x)-lockBounds.x,length(cabinPoint.yz)-lockBounds.y));
+   if(exterior>0.){
+    vec3 hit=cameraPosition-vViewPosition*mat3(viewMatrix);
+    float visible=1.;
+    #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS >= 2
+     if(beamCentre.w>0.)visible=cabSky(cabAxes*(hit-cabCentre));
+    #endif
+    float incoming=visorScene(hit,specRay,day,cone,visible);
+    vec3 coating=visorGold(eyeCos);
+    vec3 gold=sun*incoming*coating*mix(vec3(1.),vec3(.021,.015,.008),rimPath);
+    reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,gold,exterior);
+    reflectedLight.directSpecular*=mix(vec3(1.),coating,exterior);
+    diffuseColor.a=1.-(1.-diffuseColor.a)*mix(1.,.5,exterior);
+   }
+  #endif
  #endif
 `
 const shellReflection=`
@@ -158,11 +303,22 @@ const shellReflection=`
 `
 function enclosure(){
  const lockAxis={value:new T.Vector4()},lockBounds={value:new T.Vector2()}
- return {key:'cargo',declarations,reflection,uniforms:{lockAxis,lockBounds}}
+ return {key:'cargo',declarations:declarations+roadImage,reflection,uniforms:{lockAxis,lockBounds}}
 }
 const outside=enclosure()
 export function cabinMirror(riders){
  const cabin=enclosure(),{lockAxis,lockBounds}=cabin.uniforms
+ const car=riders[0][0].children[0].material.userData.cabMatrix
+ if(car&&riders.length===2){
+  // The detached skeleton lives in seat coordinates. Reference its
+  // live transforms so neither eye can see a previous frame's pose.
+  const bones=(part,field)=>riders.flatMap(([rider])=>[-1,1].map(s=>
+   rider.children[0].skeleton.getBoneByName(part+s)[field]))
+  Object.assign(cabin.uniforms,{mirrorCar:{value:car},mirrorLead:{value:car},
+   mirrorSeat:{value:riders.map(([rider])=>rider.matrix)},
+   mirrorPalm:{value:bones('hand','matrixWorld')},mirrorElbow:{value:bones('elbow','position')}})
+  for(const [rider] of riders)rider.children[1].material.defines.SEATED_FOIL=1
+ }
  for(const [rider] of riders){
   const data=rider.children[0].material.userData
   data.optical.enclosure=cabin
@@ -171,7 +327,8 @@ export function cabinMirror(riders){
   if(data.cabMatrix)for(const piece of rider.children)
    if(piece.material?.userData.optical)piece.material.userData.room='rider'
  }
- return (spec,door)=>{
+ return (spec,door,lead)=>{
+  if(cabin.uniforms.mirrorLead)cabin.uniforms.mirrorLead.value=lead||car
   lockAxis.value.set(spec.x,spec.y,spec.z+axis,Math.min(halfDoor,travel*door))
   lockBounds.value.set(spec.length/2,spec.diameter/2)
  }

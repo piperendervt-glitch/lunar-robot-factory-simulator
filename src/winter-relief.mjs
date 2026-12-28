@@ -1,8 +1,9 @@
 import * as T from 'three'
 import {MOON} from './physics.mjs'
 import {ground,NEAR_ICE,terrainDelta} from './terrain.mjs'
-import {elevation} from './lola.mjs'
+import {elevation,regionalElevation} from './lola.mjs'
 import {faceNormals} from './ground-grid.mjs'
+import {regionalShell,transition,lastMoving,joinRows} from './future-ridges.mjs'
 
 // Attach to the outermost 128 intervals per side of the 768 m working
 // mesh. The nearest row has exactly the same coordinates and elevations.
@@ -179,18 +180,26 @@ export function distantLevel(x,y,r){
 export function distantRelief(terrain,grade){
  let mesh,lastX,lastY,index,workRev,pending
  function* build(x0,y0,w,staged){
-  const rows=1+(1280-start)/16+(last-1280)/64
-  const position=new Float32Array(rows*count*3),uv=new Float32Array(rows*count*2)
-  const indices=index??new Uint16Array((rows-1)*count*6)
+  const shell=grade&&regionalShell(),end=shell?lastMoving:last
+  const rows=1+(1280-start)/16+(end-1280)/64+(shell?joinRows:0)
+  const vertices=rows*count+(shell?shell.xyz.length/3:0)
+  const position=new Float32Array(vertices*3),uv=new Float32Array(vertices*2)
+  const indices=index??new Uint16Array((rows-1)*count*6+(shell?shell.indices.length:0))
   let row=0
-  for(let r=start;r<=last;r+=r<1280?16:64){
+  for(let r=start;r<=end+(shell?64*joinRows:0);r+=r<1280?16:64){
    for(let i=0;i<count;i++){
     const d=(2*(i%segments)/segments-1)*r
     const a=i<segments?d:i<2*segments?r:i<3*segments?-d:-r
     const b=i<segments?r:i<2*segments?-d:i<3*segments?-r:d
-    const x=x0+a,y=y0+b
+    let x=x0+a,y=y0+b
     const p=row+i
-    const z=grade?grade(x,y,ground(x,y))-(a*a+b*b)*(1-(start/r)**2)/(2*MOON.radius):distantLevel(x,y,r)
+    let z
+    if(r>end){
+     const step=(r-end)/64,point=transition(x0,y0,i,step)
+     x=point[0];y=point[1]
+     const raw=ground(x,y)
+     z=grade(x,y,raw)+(regionalElevation(x,y)-raw)*step/joinRows-point[2]
+    }else z=grade?grade(x,y,ground(x,y))-(a*a+b*b)*(1-(start/r)**2)/(2*MOON.radius):distantLevel(x,y,r)
     position[3*p]=x;position[3*p+1]=y;position[3*p+2]=z+(w?.terrain?.works?terrainDelta(x,y,w):0)
     uv[2*p]=x/140+.5;uv[2*p+1]=y/140+.5
     if(!row||index)continue
@@ -200,6 +209,14 @@ export function distantRelief(terrain,grade){
    }
    row+=count
    if(staged&&row%(count*12)===0)yield
+  }
+  if(shell){
+   position.set(shell.xyz,row*3)
+   for(let k=row;k<vertices;k++){
+    uv[2*k]=position[3*k]/140+.5
+    uv[2*k+1]=position[3*k+1]/140+.5
+   }
+   if(!index)for(let i=0;i<shell.indices.length;i++)indices[6*(row-count)+i]=row-count+shell.indices[i]
   }
   index=indices
   const result=new T.BufferGeometry()

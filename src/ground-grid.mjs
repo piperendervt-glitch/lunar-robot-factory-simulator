@@ -63,7 +63,9 @@ export function drawnHeight(p,x,y,trail=false){
 // are not Cartesian. Split on the same diagonal as terrainMesh.
 export function ringHeight(p,outer,x,y,survey,trail=false){
  const r=Math.max(Math.abs(x),Math.abs(y))
- if(r<50||r>=6400||r>=768&&!outer)return survey
+ // Outside the last regular ring of the tour only a display shell
+ // remains. It has no regular row indices and supplies no contacts.
+ if(r<50||r>=(trail?2816:6400)||r>=768&&!outer)return survey
  let origin=50,spacing=2,row=0,first=N*N
  if(r>=768){
   p=outer;first=0;origin=768;spacing=16

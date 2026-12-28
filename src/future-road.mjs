@@ -11,6 +11,7 @@ import {walkingPath} from './future-crew.mjs'
 import {soleStrip,soleShader,passageMap} from './future-dressing.mjs'
 import {spillField} from './future-spill.mjs'
 import {gradedApron} from './future-relief.mjs'
+import {highlandAtlas,highlandTerms,highlandLight} from './future-highlands.mjs'
 import {powderAtlas} from './future-powder.mjs'
 import {cells,pitch,period,chipPitch,granuleStep,rollStep,ledgeStep,finesVariance,slopeRange,horizonRange,
  copyBeds} from './future-beds.mjs'
@@ -972,6 +973,19 @@ function broadRelief(source){
   .replace('float grainNL=.5*(rise+',`
    #ifdef BROAD_BANKS
     rise=mix(rise,dot(geometryNormal,directLight.direction),mix(.58,1.,resolvedFace));
+    if(hillWeight>0.){
+     float incidence=dot(hillNormal,directLight.direction);
+     plain=mix(plain,incidence,hillWeight);
+     rise=mix(rise,incidence,hillWeight);
+     // A grazing line of sight sees the near-facing grains. Use the
+     // projected visible area of that slope distribution (Smith),
+     // with the same RMS grade as the resolved unsorted bed. Using
+     // just the mean normal makes a foreshortened patch too bright.
+     float eye=saturate(dot(hillNormal,geometryViewDir));
+     float variance=.1278*.1278+hillVariance;
+     float visible=.5*(eye+sqrt(eye*eye+variance*(1.-eye*eye)));
+     mu=mix(mu,visible,hillWeight);
+    }
    #endif
    $&`)
   .replace('vec4 sampledDiffuseColor=readGround(map,vMapUv);',`
@@ -993,10 +1007,12 @@ function broadRelief(source){
     plain+=wornRim;
     float projected=max(0.,plain)+.00465;
     grainNL=mix(min(grainNL,projected),grainNL,max(resolvedFace,smoothstep(.025,.093,plain)));
+    if(hillWeight>0.)grainNL=mix(grainNL,.5*(rise+sqrt(rise*rise+.0016+hillVariance)),hillWeight);
     // At a rim the tangent itself obscures the disc. A bank with
     // ample depth below the lip sees a sharp terminator, broadened
     // only by the finite solar radius and the receiving pixel.
     radius=mix(radius,${Math.tan(SUN_RADIUS).toFixed(8)}+.5*fwidth(plain),.49);
+    radius=sqrt(radius*radius+hillWeight*hillVariance);
    #endif
    float disk=smoothstep(-radius,radius,plain)*`)
   .replace('float lod=max(0.,log2(width*80.));',`
@@ -1114,6 +1130,10 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
  let lastX,lastY
  const {width,swath}=plan.road
  const early=wornSurface(plan,levels,beds)
+ const hills=new T.DataTexture(beds?.hills??highlandAtlas(sun,futureGround),2048,2048,T.RGBAFormat)
+ hills.minFilter=T.LinearMipmapLinearFilter
+ hills.magFilter=T.LinearFilter
+ hills.generateMipmaps=hills.needsUpdate=true
  const roads=plan.roads.filter(line=>line!==plan.route)
  const all=roads.flat(),xs=all.map(q=>q.x),ys=all.map(q=>q.y)
  const x=Math.floor(Math.min(...xs))-12,y=Math.floor(Math.min(...ys))-12
@@ -1157,6 +1177,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
   apply(shader)
   sheets.bind(shader)
   shader.uniforms.routeBed={value:map}
+  shader.uniforms.highlands={value:hills}
   shader.uniforms.earlyBed={value:early.texture}
   shader.uniforms.plume=plume
   shader.uniforms.arrivals=arrivals
@@ -1182,7 +1203,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
      bankDisc=mix(textureLod(bankHorizon,uv,0.).r,1.,smoothstep(13.,16.,border));
     }
    #endif`)
-  shader.fragmentShader=panelLight+`
+  shader.fragmentShader=panelLight+highlandTerms+`
    varying vec3 reflectedSolar;
    #ifdef BROAD_BANKS
     varying float bankDisc;
@@ -1307,6 +1328,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
       }
      #endif
      soilSun=min(soilSun,min(bankDisc,1.-grainShadow));
+     ${highlandLight}
     #endif
     mapN=normalize(vec3(reliefFade`)
     .replace('directLight.color=min(directLight.color,directionalLight.color*soilSun);',`
