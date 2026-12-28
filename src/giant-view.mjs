@@ -69,7 +69,8 @@ function crane(api,w,t,p,pose){
  const {piece,l,metal,soil}=api,m=CRANE,{contacts}=pose
  let {frame}=pose
  if(t.fallen)frame=toppled(frame,t,craneFall(w,t),rimOf(m.axle,m.track))
- piece('chassis',frame,()=>lift.lower(l,p<.2),metal,1,p<.2?0:1)
+ // The lower works rest on four stands until the last wheel is on.
+ piece('chassis',frame,()=>lift.lower(l,p<.4),metal,1,p<.4?0:1)
  running(api,m,contacts,frame)
  if(p<.5)return
  const slew=t.slew||0,top=frame.clone().multiply(yaw(slew))
@@ -82,8 +83,8 @@ function crane(api,w,t,p,pose){
  }
  const reach=t.reach??m.minReach,q=Math.acos(clamp(reach/jib)),boom=shift(top,0,0,pin).multiply(pitch(-q))
  piece('eyes',shift(top,...m.cab),()=>rig.head(l))
- if(p>=.9)piece('jib',boom,()=>lift.boom(l))
- if(!t.ready)return
+ if(p<.9)return
+ piece('jib',boom,()=>lift.boom(l))
  const tip=at(boom,jib,0,0),thick=l?1:1.9
  // Stays of fixed length hold the tip. The tackle between their floating
  // sheaves and the mast takes up the rest, so luffing only moves rope.
@@ -95,6 +96,7 @@ function crane(api,w,t,p,pose){
   piece('bridle',link(F,Q,normal),()=>lift.bridle(l))
   for(const y of lift.luffAt)for(const k of both)piece('luff',span(off(F,y,.17*k),off(Q,y,.24*k),thick),strand(.011),metal,8)
  }
+ if(!t.ready)return
  piece('hoistRope',span(at(top,lift.hoistAt[0],0,lift.hoistAt[1]+.25),at(boom,jib-1.05,0,.71),thick),strand(.013),metal)
  // Four falls over two sheaves, the block, and the load in line with the swinging rope.
  const ground=api.road(t.x,t.y),c=Math.cos(t.a+slew),s=Math.sin(t.a+slew),[su=0,sv=0]=t.swing||[]
@@ -185,7 +187,9 @@ function cruiser(api,w,t,p,pose){
 const hip=CARRIER.hip,{thigh,shank}=CARRIER
 function carrier(api,w,t,p,pose){
  const {piece,l,metal,road,support}=api,m=CARRIER
- const h=t.ready?t.height:m.cruise
+ // It is built around its own deck, which stands on its legs. The six legs
+ // lift both once their drives have power.
+ const h=t.ready?t.height:deckSize.rest+(m.cruise-deckSize.rest)*clamp((p-.95)/.05)
  let frame=pose.frame
  const body=M().makeRotationZ(t.a||0).setPosition(t.x,t.y,pose.z)
  // Level body: only what the legs cannot take up leans the frame.
@@ -194,19 +198,20 @@ function carrier(api,w,t,p,pose){
  if(t.fallen)frame=toppled(body,t,Math.min(1.2,.5*MOON.g/6*(w.t-t.fallAt)**2),rimOf(m.axle,m.track))
  else frame=body
  const top=shift(frame,0,0,h)
- if(p>=.32)for(const s of both){
+ if(!t.ready){piece('deck',top,()=>legs.deckPlate(l));if(p<.95)piece('deckLegs',top,deckLegs(l))}
+ if(p>=.15)for(const s of both){
   const half=s>0?top:top.clone().multiply(M().makeRotationZ(Math.PI))
   piece('upper',half,()=>legs.side(l,p>=.95),metal,2,p<.95?0:1)
  }
  if(p>=.95)piece('eyes',shift(top,m.cab[0],m.cab[1],m.cab[2]-8),()=>rig.head(l))
  const across=V(1,0,0).transformDirection(frame)
- for(const f of carrierFeet(t)){
+ for(const [i,f] of carrierFeet(t).entries()){
+  if(p<.3+.08*i)continue
   const c=Math.cos(t.a||0),sn=Math.sin(t.a||0),X=t.x+c*f.u-sn*f.v,Y=t.y+sn*f.u+c*f.v
   const H=support(X,Y,road(X,Y))-(t.sink||0)+f.lift
   const hub=t.fallen?at(frame,f.u,f.v,m.D/2):V(X,Y,H+m.D/2)
   const wheelM=M().makeRotationZ(t.a||0).setPosition(hub).multiply(pitch(t.walking?0:t.wheelAngle||0)).multiply(roll(-f.s*Math.PI/2))
   tyre(api,m,wheelM)
-  if(p<.2)continue
   const ankle=hub.clone().add(V(0,-.53*f.s,0).transformDirection(frame).multiplyScalar(.53))
   const A=at(frame,f.x,hip*f.s,h-.79),reach=ankle.clone().sub(A),d=clamp(reach.length()/(thigh+shank),.13,1)*(thigh+shank)
   const dir=reach.normalize(),cos=clamp((thigh*thigh+d*d-shank*shank)/(2*thigh*d),-1,1)
@@ -218,8 +223,8 @@ function carrier(api,w,t,p,pose){
   piece('shank',shin,()=>legs.shank(l),metal,6);piece('thigh',leg,()=>legs.thigh(l),metal,6)
   const pinAt=(P,name,r)=>piece(name,link(P,P.clone().add(V(0,0,1).transformDirection(frame)),across),()=>legs.barrel(r,l),metal,6)
   pinAt(ankle,'pinA',.24);pinAt(K,'pinK',.305)
-  if(p<.38)continue
   pinAt(A,'pinH',.351)
+  if(p<.78)continue
   // A screw carries the hip moment. Knee and ankle turn on geared drives.
   const o=across.clone().multiplyScalar(-.348),a=at(top,f.x,1.34*f.s,-.84),b=A.clone().lerp(K,.59)
   const P=a.clone().add(o),Q=b.clone().add(o)
@@ -237,7 +242,7 @@ function carrier(api,w,t,p,pose){
 function paver(api,w,t,p,pose){
  const {piece,l,metal}=api,m=PAVER,{frame,contacts}=pose
  running(api,m,contacts,frame)
- piece('chassis',frame,()=>p<.45?pave.chassis(l,p<.2):pave.body(l),metal,1,p<.2?0:p<.45?1:2)
+ piece('chassis',frame,()=>p<.45?pave.chassis(l,p<.4):pave.body(l),metal,1,p<.4?0:p<.45?1:2)
  if(p<.6)return
  const out=t.lead?Math.hypot(t.lead.x-t.lead.via.x,t.lead.y-t.lead.via.y)+Math.hypot(t.x-t.lead.via.x,t.y-t.lead.via.y):0
  piece('reel',shift(frame,...pave.spool).multiply(pitch((t.lead?.back??out)/.9)),()=>pave.reel(l))
