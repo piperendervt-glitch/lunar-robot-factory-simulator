@@ -74,6 +74,6 @@ def visit(case):
 
 
 cases = [('open', [], ''), ('base', ['homePage:more', 'startBase:advanced'], '発展した基地'), ('landing', ['liftoff', 'skip'], '着陸地点'),
-         ('visit', ['trial', 'trial:flat'], '約 13 年後の基地')]
+         ('visit', ['homePage:visit', 'trial', 'trial:flat'], '約 13 年後の基地')]
 with ThreadPoolExecutor(2) as pool:
     print('PASS a loading screen for:', ', '.join(pool.map(visit, cases)))

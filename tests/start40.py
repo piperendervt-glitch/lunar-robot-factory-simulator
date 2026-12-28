@@ -72,7 +72,6 @@ with sync_playwright() as pw:
             if not page.locator("#modal:visible").count():
                 break
             press("Escape")
-        click("homePage:more")
         click("startBase:advanced")
         expect(page.locator("#elapsed")).to_contain_text(f"{start_day:,}日", timeout=30000)
         expect(page.locator("#stats")).to_contain_text(f"{funds:,} Cr")

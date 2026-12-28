@@ -69,7 +69,6 @@ with sync_playwright() as pw:
         assert p.evaluate("!!document.getElementById('home')&&!document.getElementById('home').inert")
         after=p.evaluate("JSON.stringify(Object.entries(localStorage).filter(([k])=>k!=='lrfs-earth-yard').sort())");assert after==store,(tag,'storage')
         # Once more, and the base still opens afterwards.
-        p.locator('[data-key="homePage:more"]').click()
         p.locator('[data-key=testyard]').click();p.wait_for_function('globalThis.yardLab',timeout=60000);assert p.evaluate("yardLab.rover.p.mass")==4
         p.evaluate("yardLab.leave()");p.evaluate("lab.cmd('startBase:advanced')");p.wait_for_function("!document.getElementById('home')",timeout=60000)
         assert not bad,(tag,bad[:3]);print(tag,'ok');c.close()

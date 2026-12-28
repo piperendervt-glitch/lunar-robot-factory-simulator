@@ -15,9 +15,11 @@ def exercise(page):
                          '\nObject.assign(fakeHeadset,{width:720,height:768,manual:true})')
     page.goto(Path('play/qa.html').resolve().as_uri() + '#moonwalk')
     page.locator('.vrState.on').wait_for()
+    page.locator('[data-key="vrDemo:more"]').click()
     choice = page.locator('[data-key="vrWalk:feet"]')
     assert choice.inner_text() == '足を動かす'
     choice.click()
+    page.locator('[data-key="vrDemo:more"]').click()
     page.locator('[data-key="vrDemo:enter"]').click()
     page.wait_for_function('()=>!!fakeHeadset.step&&!lab.waiting')
     # Only WebXR input changes. Observe the simulation, rendered boots

@@ -9,11 +9,6 @@ export const groups=[
   ['plans','cell','Building plans','建設の予定'],
   ['heavy','drive','Heavy and large works','重機と大型設備'],
   ['opsGrowth','bot','More rovers','ローバーの増車']]},
- {id:'power',icon:'power',name:['Power','電力'],screens:[
-  ['power','power','Power forecast','電力の見通し'],
-  ['solarPark','sky','Solar park','太陽光発電所'],
-  ['fission','power','Fission / dose','原子炉・線量'],
-  ['winter:plant','cell','Winter planning','越冬の計画']]},
  {id:'fleet',icon:'bot',name:['Machines','機体と運搬'],screens:[
   ['fleet','bot','Fleet & logistics','機体と物流'],
   ['polar','ore','Ice & cargo routes','採氷・運搬経路'],
@@ -31,6 +26,11 @@ export const groups=[
   ['driver','go','Mass driver','マスドライバー'],
   ['survey','goal','Survey map','探査地図',w=>w.impacts.length>0],
   ['ryugu','sky','Ryugu expedition','リュウグウ遠征']]},
+ {id:'power',icon:'power',name:['Power','電力'],screens:[
+  ['power','power','Power forecast','電力の見通し'],
+  ['solarPark','sky','Solar park','太陽光発電所'],
+  ['fission','power','Fission / dose','原子炉・線量'],
+  ['winter:plant','cell','Winter planning','越冬の計画']]},
  {id:'people',icon:'home',name:['People and stores','人と備蓄'],screens:[
   ['people','home','Residents & safety','居住と安全'],
   ['industry','ore','Oxygen & computing','酸素と計算資源'],

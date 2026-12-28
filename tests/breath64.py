@@ -63,6 +63,7 @@ with sync_playwright() as sw:
     page.goto(Path(opt.html).resolve().as_uri() + '#moonwalk')
     page.locator('.vrCard').wait_for()
     assert page.evaluate('()=>!asked.length'), 'the microphone is asked for only when it is chosen'
+    page.locator('[data-key="vrDemo:more"]').click()
     page.locator('[data-key="breath:mic"]').click()
     page.wait_for_function("()=>document.getElementById('breathHeard')?.textContent==='息が聞こえています。'")
     audio = page.evaluate('()=>asked[0].audio')
@@ -71,6 +72,7 @@ with sync_playwright() as sw:
     card = page.evaluate(WATCH, 5)
     page.screenshot(path=str(out / 'card.png'))
     assert card['rms'] < 1e-4, ('nothing is played yet', card)
+    page.evaluate(CLICK, 'vrDemo:more')
     page.evaluate(CLICK, 'vrDemo:flat')
     # With slow pictures the sound can be looked at only between two of them.
     walk = page.evaluate(WATCH, 40 if opt.soft else 10)

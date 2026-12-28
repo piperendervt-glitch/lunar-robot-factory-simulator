@@ -30,8 +30,9 @@
 #hud #modal .toDetail:hover{background:#8fd3dc1f}
 #hud #modal .toDetail .ico{width:18px;height:18px;flex:none}
 /* ---- list of the detailed screens ---- */
-.screenList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:10px;margin-top:12px}
-.screenList section{padding:10px 12px 8px;background:#ffffff0a;border:1px solid #ffffff1f;border-radius:6px;min-width:0}
+/* Two subjects to a column, so that the long and the short ones even out. */
+.screenList{columns:3 245px;column-gap:10px;margin-top:12px}
+.screenList section{break-inside:avoid;margin:0 0 10px;padding:10px 12px 8px;background:#ffffff0a;border:1px solid #ffffff1f;border-radius:6px;min-width:0}
 #hud #modal .modal .screenList h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:15px;color:#fff}
 .screenList h3 .ico{width:20px;height:20px;color:#8fd3dc;flex:none}
 #hud #modal .screenList button{display:flex;width:100%;justify-content:space-between;min-height:31px;padding:4px 8px;background:none;border:0;border-top:1px solid #ffffff14;border-radius:0;box-shadow:none;clip-path:none;font-size:13.5px;font-weight:500;text-align:left;white-space:normal}

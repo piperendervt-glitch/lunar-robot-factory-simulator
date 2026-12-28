@@ -1969,6 +1969,7 @@ function dialog(k,returning=false){
  if(k!==modal){
   if(modal==='park'){parkDesk?.dispose();parkDesk=null}
   if(modal==='heavy'){heavyDesk?.dispose();heavyDesk=null}
+  if(modal==='vrDemo'&&vrDemo)vrDemo.more=false
   if(k&&modal&&!returning&&root){
    const prior=historyStack.findIndex(v=>v.modal===k&&(!page||!v.face||v.face===faceOf(page)))
    if(prior>=0)historyStack.splice(prior)
