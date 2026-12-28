@@ -837,7 +837,7 @@ export function sensor(renderer){
    cardReady=false
    survey??=tourMeter(renderer,meter)
    readings.value=survey(ev,printEV,Math.log2(camera.userData.maxFilmGain??65536),
-    sinceReading.value,sinceReading.value<0)
+    sinceReading.value,sinceReading.value<0,printBias)
    sinceReading.value=0
   }
   if(manual||entry||ev==null||!pending&&age>=every){
@@ -900,6 +900,9 @@ export function sensor(renderer){
   const result=response(ev,optics,peak)
   if(sinceReading.value>=0)baseKnee.value=response(0,optics,peak).knee
   for(const k in result)uniforms[k].value=result[k]
+  // Eyes that stay in a lit room settle there: its middle tones are seen
+  // as those of a day, not held down like a lamp seen from the dark.
+  if(printBias>0&&!print)uniforms.eye.value*=.3
   uniforms.bloom.value=optics.bloom*(graphics?.bloom===false?0:.76)
   uniforms.dof.value=optics.photo&&graphics?.dof?1:0
   uniforms.grain.value=optics.photo&&graphics?.grain?1:0

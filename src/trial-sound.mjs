@@ -13,7 +13,7 @@ const clamp=v=>Math.max(0,Math.min(1,v))
 export const airGain=p=>p<=0?0:p**.8
 export const airCut=p=>180+7800*p**1.4
 export function trialSound(){
- let ctx,air,filter,body,radio,on=false,line='',until=0,gap=0,talk=null,queue=[],level=.65,inside=null
+ let ctx,air,filter,body,radio,on=false,line='',until=0,whole=1,gap=0,talk=null,queue=[],level=.65,inside=null
  const ready=new Map(),live=new Map(),asked=new Set()
  function get(id){
   if(!ready.has(id)){
@@ -84,12 +84,15 @@ export function trialSound(){
   queue.shift();queue.waited=0
   line=id
   until=buffer?buffer.duration+.3:2+captions[id][language==='ja'?1:0].length/(language==='ja'?7:14)
+  whole=until
   if(!buffer)return
   talk=ctx.createBufferSource();talk.buffer=buffer;talk.connect(radio);talk.start()
  }
  return {
   start,stop,say,
   get line(){return line},
+  // How far the words have come, 0 to 1.
+  get part(){return line?clamp(1-until/whole):0},
   get context(){return ctx},
   event(e){
    if(!on||!ctx)return

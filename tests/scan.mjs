@@ -204,8 +204,9 @@ for(const [name,baseline] of [['qa',48_142_995],['LunarRobotFactorySimulator',47
  const page=read(path)
  growth[name]=page.length-baseline
  // The scans have their own budget above. Later rounds may add to the
- // page, but one file stays well under the 100 MB a repository accepts.
- assert.ok(page.length<=75_000_000,name)
+ // page, but one file stays under the 100 MB a repository accepts. The
+ // rooms and the voices of the visit (docs/visit87.md) took 19 MB of it.
+ assert.ok(page.length<=90_000_000,name+' '+page.length)
  for(const [path,bytes] of Object.entries(embedded))assert.ok(page.includes(bytes),name+' '+path)
 }
 assert.ok(Object.keys(growth).length,'Build a local page before testing the embedded data')

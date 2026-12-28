@@ -7,7 +7,7 @@ import {plan} from './future-plan.mjs'
 import {control} from './future-control.mjs'
 import {SENSOR} from './exposure.mjs'
 
-const down=-Math.PI/2,up=Math.PI/2
+const down=-Math.PI/2
 // The round hatches of homes and tower share one frame, front to -y.
 const hatch=(room,x,y,z,name)=>({room,name,rails:[-.86,.86].map(s=>[x+s,y-6.47,z+1.25,1]),out:{x,y:y-8.7,z,yaw:down}})
 const homes=[0,3,4,5,6,9,10].map(i=>{const h=plan.homes[i];return hatch('home',h.x,h.y-h.length/2,h.z,['Home '+(i+1),(i+1)+' 号棟（住まい）'])})
@@ -15,7 +15,7 @@ export const worksDoor={x:454,y:-2050,z:-203}
 const works={room:'works',name:['Oxygen plant','酸素の工場'],rails:[-1.32,1.32].map(s=>[worksDoor.x+s,worksDoor.y-.62,worksDoor.z+1.22,2]),
  out:{x:worksDoor.x,y:worksDoor.y-2.2,z:worksDoor.z,yaw:down}}
 const domes=plan.domes.map((d,i)=>({room:'dome',name:['Greenhouse '+(i+9),'温室 '+(i+9)],dome:i,rails:[-1.56,1.56].map(s=>[d.x+s,d.y-16.62,d.z+1.22,2]),
- out:{x:d.x,y:d.y-18.4,z:d.z,yaw:down},in:{x:d.x,y:d.y-10.9,z:d.z,yaw:up},back:[-.95,.95].map(s=>[d.x+s,d.y-11.62,d.z+1.22,2])}))
+ out:{x:d.x,y:d.y-18.4,z:d.z,yaw:down},back:[-.98,.98].map(s=>[d.x+s,d.y-11.59,d.z+1.225,2])}))
 export const doors=[...homes,hatch('control',control.x,control.y,control.z,['Control room','管制室']),works,...domes]
 export const doorReach=1.9
 export const nearDoor=(x,y,z)=>{
@@ -53,7 +53,7 @@ export function litDoors(){
  // About one origin near the homes, for the sake of 32 bit positions.
  const o=[600,-2000,-190],root=new T.Group()
  root.name='lit-doors';root.position.set(...o)
- const m=sleeves(doors.flatMap(d=>[...d.rails,...(d.back||[])]).map(([x,y,z,a])=>[x-o[0],y-o[1],z-o[2],a]))
+ const m=sleeves(doors.flatMap(d=>d.rails).map(([x,y,z,a])=>[x-o[0],y-o[1],z-o[2],a]))
  root.add(m)
  if(typeof document!=='undefined')root.add(board(worksDoor.x-o[0],worksDoor.y-.383-o[1],worksDoor.z+3.92-o[2],'OXYGEN PLANT',2.7,.5))
  return {root,update(time,on){root.visible=on;m.material.color.copy(sleeve(time,6000))}}

@@ -107,6 +107,9 @@ MAP(c,w,h,t){
  OXYGEN(c,w,h,t){panel(c,w,h,'OXYGEN');chart(c,w*.05,h*.2,w*.9,h*.45,x=>.35+.45*x+.05*sin(x*24),'#8fc7ff');gauge(c,w*.05,h*.68,w*.42,h*.28,'IN TANKS','412','t',.68,'#8fc7ff');gauge(c,w*.53,h*.68,w*.42,h*.28,'PER DAY',(3.1+wave(t,.03,0,.02)).toFixed(2),'t',.6,'#8fc7ff');return 6},
  WATER(c,w,h,t){panel(c,w,h,'WATER');gauge(c,w*.05,h*.17,w*.9,h*.36,'IN TANKS','186','t',.74,'#4a9ff0');gauge(c,w*.05,h*.58,w*.9,h*.36,'RECOVERED','98.4','%',.984,'#4a9ff0');return 0},
  HOMES(c,w,h,t){panel(c,w,h,'HOUSES');gauge(c,w*.05,h*.17,w*.42,h*.36,'WARMEST','23.1','°C',.7);gauge(c,w*.53,h*.17,w*.42,h*.36,'COOLEST','20.8','°C',.5);gauge(c,w*.05,h*.58,w*.42,h*.36,'CO2','0.31','kPa',.3);gauge(c,w*.53,h*.58,w*.42,h*.36,'LEAK','0.02','%/d',.1);return 0},
+ // The glasshouse. Red and blue make leaves; the figures are of its design.
+ GREEN(c,w,h,t){panel(c,w,h,'GLASSHOUSE');gauge(c,w*.05,h*.16,w*.42,h*.38,'GROW LIGHT','17.5','klx',.7);gauge(c,w*.53,h*.16,w*.42,h*.38,'HUMIDITY',(64+wave(t,.04,0,.6)).toFixed(0),'%',.64);gauge(c,w*.05,h*.57,w*.42,h*.38,'CO2',(.12+wave(t,.03,1,.004)).toFixed(2),'kPa',.4);gauge(c,w*.53,h*.57,w*.42,h*.38,'LAMPS OFF IN',pad(5-floor(t/3600)%5)+':'+pad(59-floor(t/60)%60),'',.35,amber);return 5},
+ DOMESIGN:sign('#0f6b40','WAY OUT'),WATERTANK:sign('#1d4a7c','WATER','1.8 m³'),
  CLOCKS(c,w,h,t){panel(c,w,h,'TIME');text(c,clock(t),w*.5,h*.46,h*.27,ink,'bold','center');text(c,seenUtc().slice(0,10)+'  UTC',w*.5,h*.63,h*.095,soft,'600','center');const d=Date.parse(seenUtc())+t*1000;[['TOKYO',9],['HOUSTON',-6],['PARIS',1]].forEach(([s,z],i)=>{text(c,s,w*(.18+.32*i),h*.80,h*.065,soft,'600','center');text(c,new Date(d+z*36e5).toISOString().slice(11,16),w*(.18+.32*i),h*.93,h*.115,teal,'bold','center')});return 1},
  LIFT:sign('#0f6b40','LIFT TO THE LOCK'),MASKS:sign('#b1331c','MASKS'),
  TON5:sign('#2a2c2b','5 t'),HEAT:sign('#b1331c','HOT WORK. FACE SHIELD AND COAT.'),WORKSIGN:sign('#1d4a7c','OXYGEN PLANT'),
@@ -129,6 +132,7 @@ export function drawPicture(canvas,p,t){
  if(/^M\d$/.test(p.name)){plate(c,w,h,'#e4e1d6','#2b2d2c');c.fillStyle='#23282a';c.textAlign='center';c.textBaseline='middle';c.font='bold '+h*.62+'px '+sans;c.fillText(p.name[1],w/2,h*.54);return}
  const f=list[p.name]
  if(f)return f(c,w,h,t,p)
+ if(/^CROP /.test(p.name))return void sign('#2f5d3a',p.name.slice(5))(c,w,h)
  if(/^[LH]\d$/.test(p.name)){plate(c,w,h,p.name[0]==='H'?'#1d4a7c':'#e4e1d6','#2b2d2c');c.fillStyle=p.name[0]==='H'?'#fff':'#23282a';c.textAlign='center';c.textBaseline='middle';c.font='bold '+h*.62+'px '+sans;c.fillText(p.name[1],w/2,h*.54)}
 }
 export const pictureList=list

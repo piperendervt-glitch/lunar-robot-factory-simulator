@@ -76,8 +76,8 @@ export function trialState({free=()=>true}={}){
   dt=Math.max(0,dt)
   if(stage==='lock'){
    // Hold the machines' roar until the scene outside can be drawn.
-   if(waited<lockTimes.noise||ready)waited+=dt
-   if(waited>=lockTimes.noise&&!opened){opened=1;tell('vent')}
+   waited=ready?waited+dt:Math.min(lockTimes.noise,waited+dt)
+   if(waited>=lockTimes.noise&&ready&&!opened){opened=1;tell('vent')}
    if(waited>=lockTimes.noise+lockTimes.vent&&opened===1){opened=2;tell('doors')}
    if(waited>=lockTimes.noise+lockTimes.vent+lockTimes.open&&opened===2){opened=3;stage='foot';tell('out')}
   }else waited+=dt

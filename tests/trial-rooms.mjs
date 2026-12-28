@@ -22,7 +22,7 @@ export function reach(room){
  return list.map(([i,j,z])=>[door.x+i*step,door.y+j*step,z])
 }
 const wanted={
- home:[[0,-9,0],[0,8,0]],control:[[-6,-3.9,0],[6.6,-3.9,0],[-6.5,3,0],[6.4,2.5,0]],works:[[9,-5.8,0],[-9,-4.8,0],[-6,-1.3,2.1],[7,-1.3,2.1]]}
+ home:[[0,-9,0],[0,8,0]],control:[[-6,-3.9,0],[6.6,-3.9,0],[-6.5,3,0],[6.4,2.5,0]],dome:[[0,8,0],[8,0,0],[-7,0,0],[0,-4.5,0],[8.4,8.4,0]],works:[[9,-5.8,0],[-9,-4.8,0],[-6,-1.3,2.1],[7,-1.3,2.1]]}
 if(process.argv[1]?.endsWith('trial-rooms.mjs')||!process.argv[2])for(const [name,list] of Object.entries(wanted)){
  const room=await readRoom(readFileSync(new URL('../src/rooms/'+name+'.bin',import.meta.url)))
  const at=reach(room),lo=at.filter(p=>p[2]<.6).length*step*step,hi=at.filter(p=>p[2]>1.6).length*step*step

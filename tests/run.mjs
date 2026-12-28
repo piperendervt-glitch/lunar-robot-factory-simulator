@@ -2316,6 +2316,8 @@ await import('./future72y-ice.mjs')
 await import('./future72j-sensor.mjs')
 await import('./future72j-sight.mjs')
 await import('./lander85.mjs')
+await import('./trial87.mjs')
+await import('./trial-rooms.mjs')
 await import('./scan.mjs')
 // Run the comparison requiring the original survey after the self-contained
 // checks. Missing or mismatched survey data still fails the entire suite.

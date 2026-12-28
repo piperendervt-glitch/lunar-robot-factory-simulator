@@ -10,6 +10,7 @@ import {substrates} from './scan-assets.mjs'
 import {helmetView} from './helmet.mjs'
 import {ownSuit} from './trial-suit.mjs'
 import {drawPicture} from './room-pictures.mjs'
+import {kinds,decode} from './room-pack.mjs'
 import {sleeves,sleeve} from './trial-doors.mjs'
 import {control} from './future-control.mjs'
 import {futureGround} from './future-plan.mjs'
@@ -20,8 +21,7 @@ const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
 export async function readRoom(z){
  const b=await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
  const n=new DataView(b).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n))),at=4+n
- const kinds={index:Uint32Array,position:Uint16Array,normal:Int8Array,finish:Uint8Array,atlas:Uint16Array,glim:Uint8Array,aim:Uint8Array,sh:Float32Array}
- for(const [k,v] of Object.entries(head))if(Array.isArray(v)&&v.length===2&&(kinds[k]||/^floor\d$/.test(k)))head[k]=new (kinds[k]||Int16Array)(b,at+v[0],v[1])
+ for(const [k,v] of Object.entries(head))if(Array.isArray(v)&&v.length===2&&(kinds[k]||/^floor\d$/.test(k)))head[k]=kinds[k]?decode(k,new Uint8Array(b,at+v[0],v[1]*kinds[k][0].BYTES_PER_ELEMENT)):new Int16Array(b,at+v[0],v[1])
  return head
 }
 // Where a boot may go. Storeys are separate maps, a flight of stairs joins them.
@@ -53,11 +53,11 @@ export function roomGround(room){
 }
 const vertex=`
  attribute float finish;attribute vec2 atlas;attribute vec4 glim;attribute vec3 aimed;
- uniform vec3 lo;uniform float size;
+ uniform vec3 lo,place;uniform float size;
  varying vec3 vP,vN,vA;varying vec2 vUV;varying vec4 vG;flat varying float vF;
  void main(){
   vP=lo+position*size;vN=normal;vUV=atlas;vG=glim;vA=aimed;vF=finish;
-  gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(vP,1.);
  }`
 const fragment=`
  precision highp sampler2DArray;
@@ -68,8 +68,33 @@ const fragment=`
  uniform float stockMean[STOCKS];
  uniform vec4 stockSpec[STOCKS];
  uniform float top,mirrorLux;
- uniform vec3 mirrorAt,mirrorLo,mirrorHi,grit;
+ uniform vec3 mirrorAt,mirrorLo,mirrorHi,grit,place;
  uniform vec4 body[4];
+#ifdef DAY
+ #include <packing>
+ uniform sampler2D sunNear,sunFar;
+ uniform mat4 sunNearAt,sunFarAt;
+ uniform vec3 sunDir,sunLux,sunFill;
+ uniform vec4 sunEdge;
+ // Depth maps of the excursion. The wide one shears its rows in pairs.
+ float sunTap(sampler2D map,ivec2 c,ivec2 size,bool paired,float z){
+  if(paired){int y=2*c.y+(c.x&1);c=ivec2((c.x+y-size.y/2)/2,y);}
+  return step(z,unpackRGBAToDepth(texelFetch(map,clamp(c,ivec2(0),size-1),0)));
+ }
+ float sunTaps(sampler2D map,vec3 q,bool paired,float slack){
+  ivec2 size=textureSize(map,0);
+  vec2 p=q.xy*vec2(size)*(paired?vec2(2.,.5):vec2(1.))-.5,f=fract(p);
+  ivec2 c=ivec2(floor(p));float z=q.z-slack;
+  return mix(mix(sunTap(map,c,size,paired,z),sunTap(map,c+ivec2(1,0),size,paired,z),f.x),
+   mix(sunTap(map,c+ivec2(0,1),size,paired,z),sunTap(map,c+ivec2(1,1),size,paired,z),f.x),f.y);
+ }
+ float sunOpen(vec3 p){
+  vec3 a=(sunNearAt*vec4(p,1.)).xyz,b=(sunFarAt*vec4(p,1.)).xyz;
+  vec2 e=abs(a.xy-.5);
+  if(max(e.x,e.y)<.49)return sunTaps(sunNear,a,false,sunEdge.x);
+  return sunTaps(sunFar,b,sunEdge.z>0.,sunEdge.y);
+ }
+#endif
  varying vec3 vP,vN,vA;varying vec2 vUV;varying vec4 vG;flat varying float vF;
  float h1(float n){return fract(sin(n*12.9898)*43758.5453);}
  float h2(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
@@ -88,8 +113,8 @@ const fragment=`
    float s=noise2(h)*.55+noise2(h*3.7)*.3+noise2(h*11.)*.15;
    C.rgb*=mix(vec3(.34,.22,.15),vec3(1.1),smoothstep(.27,.60,s));
   }
-  if(C.r+C.g+C.b>0.){gl_FragColor=vec4(C.rgb*(plain?1.:min(1.,900./C.g))*${LUX.toFixed(8)},1.);return;}
-  vec3 n0=normalize(vN),V=normalize(cameraPosition-vP),albedo=A.rgb;
+  if(C.r+C.g+C.b>0.){gl_FragColor=vec4(C.rgb*(plain?1.:min(1.,LAMPCAP/C.g))*${LUX.toFixed(8)},1.);return;}
+  vec3 n0=normalize(vN)*(gl_FrontFacing?1.:-1.),V=normalize(cameraPosition-place-vP),albedo=A.rgb;
   float rough=A.a,metal=B.x,grain=B.z,pitch=B.w,relief=C.a;
   // Plane coordinates in metres on the nearest axial plane.
   vec3 q=abs(n0);
@@ -138,6 +163,17 @@ const fragment=`
    float d=(fract(vP.z/pitch+.5)-.5)*pitch;
    slope.y+=relief*.35*sign(d)*(1.-smoothstep(.0,.011,abs(d)))*(1.-smoothstep(.004,.02,px));
   }
+  if(grain==7.){
+   // Rib, side veins that run out and up from it, crinkle between them.
+   float u=abs(vUV.x*2.-1.),w=max(fwidth(vUV.x)*2.,fwidth(vUV.y)*3.),fine=1.-smoothstep(.12,.6,w);
+   float b=abs(fract(vUV.y*7.-u*1.1)-.5),vein=max((1.-smoothstep(.03,.10+w,u)),(1.-smoothstep(.05,.13,b))*.6*(1.-.6*u))*fine;
+   // The rim of a salad leaf is frilled finer than its sheet is folded.
+   if(pitch>0.&&u>1.-pitch*(.10+.11*sin(vUV.y*44.+3.*sin(vUV.y*9.))+.12*noise2(vec2(vUV.y*23.,float(id)+floor(vUV.x*2.)*5.)))*smoothstep(.12,.5,vUV.y))discard;
+   albedo*=mix(.90+.20*noise2(m*60.+float(id)),1.,1.-fine);
+   albedo=mix(albedo,albedo*vec3(1.5,1.3,1.35)+.012,vein);
+   albedo*=.88+.24*vUV.y;
+   slope+=.22*fine*(vec2(noise2(m*70.),noise2(m*70.+9.))-.5);
+  }
   int scan=int(B.y+.5);
   if(stockReady&&scan>0){
    vec4 spec=stockSpec[scan];
@@ -177,7 +213,7 @@ const fragment=`
    float t=dot(d,L);if(t>0.)open*=1.-.55*k*(1.-smoothstep(R*.6,R*1.5+.12*t,sqrt(max(0.,r2-t*t))))*exp(-.5*t);
   }
   E*=open;
-  vec3 e=E*mix(1.,clamp(dot(n,L)/max(.12,dot(n0,L)),0.,2.2),k);
+  vec3 e=E*(grain==7.?1.:mix(1.,clamp(dot(n,L)/max(.12,dot(n0,L)),0.,2.2),k));
   vec3 f0=mix(vec3(.04),albedo,metal),diffuse=albedo*(1.-metal);
   float nv=clamp(dot(n,V),.001,1.);
   // Split sum after Karis.
@@ -204,6 +240,16 @@ const fragment=`
    light+=w*.55*F*D*vis*nl*E/max(.25,dot(n0,L));
    if(sheen>0.)light+=albedo*E*.055*pow(1.-nv,3.);
   }
+#ifdef DAY
+  if(sunLux.g>0.){
+   vec3 day=sunLux*sunOpen(vP+place+n0*.03);
+   float nl=dot(n,sunDir);
+   light+=diffuse/3.14159265*(day*(grain==7.?abs(nl):max(0.,nl))+sunFill*(.75+.25*n.z));
+   vec3 H=normalize(sunDir+V);
+   float al=max(.06,rough*rough),nh=max(0.,dot(n,H)),dd=nh*nh*(al*al-1.)+1.;
+   light+=min(vec3(4.),F*al*al/(3.14159265*dd*dd)*.25/mix(max(0.,nl)*nv+.05,1.,al))*max(0.,nl)*day;
+  }
+#endif
   gl_FragColor=vec4(light*${LUX.toFixed(8)},1.);
  }`
 // The tower's glass. The view is far enough away to be a picture by
@@ -254,20 +300,32 @@ export async function roomModel(name,renderer){
  }
  const [room,light,aim]=await Promise.all([readRoom(bytes(files[name])),image('light'),image('aim')])
  await wait()
+ // Lamps baked at a fraction of their output, so that the numbers fit.
+ const gain=room.gain||1
+ room.top*=gain;for(let i=0;i<room.sh.length;i++)room.sh[i]*=gain
  const g=new T.BufferGeometry(),add=(k,a,n,unit)=>g.setAttribute(k,new T.BufferAttribute(a,n,unit))
  g.setIndex(new T.BufferAttribute(room.index,1))
  add('position',room.position,3,true);add('normal',room.normal,3,true);add('finish',room.finish,1,false)
  add('atlas',room.atlas,2,true);add('glim',room.glim,4,true);add('aimed',room.aim,3,true)
  const table=new Float32Array(12*room.finishes.length)
- room.finishes.forEach((f,i)=>table.set([...f.rgb,f.rough,f.metal,f.scan,f.grain,f.pitch,...(f.glow||[0,0,0]),f.relief],12*i))
+ room.finishes.forEach((f,i)=>table.set([...f.rgb,f.rough,f.metal,f.scan,f.grain,f.pitch,...(f.glow||[0,0,0]).map(v=>v*gain),f.relief],12*i))
  const data=new T.DataTexture(table,3,room.finishes.length,T.RGBAFormat,T.FloatType);data.needsUpdate=true
  const scans=scanSet(renderer),none=new T.DataArrayTexture(new Uint8Array(4),1,1,1);none.needsUpdate=true
  const box=room.envs[0]
  const uniforms={table:{value:data},lightMap:{value:light},aimMap:{value:aim},mirror:{value:null},stockMaps:scans.map,stockReady:scans.ready,plain:{value:true},
   stockMean:stockMeans,stockSpec:stockLayout,top:{value:room.top},mirrorLux:{value:200},mirrorAt:{value:new T.Vector3(...box.at)},mirrorLo:{value:new T.Vector3(...box.box[0])},mirrorHi:{value:new T.Vector3(...box.box[1])},
-  grit:{value:new T.Vector3(room.door.x,room.door.y-.6,room.grit??.8)},lo:{value:new T.Vector3(...room.lo)},size:{value:room.size},body:{value:Array.from({length:4},()=>new T.Vector4())}}
- const material=new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,defines:{FINER:room.panes?2:0,STOCKS:substrates.length,FLOOR:room.finishes.findIndex(f=>f.name==='floor')},toneMapped:false})
- const mesh=new T.Mesh(g,material);mesh.frustumCulled=false;mesh.name=name
+  place:{value:new T.Vector3()},grit:{value:new T.Vector3(room.door.x,room.door.y-.6,room.grit??.8)},lo:{value:new T.Vector3(...room.lo)},size:{value:room.size},body:{value:Array.from({length:4},()=>new T.Vector4())}}
+ // The glasshouse stands in the base itself, where the Sun comes in.
+ const glassed=name==='dome'
+ if(glassed)for(const [k,value] of Object.entries({sunNear:null,sunFar:null,sunNearAt:new T.Matrix4(),sunFarAt:new T.Matrix4(),sunDir:new T.Vector3(0,0,1),sunLux:new T.Color(0),sunFill:new T.Color(0),sunEdge:new T.Vector4()}))uniforms[k]={value}
+ const defines={LAMPCAP:(900*gain).toFixed(1),FINER:room.panes?2:glassed?1:0,STOCKS:substrates.length,FLOOR:room.finishes.findIndex(f=>f.name==='floor'),...(glassed?{DAY:1}:{})}
+ const skin=side=>new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,defines,side,toneMapped:false})
+ const material=[skin(T.FrontSide)]
+ if(room.solid<room.indices){
+  g.addGroup(0,room.solid,0);g.addGroup(room.solid,room.indices-room.solid,1)
+  material.push(skin(T.DoubleSide))
+ }
+ const mesh=new T.Mesh(g,material.length>1?material:material[0]);mesh.frustumCulled=false;mesh.name=name
  const root=new T.Group();root.name='room';root.add(mesh)
  // Light in the middle of the air, first order.
  const {dims,step}=room.probes,sh=room.sh
@@ -302,7 +360,7 @@ export async function roomModel(name,renderer){
  let shot
  function reflect(scene){
   // One look round from the middle of the room, mirrors still blank.
-  shot=new T.WebGLCubeRenderTarget(room.panes?1024:256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+  shot=new T.WebGLCubeRenderTarget(room.panes?1024:glassed?512:256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   const cube=new T.CubeCamera(.05,80,shot);cube.position.set(...box.at)
   uniforms.plain.value=true;uniforms.mirror.value=null
   const xr=renderer.xr.enabled;renderer.xr.enabled=false
@@ -314,7 +372,7 @@ export async function roomModel(name,renderer){
  }
  return {room,root,mesh,uniforms,pictures,lightAt,reflect,scans,
   update(time){for(const q of pictures)if(q.live&&time>=q.next){q.next=time+q.live;drawPicture(q.canvas,q.p,time);q.texture.needsUpdate=true}},
-  dispose(){g.dispose();material.dispose();for(const t of [data,light,aim,none])t.dispose();shot?.dispose();for(const q of pictures){q.texture.dispose();q.mesh.geometry.dispose();q.mesh.material.dispose()}}}
+  dispose(){g.dispose();for(const m of material)m.dispose();for(const t of [data,light,aim,none])t.dispose();shot?.dispose();for(const q of pictures){q.texture.dispose();q.mesh.geometry.dispose();q.mesh.material.dispose()}}}
 }
 // A room with a visitor in it, drawn through the camera of the excursion.
 export function roomScene(model,host){
@@ -325,6 +383,8 @@ export function roomScene(model,host){
  camera.up.set(0,0,1)
  scene.add(model.root)
  const probe=new T.LightProbe(),key=new T.DirectionalLight(0xffffff,0);probe.intensity=1
+ // The suit takes any beam for the Sun over soil, so the lamps come from
+ // the probe alone and the beam stays dark.
  scene.add(probe,key,key.target)
  const suit=ownSuit();scene.add(suit.root)
  const grip=sleeves([[...room.grip,2]],.5,.03);scene.add(grip)
@@ -358,10 +418,7 @@ export function roomScene(model,host){
  function light(eye){
   model.lightAt([eye[0],eye[1],eye[2]-.35],s)
   const c=probe.sh.coefficients
-  for(let j=0;j<4;j++)c[j].set(s[3*j],s[3*j+1],s[3*j+2]).multiplyScalar(LUX*(j?.45:1))
-  const x=s[10],y=s[4],z=s[7],l=Math.hypot(x,y,z)||1
-  key.position.set(x/l,y/l,z/l).multiplyScalar(5).add(camera.position);key.target.position.copy(camera.position)
-  key.color.setRGB(s[0],s[1],s[2]).multiplyScalar(1/Math.max(1e-6,s[1]));key.intensity=.56*1.023*l*LUX
+  for(let j=0;j<4;j++)c[j].set(s[3*j],s[3*j+1],s[3*j+2]).multiplyScalar(LUX*(j?.92:1))
  }
  function draw(u,dt){
   const {frame}=u,w=u.walker.w,{expose,viewport,detector}=host()

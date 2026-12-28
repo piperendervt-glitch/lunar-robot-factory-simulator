@@ -16,11 +16,12 @@ import {dateBoard,dateCard,describe,drawSky,presets,shiftDate,fields,iso} from '
 import {feel} from './trial-touch.mjs'
 import {doors,nearDoor} from './trial-doors.mjs'
 import {roomModel,roomScene} from './room-view.mjs'
+import {domeRoom} from './room-dome.mjs'
 
 const smooth=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
 const spoken=walkGuide({
- ja:['左トリガーを引いている間　速く歩く','右スティック 左右　30 度ずつ向きを変える','光る手すりを握る・右トリガー・A　車に乗る、降りる','A　（車から離れている時）日よけの上げ下ろし','左 Y　眺める日（太陽、地球、星）を選ぶ','B を 2 回　終わる','右スティックを押す　案内を出す・消す'],
- en:['Hold left trigger: walk faster','Right stick, sideways: turn by 30 degrees','Grip the lit handrail, right trigger or A: board, get off','A, away from the car: sun visor','Left Y: choose the day to see','B twice: leave','Press the right stick: show or hide this']
+ ja:['左トリガーで速く　右スティックで 30 度ずつ旋回','光る手すりを握る・A　車に乗る、降りる、扉へ入る','左 Y　眺める日（太陽、地球、星）を選ぶ','手すりから離れて A で日よけ　B を 2 回で終わる','右スティックを押す　案内を出す・消す'],
+ en:['Left trigger: faster · Right stick: turn by 30 degrees','Grip a lit handrail or press A: board, get off, use a door','Left Y: choose the day to see','A away from a handrail: visor · B twice: leave','Press the right stick: show or hide this']
 })
 // With a trigger for each foot, a short tap of the right one is the hand.
 // The arrays keep their identity, or the visor would repaint each frame.
@@ -57,7 +58,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   ground??=trialGround()
   movers=trialMovers(()=>trial.frame)
   inside=pass=null;greeted.clear()
-  const floor=()=>inside?.scene?.ground||ground
+  const floor=()=>inside?.scene.ground||ground
   walk=moonWalk({support:(...a)=>floor().support(...a),solid:(...a)=>floor().solid(...a),movers:()=>inside?[]:movers()})
   trial=trialState({free:(x,y,z)=>walk.free(x,y,z)})
   leaving=time=0;first=choosing=false;change=null
@@ -68,7 +69,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  function stop(){
   active=entered=pending=vr=choosing=false
   change?.job?.return();change=null
-  pass?.job?.return();pass=inside=null
+  pass?.job?.return();inside?.scene.leave?.();pass=inside=null
   if(board)board.mesh.visible=false
   view?.display?.clear()
   warm?.return();warm=null
@@ -132,6 +133,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    if(!vr)u.helmet.lowered=1
    dialog('');hud.hidden=true
    breath?.set('auto')
+   // The controls, on a board beside the visitor until the first steps.
+   if(vr)u.helmet.guide={}
    sound.say('lock-start',japanese()?'ja':'en')
   }catch(e){
    error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
@@ -154,7 +157,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(change||pass||trial.busy||warm)return
   if(inside){flash=[D('The day can be changed outdoors.','日付は、外にいる時に変えられます。'),time+3];return}
   day=Date.parse(seenUtc());field=2;choosing=true;keys={}
-  if(vr){board=null;return}
+  if(vr){board=null;u.helmet.guide=null;return}
   drag=null;hud.hidden=false;dialog('trial');sketch()
  }
  function closeDay(){
@@ -247,7 +250,14 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  }
  function subtitle(text){
   if(!text){caption?.remove();caption=null;return}
-  if(vr)return
+  if(vr){
+   // With the sound off, the words pass over the visor a clause at a time.
+   if(volume()>0||choosing)return
+   const n=japanese()?24:46,rows=['']
+   for(const q of text.match(/[^。、.,?:]+[。、.,?:]*\s*/g)){if(rows.at(-1)&&(rows.at(-1)+q).length>n)rows.push('');rows[rows.length-1]+=q}
+   say(rows[Math.min(rows.length-1,Math.floor(sound.part*rows.length))])
+   return
+  }
   if(!caption){caption=document.createElement('output');caption.className='rideHelp trialCaption';document.body.append(caption)}
   if(caption.textContent!==text)caption.textContent=text
  }
@@ -263,10 +273,16 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  // Through a lock. The room is read, drawn once for its mirrors and its
  // programs linked, all behind the black visor and with the boots still.
  function* load(name){
-  if(rooms.has(name)){const s=rooms.get(name);yield* s.outlook(u);return s}
+  if(rooms.has(name)){const s=rooms.get(name);yield* s.outlook?s.outlook(u):s.prepare(view);return s}
   let model,failed
   roomModel(name,view.renderer).then(m=>{model=m},e=>{failed=e})
   while(!model){if(failed)throw failed;yield}
+  if(name==='dome'){
+   const s=domeRoom(model)
+   yield* s.prepare(view)
+   rooms.set(name,s)
+   return s
+  }
   const s=roomScene(model,()=>({...view.host,capture:view.capture}))
   yield* s.prepare(u)
   yield* s.outlook(u)
@@ -277,13 +293,13 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  function go(door){
   if(!door||pass)return false
   sound.event({type:'grab'})
-  pass={t:0,door,out:!!inside,job:door.room==='dome'||inside?null:load(door.room)}
+  pass={t:0,door,out:!!inside,job:inside?null:load(door.room)}
   return true
  }
  function arrive(scene){
   const {door,out}=pass
-  if(out){inside=null;walk.put(u,door.out)}
-  else{inside={door,scene};walk.put(u,scene?scene.room.door:door.in);scene?.enter()}
+  if(out){inside?.scene.leave?.();inside=null;walk.put(u,door.out)}
+  else{inside={door,scene};scene.enter(view,door.dome);walk.put(u,scene.door?.(door.dome)||scene.room.door)}
   walk.w.room=!!inside
   u.alt=-.03
   if(inside&&!greeted.has(door.room)){greeted.add(door.room);pass.line='in-'+door.room}
@@ -358,6 +374,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   flash=null
   const f=trial.frame
   if(trial.busy||pass)return ''
+  // The board of controls stands where the notice would hang.
+  if(vr&&u.helmet.guide&&trial.stage==='lock')return ''
   if(trial.stage==='lock')return f.pressure>=1?D('Cargo airlock · suits sealed, doors closed','貨物用エアロック　宇宙服の気密よし、扉は閉鎖中'):
    f.pressure>0?D('Letting the air out · ','減圧中　')+(56*f.pressure).toFixed(f.pressure<.1?1:0)+' kPa':D('Vacuum · doors opening','真空　扉が開きます')
   if(boardable())return vr?D('Grip the lit handrail, or press A, to board','光る手すりを握るか、A を押すと乗れます'):D('E: board','E で車に乗る')
@@ -471,10 +489,11 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(e.type==='arrive')sound.say(['ride-end','tour-pad-end','tour-stop-end'][e.leg],japanese()?'ja':'en')
  }
  function draw(dt){
-  if(inside?.scene)inside.scene.draw(u,dt)
+  if(inside?.scene.draw)inside.scene.draw(u,dt)
   else{
    // Under the grow lamps the eye opens as it does in any lit room.
-   view.scene.userData.printBias=inside?.8:0
+   view.scene.userData.printBias=inside?.scene.room.bias||0
+   inside?.scene.update(u,time)
    view.draw(u,dt)
   }
  }

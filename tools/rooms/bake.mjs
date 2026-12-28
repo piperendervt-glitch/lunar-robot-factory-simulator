@@ -4,7 +4,7 @@
 // plus two light maps, which encode.py turns into WebP.
 import {Worker} from 'node:worker_threads'
 import {writeFileSync,mkdirSync} from 'node:fs'
-import {gzipSync} from 'node:zlib'
+import {packed} from './pack.mjs'
 import {performance} from 'node:perf_hooks'
 import {buildTree,tracer} from './trace.mjs'
 import {stock,finishes,pictures,finishOf} from './kit.mjs'
@@ -18,17 +18,22 @@ const {hypot,floor,ceil,max,min,abs,PI}=Math
 const raw=stock(room.build)
 // Drop slivers. Read the finish back from its colour.
 let n=0
+// A leaf tells its place on the blade in the second byte of its colour.
+const code0=new Uint8Array(raw.length/18),turn0=new Uint8Array(raw.length/18);let lastCode=-1,lastRaw=-9
 const P0=new Float32Array(raw.length/2),mat0=new Uint8Array(raw.length/18),FN=new Float32Array(raw.length/6)
 for(let i=0;i<raw.length;i+=18){
+ const cd=Math.round(raw[i+4]*255),second=cd&&cd===lastCode&&lastRaw===i-18;lastCode=second?-1:cd;lastRaw=i
  const p=[0,1,2].map(k=>[raw[i+6*k],raw[i+6*k+1],raw[i+6*k+2]]),u=p[1].map((v,k)=>v-p[0][k]),v=p[2].map((q,k)=>q-p[0][k])
  const c=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],a=hypot(...c)
  if(a<1e-9)continue
  p.forEach((q,k)=>q.forEach((x,j)=>{P0[9*n+3*k+j]=x}))
  for(let k=0;k<3;k++)FN[3*n+k]=c[k]/a
+ code0[n]=cd;turn0[n]=second?1:0
  mat0[n]=finishOf(Math.round(raw[i+5]*255));n++
 }
 const P=shared(Float32Array,9*n);P.set(P0.subarray(0,9*n))
 const mat=shared(Uint8Array,n);mat.set(mat0.subarray(0,n))
+const leafy=Uint8Array.from(finishes,f=>f.two===2?1:0)
 tick(n+' triangles')
 // Corner normals, smooth below 38 degrees within one finish.
 const key=(i)=>Math.round(P[i]*5000)+','+Math.round(P[i+1]*5000)+','+Math.round(P[i+2]*5000)
@@ -38,7 +43,7 @@ const VN=new Float32Array(9*n),areaOf=t=>{const o=9*t,u=[0,1,2].map(k=>P[o+3+k]-
 const area=Float32Array.from({length:n},(_,t)=>areaOf(t))
 for(let t=0;t<n;t++)for(let k=0;k<3;k++){
  let x=0,y=0,z=0
- for(const s of corners.get(keys[3*t+k])){const d=FN[3*t]*FN[3*s]+FN[3*t+1]*FN[3*s+1]+FN[3*t+2]*FN[3*s+2];if(d>.788){const a=area[s]+1e-7;x+=a*FN[3*s];y+=a*FN[3*s+1];z+=a*FN[3*s+2]}}
+ for(const s of corners.get(keys[3*t+k])){const d=FN[3*t]*FN[3*s]+FN[3*t+1]*FN[3*s+1]+FN[3*t+2]*FN[3*s+2];if(d>(leafy[mat[t]]?-2:.788)){const a=area[s]+1e-7;x+=a*FN[3*s];y+=a*FN[3*s+1];z+=a*FN[3*s+2]}}
  const l=hypot(x,y,z)||1;VN[9*t+3*k]=x/l;VN[9*t+3*k+1]=y/l;VN[9*t+3*k+2]=z/l
 }
 // Charts: coplanar faces of one finish joined over shared edges.
@@ -57,12 +62,13 @@ const tree=buildTree(P,n),unseen=new Uint8Array(n);let dark=0
 {const {shoot,hit}=tracer({P,...tree}),dirs=Array.from({length:20},(_,k)=>{const p=(k+.5)/20,a=2*PI*k*.6180339887,r=Math.sqrt(p);return [r*Math.cos(a),r*Math.sin(a),Math.sqrt(1-p)]})
 const spots=[[.33,.33],[.04,.04],[.92,.04],[.04,.92],[.48,.48],[.04,.48],[.48,.04]]
 for(let t=0;t<n;t++){
+ if(leafy[mat[t]])continue
  const o=9*t,N=[FN[3*t],FN[3*t+1],FN[3*t+2]],U=abs(N[2])<.9?[-N[1],N[0],0]:[0,-N[2],N[1]],l=hypot(...U);for(let k=0;k<3;k++)U[k]/=l
  const V=[N[1]*U[2]-N[2]*U[1],N[2]*U[0]-N[0]*U[2],N[0]*U[1]-N[1]*U[0]];let seen=false
  for(const [u,v] of spots){
   const w=1-u-v,p=[0,1,2].map(k=>w*P[o+k]+u*P[o+3+k]+v*P[o+6+k]+N[k]*.002)
   for(const d of dirs){
-   if(shoot(...p,d[0]*U[0]+d[1]*V[0]+d[2]*N[0],d[0]*U[1]+d[1]*V[1]+d[2]*N[1],d[0]*U[2]+d[1]*V[2]+d[2]*N[2],1e3,false)&&!hit.back&&hit.t>.012){seen=true;break}
+   if(shoot(...p,d[0]*U[0]+d[1]*V[0]+d[2]*N[0],d[0]*U[1]+d[1]*V[1]+d[2]*N[1],d[0]*U[2]+d[1]*V[2]+d[2]*N[2],1e3,false)&&(!hit.back||leafy[mat[hit.i]])&&hit.t>.012){seen=true;break}
   }
   if(seen)break
  }
@@ -81,7 +87,7 @@ for(const all of charts.values()){
  let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9,a=0
  for(const s of tris){a+=area[s];for(let k=0;k<3;k++){const o=9*s+3*k,u=P[o]*U[0]+P[o+1]*U[1]+P[o+2]*U[2],v=P[o]*V[0]+P[o+1]*V[1]+P[o+2]*V[2];u0=min(u0,u);u1=max(u1,u);v0=min(v0,v);v1=max(v1,v)}}
  const long=max(u1-u0,v1-v0)
- if(long<.34||glowing[mat[t]]||a<.004){for(const s of tris)mode[s]=1;continue}
+ if(long<.34||glowing[mat[t]]||leafy[mat[t]]||a<.004){for(const s of tris)mode[s]=1;continue}
  list.push({tris,U,V,u0,v0,w:u1-u0,h:v1-v0,a})
 }
 // Skyline packing with one size for all, reduced until everything fits.
@@ -107,7 +113,7 @@ for(;;scale*=1.06){
 }
 tick(list.length+' charts at '+(scale*100).toFixed(1)+' cm')
 // Sample points. Texels first, then the corners of small faces.
-const texel=shared(Int32Array,W*W).fill(-1),pts=[],nrm=[],chartOf=[]
+const texel=shared(Int32Array,W*W).fill(-1),pts=[],nrm=[],chartOf=[],twins=[]
 const push=(p,q,c)=>{pts.push(...p);nrm.push(...q);chartOf.push(c);return chartOf.length-1}
 for(const [ci,c] of list.entries()){
  const map=(p)=>{let u=(p[0]*c.U[0]+p[1]*c.U[1]+p[2]*c.U[2]-c.u0)/c.d+1.5,v=(p[0]*c.V[0]+p[1]*c.V[1]+p[2]*c.V[2]-c.v0)/c.d+1.5;return c.turn?[c.x+v,c.y+u]:[c.x+u,c.y+v]}
@@ -149,7 +155,7 @@ for(let t=0;t<n;t++)if(mode[t]&&!unseen[t])for(let k=0;k<3;k++){
  if(i===undefined){
   // A corner touches its neighbours. Sample a little inside the face.
   const c=[0,1,2].map(j=>(P[9*t+j]+P[9*t+3+j]+P[9*t+6+j])/3),p=[0,1,2].map(j=>P[o+j]+(c[j]-P[o+j])*.12+FN[3*t+j]*.003)
-  verts.set(K,i=push(p,q,-1))
+  verts.set(K,i=push(p,q,-1));if(leafy[mat[t]])twins.push(i)
  }
  vid[3*t+k]=i
 }
@@ -184,7 +190,8 @@ for(let z=0;z<dims[2];z++)for(let y=0;y<dims[1];y++)for(let x=0;x<dims[0];x++)pr
 const np=probes.length/3
 const E=shared(Float32Array,3*count),direct=shared(Float32Array,3*count),next=shared(Float32Array,3*count),aim=shared(Float32Array,3*count),hidden=shared(Uint8Array,count)
 const counter=new Int32Array(new SharedArrayBuffer(256)),sh=shared(Float32Array,12*np),shBad=shared(Uint8Array,np)
-const data={room:name,P,S,N,count,mat,albedo,glow,lamps:new Float32Array(lampList),lampRGB:new Float32Array(lampRGB),E,direct,next,aim,hidden,uv,mode,vid,texel,W,counter,
+const twin=shared(Uint8Array,count);for(const i of twins)twin[i]=1
+const data={room:name,P,S,N,count,mat,twin,leafy,albedo,glow,lamps:new Float32Array(lampList),lampRGB:new Float32Array(lampRGB),E,direct,next,aim,hidden,uv,mode,vid,texel,W,counter,
  probes:new Float32Array(probes),sh,shBad,sizes:{probes:np},...tree}
 const crew=Array.from({length:12},()=>new Worker(new URL('./trace.mjs',import.meta.url),{workerData:data}))
 let serial=0
@@ -263,18 +270,30 @@ const lo=bx[0].map((v,k)=>min(v,...[0])-1),size=max(...[0,1,2].map(k=>bx[1][k]-l
 const lum=[];for(let i=0;i<texels;i+=7)lum.push(max(E[3*i],E[3*i+1],E[3*i+2]));lum.sort((a,b)=>a-b)
 const top=lum[floor(lum.length*.9995)]*1.05,code=v=>Math.round(255*min(1,max(0,v)/top)**(1/2.6))
 const dirOf=i=>{const e=max(1e-6,direct[3*i+1]+next[3*i+1]),l=hypot(aim[3*i],aim[3*i+1],aim[3*i+2])||1,k=min(1,l/e);return [0,1,2].map(j=>Math.round(127.5+127.5*k*aim[3*i+j]/l))}
-let drawn=0
-for(let t=0;t<n;t++)if(!unseen[t])for(let k=0;k<3;k++){
+// Leaves last: they are drawn from both sides. Their corners carry the
+// place on the blade, across (.5 is the rib) and along.
+let drawn=0,solid=0
+for(const leaves of [0,1]){
+if(leaves)solid=drawn
+for(let t=0;t<n;t++)if(!unseen[t]&&leafy[mat[t]]===leaves)for(let k=0;k<3;k++){
  const o=9*t+3*k,p=[0,1,2].map(j=>Math.round((P[o+j]-lo[j])/size*65535)),q=[0,1,2].map(j=>Math.round(VN[o+j]*127))
  let l
- if(mode[t]){const i=vid[3*t+k];l=[0,0,code(E[3*i]),code(E[3*i+1]),code(E[3*i+2]),255,...dirOf(i)]}
+ if(mode[t]){
+  const i=vid[3*t+k];let u=0,v=0
+  if(leaves&&code0[t]){
+   // Corners a, b, c then a, c, d of one piece between rib and edge.
+   const c=code0[t]-1,half=c&1,seg=c>>1&15,of=(c>>5)+1,j=turn0[t]?[0,2,3][k]:k,far=j===1||j===2?1:0,low=j>1?1:0
+   v=Math.round(65535*(seg+far)/of);u=Math.round(65535*(half?low?1:.5:low?.5:0))
+  }
+  l=[u,v,code(E[3*i]),code(E[3*i+1]),code(E[3*i+2]),255,...dirOf(i)]}
  else l=[Math.round(uv[6*t+2*k]/W*65535),Math.round(uv[6*t+2*k+1]/W*65535),0,0,0,0,127,127,127]
  const row=[...p,...q,mat[t],...l],K=row.join()
  let i=unique.get(K);if(i===undefined){unique.set(K,i=out.length);out.push(row)}
  index[drawn++]=i
 }
-const nv=out.length,buf=[],head={name,vertices:nv,indices:drawn,lo,size,top,texture:W,finishes,pictures,bounds:bx,probes:{dims,step},walk:{x0,y0,nx,ny,cell,levels:levels.map(L=>L.z)},...room.data}
-const add=(k,a)=>{const b=Buffer.from(a.buffer,a.byteOffset,a.byteLength);head[k]=[buf.reduce((s,v)=>s+v.length,0),a.length];buf.push(b,Buffer.alloc((4-b.length%4)%4))}
+}
+const nv=out.length,head={name,vertices:nv,indices:drawn,solid,lo,size,top,texture:W,finishes,pictures,bounds:bx,probes:{dims,step},walk:{x0,y0,nx,ny,cell,levels:levels.map(L=>L.z)},...room.data}
+const arrays={},add=(k,a)=>{arrays[k]=a}
 add('index',index.subarray(0,drawn))
 add('position',Uint16Array.from({length:3*nv},(_,i)=>out[floor(i/3)][i%3]))
 add('normal',Int8Array.from({length:3*nv},(_,i)=>out[floor(i/3)][3+i%3]))
@@ -284,8 +303,7 @@ add('glim',Uint8Array.from({length:4*nv},(_,i)=>out[i>>2][9+(i&3)]))
 add('aim',Uint8Array.from({length:3*nv},(_,i)=>out[floor(i/3)][13+i%3]))
 add('sh',Float32Array.from(sh))
 walk.forEach((f,i)=>add('floor'+i,f))
-const text=Buffer.from(JSON.stringify(head)),pad=Buffer.alloc((4-text.length%4)%4,32),first=Buffer.alloc(4);first.writeUInt32LE(text.length+pad.length)
-const z=gzipSync(Buffer.concat([first,text,pad,...buf]),{level:9})
+const z=packed(head,arrays)
 mkdirSync('src/rooms',{recursive:true});writeFileSync('src/rooms/'+name+'.bin',z)
 const img=Buffer.alloc(W*W*3),dir=Buffer.alloc(W*W*3,127)
 for(let i=0;i<W*W;i++){const j=texel[i];if(j<0)continue;const d=dirOf(j);for(let k=0;k<3;k++){img[3*i+k]=code(E[3*j+k]);dir[3*i+k]=d[k]}}

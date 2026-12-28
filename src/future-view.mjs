@@ -45,6 +45,7 @@ import {fixedLayout} from './future-batches.mjs'
 import {shells} from './future-shell.mjs'
 import {terraceBuildings} from './future-retaining.mjs'
 import {growingHouses} from './future-dome.mjs'
+import {lightVisitor} from './room-dome.mjs'
 import {machines} from './future-machines.mjs'
 import {ports} from './future-ports.mjs'
 import {field} from './future-field.mjs'
@@ -404,10 +405,11 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  // of it exists until somebody walks, so the film of the ride is unchanged.
  const withWearer=wearerMap(renderer)
  let guest,worn=null
+ const warmed=root=>root.traverse(o=>{for(const m of [o.material].flat())lightVisitor(m)})
  function adopt(){
   // Fittings made on first use get this scene's light like all others.
   for(const o of scene.children)if(!guest.known.has(o)){
-   guest.known.add(o);o.userData.worn=true
+   guest.known.add(o);o.userData.worn=true;warmed(o)
    o.traverse(q=>{if(q.isMesh&&q.material?.lights)finish(q)})
   }
  }
@@ -417,6 +419,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   scene.add(guest.root,guest.doors.root)
   auto.root.add(guest.grips.root)
   adopt()
+  warmed(guest.root)
  }
  function walk(u,dt){
   if(!u.walker){worn=null;guest?.wear(null);if(guest)guest.grips.root.visible=guest.doors.root.visible=false;return}

@@ -75,7 +75,7 @@ export function tracer({P,ids,box,link}){
  return {shoot,hit}
 }
 if(!isMainThread&&workerData?.room){
- const d=workerData,{shoot,hit}=tracer(d),{P,S,N,count,mat,albedo,glow,lamps,E,direct,aim,uv,mode,vid,W,counter,sizes}=d
+ const d=workerData,{shoot,hit}=tracer(d),{P,S,N,count,mat,albedo,glow,twin,leafy,lamps,E,direct,aim,uv,mode,vid,W,counter,sizes}=d
  // S: sample points (pos) N: normals. E: light at each sample (rgb).
  let s0=1
  const rand=()=>{s0^=s0<<13;s0^=s0>>>17;s0^=s0<<5;return (s0>>>0)/4294967296}
@@ -90,8 +90,11 @@ if(!isMainThread&&workerData?.room){
  }
  const tmp=[0,0,0]
  function lampLight(i){
-  const o=3*i,x=S[o],y=S[o+1],z=S[o+2],nx=N[o],ny=N[o+1],nz=N[o+2]
+  const o=3*i
   let r=0,g=0,b=0,ax=0,ay=0,az=0
+  // A leaf sends on half of what it takes in, from either side.
+  for(let way=1;way>=(twin[i]?-1:1);way-=2){
+  const nx=way*N[o],ny=way*N[o+1],nz=way*N[o+2],step=way<0?.006:0,x=S[o]+step*nx,y=S[o+1]+step*ny,z=S[o+2]+step*nz
   for(let l=0;l<lamps.length;l+=16){
    const cx=lamps[l],cy=lamps[l+1],cz=lamps[l+2],lx=lamps[l+9],ly=lamps[l+10],lz=lamps[l+11],area=lamps[l+12],half=lamps[l+13]
    const X=cx-x,Y=cy-y,Z=cz-z,rr=X*X+Y*Y+Z*Z,reach=half+1e-3
@@ -117,10 +120,14 @@ if(!isMainThread&&workerData?.room){
     ax+=w*dx;ay+=w*dy;az+=w*dz
    }
   }
+  }
   direct[o]=r;direct[o+1]=g;direct[o+2]=b;aim[o]=ax;aim[o+1]=ay;aim[o+2]=az
  }
  function gather(i,rays,store,last){
-  const o=3*i,x=S[o],y=S[o+1],z=S[o+2],nx=N[o],ny=N[o+1],nz=N[o+2]
+  const o=3*i
+  store[o]=store[o+1]=store[o+2]=0
+  for(let way=1;way>=(twin[i]?-1:1);way-=2){
+  const nx=way*N[o],ny=way*N[o+1],nz=way*N[o+2],step=way<0?.006:0,x=S[o]+step*nx,y=S[o+1]+step*ny,z=S[o+2]+step*nz
   const s=nz>=0?1:-1,a=-1/(s+nz),bb=nx*ny*a,tx=1+s*nx*nx*a,ty=s*bb,tz=-s*nx,ux=bb,uy=s+ny*ny*a,uz=-ny
   let r=0,g=0,b=0,back=0,ax=0,ay=0,az=0
   const j0=rand(),j1=rand()
@@ -129,7 +136,7 @@ if(!isMainThread&&workerData?.room){
    const dx=c*tx+e*ux+h*nx,dy=c*ty+e*uy+h*ny,dz=c*tz+e*uz+h*nz
    if(!shoot(x,y,z,dx,dy,dz,1e3,false))continue
    const t=hit.i
-   if(hit.back){back++;continue}
+   if(hit.back&&!leafy[mat[t]]){back++;continue}
    const m=3*mat[t]
    if(glow[m]+glow[m+1]+glow[m+2]>0)continue
    light(t,hit.u,hit.v,tmp)
@@ -138,8 +145,9 @@ if(!isMainThread&&workerData?.room){
    if(last){ax+=eg*dx;ay+=eg*dy;az+=eg*dz}
   }
   const n=max(1,rays-back)
-  store[o]=r/n;store[o+1]=g/n;store[o+2]=b/n
+  store[o]+=r/n;store[o+1]+=g/n;store[o+2]+=b/n
   if(last){aim[o]+=ax/n;aim[o+1]+=ay/n;aim[o+2]+=az/n;d.hidden[i]=back>rays*.45?1:0}
+  }
  }
  const TAU=2*PI
  function probe(i){
@@ -148,7 +156,7 @@ if(!isMainThread&&workerData?.room){
   for(let k=0;k<R;k++){
    const h=1-2*(k+.5)/R,r=sqrt(1-h*h),a=TAU*k*gold,dx=r*cos(a),dy=r*sin(a),dz=h
    if(!shoot(x,y,z,dx,dy,dz,1e3,false))continue
-   if(hit.back){back++;continue}
+   if(hit.back&&!leafy[mat[hit.i]]){back++;continue}
    const m=3*mat[hit.i];let v=[0,0,0]
    if(glow[m]+glow[m+1]+glow[m+2]>0)v=[glow[m],glow[m+1],glow[m+2]].map(e=>min(e,60000))
    else{light(hit.i,hit.u,hit.v,tmp);v=tmp.map((e,j)=>e*albedo[m+j]/PI)}
