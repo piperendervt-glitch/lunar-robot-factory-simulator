@@ -50,7 +50,7 @@ aim = """([i,key])=>{
 def run(page, folder):
     page.locator('[data-debug=start]').click()
     page.locator('[data-debug=vr]').click()
-    page.wait_for_function("()=>!!fakeHeadset.step&&!document.querySelector('#viewPreparing:not([hidden])')")
+    page.wait_for_function("()=>!!fakeHeadset.step&&!document.querySelector('#loading:not([hidden])')")
     page.evaluate('''()=>{
       const S=fakeHeadset
       S.hands()

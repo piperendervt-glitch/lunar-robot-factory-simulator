@@ -1,5 +1,6 @@
 // Renderer. Draws the simulation state and decides nothing. Light comes from where the world layer
 // puts the Sun, Earth and stars. The sky has no atmospheric glow.
+import {made} from './loading.mjs'
 import * as T from 'three'
 import {futureView} from './future-view.mjs'
 import {seenUtc} from './future-date.mjs'
@@ -2400,8 +2401,10 @@ export function view(canvas){
  // fully constructed cache entries, which the regular draw can reuse.
  function* models(w){
   yardDecks(w)
-  for(const c of everyCell(w))if(!frames.has(c.id)){frameMesh(w,c);yield}
-  for(const c of everyCell(w))if(c.k&&!equipment.has(c.id)){installPart(equipment,d=>seatOf(w,d),c,true);yield}
+  const all=[...everyCell(w)].length
+  let n=0
+  for(const c of everyCell(w))if(++n&&!frames.has(c.id)){frameMesh(w,c);made('build',n,2*all);yield}
+  for(const c of everyCell(w))if(++n&&c.k&&!equipment.has(c.id)){installPart(equipment,d=>seatOf(w,d),c,true);made('build',n,2*all);yield}
   for(const [k,x] of Object.entries(sockets))if(!bays[k]&&w.equipment[k]){
    bays[k]=socket(k,x)
    yield
@@ -2458,6 +2461,7 @@ export function view(canvas){
   if(worn&&!u.graphics.rayTracing){yield* prepareHeadset(w,u);return}
   const rays=w&&u.graphics?.rayTracing?detector.rays:null
   if(rays)yield* rays.known()
+  made('build',1,1)
   const job=prepareView(renderer)
   prepare=job.collect
   if(rays)rays.state.preparing=true
@@ -2469,9 +2473,10 @@ export function view(canvas){
   if(u.graphics?.photoFinish||weather)yield* prepareMaps()
   const cold=yield* job.submit(u.graphics?.photoFinish||weather?prepareSurfaces:null)
   // The trees were being built in the worker meanwhile.
-  if(rays){yield* rays.finish(scene);rays.state.admitted=rays.state.ready}
+  if(rays){made('rays');yield* rays.finish(scene);rays.state.admitted=rays.state.ready}
   if(u.helmet?.headset&&(!u.graphics.rayTracing||rays?.state.ready))yield* prepareHeadset(w,u)
   if(!cold||remoteActive||u.helmet||renderer.xr.isPresenting)return
+  made('draw')
   // The driver can still specialize programs on their first draw.
   // Exercise the real linear passes without replacing the canvas or
   // metering a partial image. Release the fence even on cancellation.

@@ -115,7 +115,7 @@ with sync_playwright() as sw:
     # Looking 1.2 rad to the side in the room: the view must begin straight ahead.
     page.evaluate("()=>{fakeHeadset.pose=()=>({yaw:1.2,pitch:-.05,x:.4,y:1.2,z:-.3})}")
     page.evaluate("()=>document.querySelector('[data-key=\"vrDemo:enter\"]').click()")
-    page.wait_for_function("()=>!!fakeHeadset.step&&!document.querySelector('#viewPreparing:not([hidden])')")
+    page.wait_for_function("()=>!!fakeHeadset.step&&!document.querySelector('#loading:not([hidden])')")
     page.evaluate(PADS)
 
     def picture(name):

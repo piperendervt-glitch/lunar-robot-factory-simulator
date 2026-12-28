@@ -197,6 +197,7 @@ import {loadWalk,chooseWalk,walkOptions,modeName} from './vr-options.mjs'
 import {excursionDesk} from './future-ui.mjs'
 import {trialDesk} from './trial-desk.mjs'
 import {debugMode} from './debug-mode.mjs'
+import {loadingScreen,made,painted} from './loading.mjs'
 import {suitBreath,breathModes,breathHint} from './breath.mjs'
 import {clearAzimuth} from './clear-view.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
@@ -281,6 +282,7 @@ function vrPicture(k){
 // it does not respond, and the wearer sees nothing. Link them a few at a time,
 // with a sign in the headset meanwhile. The clock of the base stands still.
 let headsetSign=null
+const inHeadset=()=>D('The headset shows this wait too. Please keep it on.','ヘッドセットの中にも同じ表示が出ます。かぶったままお待ちください。')
 async function enterHeadset(){
  const suit=u.helmet
  if(suit&&!suit.headset){suit.headset=true;queueGraphics()}
@@ -289,7 +291,8 @@ async function enterHeadset(){
  // What is left of the flat view can wait.
  if(!u.graphics.rayTracing){preparingGraphics.return();preparingGraphics=prepareFrames()}
  const sign=headsetSign=waitingRoom(stage.iconRenderer,D('Spacewalk','月面を歩く'),D('Preparing the base','基地を準備しています'),
-  D('The first time takes longer. Please keep the headset on.','初めての時は少し長くかかります。そのままお待ちください'))
+  D('The first time takes longer. Please keep the headset on.','初めての時は少し長くかかります。そのままお待ちください'),loading.words,()=>loading.part)
+ loading.open(D('Walk on the Moon','月面を歩く'),{hint:inHeadset()})
  try{
   // By the clock, not by the headset's pictures: it sends none while it lies
   // on the table.
@@ -313,7 +316,7 @@ function startVRDemo(){
 }
 async function vrDemoAction(k){
  if(!vrDemo||!u.helmet)return
- if(k==='flat'){vrDemo.begun=true;return dialog('')}
+ if(k==='flat'){vrDemo.begun=true;if(preparingGraphics)waitFor=D('Outside in the spacesuit','宇宙服で外へ');return dialog('')}
  if(k!=='enter'){
   vrPicture(k);dialog('vrDemo')
   return
@@ -439,6 +442,7 @@ function flightSubmitted(){
  if(line)control.present(line)
 }
 function beginSurface(){
+ const landed=atGoal
  clean(false);atGoal=preparingFlight=false;caption=undefined
  sound.stop();breath.close()
  setFlight(PRELUDE,9)
@@ -453,6 +457,9 @@ function beginSurface(){
  u.first=u.mouseHelp=true
  dialog('')
  readout()
+ // Landing skipped: nothing of the place itself has been drawn yet.
+ if(!landed&&!manual&&!entering)loading.open(entering=D('The landing site','着陸地点'))
+ queueGraphics()
 }
 if(manual)setFlight(0)
 function resume(){
@@ -471,7 +478,7 @@ function resume(){
  stage.rays?.renew()
  // A developed yard has many visible material variants, even on High.
  // Submit them together before the first frame waits on any one link.
- if(usesPhoto(u.graphics)||w.heavy?.length||w.park?.units.length||w.landers.length)queueGraphics()
+ queueGraphics()
  refreshDisplay()
  control.observe(w)
  // Only a local mission may restore a live camera. The last received
@@ -694,7 +701,7 @@ H.insertAdjacentHTML('beforeend',`<div id="pilots" hidden>
  </div>
  <div id="pilButtons" class="panel"></div>
 </div><div id="earthReadout" hidden></div>`)
-H.insertAdjacentHTML('beforeend','<output id="frameStats" hidden></output><output id="graphicsAlert" hidden></output><output id="viewPreparing" hidden></output><aside id="transmission" role="status" hidden></aside><aside id="call" aria-live="polite" hidden></aside>')
+H.insertAdjacentHTML('beforeend','<output id="frameStats" hidden></output><output id="graphicsAlert" hidden></output><aside id="transmission" role="status" hidden></aside><aside id="call" aria-live="polite" hidden></aside>')
 explain(H,{read,write,language:()=>ja})
 let stage,slow=false,lastDraw=0
 try{
@@ -708,9 +715,10 @@ try{
  surface.replaceWith(replacement)
  stage=mapView(replacement)
 }
-const tourDesk=excursionDesk(widget(),stage,H,dialog,home,()=>u.graphics)
+const loading=loadingScreen((a,b)=>D(a,b))
+const tourDesk=excursionDesk(widget(),stage,H,dialog,home,()=>u.graphics,loading)
 // The same scene on foot. Only one of the two is ever open.
-const visitDesk=trialDesk(widget(),stage,H,dialog,home,()=>u.graphics,{breath,volume:()=>sound.levels.effects,footstep:()=>sound.footstep()})
+const visitDesk=trialDesk(widget(),stage,H,dialog,home,()=>u.graphics,{breath,volume:()=>sound.levels.effects,footstep:()=>sound.footstep(),loading})
 const openDesk=()=>tourDesk.active?tourDesk:visitDesk.active?visitDesk:null
 const productImages=installIcons(H,stage.iconRenderer,stage.iconHeap),hideProduct=catalogInput(H)
 function graphicsReason(){
@@ -720,32 +728,62 @@ function graphicsReason(){
 }
 const usesPhoto=g=>g&&photoOptions.some(key=>g[key])
 let preparingGraphics,homeSamples=0
-function preparationMessage(){
- const label=$('gPreparing')||$('viewPreparing')
- $('viewPreparing').hidden=true
- label.hidden=!preparingGraphics
- label.textContent=!preparingGraphics?'':usesPhoto(u.graphics)?
-  D('Preparing the photoreal view','写実の表示を準備しています'):D('Preparing the base view','基地の表示を準備しています')
+// The wait that covers the display: the name of the place that is entered.
+let entering='',waitFor=''
+const picturing=()=>usesPhoto(u.graphics)?D('Preparing the photoreal view','写実の表示を準備しています'):D('Preparing the base view','基地の表示を準備しています')
+function preparationMessage(title=waitFor){
+ waitFor=preparingGraphics?title:''
+ const label=$('gPreparing')
+ if(label){label.hidden=!preparingGraphics;label.textContent=preparingGraphics?picturing():''}
+ if(entering||openDesk()||manual)return
+ // The graphics window tells it in its own place.
+ if(!preparingGraphics||label||stage.xr)loading.close()
+ else if(!w||modal==='vrDemo')loading.open('',{corner:true})
+ else if(title)loading.open(title,{over:true})
+ // Another quality can still be chosen, which ends this one.
+ else loading.open(picturing(),{over:true,back:()=>dialog('graphics'),way:D('Graphics settings','画質の設定を開く')})
 }
-function queueGraphics(){
+// Into another place, behind the screen that says so. fn blocks the page for
+// a moment, so the screen has to reach the display first.
+async function enter(title,fn,look){
+ if(manual)return fn()
+ if(entering)return
+ entering=title;loading.open(title,look)
+ await painted()
+ try{await fn()}
+ catch(e){entering='';loading.close();throw e}
+ if(!w)arrived()
+}
+function arrived(){
+ if(!entering||preparingGraphics||preparingFlight)return
+ entering='';loading.close()
+ then=performance.now()
+}
+// Nothing happens at the base while nobody can see it.
+const covered=()=>loading.shown&&!$('home')
+function queueGraphics(title=''){
  // A new request replaces the old poller. Only the animation loop can
  // commit a frame, so a cancelled request can never restore its preset.
  if(manual||!w&&!$('home')||stage.fallback||stage.xr)return
  preparingGraphics?.return()
  preparingGraphics=prepareFrames()
- preparationMessage()
+ preparationMessage(title)
 }
 function* prepareFrames(){
+ made('read')
  // Even without KHR, give the status a full paint before a blocking draw.
  yield
  if(w)yield* drawFrame(0,true)
  else yield* stage.prepareGraphics(homePreview??=init(),homeView())
 }
+// What costs new programs or models. The rest changes at once.
+const looks=({stats,scale,cap,adaptive,...g})=>JSON.stringify(g)
 function applyGraphics(g,persist=true){
  pacer.reset()
  if(stage.fallback)g={...preset('low'),stats:g.stats}
- if(preparingGraphics||usesPhoto(g)||usesPhoto(u.graphics))queueGraphics()
+ const anew=preparingGraphics||usesPhoto(g)||usesPhoto(u.graphics)||w&&u.graphics&&looks(g)!==looks(u.graphics)
  u.graphics=g;u.renderScale=g.scale;u.lite=g.shadow===0
+ if(anew)queueGraphics()
  productImages?.quality(g)
  $('frameStats').hidden=!g.stats
  $('graphicsAlert').textContent=graphicsReason()
@@ -2466,7 +2504,7 @@ async function leaveMission(action,discard=false){
    return
   }
   loaded=slot
-  resume()
+  enter(D('Your base','保存した基地'),resume)
   return
  }
  if(!discard&&!saveFromMenu())return
@@ -2481,6 +2519,7 @@ async function leaveMission(action,discard=false){
  if(exited)window.close()
 }
 function home(cold=false){
+ entering=''
  if(world){resetConsole();loaded=readSlot()}
  else dialog('')
  $('planner')?.remove()
@@ -2497,6 +2536,7 @@ function home(cold=false){
  const preparing=cold===true&&!manual&&!stage.fallback
  if(preparing)queueGraphics()
  else drawHome()
+ if(!preparing)loading.close(manual)
  // The title shows the ship of a new mission. What is prepared for it here
  // also serves the landing, which follows without a pause.
  if(!preparing&&u.graphics.rayTracing)queueGraphics()
@@ -2509,6 +2549,8 @@ function drawHome(){
  stage.draw(homePreview,homeView(),0)
 }
 window.addEventListener('resize',()=>{homeSamples=Math.max(homeSamples,stage.rays?.admitted?60:0);requestAnimationFrame(drawHome)})
+const places={moonwalk:['Walk on the Moon','月面を歩く'],workshop:['Seed factories','工場を増やしてみる'],advanced:['A developed base','発展した基地'],
+ ready:['Ready for Ryugu','送り出しの準備が整った基地'],arrival:['Above Ryugu','リュウグウの上空'],direct:['Above Ryugu','リュウグウの上空']}
 async function launch(plan){
  const trial=trials.some(a=>a.id===plan?.baseStart)
  if(loaded.world&&!trial){pendingLaunch=plan;dialog('replace');return}
@@ -2516,24 +2558,36 @@ async function launch(plan){
   const screen=$('home')
   if(!screen||screen.inert)return
   screen.inert=true
+  if(!manual){
+   entering=D(...places[plan.baseStart]||places.advanced)
+   loading.open(entering)
+   await painted()
+  }
   try{
    const base=await startWorld(plan.baseStart)
-   if(screen!==$('home'))return
+   if(screen!==$('home')){entering='';loading.close();return}
    loaded={source:SAVE_VERSION,world:base}
    resume()
    paused=true
    trialRun=trial
    save()
-   if(plan.baseStart==='moonwalk'){paused=false;startVRDemo()}
+   // The card can be read while the base is still being made behind it.
+   if(plan.baseStart==='moonwalk'){paused=false;startVRDemo();entering='';preparationMessage()}
    else if(trial){u.first='seed';introduce('guide-seed')}
    readout()
    if(base.ryuguReport)dispatch('ryugu')
   }catch(error){
    screen.inert=false
+   entering='';loading.close()
    screen.querySelector('small').textContent=D('Unable to read the saved base.','基地の保存を読み込めません。')
    console.error(error)
   }
   return
+ }
+ if(!manual){
+  if(entering)return
+  loading.open(entering=D('The first landing','最初の着陸'))
+  await painted()
  }
  resetConsole()
  sound.start()
@@ -2856,10 +2910,11 @@ function residentAction(cmd,k,index){
     action:key=>dispatch('suit:'+(key==='part'?(world.crew.eva?.part?'replace':'pickup'):key))}})
   breath.set(read('breath','auto'))
   refreshDisplay()
+  if(!stage.xr)queueGraphics(D('Outside in the spacesuit','宇宙服で外へ'))
   // With a headset connected, get its picture ready before it is put on.
   const suit=u.helmet
   navigator.xr?.isSessionSupported?.('immersive-vr').then(ready=>{
-   if(ready&&u.helmet===suit){suit.headset=true;queueGraphics()}
+   if(ready&&u.helmet===suit){suit.headset=true;queueGraphics(D('Outside in the spacesuit','宇宙服で外へ'))}
   }).catch(()=>{})
   return
  }
@@ -3023,7 +3078,7 @@ function carryOut(key){
   shortOpening=!shortOpening;write('shortOpening',shortOpening)
   return dialog(modal)
  }
- if(key==='resume')return resume()
+ if(key==='resume')return loaded.world&&enter(D('Your base','保存した基地'),resume)
  if(key==='luna')return dialog('luna')
  if(key==='liftoff')return launch()
  if(key.startsWith('startBase:'))return launch({baseStart:key.split(':')[1]})
@@ -4785,7 +4840,7 @@ function advance(ticks=1,deadline=Infinity){
 }
 function play(dt,sync=false){
  if(developer?.held)return
- if(paused||held()||inFlight()||document.hidden&&!stage.xr||dt<=0)return
+ if(paused||held()||inFlight()||covered()||document.hidden&&!stage.xr||dt<=0)return
  // A pilot session keeps the receive buffer on this thread. Do not
  // structured-clone multiple frames per eye or lose a hand sample.
  if(world.teleop.active||u.helmet)sync=true
@@ -4837,6 +4892,7 @@ function play(dt,sync=false){
 // worker, and drawFrame() shows the latest world that came back.
 function loop(now,frame){
  developer?.watch()
+ loading.tick()
  watchVRDemo()
  // A headset that was laid down sends no frames. Do not make up for them.
  const dt=Math.min(stage.xr?.25:Infinity,Math.max(0,(now-then)/1000));then=now
@@ -4870,7 +4926,7 @@ function loop(now,frame){
   return
  }
  if(stage.xr&&u.helmet)sampleWalk(u,w,frame,stage.xrSpace,now)
- if(u.intro<9&&!document.hidden&&!modal&&!preparingFlight){
+ if(u.intro<9&&!document.hidden&&!modal&&!preparingFlight&&!covered()){
   // A shader compile or a restored tab must not skip an entire shot.
   showFilm(filmTime+Math.min(dt,.25))
  }
@@ -4900,15 +4956,18 @@ function loop(now,frame){
    lastDraw=now
    preparingGraphics=null
    preparationMessage()
+   arrived()
   }
  }else if(stage.xr||!document.hidden&&pacer.tick(now,u.graphics,display,canMeasure(now))){
   drawFrame(Math.min(.22,Math.max(0,(now-lastDraw)/1000)))
   if(stage.xr&&u.helmet?.stickWalking&&u.helmet.gait&&u.helmet.tracking.lastPose?.landings.length)sound.footstep()
   lastDraw=now
+  arrived()
   if(preparingFlight&&!modal){
    // Three creates the launch models and GPU programs on the first draw.
    // Count down only after that frame has actually been submitted.
    preparingFlight=false
+   arrived()
    then=performance.now()
    sound.set('flight')
   }
@@ -4954,7 +5013,7 @@ if(__QA__){
   future:tourDesk,trial:visitDesk,get waiting(){return !!headsetSign},get worker(){return simulation.active},get busy(){return simulation.busy},
   frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get shown(){return shown},get speed(){return speed},get call(){return {...guideContext(),reason:lost.offered,offer:room.offer}}}
 }
-readout();if(!w){home(true);photosReady.then(drawHome)}
+readout();if(!w){home(true);photosReady.then(drawHome)}else loading.close(true)
 // The VR launcher opens the page at the trial itself.
 if(!w&&location.hash==='#moonwalk')photosReady.then(()=>{if($('home'))launch({baseStart:'moonwalk'})})
 if(!w&&location.hash==='#visit')photosReady.then(()=>{if($('home'))dispatch('trial')})

@@ -991,6 +991,7 @@ export function sensor(renderer){
    }
   }finally{renderer.setRenderTarget(old)}
   while(programs.some(p=>p?.program&&!p.isReady()))yield
+  for(const p of programs)if(p?.program)p.getUniforms()
  }
  return {draw,prime,link,configure:indirect.configure,rays:indirect.rays,hdr}
 }

@@ -11,11 +11,15 @@ function sign(lines){
  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
  return new T.Mesh(new T.PlaneGeometry(1.5,.44),new T.MeshBasicMaterial({map,transparent:true,toneMapped:false}))
 }
-export function waitingRoom(renderer,title,text,hint,status=()=>''){
+// part: how much is ready, 0 to 1.
+export function waitingRoom(renderer,title,text,hint,status=()=>'',part){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.1,20),hung=new T.Group()
  const lamp=new T.Mesh(new T.CircleGeometry(.022,32),new T.MeshBasicMaterial({color:0xffb547,toneMapped:false}))
  const words=sign([[title,46,60,'#8fa3ad'],[text,64,160,'#e8edf0'],[hint,36,248,'#8fa3ad']])
- lamp.position.set(0,.31,0);hung.add(words,lamp);scene.add(hung);scene.background=new T.Color(0)
+ const strip=(w,colour,z)=>new T.Mesh(new T.PlaneGeometry(w,.012),new T.MeshBasicMaterial({color:colour,toneMapped:false}))
+ const rail=strip(1,0x2a3238,0),bar=strip(1,0xffb547,.001)
+ rail.position.y=bar.position.y=-.27;bar.position.z=.002;rail.visible=bar.visible=!!part
+ lamp.position.set(0,.31,0);hung.add(words,lamp,rail,bar);scene.add(hung);scene.background=new T.Color(0)
  let placed=false,line='',below=null
  const free=o=>{o.geometry.dispose();o.material.map?.dispose();o.material.dispose()}
  return {
@@ -34,6 +38,7 @@ export function waitingRoom(renderer,title,text,hint,status=()=>''){
     line=said
     if(line){below=sign([[line,42,60,'#ffb547']]);below.position.set(0,-.36,0);hung.add(below)}
    }
+   if(part){const p=Math.max(.01,part());bar.scale.x=p;bar.position.x=(p-1)/2}
    lamp.material.color.set(0xffb547).multiplyScalar(.35+.65*(.5-.5*Math.cos(now*.0026))**2)
    // The headset's own picture is the target when a frame begins.
    const clear=renderer.autoClear
@@ -41,6 +46,6 @@ export function waitingRoom(renderer,title,text,hint,status=()=>''){
    renderer.render(scene,camera)
    renderer.autoClear=clear
   },
-  dispose(){for(const m of [words,lamp,below])if(m)free(m)}
+  dispose(){for(const m of [words,lamp,rail,bar,below])if(m)free(m)}
  }
 }

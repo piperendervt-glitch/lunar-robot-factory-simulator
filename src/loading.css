@@ -1,0 +1,39 @@
+/* The wait. Only transform and opacity move here: the browser can go on
+   moving those while the page is busy. */
+#loading{position:fixed;inset:0;z-index:60;overflow:hidden;background:#05070a;color:var(--w);display:grid;align-items:end;
+ padding:clamp(20px,5vw,96px);opacity:1;transition:opacity .3s}
+#loading.done{opacity:0;pointer-events:none}
+#loading .view{position:absolute;inset:-3%;background:center/cover no-repeat;animation:loadingDrift 60s linear infinite alternate}
+#loading.base .view{background-image:url(load-base.webp)}
+#loading.visit .view{background-image:url(load-visit.webp)}
+#loading .view:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#05070af0 4%,#05070a99 34%,transparent 66%)}
+@keyframes loadingDrift{to{transform:scale(1.06) translate(-1%,.6%)}}
+#loading article{position:relative;width:min(620px,100%);display:grid;gap:10px;text-shadow:0 1px 4px #000}
+#loading h2{font-size:clamp(24px,2.7vw,46px);line-height:1.25;font-weight:900}
+#loading p{font-size:clamp(14px,1.1vw,18px);line-height:1.6}
+#loading .bar{position:relative;height:6px;overflow:hidden;background:#ffffff2e;border-radius:3px}
+#loading .bar i{position:absolute;inset:0;background:var(--gold);transform:scaleX(.02);transform-origin:0 50%;transition:transform .5s ease-out}
+#loading .bar:after{content:"";position:absolute;inset:0;width:30%;background:linear-gradient(90deg,transparent,#fff9,transparent);animation:loadingSweep 1.7s linear infinite}
+@keyframes loadingSweep{from{transform:translateX(-110%)}to{transform:translateX(440%)}}
+#loading .spread{align-items:baseline;gap:16px}
+#loading .time{flex:none;font-family:var(--mono);font-size:14px;color:var(--p);font-variant-numeric:tabular-nums}
+#loading .hint{color:var(--p);font-size:clamp(13px,1vw,16px)}
+#loading .hint:empty{display:none}
+#loading button{justify-self:start;margin-top:8px;background:#1b2229e0}
+/* The picture that stands still shows through. It comes a moment late, so
+   that a short wait does not flicker. */
+#loading.over{background:#05070ab8;align-items:center;justify-items:center;animation:loadingLate .2s .3s both}
+/* What is being said stays readable. */
+#loading.over~.trialCaption{z-index:61}
+#loading.over .view{display:none}
+@keyframes loadingLate{from{opacity:0}}
+#loading.over.done{animation:none}
+/* The title stays in use while its picture is being made. */
+#loading.corner{inset:auto var(--edge) var(--edge) auto;width:min(340px,80vw);padding:14px 16px;background:var(--b);border-left:3px solid var(--gold);
+ pointer-events:none;animation:loadingLate .2s .3s both}
+#loading.corner .view,#loading.corner h2,#loading.corner .cap{display:none}
+#loading.corner.done{animation:none}
+#loading.corner p{font-size:13px}
+@media(max-width:700px){#loading.corner{inset:auto 0 0;width:auto}}
+@media(prefers-reduced-motion:reduce){#loading .view{animation:none}}
+#gPreparing{position:sticky;top:0;z-index:1;display:block;background:var(--b);color:var(--ice);padding:6px;pointer-events:none}

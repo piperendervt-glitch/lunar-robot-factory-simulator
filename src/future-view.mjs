@@ -1,5 +1,6 @@
 // The title excursion owns its scene, ground contacts and clock. There
 // is deliberately no mission parameter, save slot, command or tick here.
+import {made} from './loading.mjs'
 import * as T from 'three'
 import {boarder} from './future-boarder.mjs'
 import {tourDisplay} from './tour-display.mjs'
@@ -625,7 +626,13 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   return [...people.programs(),ground.prepareFragments()]
  }
  function* prepare(u,desktop,entryReady){
-  if(u.walker){walk(u,0);layout(u);instruments(u,0)}
+  // The suit, the driver and the cars take a second or two each to build.
+  if(u.walker){walk(u,0);yield}
+  if(u.walker||!u.frame.seated){prepareVisitor();yield}
+  if(u.walker)walk(u,0)
+  layout(u)
+  if(u.walker)instruments(u,0)
+  yield
   layout(u)
   detector.configure(scene,u.graphics)
   if(entryReady&&sealed(u)){
@@ -657,6 +664,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
     }
     if(__QA__)performance.mark('tour links submitted')
     yield* entry.submit(cabinSurfaces,true)
+    yield* passes
     if(__QA__)performance.mark('tour cabin ready')
     entryReady()
     yield
@@ -698,6 +706,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
     yield* fieldLight.prepare()
   }
   yield* job.submit(surfaces,!!desktop&&!u.graphics.tourVR)
+  made('draw')
+  yield
   draw(u,0)
  }
  // The card already linked the light rig for the headset. Queue the
