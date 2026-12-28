@@ -109,7 +109,7 @@ export function fusionCommand(w,t,p){
   if(!within('field')||!within('heat')||!within('density'))return 'range'
   if(t.cold<1)return 'cooling'
   const need=shotEnergy(p)
-  if(t.charge<need-1e-9)return 'charge'
+  if(t.charge<need-1e-9)return 'bank'
   t.charge=Math.max(0,t.charge-need)
   const r=shotResult(p,draw(w.seed,'lab'+t.id,t.shots))
   t.shots++

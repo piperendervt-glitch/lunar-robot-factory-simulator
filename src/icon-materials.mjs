@@ -341,6 +341,40 @@ const cargoDraw={
   for(const s of both)C(s*.17,-.19,.1,.028,.05,ceramic,14)
   for(const s of both)B(s*.19,0,.015,.05,.34,.03,steel)
  },
+ fusionCoil:()=>{
+  // One pancake of tape in its steel case, on edge in a cradle.
+  tilt([0,0,.31],pi/2,()=>{ring(0,0,-.05,.28,.15,.1,steel,48);for(const s of both)ring(0,0,s*.056-.004,.26,.17,.008,copper,48)
+   for(let j=0;j<12;j++){const a=j*pi/6;C(.27*Math.cos(a),.27*Math.sin(a),0,.012,.13,iron,8)}})
+  for(const s of both){B(s*.2,0,.025,.08,.24,.05,iron,.006);C(s*.06,-.09,.61,.016,.06,copper,12)}
+ },
+ fusionVessel:()=>{
+  // Quartz-lined tube with flanges and side ports.
+  R([-.26,0,.22],[.26,0,.22],.15,ceramic,40)
+  for(const x of [-.27,-.09,.09,.27])R([x-.012,0,.22],[x+.012,0,.22],.19,steel,40)
+  for(const s of both){R([s*.18,0,.22],[s*.18,-.22,.22],.04,steel,20);R([s*.18,-.22,.22],[s*.18,-.235,.22],.06,iron,20);B(s*.2,0,.03,.05,.26,.06,iron,.006)}
+ },
+ fusionRadio:()=>{
+  B(0,0,.24,.54,.3,.44,white,.02)
+  for(const s of both){B(s*.13,-.156,.24,.22,.01,.36,alu,.008);for(let j=0;j<6;j++)B(s*.13,-.163,.12+j*.03,.17,.006,.012,dark)}
+  R([-.12,.02,.47],[-.12,.02,.53],.05,copper,24);R([.12,.02,.47],[.12,.02,.53],.05,copper,24)
+  for(const s of both)B(s*.2,0,.012,.05,.32,.024,steel)
+ },
+ fusionBank:()=>{
+  B(0,0,.03,.56,.34,.05,iron,.01)
+  for(let i=0;i<4;i++)for(const s of both){B((i-1.5)*.13,s*.08,.2,.115,.145,.28,alu,.008);C((i-1.5)*.13,s*.08,.355,.012,.03,copper,10)}
+  for(const s of both)B(0,s*.08,.372,.44,.018,.008,copper)
+ },
+ millOven:()=>{
+  // Insulated tube with a hopper mouth and heat pipes through it.
+  R([-.25,0,.25],[.25,0,.25],.18,alu,36);for(const s of both)R([s*.24,0,.25],[s*.27,0,.25],.2,iron,36)
+  for(let j=0;j<7;j++){const a=j?j*pi/3:0,r=j?.09:0;R([.26,r*Math.cos(a),.25+r*Math.sin(a)],[.32,r*Math.cos(a),.25+r*Math.sin(a)],.018,copper,12)}
+  lathe([[.4,.06],[.52,.13],[.52,.12],[.4,.05]],steel,28)
+  for(const s of both)B(s*.17,0,.04,.05,.3,.08,iron,.006)
+ },
+ heliumBottle:()=>{
+  for(const s of both){C(s*.12,0,.24,.085,.36,s<0?alu:steel,28,.03);C(s*.12,0,.45,.03,.07,iron,16);ring(s*.12,0,.4,.088,.078,.02,s<0?orange:copper,28)}
+  B(0,0,.03,.46,.22,.05,iron,.01);B(0,.09,.3,.42,.012,.04,steel)
+ },
  nukeFrame:()=>{
   for(const s of both)for(const z of [.05,.3])R([-.28,s*.1,z],[.28,s*.1,z],.014,alu,10)
   for(const s of both)for(let j=-2;j<2;j++)R([j*.14,s*.1,j%2?.05:.3],[j*.14+.14,s*.1,j%2?.3:.05],.009,steel,8)

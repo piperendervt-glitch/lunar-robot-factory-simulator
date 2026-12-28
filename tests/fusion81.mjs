@@ -71,7 +71,7 @@ const make=(w,id,kind,x,y)=>{
  const load=()=>rates(w).loads.find(l=>l.id==='fusionLab401')
  close(load().kw,15)
  t.cold=1;t.charge=0
- assert.equal(command(w,'heavy',[shot]),'charge')
+ assert.equal(command(w,'heavy',[shot]),'bank')
  t.charge=.0926
  assert.equal(command(w,'heavy',[{...shot,field:2}]),'range')
  const gen=rates(w).gen

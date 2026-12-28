@@ -8,6 +8,7 @@ import {icon} from './icons.mjs'
 import {servicePanel} from './services-panel.mjs'
 import {replicationStatus} from './machine-ui.mjs'
 import {fold} from './panel.mjs'
+import {assumedEnergy} from './fusion-ui.mjs'
 
 export function economySummary(w,D){
  const {budget,multipliers:m,legacy}=w.economy
@@ -53,7 +54,7 @@ export function economy(w,ui,tab){
    hangar:D('Buildings, crew & shelter','建築・居住と安全'),cleanPad:D('Spaceport & launch','宇宙港と射出'),
    proof:D('Underground works & communications','地下工事と通信')
   }
-  s+=nav
+  s+=assumedEnergy(w,D)+nav
   let topic='',entries=''
   for(const c of contracts){
    if(Object.hasOwn(topics,c.id)){
@@ -72,7 +73,7 @@ export function economy(w,ui,tab){
    box(D('Moon · in use','月で製造・使用中'),num(local)+' kg')+box(D('Earth · delivered','地球・搬入済み'),num(earth)+' kg')+'</div>'
   s+='<p>'+D('Lunar material in frames, equipment, mining rovers and paving ÷ (that mass + all dry imports including stock). Excludes propellant, visitors, soil and unused local feed.',
     '月で作り、セル・設備・採掘ローバー・舗装に使った材料の重さを、これと地球から運んだ荷物の重さの合計で割ります。輸入在庫を含み、推進剤・客機・砂・未使用の月の材料を除きます。')+'</p>'
-  s+=replicationStatus(w,D)+'<p>'+D('Closure is the lunar mass fraction of the parts required to replicate the factory. Doubling time tracks production capacity.',
+  s+=assumedEnergy(w,D)+replicationStatus(w,D)+'<p>'+D('Closure is the lunar mass fraction of the parts required to replicate the factory. Doubling time tracks production capacity.',
    '閉鎖率は工場の複製に必要な部品のうち、月で作れる質量の割合です。倍加時間は生産能力が 2 倍になるまでの日数です。')+'</p>'+
    button('metals:11',D('Factory bills','工場の部品表'))
   s+=line(D('Initial budget','初期資金'),credits(e.budget))+line(D('First flight and cargo','初便・搭載品'),'−'+credits(w.plan.total))+

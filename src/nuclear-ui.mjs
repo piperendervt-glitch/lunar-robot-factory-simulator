@@ -42,7 +42,7 @@ export function nuclearForecast(w,q,placed,ui,{line,tile}){
    line(D('At 1 km: covered / open side','1 km先・さえぎる側 / 開いた側'),number(NUCLEAR.inside*8.766)+' / '+number(NUCLEAR.outside*8.766*s.heat/NUCLEAR.reference)+D(' mSv a year',' mSv/年')):'')+
   line(D('Heat of the core / radiator','炉心の熱 / 放熱板'),number(s.heat)+' kW / '+number(s.area)+' m²')+
   line(D('Large supply flights','大型の補給便'),number(flights)+D(' or 1 giant lander',' 便（超大型なら1便）'))+
-  '<small>'+D('Mass, heat, radiator and shield follow the NASA study. Prices, crate sizes and assembly on site are assumptions.','質量・熱・放熱板・遮蔽はNASAの検討値です。価格、箱の大きさ、現地での組み立ては仮定です。')+'</small>'+waysTable(s.cycle,D)
+  '<small>'+D('Mass, heat, radiator and shield follow the NASA study. Prices, crate sizes and assembly on site are assumptions.','質量・熱・放熱板・遮蔽はNASAの検討値です。価格、箱の大きさ、現地での組み立ては仮定です。')+'</small>'
 }
 export function nuclearWork(w,t,ui,{btn,line,tile}){
  const {D}=ui,s=nuclearSpec(t),r=nuclearRates(w,w.sun,w.temp).find(q=>q.id===t.id),level=coreLevel(w,t),base={x:0,y:0}

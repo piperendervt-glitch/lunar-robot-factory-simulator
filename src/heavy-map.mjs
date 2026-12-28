@@ -3,7 +3,7 @@
 import {parkMap} from './park-map.mjs'
 import {heavySize,heavyAreas} from './heavy-seat.mjs'
 import {sweepOnMap} from './heavy-clearance.mjs'
-import {CRANE,fixed} from './heavy-spec.mjs'
+import {CRANE,fixed,cabled} from './heavy-spec.mjs'
 import {lineOf} from './heavy-build.mjs'
 import {palletSize} from './pallet-space.mjs'
 import {NUCLEAR} from './nuclear.mjs'
@@ -57,12 +57,12 @@ export function heavyMap(canvas,view,{D,cursor,task,pick}){
     g.setLineDash([])
    }
    // The sector the shield covers, the cable and the box at its end.
-   for(const t of [...units,plan?.work==='build'?plan:null])if(t?.kind==='nuclear'&&located(t)&&t.box){
+   for(const t of [...units,plan?.work==='build'?plan:null])if(t&&cabled(t)&&located(t)&&t.box){
     const [x,y]=F.pixel(t),hue=t===plan?ice:t.core==='on'?amber:'#a8bcc8',[a,b]=lineOf(t)
-    g.beginPath();g.moveTo(x,y);g.arc(x,y,1000*z,-t.a-NUCLEAR.fan,-t.a+NUCLEAR.fan);g.closePath()
-    g.fillStyle='#83fff114';g.fill();g.strokeStyle='#83fff166';g.lineWidth=1;g.stroke()
+    if(t.kind==='nuclear'){g.beginPath();g.moveTo(x,y);g.arc(x,y,1000*z,-t.a-NUCLEAR.fan,-t.a+NUCLEAR.fan);g.closePath()
+    g.fillStyle='#83fff114';g.fill();g.strokeStyle='#83fff166';g.lineWidth=1;g.stroke()}
     line([F.pixel(a),F.pixel(b)],hue,1.4)
-    area({...b,width:3,height:1.8},hue,'',t.a)
+    area({...b,width:3,height:1.8},hue,'',t.a||0)
    }
    const d=plan?.dump
    if(located(plan)&&located(d))line([F.pixel(plan),F.pixel(d)],amber,1.5,[5,4])
@@ -102,8 +102,8 @@ export function heavyMap(canvas,view,{D,cursor,task,pick}){
  })
  return {zoom:map.zoom,dispose:map.dispose,update(w,draft,t,space){
   world=w;units=w.heavy||[];active=t;plan=draft;room=space
-  if(plan?.dump?.park||plan?.dump?.shop!=null||plan?.dump?.crane!=null||plan?.dump?.shelter!=null){
-   const target=plan.dump.park?w.park?.units.find(p=>p.id===plan.dump.park):units.find(p=>p.id===(plan.dump.shop??plan.dump.crane??plan.dump.shelter))
+  if(plan?.dump?.park||plan?.dump?.shop!=null||plan?.dump?.crane!=null||plan?.dump?.shelter!=null||plan?.dump?.pile!=null){
+   const target=plan.dump.park?w.park?.units.find(p=>p.id===plan.dump.park):units.find(p=>p.id===(plan.dump.shop??plan.dump.crane??plan.dump.shelter??plan.dump.pile))
    if(target)plan={...plan,dump:{x:target.x,y:target.y}}
   }
   map.update(w,[],draft?.dump?.park)

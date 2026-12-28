@@ -23,7 +23,7 @@ const sourceNames={
  onboard:['Onboard generator','船内発電機'],service:['Service array','船内用太陽電池'],array:['Deck array','機体パネル'],
  solar:['Tracking array','追尾式パネル'],film:['Solar film','薄膜太陽電池'],reactor:['Fission unit','小型核分裂電源'],
  fission:['Remote reactor','遠隔原子炉'],pv:['Lunar PV','月で作った太陽電池'],tower:['Ridge PV','発電塔'],rfc:['Fuel cell','燃料電池'],
- nuclear:['Fission reactor','核分裂炉'],
+ nuclear:['Fission reactor','核分裂炉'],fusion:['Fusion plant (hypothesis)','核融合の発電炉（仮説）'],
  yard:['Separate frame','離れたフレーム'],park:['Solar park','太陽光発電所']
 }
 function pathName(w,r,src,D){
@@ -32,6 +32,7 @@ function pathName(w,r,src,D){
   const l=yardLine(w,{id:src.id})
   return D('Feeder #','連系線 #')+l.id+' · '+num(r.feeders[l.id].amps)+' A'
  }
+ if(src.kind==='fusion')return w.lunarOnly?dark:src.kw?'AC 3 kV · 1 km':D('Offline','停止')
  if(src.kind==='nuclear'){
   const t=w.heavy.find(t=>t.id===src.id)
   return w.lunarOnly?dark:t.core==='on'?'AC 3 kV · 1 km':t.core==='starting'?D('Starting ','起動中 ')+Math.floor(100*t.start)+'%':D('Offline','停止')
