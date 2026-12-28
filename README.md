@@ -47,7 +47,7 @@ The 3D view needs WebGL 2 with HDR. Without them the game explains why and shows
 
 **Challenges** on the title screen offers [ten problems](docs/manual.md#challenges) that start from a base in the middle of its work.
 
-**Earth test yard** on the title screen drives a small rover under [the weather and soils of Earth](docs/earth90.md), ready to be compared with a real one.
+**Earth test yard** on the title screen drives a small rover under [the weather and soils of Earth](docs/earth90.md), ready to be compared with a real one. You can also [drive over a delayed link and feed test results back](docs/rover91.md), so far with a calculated stand-in.
 
 Too many buttons? Press **Leave it to us**, bottom left, and pick a whole job. Not sure what to do next? Press **Ask Mission Control** (Y). The [player guide](docs/manual.md) covers everything else, from metal parts and solar cells to crews, seed factories and Ryugu.
 

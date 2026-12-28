@@ -78,7 +78,7 @@ export function operator({wheel,track,rpm,volts=12,hail}){
     forget();nonce=r.n;seq=r.ack;began=now
    }
    if(latest&&r.t<=latest.t){lost=Math.max(0,lost-1);got++;return null}
-   if(latest)lost+=Math.max(0,Math.round((r.t-latest.t)*50)-1)
+   if(latest)lost+=Math.max(0,r.i-latest.i-1)
    got++;arrived=now
    live=r.hail===hail
    seq=Math.max(seq,r.ack)

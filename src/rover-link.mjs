@@ -34,11 +34,11 @@ export function readOrder(m){
 export const states=['idle','ready','run','stopped']
 export const reasons=['','off','link','order']
 export function readReport(m){
- if(!m||m.v!==V||!word(m.n)||!word(m.hail)||!num(m.t,0,1e9)||!Number.isSafeInteger(m.ack)||m.ack<0||!states.includes(m.state)||!reasons.includes(m.why)||!num(m.late,0,1e12))return null
+ if(!m||m.v!==V||!word(m.n)||!word(m.hail)||!num(m.t,0,1e9)||!Number.isSafeInteger(m.i)||m.i<1||!Number.isSafeInteger(m.ack)||m.ack<0||!states.includes(m.state)||!reasons.includes(m.why)||!num(m.late,0,1e12))return null
  if(!list(m.p,2,1)||m.p.includes(null)||!list(m.rpm,4,1e4)||!list(m.acc,3,1e3)||!list(m.gyro,3,1e4)||!list(m.odo,3,1e6)||m.odo.includes(null))return null
  for(const k of ['volt','amp','roll','pitch','ackT','way'])if(m[k]!==null&&!num(m[k],-1e9,1e9))return null
  if(m.run!==null&&!(m.run&&Number.isSafeInteger(m.run.id)&&num(m.run.t,0,1e6)))return null
- return {v:V,n:m.n,hail:m.hail,t:m.t,ack:m.ack,ackT:m.ackT,state:m.state,why:m.why,late:m.late,run:m.run&&{id:m.run.id,t:m.run.t},
+ return {v:V,n:m.n,hail:m.hail,i:m.i,t:m.t,ack:m.ack,ackT:m.ackT,state:m.state,why:m.why,late:m.late,run:m.run&&{id:m.run.id,t:m.run.t},
   p:[...m.p],rpm:[...m.rpm],acc:[...m.acc],gyro:[...m.gyro],odo:[...m.odo],volt:m.volt,amp:m.amp,roll:m.roll,pitch:m.pitch,way:m.way}
 }
 // Repeatable dice for the practice link and the stand-in's sensors.

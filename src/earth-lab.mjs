@@ -6,9 +6,14 @@ import {rover as standard,limits,start,advance,attitude,speed,tipping,matrix} fr
 import {places,lanes,ramps,surface} from './earth-yard.mjs'
 import {yardView} from './earth-view.mjs'
 import {recorder,sheet,sum} from './earth-log.mjs'
+import {roverDesk} from './rover-desk.mjs'
+import {corrected} from './rover-fit.mjs'
 const KEY='lrfs-earth-yard'
 const kept=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return {}}}
-const keep=v=>{try{localStorage.setItem(KEY,JSON.stringify(v))}catch{}}
+const keep=v=>{try{localStorage.setItem(KEY,JSON.stringify({...kept(),...v}))}catch{}}
+// Values found by tests, if what was kept still makes sense.
+const ratios=v=>v&&typeof v==='object'&&Object.values(v).every(x=>Number.isFinite(x)&&x>.02&&x<50)
+export const trusted=t=>t&&['measured','standin'].includes(t.kind)&&t.on&&ratios(t.factors?.rover)&&t.factors.ground&&Object.values(t.factors.ground).every(ratios)?t:null
 // Only parts and values that exist, within what the sliders allow.
 export const fitted=saved=>({...standard,...Object.fromEntries(Object.entries(limits).filter(([k])=>Number.isFinite(saved?.[k])).map(([k,[a,b]])=>[k,Math.min(b,Math.max(a,saved[k]))]))})
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
@@ -24,12 +29,12 @@ export async function mountYard({ja,close,progress=()=>{},pause=()=>new Promise(
  root.innerHTML=`<style>${layout}</style><canvas class="eyView" tabindex="0"></canvas>
  <div class="eyTop"><h2>${D('Earth test yard','地球の試験場')}</h2>
   <select data-ey="place" aria-label="${D('Set the rover down at','ローバーを置く場所')}">${Object.keys(places).map(k=>`<option value="${k}">${names[k]}</option>`).join('')}</select>
-  ${b('again',D('Set down again','置き直す'),'',D('Key R','R キー'))}${b('camera',D('Rover camera','車載カメラ'),'',D('Key C','C キー'))}${b('panel',D('Settings','設定'))}${b('close',D('Close','閉じる'))}</div>
+  ${b('again',D('Set down again','置き直す'),'',D('Key R','R キー'))}${b('real:stop',D('Stop','止める'),'hot')}${b('camera',D('Rover camera','車載カメラ'),'',D('Key C','C キー'))}${b('panel',D('Settings','設定'))}${b('close',D('Close','閉じる'))}</div>
  <div class="eyNote" role="status" hidden></div>
  <div class="eyGauges"><div class="eyMain">${[['speed',D('Speed','速さ')],['slip',D('Wheel slip','車輪のすべり')],['sink',D('Sinkage','沈みこみ')],['tilt',D('Tilt','傾き')],['amps',D('Current','電流')],['charge',D('Battery','電池')]].map(([k,t])=>`<div data-gauge="${k}"><small>${t}</small><b></b></div>`).join('')}</div><div class="eyLine"></div></div>
  <div class="eyStick" aria-hidden="true"><i></i></div>
  <div class="eyKeys">${D('W A S D or arrows: drive ・ drag: look around ・ wheel: zoom ・ R: set down again ・ C: rover camera','W A S D・矢印：走る　ドラッグ：見回す　ホイール：拡大　R：置き直す　C：車載カメラ')}</div>
- <aside class="eySide"><div class="eyTabs">${b('tab:sky',D('Weather & ground','天気と地面'))}${b('tab:rover',D('Rover','ローバー'))}${b('tab:log',D('Test & record','試験と記録'))}</div>
+ <aside class="eySide"><div class="eyTabs">${b('tab:sky',D('Weather & ground','天気と地面'))}${b('tab:rover',D('Rover','ローバー'))}${b('tab:log',D('Test & record','試験と記録'))}${b('tab:real',D('Real rover','実機'))}</div>
   <div class="eyPage" data-page="sky">
    <h3>${D('Weather','天気')}</h3><div class="eyRow">${Object.keys(weathers).map(k=>b('weather:'+k,sky[k])).join('')}</div>
    <h3>${D('Place','場所')}</h3><div class="eyRow">${b('on:earth',D('Earth','地球'))}${b('on:moon',D('Moon, to compare','月（比べる用）'))}</div>
@@ -70,14 +75,22 @@ export async function mountYard({ja,close,progress=()=>{},pause=()=>new Promise(
    <h3>${D('Record','走行記録')}</h3><p>${D('Time, orders, volts, amps, wheel speeds, tilt, acceleration and position, 50 times a second.','時刻・指示・電圧・電流・車輪の回転・傾き・加速度・位置を、1 秒に 50 回記録します。')}</p>
    <div class="eyRow">${b('record',D('Start recording','記録を始める'))}${b('save',D('Save as CSV','CSV で保存'))}</div><p data-rows></p>
    <h3>${D('How far to trust this','どこまで信じられるか')}</h3><p>${D('Gravity, air and motors follow well-tested formulas. The soil formulas were measured with large vehicles, and are known to be off for wheels under about 50 cm. Until a real rover has been tested, read sand and mud as a tendency, not a prediction.','重力・空気・モーターは、よく確かめられた式です。土の式は大きな車で測ったもので、直径がおよそ 50 cm より小さい車輪ではずれることが知られています。実機で確かめるまで、砂や泥での値は傾向として見てください。')}</p>
-  </div></aside>`
+  </div><!--real--></aside>`
+ const desk=roverDesk({D,names,root,b,view:{ghost:o=>view.ghost(o)},state:()=>({env,p,spot,tuned,active:fits()}),entered:()=>{run=null;if(log.on){log.stop();rows()}view.lift()},left:()=>{view.lift();put()},
+  apply(v){tuned=v;keep({tuned});if(!desk.on)put();else dress()}})
+ root.innerHTML=root.innerHTML.replace('<!--real-->',desk.html)
  const $=q=>root.querySelector(q),$$=q=>[...root.querySelectorAll(q)],canvas=$('canvas')
  document.body.append(root)
  let view
  try{view=await yardView(canvas,{name:k=>names[k],pause:part=>{progress(part);return pause()}})}
  catch(error){root.remove();throw error}
  const saved=kept()
- let env=environment('clear'),p=fitted(saved.rover),spot='start',o=start(p,places[spot],env),log=recorder(),run=null,alive=true,tab='sky',held=new Set,stick=null,stale=0,note='',result=null
+ let env=environment('clear'),p=fitted(saved.rover),spot='start',tuned=trusted(saved.tuned)
+ // Corrections hold only for the rover they were found with.
+ const fits=()=>!!tuned&&Object.keys(limits).every(k=>Math.abs(tuned.on[k]-p[k])<1e-6),used=()=>fits()?corrected(p,tuned.factors.rover):p
+ const dress=()=>{const {tuned:_,...bare}=env;env=fits()?{...bare,tuned:tuned.factors.ground}:bare}
+ dress()
+ let o=start(used(),places[spot],env),log=recorder(),run=null,alive=true,tab='sky',held=new Set,stick=null,stale=0,note='',result=null
  const eq=(q,v)=>{const n=typeof q==='string'?$(q):q;if(n.innerHTML!==v)n.innerHTML=v}
  const say=text=>{note=text;const n=$('.eyNote');n.hidden=!text;if(text)n.textContent=text}
  const f=(x,n=0)=>Number(x).toFixed(n)
@@ -89,7 +102,7 @@ export async function mountYard({ja,close,progress=()=>{},pause=()=>new Promise(
   for(const n of $$('[data-ey^="on:"]'))n.classList.toggle('sel',n.dataset.ey==='on:'+env.place)
   for(const n of $$('[data-ey^="tab:"]'))n.classList.toggle('sel',n.dataset.ey==='tab:'+tab)
   for(const n of $$('[data-page]'))n.hidden=n.dataset.page!==tab
-  $('[data-moon]').hidden=env.place!=='moon';$('[data-earth]').hidden=env.place==='moon'
+  root.classList.toggle('far',tab==='real');$('[data-moon]').hidden=env.place!=='moon';$('[data-earth]').hidden=env.place==='moon'
   $('[data-ey=camera]').classList.toggle('sel',view.onboard);$('[data-ey=panel]').classList.toggle('sel',!$('.eySide').hidden)
   root.classList.toggle('panel',!$('.eySide').hidden);$('[data-ey=place]').value=spot
   const c=conditions(env),t=tipping(p),row=list=>list.map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')
@@ -105,16 +118,19 @@ export async function mountYard({ja,close,progress=()=>{},pause=()=>new Promise(
   brewing=true
   try{while(wanted&&alive){wanted=false;await view.weather(env,()=>new Promise(r=>setTimeout(r)))}}finally{brewing=false}
  }
- function put(where=spot){spot=where;const charge=o.charge;run=null;o=start(p,places[spot],env,{charge});view.lift();say('');fill()}
- function parts(change){p={...p,...change};keep({rover:Object.fromEntries(Object.keys(limits).map(k=>[k,p[k]]))});put()}
+ function put(where=spot){spot=where;const charge=o.charge;run=null;dress();if(desk.on)desk.again(places[spot]);else o=start(used(),places[spot],env,{charge});view.lift();say('');fill()}
+ function parts(change){p={...p,...change};if(desk.on)desk.leave();keep({rover:Object.fromEntries(Object.keys(limits).map(k=>[k,p[k]]))});put()}
  function act(key){
   const [cmd,v]=key.split(':')
   if(cmd==='close')return leave()
   if(cmd==='again')return put()
   if(cmd==='camera'){view.onboard=!view.onboard;return fill()}
   if(cmd==='panel'){$('.eySide').hidden=!$('.eySide').hidden;size();return fill()}
-  if(cmd==='tab'){tab=v;fill();return}
-  if(cmd==='weather'){const {hour,day,latitude,altitude,from,place}=env;env=environment(v,{hour,day,latitude,altitude,from,place});if(env.snow)view.smooth();lay();brew();return fill()}
+  if(cmd==='tab'){tab=v;if(v==='real'){desk.show();desk.look()}fill();return}
+  if(cmd==='real')return desk.act(v)
+  // These belong to the calculated rover beside you.
+  if(desk.on&&['run','record'].includes(cmd))desk.leave()
+  if(cmd==='weather'){const {hour,day,latitude,altitude,from,place}=env;env=environment(v,{hour,day,latitude,altitude,from,place});dress();if(env.snow)view.smooth();lay();brew();return fill()}
   if(cmd==='on'){env={...env,place:v};view.smooth();lay();brew();return fill()}
   if(cmd==='hour'){for(let i=0;i<60;i++){env.wet=soak(env,60);env.hour=(env.hour+1/60)%24}env={...env};brew();return fill()}
   if(cmd==='rake')return view.smooth()
@@ -133,7 +149,7 @@ export async function mountYard({ja,close,progress=()=>{},pause=()=>new Promise(
   }
  }
  // Ground that rose or fell under the rover: set it down where it stands.
- function lay(){const a=attitude(o);if(Math.abs(o.pos[0])<18&&Math.abs(o.pos[1])<11){const c=o.charge;o=start(p,[o.pos[0],o.pos[1],a.yaw],env,{charge:c})}else put();view.lift()}
+ function lay(){if(desk.on){desk.again(places[spot]);view.lift();return}const a=attitude(o);if(Math.abs(o.pos[0])<18&&Math.abs(o.pos[1])<11){const c=o.charge;o=start(used(),[o.pos[0],o.pos[1],a.yaw],env,{charge:c})}else put();view.lift()}
  function rows(){
   $('[data-ey=record]').textContent=log.on?D('Stop recording','記録を止める'):D('Start recording','記録を始める');$('[data-ey=record]').classList.toggle('sel',log.on)
   $('[data-ey=save]').disabled=!log.rows.length
@@ -151,7 +167,16 @@ export async function mountYard({ja,close,progress=()=>{},pause=()=>new Promise(
  function finish(){run=null;log.stop();result=sum(log)
   eq('[data-result]',[[D('Distance along the ground','走った距離'),f(result.way,2)+' m'],[D('Straight from start to end','はじめから終わりまでの直線'),f(result.straight,2)+' m'],[D('Turned by','向きの変化'),(Math.round(result.turned)||0)+'°'],[D('Top speed','最高の速さ'),f(result.top,2)+' m/s'],[D('Highest current','最大の電流'),f(result.amps,1)+' A'],[D('Energy used','使った電気'),f(result.energy/3.6,1)+' mWh']].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join(''));rows()}
  let tick=0
+ // Of a far rover only its reports are known. What it cannot sense stays blank.
+ function distant(){
+  const {r:last,note:words,trip,off,lost,live}=desk.status(),r=live?last:null,set=(k,v,unit)=>{const n=$(`[data-gauge=${k}]`);eq(n.lastElementChild,v+`<i>${unit}</i>`);n.classList.remove('bad')}
+  const tilt=r&&r.pitch!==null?Math.acos(clamp(Math.cos(r.pitch*Math.PI/180)*Math.cos(r.roll*Math.PI/180),-1,1))*180/Math.PI:null,or=(v,n)=>v===null||v===undefined?'–':f(v,n)
+  set('speed',r?f(Math.abs(speed(desk.puppet)),2):'–','m/s');set('slip','–','');set('sink','–','');set('tilt',or(tilt),'°');set('amps',or(r?.amp,1),'A');set('charge',or(r?.volt,1),'V')
+  eq('.eyLine',`${D('Round trip ','往復の遅れ ')}${or(r&&trip,2)} ${D('s','秒')} ・ ${D('lost ','届かない ')}${f(lost*100)} %<br>${D('Forecast off by ','予測のずれ ')}${!r||off===null?'–':f(off*1000)} mm`)
+  if(words)say(words);else if(note)say('')
+ }
  function readout(){
+  if(desk.on)return distant()
   const up=matrix(o.q)[8],tilt=Math.acos(clamp(up,-1,1))*180/Math.PI,most=k=>Math.max(...o.wheels.map(w=>Math.abs(w[k])))
   const set=(k,v,unit,bad)=>{const n=$(`[data-gauge=${k}]`);eq(n.lastElementChild,v+`<i>${unit}</i>`);n.classList.toggle('bad',!!bad)}
   const slip=o.wheels.reduce((s,w)=>s+Math.abs(w.slip),0)/4*(Math.max(most('omega')*p.wheel/2,Math.abs(speed(o)))>.03)
@@ -176,6 +201,10 @@ export async function mountYard({ja,close,progress=()=>{},pause=()=>new Promise(
  let then=performance.now(),shownAt=0
  // Slow pictures slow the yard down rather than let steps be skipped.
  function pass(dt){
+  if(desk.on){
+   if(env.place==='earth'){env.wet=soak(env,dt);env.hour=(env.hour+dt/3600)%24}
+   desk.pass(Math.min(dt,.1),orders());if(desk.on)o=desk.puppet;return
+  }
   let left=Math.min(dt,.1);const slice=.02
   while(left>1e-9){
    const d=Math.min(slice,left);left-=d
@@ -194,25 +223,31 @@ export async function mountYard({ja,close,progress=()=>{},pause=()=>new Promise(
   tick=requestAnimationFrame(loop)
  }
  // Input
+ let spaced=false
  const heard=e=>{
   if(e.code==='Escape'&&e.type==='keydown'){e.preventDefault();e.stopImmediatePropagation();leave();return}
   e.stopPropagation()
   if(e.target.matches?.('input[type=number],select')||e.ctrlKey||e.metaKey||e.altKey)return
   const drives=/^(Key[WASD]|Arrow|Shift)/.test(e.code)
   if(drives&&e.target.matches?.('input[type=range]')&&e.code.startsWith('Arrow'))return
-  if(e.type==='keyup')return held.delete(e.code)
+  if(e.type==='keyup'){if(e.code==='Space'&&spaced){spaced=false;e.preventDefault()}return held.delete(e.code)}
   if(drives){if(run&&!e.code.startsWith('Shift')){run=null;log.stop();rows()}held.add(e.code);e.preventDefault()}
   else if(!e.repeat&&e.code==='KeyR')put()
   else if(!e.repeat&&e.code==='KeyC')act('camera')
+  // Space stops a far rover whatever has the focus.
+  else if(e.code==='Space'&&desk.on){e.preventDefault();if(!e.repeat&&!spaced){spaced=true;act('real:stop')}}
  }
  const loose=()=>held.clear()
  window.addEventListener('keydown',heard,true);window.addEventListener('keyup',heard,true);window.addEventListener('blur',loose);window.addEventListener('resize',size)
  root.addEventListener('click',e=>{const n=e.target.closest('button[data-ey]');if(n){act(n.dataset.ey);if(e.detail)n.blur()}})
  root.addEventListener('change',e=>{
   if(e.target.dataset.ey==='place'){put(e.target.value);e.target.blur();return}
+  if(e.target.matches('[data-real-file]')){desk.open([...e.target.files]);e.target.value='';return}
+  if(e.target.dataset.real||e.target.dataset.hand)return desk.input(e.target)
   if(e.target.dataset.set?.startsWith('e.')){if(['snow'].includes(e.target.dataset.set.slice(2)))lay();brew()}
  })
  root.addEventListener('input',e=>{
+  if(e.target.dataset.hand||e.target.type==='range'&&e.target.dataset.real)return desk.input(e.target)
   const d=e.target.dataset.set;if(!d)return
   const [g,k]=d.split('.'),v=Number(e.target.value)
   if(g==='p')return parts({[k]:v})
@@ -237,16 +272,16 @@ export async function mountYard({ja,close,progress=()=>{},pause=()=>new Promise(
   if(!alive)return
   alive=false;cancelAnimationFrame(tick)
   window.removeEventListener('keydown',heard,true);window.removeEventListener('keyup',heard,true);window.removeEventListener('blur',loose);window.removeEventListener('resize',size)
-  view.dispose();root.remove();close()
+  desk.dispose();view.dispose();root.remove();close()
  }
  // The panel would hide a small screen.
  if(innerWidth<900||innerHeight<560)$('.eySide').hidden=true
- size();fill();rows()
+ size();fill();rows();desk.show()
  await view.weather(env,part=>{progress(part);return pause()})
  view.frame(o,env,0);progress(1);canvas.focus({preventScroll:true})
  then=performance.now();tick=requestAnimationFrame(loop)
  const lab={leave}
  // Live values for the browser test.
- if(__QA__)Object.defineProperties(lab,Object.getOwnPropertyDescriptors({act,view,get rover(){return o},get env(){return env},set env(v){env=v;view.light(v);fill()},get log(){return log},get run(){return run},get result(){return result},pass(dt){for(let t=0;t<dt-1e-9;t+=.1){pass(Math.min(.1,dt-t));view.frame(o,env,Math.min(.1,dt-t))}readout()},freeze(){cancelAnimationFrame(tick)}}))
+ if(__QA__)Object.defineProperties(lab,Object.getOwnPropertyDescriptors({act,view,desk,get used(){return used()},get tuned(){return tuned},get rover(){return o},get env(){return env},set env(v){env=v;view.light(v);fill()},get log(){return log},get run(){return run},get result(){return result},pass(dt){for(let t=0;t<dt-1e-9;t+=.1){pass(Math.min(.1,dt-t));view.frame(o,env,Math.min(.1,dt-t))}readout()},freeze(){cancelAnimationFrame(tick)}}))
  return lab
 }

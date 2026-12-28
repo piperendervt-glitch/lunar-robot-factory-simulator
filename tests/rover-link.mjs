@@ -33,6 +33,9 @@ const order=(s,t,x={})=>({v:1,n:'a',hail:'h',s,t,go:true,stop:false,l:0,r:0,...x
 }
 // Dead reckoning by hand: 60 1/min on 0.12 m wheels is 0.37699 m/s.
 {const h=bench(),o=onboard({hardware:h,nonce:'a',wheel:.12,track:.24});h.rpm=[60,60,60,60];let r;for(let i=0;i<=200;i++)r=o.tick(i*.01)||r;assert.ok(Math.abs(r.odo[0]-.75398)<1e-3)}
+// Set down with a bump, on the level and on a slope: it knows its tilt from the start.
+for(const slope of [0,12]){const h=standin({p:kit,e:environment('clear',{wind:0,field:{ground:'concrete',slope}})}),o=onboard({hardware:h,nonce:'a',wheel:.12,track:.24});let first=0
+ for(let i=0;i<150;i++){h.advance(.01);const r=o.tick(i*.01);if(r&&r.pitch!==null){first||=i;assert.ok(Math.abs(r.pitch-slope)<(i<40?8:i<100?2:1)&&Math.abs(r.roll)<1,`tilt ${r.pitch} ${r.roll} at ${i}`)}}assert.ok(first<40)}
 // No sensor, no number.
 {const o=onboard({hardware:{drive(){},sense:()=>({volt:null,amp:null,rpm:[null,null,null,null],acc:null,gyro:null})},nonce:'a',wheel:.12,track:.24}),r=o.tick(0);assert.ok(L.readReport(r));assert.equal(r.volt,null);assert.equal(r.pitch,null)}
 

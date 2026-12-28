@@ -7,9 +7,9 @@
 import {V,REPORTS,QUIET,LATE,RAMP,clamp,readOrder,planAt,lengthOf} from './rover-link.mjs'
 const DEG=180/Math.PI
 export const COAST=1 // s recorded after the last order of a timed run
-export function onboard({hardware,nonce,wheel,track}){
- let heard=-Infinity,hail='',ack=0,ackT=null,late=0,state='idle',why='off',last=null,run=null,done=0,next=0,quick=[]
- let was=null,yaw=0,x=0,y=0,way=0,roll=null,pitch=null,still=0,bias=[0,0,0],sum=[0,0,0],read=null
+export function onboard({hardware,nonce,wheel,track,g=9.81}){
+ let heard=-Infinity,hail='',ack=0,ackT=null,late=0,state='idle',why='off',last=null,run=null,done=0,next=0,count=0,quick=[]
+ let was=null,yaw=0,x=0,y=0,way=0,roll=null,pitch=null,known=0,still=0,bias=[0,0,0],sum=[0,0,0],read=null
  const power=[0,0]
  const halt=(to,reason)=>{state=to;why=reason;run=null}
  return {
@@ -54,16 +54,20 @@ export function onboard({hardware,nonce,wheel,track}){
    const l=side(0,2),r=side(1,3),turn=Number.isFinite(gz)?gz/DEG:(r-l)/track,quiet=!turning&&!power[0]&&!power[1]
    const step=(l+r)/2*dt,by=quiet?0:turn*dt
    x+=step*Math.cos(yaw+by/2);y+=step*Math.sin(yaw+by/2);yaw+=by;way+=Math.abs(step)
-   // Level from gravity, smoothed by the gyroscope.
-   if(read.acc&&!read.acc.includes(null)){
-    const [ax,ay,az]=read.acc,p=Math.atan2(ax,Math.hypot(ay,az))*DEG,q=Math.atan2(-ay,az)*DEG,k=dt/(.5+dt)
+   // Level from gravity, smoothed by the gyroscope. A knock or a drop says
+   // nothing about level, so only readings about as strong as gravity count.
+   if(read.acc&&!read.acc.includes(null)&&pitch!==null){pitch+=-(gy||0)*dt;roll+=-(gx||0)*dt}
+   if(read.acc&&!read.acc.includes(null)&&Math.abs(Math.hypot(...read.acc)/g-1)<.15&&(pitch!==null||!read.gyro||Math.hypot(...read.gyro)<5)){
+    const [ax,ay,az]=read.acc,p=Math.atan2(ax,Math.hypot(ay,az))*DEG,q=Math.atan2(-ay,az)*DEG,k=dt/(Math.min(.5,known)+dt)
+    // A plain average at first, then the last half second counts most.
+    known+=dt
     if(pitch===null){pitch=p;roll=q}
-    else{pitch+=-(gy||0)*dt;roll+=-(gx||0)*dt;pitch+=(p-pitch)*k;roll+=(q-roll)*k}
+    else{pitch+=(p-pitch)*k;roll+=(q-roll)*k}
    }
    if(now<next-1e-6)return null
-   next=Math.max(next+1/REPORTS,now)
+   next=Math.max(next+1/REPORTS,now-1/REPORTS)
    const f=(v,n=4)=>v===null||v===undefined?null:+v.toFixed(n)
-   return {v:V,n:nonce,hail,t:f(now),ack,ackT:f(ackT),state,why,late,run:run&&{id:run.id,t:f(now-run.from)},p:power.map(v=>f(v)),
+   return {v:V,n:nonce,hail,i:++count,t:f(now),ack,ackT:f(ackT),state,why,late,run:run&&{id:run.id,t:f(now-run.from)},p:power.map(v=>f(v)),
     volt:f(read.volt,3),amp:f(read.amp,3),rpm:read.rpm.map(v=>f(v,2)),acc:(read.acc||[null,null,null]).map(v=>f(v,3)),gyro:(read.gyro||[null,null,null]).map((v,i)=>v===null?null:f(v-bias[i],3)),
     roll:f(roll,2),pitch:f(pitch,2),odo:[f(x),f(y),f(yaw,5)],way:f(way)}
   }}

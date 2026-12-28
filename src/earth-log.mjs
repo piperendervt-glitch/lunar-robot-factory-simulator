@@ -7,7 +7,7 @@ const columns=['time_s','left_order','right_order','battery_V','battery_A','char
  ...['fl','fr','rl','rr'].map(k=>'slip_'+k),...['fl','fr','rl','rr'].map(k=>'sinkage_mm_'+k),'wind_ms','energy_J','ground']
 export function recorder(){
  const log={on:false,rows:[],about:null,next:0,
-  begin(e,p){log.on=true;log.rows=[];log.next=0;log.about={weather:{...e},rover:{...p}}},
+  begin(e,p){log.on=true;log.rows=[];log.next=0;const {tuned,field,...weather}=e;log.about={weather,rover:{...p},...(tuned?{corrected_ground:Object.fromEntries(Object.entries(tuned).flatMap(([g,by])=>Object.entries(by).map(([k,v])=>[g+'_'+k,v])))}:{})}},
   stop(){log.on=false},
   // Called after every slice of 0.02 s or less. Times are the rover's own.
   take(o){

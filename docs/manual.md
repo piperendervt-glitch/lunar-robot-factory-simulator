@@ -56,7 +56,7 @@ Realism also sets contract payments, service rates, prices and launch fees. Befo
 
 **Challenges** on the title screen start from a base in the middle of its work and set a goal. Four teach a job each, and six are problems people will meet when they build on the Moon. Any way that reaches the goal counts. Choose Intro, Standard or Realistic, change single settings, and pick how much time you get. Best time, money spent and mass brought from Earth are kept for each level. A challenge is saved by itself, apart from your mission, and can be continued from the list. [All challenges, in Japanese](challenge89.md)
 
-**Earth test yard** on the title screen lets you drive a small four-wheel rover under the gravity, air, weather and soils of Earth. Drive with W A S D or the arrow keys and compare sand, clay, ramps, rain and snow. A run can be saved as CSV. Your lunar base is not affected. [Sources and limits](earth90.md) (in Japanese).
+**Earth test yard** on the title screen lets you drive a small four-wheel rover under the gravity, air, weather and soils of Earth. Drive with W A S D or the arrow keys and compare sand, clay, ramps, rain and snow. A run can be saved as CSV. Your lunar base is not affected. [Sources and limits](earth90.md) (in Japanese). Under Settings, “Real rover” lets you practise driving and testing one that is far away ([details](rover91.md), in Japanese).
 
 ### Find your way around the factory
 

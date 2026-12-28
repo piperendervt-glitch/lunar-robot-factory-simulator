@@ -60,6 +60,17 @@ export async function yardView(canvas,{name,pause=()=>Promise.resolve(),quality=
  const last=[null,null,null,null]
  const tint={sand:[.42,.31,.19],loam:[.10,.065,.04],clay:[.24,.16,.10],gravel:[.2,.18,.15],grass:[.12,.12,.05],snow:[.85,.87,.9],regolith:[.12,.115,.11]}
  function build(p){if(rover){rover.traverse(o=>o.geometry?.dispose());rover.removeFromParent()}parts=p;rover=buildRover(p,mats);scene.add(rover)}
+ // A second, faint rover: where a far one last said it was.
+ let faint=null,faintParts,faintMats
+ function ghost(o){
+  if(!o){if(faint)faint.visible=false;return}
+  if(!faint||faintParts!==o.p){
+   if(faint){faint.traverse(q=>q.geometry?.dispose());faint.removeFromParent()}
+   faintMats??=Object.fromEntries(Object.entries(mats).map(([k,m])=>{const c=m.clone();c.transparent=true;c.opacity=.3;c.depthWrite=false;return [k,c]}))
+   faintParts=o.p;faint=buildRover(o.p,faintMats);faint.traverse(q=>{q.castShadow=false});scene.add(faint)
+  }
+  faint.visible=true;faint.position.set(...o.pos);faint.quaternion.set(...o.q);faint.userData.wheels.forEach((w,i)=>{w.rotation.y=o.wheels[i].angle%(Math.PI*2)})
+ }
  // Light of one weather. `again` also makes a new sky, which takes a while.
  function light(e){
   env=e;now=conditions(e)
@@ -159,7 +170,7 @@ export async function yardView(canvas,{name,pause=()=>Promise.resolve(),quality=
   if(dt&&env.place!=='moon')sky.drift(dt)
   renderer.render(scene,cam)
  }
- return {scene,cam,renderer,look,weather,light,resize,frame,
+ return {scene,cam,renderer,look,weather,light,resize,frame,ghost,
   get onboard(){return eyeView},set onboard(v){eyeView=v},
   smooth:()=>print.clear(),
   thin(share){lawn.geometry.instanceCount=Math.round(blades*share)},
