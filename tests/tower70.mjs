@@ -37,12 +37,10 @@ const base=w=>[['pod',4,-14],['pod',6,-14],['tunnel',8,-14],['pod',10,-14],['loc
 {
  const w=world();base(w)
  const q=heavyQuote(w,{kind:'tower',x:30.3,y:-20})
- console.log('tower',q.err,q.kg-q.imported,q.imported,q.cr,q.trips)
  assert.equal(q.err,'');assert.equal(q.at.x,30);assert.equal(q.kg-q.imported,26000)
  assert.equal(heavyQuote(w,{kind:'passage',x:30,y:-20}).err,'tower')
  for(const [x,y] of [[30,-14],[30,-22],[28,-30],[10,-30],[16,-24],[40,-40]]){
   const v=copy(w),t=tower(v,x,y),p=wayPlan(v,t)
-  console.log(x,y,p.err,p.points?.map(a=>a.join()).join(' '),p.metres,p.to)
   assert.equal(p.err,'')
   assert.equal(wayLength(p.points)<=WAY.max,true)
   for(const [i,z] of p.floor.entries())if(i)assert.ok(Math.abs(z-p.floor[i-1])<=WAY.slope*1.001)
@@ -62,10 +60,9 @@ const base=w=>[['pod',4,-14],['pod',6,-14],['tunnel',8,-14],['pod',10,-14],['loc
  assert.equal(command(w,'heavy',[{work:'life',id:t.id,on:true}]),'')
  for(const h of rooms)assert.equal(command(w,'habitat',[h.id,'start']),'')
  supply(w,30);w.oxygen=2000;w.habNitrogen=2000;w.habWater=900
- for(let i=0;i<20;i++){advanceTicks(w,30*3600*6);if(i%4===3)console.log(i,w.habitats.map(h=>(h.room||h.kind)+' '+h.pressure.toFixed(1)+' '+(h.kelvin-273).toFixed(1)+' '+h.kw.toFixed(2)+(h.tested?'T':'')).join(' | '),w.gen,w.draw)}
+ for(let i=0;i<20;i++)advanceTicks(w,30*3600*6)
  for(const h of [gate,cab,tube]){close(h.pressure,70.3,1.5);assert.ok(h.kelvin>285&&h.kelvin<300);assert.ok(h.tested)}
  assert.ok(t.lit)
- console.log(readiness(w).checks,before)
  more(w,t,rooms,cab)
 }
 function more(w,t,rooms,cab){
