@@ -17,15 +17,16 @@ def check(browser, locale):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     modal = page.locator('#modal')
-    advanced = modal.locator('details[data-section=advanced]')
+    advanced = modal.locator('.settingPage')
     speed = modal.locator('.stickSpeed')
 
     def expand(screen):
         assert modal.get_attribute('data-screen') == screen
-        summary = advanced.locator('summary')
-        assert summary.inner_text().strip() == ('詳細設定' if lang == 'ja' else 'Advanced')
-        assert not speed.is_visible()
-        summary.click()
+        # The first page has none of this. VR is a page of the detailed settings.
+        assert not speed.count()
+        modal.locator('[data-key=settingsMore]').click()
+        assert modal.locator('h2').inner_text().strip() == ('詳細設定' if lang == 'ja' else 'Detailed settings')
+        modal.locator('[data-key="settingsMore:vr"]').click()
         assert speed.is_visible()
         if lang == 'ja':
             assert 'スティックで歩く速さ（VR）' in speed.inner_text()

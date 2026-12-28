@@ -89,7 +89,7 @@ export function growth(w,i){
  }
  if(w.jobs.some(j=>kits.includes(j.k)))return wait('building')
  if(w.spares<design.parts)return w.order?wait('flight',{open:'earth'}):step('roverSpares',{ring:tab('earth'),open:'earth',point:supplyPlan})
- return w.feed>=design.kit?step('assemble',{ring:tab('ops'),open:'ops',point:'[data-key="assemble"]'}):{...material(w,i,design.kit),toward:'towardRover'}
+ return w.feed>=design.kit?step('assemble',{ring:tab('ops'),open:'opsGrowth',point:'[data-key="assemble"]'}):{...material(w,i,design.kit),toward:'towardRover'}
 }
 export function haulage(w,i){
  const t=w.teaching||{}

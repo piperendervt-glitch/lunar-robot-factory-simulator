@@ -101,6 +101,7 @@ def run(p, screenshot, previous=False):
         # This run works the single controls, so windows open on that side.
         p.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
         p.goto(Path(folder, 'LunarRobotFactorySimulator.html').resolve().as_uri(), timeout=90000)
+        click('homePage:more')
         for name, (day, _) in data.items():
             expect(p.locator(f'#home [data-key="startBase:{name}"]')).to_contain_text(f'{day} 日目')
         log('title', p.locator('#home article').inner_text())

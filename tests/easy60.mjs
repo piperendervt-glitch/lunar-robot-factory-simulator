@@ -11,7 +11,7 @@ import {advance,answered,begin,book,context,look,prepare,running,runsOf,start,st
 import {parcels} from '../src/easy-base.mjs'
 import {products} from '../src/easy-make.mjs'
 import {trips} from '../src/easy-ryugu.mjs'
-import {easyChip,easyDesk,easyFor,faces,pageOf,pages,taskTitle} from '../src/easy-ui.mjs'
+import {easyChip,easyDesk,easyFor,turnTo,pageOf,pages,taskTitle} from '../src/easy-ui.mjs'
 
 const launch=preset=>fieldLaunch(init({...presets.standard,realism:{preset}}))
 const ids=['soil','ice','charge','mend','haul','frames','film','rover','power','reactor','night','dayall','pad','visitor','shot','oxygen','settle','rooms','invite','refuge','farewell',
@@ -98,7 +98,12 @@ if(process.argv[2]==='ryugu'){
  assert.equal(pageOf('driverMap'),'driver')
  assert.equal(pageOf('safety'),'people')
  for(const k of ['settings','guide','contracts','menu','search','easy','schedule',''])assert.equal(pageOf(k),'',k)
- assert.match(faces('easy',ui(true)),/easy:face:easy" aria-pressed="true".*おまかせ.*easy:face:detail" aria-pressed="false".*詳細操作/)
+ // One link to the other kind of screen, never a pair of tabs.
+ for(const [face,other,name] of [['easy','detail','詳細画面へ'],['detail','easy','かんたん画面へ']]){
+  const link=turnTo(face,ui(true))
+  assert.equal(link.split('<button').length,2)
+  assert.ok(link.includes('easy:face:'+other)&&link.includes(name))
+ }
  assert.match(easyDesk(earthDisplay(worlds.intro),'supply',ui(true)),/注文して運び込む ・ \d+\.\d\d Cr/)
 
  // Three frames from an empty store: the rover digs, the sieve sorts, the
@@ -128,6 +133,7 @@ if(process.argv[2]==='ryugu'){
  // job sends nothing more, and opposite jobs replace each other.
  {
   const w=launch('intro')
+  assert.equal(easyChip(w,ui(true)),'','nothing to report before a job runs')
   start(w,'soil')
   assert.equal(advance(w,w,{helm:0}).order,undefined)
   assert.match(runsOf(w)[0].say[1],/運転/)

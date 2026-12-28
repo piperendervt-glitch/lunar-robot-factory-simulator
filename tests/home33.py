@@ -48,6 +48,7 @@ with sync_playwright() as pw:
     click('liftoff')
     expect(button('confirmLaunch')).to_be_visible()
     click('close')
+    click('homePage:more')
     click('planFlight')
     click('preset:minimum')
     click('launch')

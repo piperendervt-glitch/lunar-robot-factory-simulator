@@ -29,6 +29,7 @@ def play(browser, lang, size):
         value(f'(p=>{{lab.u.inspectFocus={{x:p.x,y:p.y,z:p.z}};lab.u.dist=3.5;lab.u.alt=.35;lab.u.snap=true}})({point})')
         page.wait_for_timeout(1500)
 
+    page.locator('[data-key="homePage:more"]:visible').first.click()
     page.locator('[data-key="startBase:advanced"]:visible').first.click()
     page.wait_for_function('lab.w?.t>866*86400')
 

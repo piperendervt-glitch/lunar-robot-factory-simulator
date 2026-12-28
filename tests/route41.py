@@ -37,6 +37,7 @@ with sync_playwright() as pw:
               [...e.querySelectorAll('canvas')].every(c=>Math.abs(c.clientHeight/c.clientWidth-c.height/c.width)<.01 &&
               c.getBoundingClientRect().bottom<=c.parentElement.getBoundingClientRect().bottom)""")
             assert not errors,errors
+        btn('homePage:more')
         btn('startBase:ready')
         page.wait_for_selector('#elapsed b')
         t=page.locator('#elapsed b').inner_text()
@@ -72,6 +73,7 @@ with sync_playwright() as pw:
         assert t==page.locator('#elapsed b').inner_text()
         assert ('01' in page.locator('.ryDesk').inner_text())
         page.reload()
+        btn('homePage:more')
         btn('startBase:direct')
         assert not page.locator('#home article').is_visible()
         page.screenshot(path=folder/('replace-'+lang+'.png'))

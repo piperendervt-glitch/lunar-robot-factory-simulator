@@ -34,6 +34,7 @@ def run(p, screenshot, previous=False):
         for _ in range(2):
             if p.locator('#modal:visible').count():
                 key('Escape')
+        click('homePage:more')
         click('startBase:advanced')
         expect(p.locator('#elapsed')).to_contain_text('861', timeout=60000)
         key('1')

@@ -34,6 +34,7 @@ with sync_playwright() as sw:
         """)
         page.goto(url)
         if v < 22:
+            page.locator('[data-key="homePage:more"]').click()
             page.locator('[data-key="planFlight"]').click()
             warning = page.locator('#planner p.caution[role=alert]')
             warning.wait_for()

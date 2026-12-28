@@ -40,7 +40,7 @@ for(const mode of ['stick','room','arms','feet']){
   }
  }
  for(const ja of [true,false]){
-  const html=vrCard(ui(ja),{ready:true,begun:false,error:'',picture:'smooth'})
+  const html=vrCard(ui(ja),{ready:true,begun:false,error:'',picture:'smooth',more:true})
   assert.ok(!/undefined|NaN/.test(html))
   if(!ja)assert.ok(!/[ぁ-んァ-ヶ一-龠]/.test(html))
   assert.ok(html.includes('data-key="vrWalk:'+mode+'" class="sel">'+modeName(ja)))

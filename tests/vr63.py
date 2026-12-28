@@ -70,14 +70,20 @@ TIMING = """async secs=>{
   ...(S.walk?{walkMeanMs:costs.reduce((x,y)=>x+y,0)/costs.length,walkFrames:costs.length}:{}),
   eye:[S.layer.w,S.layer.h],gpu:gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)}}"""
 
+# The picture is on the card's page of finer settings.
+def choose(page, picture):
+    for k in ('more', picture, 'more'):
+        page.evaluate("k=>document.querySelector(`[data-key=\"vrDemo:${k}\"]`).click()", k)
+
 def timing(page):
     page.locator('.vrState.on').wait_for()
     if opt.walk:
         page.evaluate('fakeHeadset.walk=true')
-        page.locator('[data-key="vrWalk:arms"]').click()
+        for key in ('vrDemo:more', 'vrWalk:arms', 'vrDemo:more'):
+            page.locator(f'[data-key="{key}"]').click()
     # Twice: the first minute also holds the browser's own warming up.
     for picture in ('smooth', 'fine') * 2:
-        page.evaluate("k=>document.querySelector(`[data-key=\"vrDemo:${k}\"]`).click()", picture)
+        choose(page, picture)
         # New programs are made on the monitor first.
         page.wait_for_timeout(9000)
         page.evaluate("()=>{fakeHeadset.manual=false;document.querySelector('[data-key=\"vrDemo:enter\"]').click()}")
@@ -109,7 +115,7 @@ with sync_playwright() as sw:
     card = page.locator('.vrCard').inner_text()
     assert 'VR で入る' in card and '準備ができています' in card, card
     page.screenshot(path=str(out / f'{tag}-card.jpg'), type='jpeg', quality=85)
-    page.evaluate("k=>document.querySelector(`[data-key=\"vrDemo:${k}\"]`).click()", opt.picture)
+    choose(page, opt.picture)
     saves = page.evaluate("()=>Object.keys(localStorage).filter(k=>k.endsWith('.world'))")
     assert not saves, saves
     # Looking 1.2 rad to the side in the room: the view must begin straight ahead.

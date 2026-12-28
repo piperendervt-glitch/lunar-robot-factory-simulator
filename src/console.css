@@ -58,9 +58,6 @@ kbd{font:700 12px var(--mono);border:1px solid #526576;border-radius:4px;padding
 #hud:has(.building) #earthReadout{bottom:calc(var(--edge) + 186px);font-size:11px;padding:4px}
 #hud:has(.inspecting) #earthReadout{left:var(--edge);transform:none}
 #modal .modal{overflow-x:hidden;overflow-wrap:anywhere}
-#modal .shippingTitle>button[data-key=back]{justify-self:start}
-#modal .modal>h2{margin:5px 0 16px;line-height:1.3}
-#modal .modal>div:first-child>button{min-height:34px;padding:6px 10px}
 #modal:is([data-screen=goals],[data-screen=guide],[data-screen=power],[data-screen=schedule],[data-screen=keys],[data-screen=earth],[data-screen=notices],[data-screen=ops]) .modal{width:min(620px,95%)}
 #modal:is([data-screen=production],[data-screen=fleet],[data-screen=catalog],[data-screen=ops]) .modal{width:min(928px,95%)}
 .opsSummary{line-height:1.7;background:#152938;border-left:2px solid var(--gold);padding:8px 14px}
@@ -206,8 +203,8 @@ kbd{font:700 12px var(--mono);border:1px solid #526576;border-radius:4px;padding
  #tabs .ico{width:17px;height:17px}
  #game #action button{padding:7px;font-size:12px}
  #modal .modal{padding:13px}
- #modal:is([data-screen=goals],[data-screen=guide],[data-screen=ops],[data-screen=catalog],[data-screen=winter]) .modal{scroll-padding-top:64px}
- #modal:is([data-screen=goals],[data-screen=guide],[data-screen=ops],[data-screen=catalog],[data-screen=winter]) .modal>.spread:first-child{position:sticky;top:-13px;z-index:4;margin:-13px -12px 6px;padding:8px 12px;background:#101c29;border-bottom:1px solid var(--line)}
+ #modal:is([data-screen=goals],[data-screen=guide],[data-screen=ops],[data-screen=catalog],[data-screen=winter]) .modal{scroll-padding-top:84px}
+ #modal:is([data-screen=goals],[data-screen=guide],[data-screen=ops],[data-screen=catalog],[data-screen=winter]) .modal>.windowHead{position:sticky;top:-13px;z-index:4;margin:-13px -12px 6px;padding:8px 12px;background:var(--plate);border-bottom:1px solid var(--line)}
  #modal .grid button,#modal .unlock button{padding:10px}
  .categories{grid-template-columns:repeat(4,minmax(0,1fr))}
  .kitCards{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -250,8 +247,6 @@ kbd{font:700 12px var(--mono);border:1px solid #526576;border-radius:4px;padding
  .keyGrid{grid-template-columns:1fr}
  #modal .modal h3{font-size:15px}
  #modal .modal .row button{white-space:normal;min-width:0}
- #modal .modal .shippingTitle{grid-template-columns:auto 1fr auto;gap:5px;text-align:center}
- #modal .modal .shippingTitle h2{font-size:16px}
  #modal .modal .powerTabs button{padding:7px 3px}
  #game #clock{gap:1px}
  #game #clock button{padding:4px 3px;min-width:0}

@@ -1,14 +1,14 @@
 // A window either leaves the Moon's clock running or stops it. Questions that
 // wait for an answer, settings and the pause menu stop it. So do the pilot's
 // own setup and the experiments. Every other window is part of the work.
-export const still=new Set(['menu','tutorial','replace','reset','startSettings','settings','stopOptions','graphics','keys','luna','lab','pilot','vrDemo','vrWalk','future','trial','challenges','challenge','challengeInfo','challengeAgain','challengeResult'])
+export const still=new Set(['menu','tutorial','replace','reset','startSettings','settings','settingsMore','stopOptions','graphics','keys','luna','lab','pilot','vrDemo','vrWalk','future','trial','challenges','challenge','challengeTune','challengeInfo','challengeAgain','challengeResult'])
 export const keepsTime=k=>!!k&&!still.has(k)&&!k.startsWith('confirm-')
 export const windowNote=D=>D('Applies to Production, Fleet, Power and the other work windows. Settings and confirmations still stop time.',
  '生産・機体・電力など、作業の画面に効きます。設定と確認の画面では、時間は止まります。')
 
 // Windows written whole from the state of the base. The others hold a form, a
 // chart or a map that looks after itself.
-const reports=new Set(['production','fleet','power','schedule','ops','earth','notices','goals','guide','contracts','port','industry','ledger',
+const reports=new Set(['production','fleet','power','schedule','ops','opsGrowth','opsStock','opsCompute','opsGear','earth','notices','goals','guide','contracts','port','industry','ledger',
  'spaceport','plans','pods','polar','station','fission','driver','people','safety','inquiry','suits','members','teachMenu','bill','catalog','sky','easy'])
 export const followsBase=k=>reports.has(k)
 

@@ -4,6 +4,7 @@ def run(page, click, button, wait_state, at_speed, open_supply, errors, browser,
     click('settings')
     click('reset')
     click('restart')
+    click('homePage:more')
     click('planFlight')
     click('level:realistic')
     for feature in ['wear','radio','life','charged','meteor','radiation','failures']:
@@ -39,6 +40,7 @@ def run(page, click, button, wait_state, at_speed, open_supply, errors, browser,
     click('settings')
     click('reset')
     click('restart')
+    click('homePage:more')
     click('planFlight')
     click('level:realistic')
     click('details')

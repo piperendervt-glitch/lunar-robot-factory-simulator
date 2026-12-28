@@ -1,6 +1,7 @@
-// The two faces of a window. 「おまかせ」 lists whole jobs, one button each, and
-// Earth Control works through them (easy.mjs). 「詳細操作」 is the window with
-// every control. Both act on the same base by the same orders.
+// The simple screens. Each lists whole jobs, one button each, and Earth Control
+// works through them (easy.mjs). The detailed screen of the same subject is a
+// window of its own with every control. Both act on the same base by the same
+// orders, and one link leads from each to the other.
 import {context,look,prepare,runsOf,taskOf} from './easy.mjs'
 import {flight,parcel} from './easy-base.mjs'
 import {trips} from './easy-ryugu.mjs'
@@ -135,10 +136,9 @@ function card(w,id,ctx,ui){
 }
 const cards=(w,ids,ctx,ui)=>'<div class="easyCards">'+ids.map(id=>card(w,id,ctx,ui)).join('')+'</div>'
 
-// The switch at the top of a window.
-export const faces=(face,{D,button})=>'<div class="easyTabs" role="group" aria-label="'+D('Kind of controls','操作の種類')+'">'+
- [['easy',D('Leave it to us','おまかせ'),D('one button per job','1つのボタンで自動')],['detail',D('Detailed controls','詳細操作'),D('every setting yourself','自分で細かく指示')]]
-  .map(([k,name,note])=>'<button data-key="easy:face:'+k+'" aria-pressed="'+(k===face)+'" class="'+(k===face?'sel':'')+'"><b>'+name+'</b><small>'+note+'</small></button>').join('')+'</div>'
+// The link to the other screen of the same subject.
+export const turnTo=(face,{D,button,ico})=>face==='easy'?button('easy:face:detail',D('Detailed screen','詳細画面へ')+ico('go'),'turnTo',false,D('Every control and figure, set by yourself','数値や手順を、自分で細かく決める画面')):
+ button('easy:face:easy',ico('bot')+D('Simple screen','かんたん画面へ'),'turnTo',false,D('Choose a job, Earth Control gives the orders','やりたいことを選ぶと、管制室が進める画面'))
 
 // The easy face of one window.
 export function easyDesk(w,page,ui,more={}){
@@ -167,12 +167,13 @@ export function easyHub(w,ui){
   'やりたいことを選ぶと、管制室が必要な指示を順番に出します。使う材料・電力・時間・お金は、自分で操作したときと同じです。いつでもやめられます。')+'</p>'+
   (runs.length?'<h3>'+D('Under way','進行中')+'</h3><div class="easyCards">'+runs.map(r=>runCard(w,r,ui)).join('')+'</div>':'')+
   '<h3>'+D('What would you like to do?','やりたいことを選ぶ')+'</h3><div class="easyTiles">'+list.map(tile).join('')+'</div>'+
+  '<p class="easyElse">'+D('To see every machine and figure yourself: ','設備や数値を自分で細かく見る時：')+button('detail:ops',D('List of detailed screens','詳細画面の一覧')+ico('go'))+'</p>'+
   fold('easyDone',D('Finished lately','最近終わったこと'),last.length?last.map(r=>'<p class="easyPast">'+(r.ok?'✓ ':'× ')+'<b>'+taskTitle(r.id,ui)+'</b> '+ui.elapsed(r.t)+(r.say?'<br><small>'+text(ui,r.say)+'</small>':'')+'</p>').join(''):'')
 }
-// The button on the main screen, with the latest line of the running job.
+// On the main screen while a job runs, with its latest line.
 export function easyChip(w,{D,button,ico,...ui}){
  const runs=runsOf(w),run=runs.find(r=>r.need)||runs[0]
- if(!run)return button('easy',ico('bot')+'<span><b>'+D('Leave it to us','おまかせ')+'</b></span>','easyChip')
+ if(!run)return ''
  return button('easy',ico('bot')+'<span><b>'+D('Leave it to us','おまかせ')+' · '+taskTitle(run.id,{D,...ui})+(runs.length>1?D(' +',' ほか ')+(runs.length-1)+D('',' 件'):'')+'</b><small>'+
   (run.say?D(...run.say):D('Starts as soon as time runs.','時間を進めると始まります。'))+'</small></span>','easyChip on'+(run.need?' need':''))
 }

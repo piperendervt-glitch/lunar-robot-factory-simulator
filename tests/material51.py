@@ -291,6 +291,7 @@ switch = """async () => {
 
 
 def probe(page):
+    page.locator('#home [data-key="homePage:more"]').click()
     page.locator('#home [data-key="startBase:advanced"]').click()
     page.wait_for_function('()=>lab.w?.v===40')
     for key in ('menu', 'settings', 'graphics'):

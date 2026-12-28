@@ -86,9 +86,11 @@ mix.volume('effects',.6)
 assert.deepEqual(mix.levels,{music:.3,effects:.6,voice:.1})
 assert.ok(Object.values(cues).every(([k])=>Object.hasOwn(mix.levels,k)))
 for(const ja of [true,false]){
- const panel=resume=>departure(resume,{D:(en,jp)=>ja?jp:en,button:k=>'['+k+']',ico:()=>''})
+ const panel=(resume,page)=>departure(resume,{D:(en,jp)=>ja?jp:en,button:k=>'['+k+']',ico:()=>''},[],[],page)
  assert.ok(!panel(false).includes('[resume]')&&panel(true).includes('[resume]'))
- assert.ok(panel(false).includes('[liftoff]')&&panel(false).includes('[planFlight]'))
+ assert.ok(panel(false).includes('[liftoff]')&&!panel(false).includes('[planFlight]'))
+ assert.ok(panel(false).includes('[homePage:more]')&&panel(false,'more').includes('[planFlight]'))
+ assert.ok(panel(false,'more').includes('[homePage]')&&panel(false,'visit').includes('[homePage]'))
  assert.ok(!panel(false).includes('[lang]'))
 }
 console.log('PASS 33 · no unattended work, lesson triggers and 1× / accelerated equality')

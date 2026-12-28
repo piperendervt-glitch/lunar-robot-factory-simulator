@@ -21,7 +21,8 @@ def timing(page, secs):
     for mode in ('demo', 'lasers', 'keyboard'):
         if mode == 'demo':
             page.locator('.vrState.on').wait_for()
-            page.locator('[data-key="vrDemo:smooth"]').click()
+            for key in ('more', 'smooth', 'more'):
+                page.locator(f'[data-key="vrDemo:{key}"]').click()
             enter = '[data-key="vrDemo:enter"]'
         else:
             # Start at the same time of day, with the same moving equipment,

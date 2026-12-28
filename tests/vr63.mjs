@@ -102,6 +102,10 @@ for(const ja of [true,false])for(const ready of [undefined,false,true])for(const
  assert.match(html,/vrDemo:enter/);assert.match(html,/vrDemo:flat/)
  assert.equal(html.includes('vrSteps'),!ready,'connection steps only without a headset')
  if(!ja)assert.ok(!/[ぁ-んァ-ヶ一-龠]/.test(html))
+ // The finer settings are a page of their own, with one button to it and back.
+ const fine=vrCard(ui(ja),{ready,begun,picture:'smooth',error:'',more:true})
+ assert.ok(!html.includes('vrWalk:')&&!html.includes('vrDemo:smooth')&&html.includes('vrDemo:more'))
+ assert.ok(fine.includes('vrWalk:')&&fine.includes('vrDemo:smooth')&&fine.includes('vrDemo:more')&&!fine.includes('vrDemo:enter'))
 }
-assert.match(departure(true,ui(true),[],trials),/startBase:moonwalk[^]*VR で月面を歩く/)
+assert.match(departure(true,ui(true),[],trials,'visit'),/startBase:moonwalk[^]*月面を歩く/)
 console.log('PASS 63 · spacewalk trial: rover drove',driven.toFixed(0),'m,',free,'of 8 directions free')

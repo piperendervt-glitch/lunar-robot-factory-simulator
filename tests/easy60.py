@@ -1,4 +1,4 @@
-"""The two sides of every window, 「おまかせ」 and 「詳細操作」, in offline Chrome.
+"""The two sides of the game, 「かんたん」 and 「詳細」, in offline Chrome.
 Build QA first. usage: python tests/easy60.py [ja|en] [width height] [live]
 `live` runs the page's own loop with its worker instead of the manual clock."""
 import os
@@ -27,7 +27,7 @@ with sync_playwright() as sw:
     page.goto(Path('play/qa.html').resolve().as_uri() + ('?easy' if live else '?manual&easy'))
     value = page.evaluate
     cmd = lambda *keys: [value('k=>lab.cmd(k)', k) for k in keys] and value('lab.run(0)')
-    face = lambda: value("document.querySelector('.easyTabs [aria-pressed=true]')?.dataset.key.split(':')[2]")
+    face = lambda: value("document.querySelector('#modal').dataset.face||null")
     buttons = lambda: value('''[...document.querySelectorAll('#modal button')].filter(b=>b.getClientRects().length).length''')
     running = lambda: value("(lab.w.operator?.easy?.runs||[]).map(r=>r.id)")
     pressed = lambda key: (page.locator(f'[data-key="{key}"]:visible').first.click(), value('lab.run(0)'))
@@ -41,10 +41,14 @@ with sync_playwright() as sw:
         # Nothing runs out of the window sideways, and no button is cut off.
         bad = value('''s=>{const m=document.querySelector(s),b=m.getBoundingClientRect(),list=[]
           if(b.left<-1||b.right>innerWidth+1)list.push('window '+b.left+' '+b.right)
-          for(const e of m.querySelectorAll('.easyTabs button,.easyCard,.easyCard button,.easyTiles button')){
+          for(const e of m.querySelectorAll('.windowHead button,.screenList button,.easyCard,.easyCard button,.easyTiles button')){
             const r=e.getBoundingClientRect()
             if(!r.width)continue
             if(r.left<b.left-1||r.right>b.right+1||e.scrollWidth>e.clientWidth+1)list.push(e.innerText)}
+          // The row of neighbours may scroll, but shows the open screen whole.
+          const row=m.querySelector('.neighbours'),open=row?.querySelector('.sel')
+          if(open){const a=row.getBoundingClientRect(),r=open.getBoundingClientRect()
+            if(r.left<a.left-1||r.right>a.right+1)list.push('neighbour '+open.innerText)}
           return list}''', where)
         assert not bad, (where, bad)
 
@@ -74,9 +78,12 @@ with sync_playwright() as sw:
         sys.exit()
 
     value("lab.quality('low',{scale:30});lab.render(9)")
-    # One gold button on the main screen, above Earth Control's.
-    chip, call = [page.locator(s).bounding_box() for s in ['#call .easyChip', '#call .callButton']]
-    assert chip and call and (chip['y'] + chip['height'] <= call['y'] + 1 or chip['x'] + chip['width'] <= call['x'] + 1), (chip, call)
+    # The simple side has one tab for its jobs, and nothing above Earth Control's
+    # button until a job runs.
+    tabs = lambda: value("[...document.querySelectorAll('#tabs button')].map(b=>b.dataset.key).join()")
+    simple = 'm:base,m:drive,m:build,easy,easy:default:easy,easy:default:detail'
+    assert tabs() == simple, tabs()
+    assert not page.locator('#call .easyChip').count()
     pressed('easy')
     assert value('lab.modal') == 'easy' and page.locator('.easyTiles button').count() == 10
     fits(); shot('hub')
@@ -89,14 +96,31 @@ with sync_playwright() as sw:
         few = buttons()
         assert few <= 13 or key == 'ops', (key, few)
         fits()
-        pressed('easy:face:detail')
+        if key == 'ops':
+            pressed('detail:ops')
+        else:
+            pressed('easy:face:detail')
         assert face() == 'detail', key
         assert buttons() >= 3 and not page.locator('#modal .easyCard').count(), key
-        # The choice stays with this window.
-        cmd('close', key)
-        assert face() == 'detail', key
-        pressed('easy:face:easy')
+        fits()
+        # Its neighbours open on the same side. The list holds every screen.
+        if key == 'ops':
+            assert page.locator('.screenList button').count() > 25
+        else:
+            assert page.locator('.neighbours [aria-pressed=true], .neighbours .sel').count() == 1, key
+            page.locator('.neighbours button:not(.sel)').first.click(); value('lab.run(0)')
+            assert value("document.querySelector('#modal').dataset.side") == 'detail', key
+            pressed('back')
+            assert value('lab.modal') and face() == 'detail', key
+        # Back leads to the simple screen, and so does its link. The visit ends
+        # with the window.
+        pressed('back')
         assert face() == 'easy', key
+        cmd('close', key)
+        assert face() == 'easy', key
+        if key != 'ops':
+            pressed('easy:face:detail'); pressed('easy:face:easy')
+            assert face() == 'easy', key
     for key in ['contracts', 'settings', 'guide', 'schedule', 'notices']:
         cmd('close', key)
         assert face() is None, key
@@ -114,12 +138,16 @@ with sync_playwright() as sw:
     pressed('back')
     assert value('lab.modal') == 'easy'
 
-    # Settings decide what windows open with.
+    # One switch, on the screen and in the settings, decides for every window.
     cmd('close', 'settings'); pressed('easy:default:detail')
+    assert face() is None
     cmd('close', 'fleet')
     assert face() == 'detail'
-    cmd('close', 'settings'); pressed('easy:default:easy')
-    cmd('close', 'fleet')
+    cmd('close')
+    assert tabs().startswith('m:base,m:drive,m:build,production,fleet,earth,ops,'), tabs()
+    pressed('easy:default:easy')
+    assert tabs() == simple and page.locator('#modal').is_hidden()
+    cmd('fleet')
     assert face() == 'easy'
 
     # Start, watch and stop a job. The rover really drives.
@@ -164,6 +192,7 @@ with sync_playwright() as sw:
 
     # Ryugu, seen from the robot: one button, and the full desk behind the tab.
     page.evaluate('localStorage.clear()'); page.reload(); value('lab.home()')
+    page.locator('[data-key="homePage:more"]').first.evaluate('e=>e.click()')
     page.locator('[data-key="startBase:arrival"]').first.evaluate('e=>e.click()')
     # Leaving the page saved the world again, so the title may ask first.
     page.wait_for_function('lab.w?.t>1000||!!document.querySelector(\'[data-key="confirmLaunch"]\')', timeout=90000)

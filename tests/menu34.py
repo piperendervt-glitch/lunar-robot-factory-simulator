@@ -36,6 +36,7 @@ with sync_playwright() as pw:
         return ev("JSON.parse(localStorage['lrfs30.world']).t")
     ev('lab.home()')
     click('startSettings')
+    click('settingsMore')
     click('shortOpening')
     click('close')
     click('liftoff')

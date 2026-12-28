@@ -26,8 +26,8 @@ with sync_playwright() as sw:
             page.evaluate("y=>{for(const e of document.querySelectorAll('#modal,#modal *'))if(e.scrollHeight>e.clientHeight+8&&/auto|scroll/.test(getComputedStyle(e).overflowY))e.scrollTop=y}", scroll)
             page.screenshot(path=str(shots / f'{name}.png'))
     page.evaluate("()=>{lab.render(9);lab.cmd('m:base');lab.w.credits=90000;lab.w.free=true;lab.w.rev++;lab.run(.1)}")
-    cmd('fleet')
-    page.locator('#modal [data-key="heavy"]').first.click()
+    cmd('detail:ops')
+    page.locator('#modal [data-key="detail:heavy"]').first.click()
     click('build'); entry('kind').select_option('nuclear')
     entry('x').fill('-300'); entry('y').fill('-300')
     text = desk.inner_text()
@@ -64,10 +64,10 @@ with sync_playwright() as sw:
     text = desk.inner_text()
     assert '運転中' in text and '4 / 4' in text, text[:1500]
     snap('on')
-    cmd('power'); page.locator('#modal [data-key="easy:face:detail"]').first.click(); text = page.locator('#modal').inner_text()
+    cmd('detail:power'); text = page.locator('#modal').inner_text()
     assert '核分裂炉' in text, text[:1500]
     if shots: page.screenshot(path=str(shots / 'power.png'))
-    cmd('fleet'); page.locator('#modal [data-key="heavy"]').first.click()
+    cmd('detail:ops'); page.locator('#modal [data-key="detail:heavy"]').first.click()
     click('list'); click('unit:'+str(unit()['id'])); click('quench')
     page.evaluate("()=>lab.run(1)")
     assert unit()['core'] == 'off'
