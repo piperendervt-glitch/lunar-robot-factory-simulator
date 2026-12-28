@@ -1085,6 +1085,7 @@ function buildPanel(c,q,j,eta){
   button('chain',(u.chain?'✓ ':'')+D('Extend from new part','付けた先から延ばす'),u.chain?'sel':'')+button('register',D('Bind to a number','番号に登録'),assignment?'sel':'')+
   button('cancelBuild',D('Exit build','建設を終了'))+'</div>'
  const faces=D(['East','West','North','South','Up','Down'],['東','西','北','南','上','下'])
+ const fits=q.yard==null?fitHeight(future(w),u):u.h
  const settings=u.k?'<h3>'+name(u.k)+'</h3>':(stone?stone.controls(w,u):'')+
   (u.metal?button('shape:frame',metalName(u.metal,ja)+' 10 kg × '+w.metal.stock[u.metal]+'　×','sel'):'')+
   (w.metal.stock.brace||u.tie==='fiber'?button('fiberTie',metalName('brace',ja)+' × '+w.metal.stock.brace,u.tie==='fiber'?'sel':''):'')+
@@ -1092,7 +1093,7 @@ function buildPanel(c,q,j,eta){
   '<div class="pad">'+menu(tags.map((v,i)=>[i,faces[i]+'<br>'+v]),u.dir,'d:')+'</div><div class="spread height">'+
   '<label for="frameHeight">'+D('Height','高さ')+' (m)</label>'+button('adjust:-1','−1 cm','',!!u.metal)+
   '<input id="frameHeight" type="number" required min="0.30" max="1.50" step="0.01" inputmode="decimal">'+button('adjust:1','+1 cm','',!!u.metal)+'</div>'+
-  (u.metal||u.shape!=='frame'?'':button('fitLegs',(u.fit===false?'':'✓ ')+D('Cut the legs to fit the ground','脚の高さを地面に合わせる'),u.fit===false?'':'sel'))
+  (fits<u.h?button('h:'+fits,D('Height that clears the ground ','地面に当たらない高さ ')+fits.toFixed(2)+' m'):'')
  const builders=button('who:-1',D('Auto','自動'),attr(-1,u.who))+builderChoices(w).map(i=>
   button('who:'+i,builderLabel(i),attr(i,u.who),i>=w.equipment.builder||w.lost.includes(i))).join('')
  const bottom='<div class="spread wrap"><small>'+D('Builder','結合ロボット')+'</small><div class="buttons wrap">'+builders+'</div></div><div class="hint" id="actual"></div>'+
@@ -1102,9 +1103,9 @@ function buildPanel(c,q,j,eta){
   '<div id="buildOptions" '+(u.buildDetails?'':'hidden')+'>'+cap+info+pick+tools+settings+bottom+'<div id="prediction" class="hint"></div></div></section>')
  const input=$('frameHeight')
  if(input)input.disabled=!!u.metal
- if(input&&input.dataset.value!==String(u.tall)){
-  if(input!==document.activeElement)input.value=u.tall.toFixed(2)
-  input.dataset.value=u.tall
+ if(input&&input.dataset.value!==String(u.h)){
+  if(input!==document.activeElement)input.value=u.h.toFixed(2)
+  input.dataset.value=u.h
  }
  const invalid=input&&!input.validity.valid
  const apart=q.yard!=null,issue=apart?'':builderIssue(w,q.who)
@@ -1125,9 +1126,8 @@ function buildPanel(c,q,j,eta){
  const estimate=q.waitRail?D('No arrival estimate','到着見込みなし'):eta.place==null||invalid?D('Choose a location','位置を選んでください'):duration(attachmentSeconds(eta))
  const row=(title,value,cls='')=>'<div class="'+cls+'"><small>'+title+'</small><b>'+value+'</b></div>'
  const rail=railText(q,D)
- const summary=row(D('Build','置く物'),icon(slotToken(u),label,u.k||u.metal?undefined:{h:u.tall,structure:w.realism.structure,tie:u.tie})+label+(rail&&q.rail==='connected'?' · '+rail:''))+
-  row(D('Have / need','在庫 / 必要'),materialText(materials(w,{...u,h:u.tall},ui())))+
-  (u.tall<u.h&&!problem?row(D('Height','高さ'),u.tall.toFixed(2)+' m'+D(' · cut to fit the ground',' ・ 地面に合わせて短くします')):'')+
+ const summary=row(D('Build','置く物'),icon(slotToken(u),label,u.k||u.metal?undefined:{h:u.h,structure:w.realism.structure,tie:u.tie})+label+(rail&&q.rail==='connected'?' · '+rail:''))+
+  row(D('Have / need','在庫 / 必要'),materialText(materials(w,u,ui())))+
   row(D('At full power','所要時間の目安'),estimate)+
   row(D('Power','電力'),q.waitRail?D('No dispatch','未手配'):rated?rated+' · '+powerState:D('Select a valid site','置ける場所を選ぶと表示'),blocked?'short':'')+
   '<div class="verdict '+(assignmentHere?'':problem||broken?'short':warning||blocked||q.rail==='gap'||q.rail==='side'?'caution':'enough')+'">'+
@@ -1148,7 +1148,7 @@ function buildPanel(c,q,j,eta){
  const opening=j&&unroll(j)&&j.id===c.id&&j.phase==='lock'&&!j.fixed
  if(opening)status=j.reclaim?D('Folding before pickup','収納・回収中'):j.k==='reflector'?D('Deploying mirror','鏡の展開中'):D('Hold until the end bar locks.','先端の固定後に発電を開始します。')
  const orderTie=q.err==='tie'?button('tieOrder',D('Supply flight','補給便へ')):''
- const bill='<div class="requirements">'+D('Materials','必要な材料')+' · '+materialText(materials(w,{...u,h:u.tall},ui()),false)+'</div>'
+ const bill='<div class="requirements">'+D('Materials','必要な材料')+' · '+materialText(materials(w,u,ui()),false)+'</div>'
  const prediction=invalid?'<span class="red">'+txt('height')+'</span>':
   bill+power+(reading?'<div class="estimate">'+reading+'</div>':'')+timing+forecast(q)+warnings+'<span class="'+(q.err&&!opening?'red':'aqua')+'">'+status+'</span>'+orderTie+
   (stone?stone.forecast(q,j):'')
@@ -1297,8 +1297,7 @@ function readout(){
  const score=origin(w)
  if(!w.rovers[u.rover])u.rover=0
  let r=w.rovers[u.rover],build=u.mode==='build',drive=u.mode==='drive',c=cell(w,u.sel),b=future(w),j=w.jobs[0]
- u.tall=fitHeight(b,u)
- let q=u.preview=quote(b,u.sel,u.dir,u.tall,u.k,u.shape,u.tie,u.k?'':u.metal,build)
+ let q=u.preview=quote(b,u.sel,u.dir,u.h,u.k,u.shape,u.tie,u.k?'':u.metal,build)
  if(build){
   // A crew of its own sets the parts of a separate frame.
   if(q.yard==null)q.who=chooseBuilder(w,u.who)
@@ -3299,7 +3298,7 @@ function missionButtons(cmd,value,key){
  else if(cmd==='restart'){
   // A hidden restart button can retain keyboard focus until the next paint.
   document.activeElement?.blur()
-  tier='small';items={};supplyDesigns=[];impact=regional=false;point={x:16,y:-4};dialog('');paused=false;speed=1;limited=fraction=0;mode('base');Object.assign(u,{sel:0,k:'',shape:'frame',tie:false,metal:'',dir:0,h:1,fit:true,who:-1,snap:true})
+  tier='small';items={};supplyDesigns=[];impact=regional=false;point={x:16,y:-4};dialog('');paused=false;speed=1;limited=fraction=0;mode('base');Object.assign(u,{sel:0,k:'',shape:'frame',tie:false,metal:'',dir:0,h:1,who:-1,snap:true})
   loaded.unavailable=null
   loaded.world=null;write('migrated'+(SAVE_VERSION-1),true);write('world',null)
   home()
@@ -3979,10 +3978,9 @@ function buildButtons(cmd,value,key){
  else if(cmd==='advise'){advise()}
  else if(cmd==='d')u.dir=+value
  else if((cmd==='adjust'||cmd==='h')&&!u.metal){
-  u.h=rounded(clamp(cmd==='h'?+value:(u.tall??u.h)+(+value)/100,.3,1.5));u.fit=false
+  u.h=rounded(clamp(cmd==='h'?+value:u.h+(+value)/100,.3,1.5))
   if($('frameHeight'))$('frameHeight').value=u.h.toFixed(2)
  }
- else if(cmd==='fitLegs')Object.assign(u,{fit:u.fit===false,h:1})
  else if(cmd==='who')u.who=+value
  else if(cmd==='buildDetails')u.buildDetails=!u.buildDetails
  else if(cmd==='next'||cmd==='prev'){const all=everyCell(w),i=all.findIndex(c=>c.id===u.sel);u.sel=all[(i+(cmd==='next'?1:-1)+all.length)%all.length].id}
@@ -4003,9 +4001,8 @@ function placeButtons(cmd,value,key){
    dialog('breakage')
    return true
   }
-  if(cmd==='placeFit'){Object.assign(u,{h:1,fit:true});readout()}
   dialog('')
-  err=command(w,u.preview.waitRail?'waitRail':'request',[u.sel,u.dir,u.tall,u.k,who,u.shape,u.tie,u.k?'':u.metal])
+  err=command(w,u.preview.waitRail?'waitRail':'request',[u.sel,u.dir,cmd==='placeFit'?+value:u.h,u.k,who,u.shape,u.tie,u.k?'':u.metal])
   if(!err){sound.set('assign');save()}
   if(!err&&u.preview.yard!=null)note(D('The site rover and a builder carry it out and set it.','工事担当のローバーと結合ロボットが運んで取り付けます。'))
   else if(!err&&u.preview.waitRail)note(railText(u.preview,D))
@@ -4028,7 +4025,7 @@ function placeButtons(cmd,value,key){
    if(breaks(quote(future(w),sel,dir,h,k,shape,tie,metal))){
     dialog('');mode('build',false)
     delete u.detached
-    Object.assign(u,{sel,dir,h,k,shape,tie,metal,fit:false,riskWho:who})
+    Object.assign(u,{sel,dir,h,k,shape,tie,metal,riskWho:who})
     readout();dialog('breakage')
     return true
    }
@@ -4236,7 +4233,7 @@ H.addEventListener('input',e=>{
   input.previousElementSibling.textContent=input.value+input.dataset.unit
   write('optics',u.optics)
  }else if(e.target.id==='frameHeight'){
-  if(e.target.validity.valid)Object.assign(u,{h:e.target.valueAsNumber,fit:false})
+  if(e.target.validity.valid)u.h=e.target.valueAsNumber
   readout()
  }else if(e.target.form?.id==='gradeForm')gradePreview()
  else if(e.target.closest('#aimFields')){

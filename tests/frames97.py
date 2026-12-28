@@ -27,34 +27,34 @@ with sync_playwright() as p:
         raise AssertionError(ev('JSON.stringify([lab.w.t,lab.w.store,lab.w.jobs.map(j=>[j.phase,j.p,j.q,j.s,j.h]),lab.u.preview.issue])'))
     cells=lambda:ev('lab.w.cells.length')
 
-    # The frame is cut to the ground, and the player is told so.
+    # The height stays as the player left it. The game says what would happen.
     page.keyboard.press('q');ev('lab.w.feed=5000;lab.w.store=20;lab.adapt()')
     for n in range(2):
         aim(0);click('place');finish();assert cells()==n+2,(n,cells())
     aim(0)
-    tall=ev('lab.u.tall');text=page.locator('#buildSummary').inner_text()
-    assert .3<=tall<.95 and '地面に合わせて' in text and '折れ' not in text,(tall,text)
-    ev('lab.render()');shot('fit')
-
-    # At a height of the player's own the order is only given after reading why not.
-    click('buildDetails');assert '✓' in page.locator('[data-key=fitLegs]').inner_text()
-    page.locator('#frameHeight').fill('1.00');page.locator('#frameHeight').press('Tab');ev('lab.adapt()')
-    assert ev('lab.u.tall')==1 and '✓' not in page.locator('[data-key=fitLegs]').inner_text()
-    assert '折れ' in page.locator('#buildSummary .verdict').inner_text()
-    click('buildDetails');ev('lab.render()');shot('warned')
+    assert ev('lab.u.h===1&&lab.u.preview.dest.h===1') and '折れ' in page.locator('#buildSummary .verdict').inner_text()
+    ev('lab.render()');shot('warned')
+    # Details offer a height that clears the ground. It is set only when picked.
+    click('buildDetails');offer=page.locator('#buildOptions [data-key^="h:"]')
+    tall=float(offer.get_attribute('data-key')[2:]);assert .3<=tall<.95,tall
+    shot('details');offer.click();ev('lab.adapt()')
+    assert ev('lab.u.h')==tall and page.locator('#frameHeight').input_value()=='%.2f'%tall and offer.count()==0
+    assert '折れ' not in page.locator('#buildSummary .verdict').inner_text()
+    page.locator('#frameHeight').fill('1.00');page.locator('#frameHeight').press('Tab');ev('lab.adapt()');assert ev('lab.u.h')==1
+    click('buildDetails')
     click('place');text=page.locator('#modal .modal').inner_text()
     assert ev('!lab.w.jobs.length') and '崩れ' in text and 'cm 高く' in text,text
     print(text.replace('\n',' / '));shot('asked')
     page.locator('#modal [data-key=close]:visible').last.click();ev('lab.adapt()')
     assert ev('!lab.w.jobs.length') and page.locator('#modal').is_hidden()
-    click('place');click('placeFit')
-    assert ev('lab.w.jobs.length===1&&lab.w.jobs[0].h')==tall,ev('lab.w.jobs')
+    click('place');page.locator('#modal [data-key^=placeFit]').click();ev('lab.adapt()')
+    assert ev('lab.w.jobs.length===1&&lab.w.jobs[0].h')==tall and ev('lab.u.h')==1,ev('lab.w.jobs')
     finish();assert cells()==4 and ev('!lab.w.debris.length&&lab.w.stress<.5')
     print('PASS the frame is',tall,'m high and stands, peak load',round(100*ev('lab.w.stress')),'%')
 
     # The world still does not protect the base from an order the player insists on.
     # Take the short one away again and set a full one in its place.
-    ev("()=>{const w=lab.w;w.cells.pop();w.rev++;Object.assign(lab.u,{fit:false,h:1})}");aim(0)
+    ev("()=>{const w=lab.w;w.cells.pop();w.rev++;lab.u.h=1}");aim(0)
     click('place');click('placeAnyway');assert ev('lab.w.jobs[0].h')==1
     finish();fallen=ev('lab.w.debris.map(d=>d.carriage!=null)')
     assert cells()==1 and fallen.count(False)==3 and fallen.count(True)==1,fallen

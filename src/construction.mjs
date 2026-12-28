@@ -39,8 +39,9 @@ export function snapPart(cells,u,pointAt){
 // taken up by the legs. A leg pressed into a rise lifts the deck like a
 // crowbar and breaks the first joint at the lander. Shorten the frame until
 // all four feet are clear. The furnace works in steps of 1 cm from 0.30 m.
-export function fitHeight(w,{sel,dir,h,k,metal,shape,fit}){
- const a=fit===false||k||metal||shape!=='frame'||dir>3?null:cell(w,sel)
+// Keeping the base level is the player's work. This is only ever an offer.
+export function fitHeight(w,{sel,dir,h,k,metal,shape}){
+ const a=k||metal||shape!=='frame'||dir>3?null:cell(w,sel)
  if(!a)return h
  const [x,y]=dirs[dir]
  const {low}=foundation({x:a.x+x,y:a.y+y,z:a.z,h},w)
@@ -51,18 +52,18 @@ export function fitHeight(w,{sel,dir,h,k,metal,shape,fit}){
 export const breaks=q=>!!q.warnings?.some(k=>k==='load'||k==='tip')
 // What the player reads before such an order, on w with all queued parts fitted.
 export function breakPage(w,u,{D,button}){
- const q=quote(w,u.sel,u.dir,u.tall,u.k,u.shape,u.tie,u.k?'':u.metal),tip=q.warnings.includes('tip')
+ const q=quote(w,u.sel,u.dir,u.h,u.k,u.shape,u.tie,u.k?'':u.metal),tip=q.warnings.includes('tip')
  const rise=q.yard==null&&!u.k&&q.dest?-foundation(q.dest,w).low:0
- const h=q.yard==null&&!u.k?fitHeight(w,{...u,h:1,fit:true}):u.tall
- const better=h<u.tall&&!breaks(quote(w,u.sel,u.dir,h,'',u.shape,u.tie,u.metal))
+ const h=q.yard==null?fitHeight(w,u):u.h
+ const better=h<u.h&&!breaks(quote(w,u.sel,u.dir,h,'',u.shape,u.tie,u.metal))
  return [tip?D('The base would tip over','ここに置くと、基地が倒れます'):D('The frames would break','ここに置くと、フレームが崩れます'),
   '<p>'+(rise>.005?D('The ground here is '+Math.round(rise*100)+' cm higher than the feet of the frame. It pushes the legs up and lifts the whole deck.',
    'ここの地面は、フレームの脚の先より '+Math.round(rise*100)+' cm 高くなっています。脚が地面に押されて、基地全体が持ち上がります。')+'</p><p>':'')+
   (tip?D('The weight would no longer rest on the legs.','重さを脚で支えきれなくなる予測です。'):
    D('The most loaded joint would carry '+Math.round(q.load*100)+'% of its limit. When it breaks, every frame, machine and builder beyond it falls with it.',
     'いちばん力のかかるつなぎ目が、限界の '+Math.round(q.load*100)+'% になる予測です。そこが折れると、その先のフレーム、設備、結合ロボットがまとめて落ちます。'))+'</p>'+
-  '<div class="row wrap">'+(better?button('placeFit',D('Place it '+h.toFixed(2)+' m high','高さ '+h.toFixed(2)+' m にして置く'),'hot'):'')+
-  button('close',D('Do not place it','置かない'),better?'':'hot')+
+  '<div class="row wrap">'+(better?button('placeFit:'+h,D('Place one '+h.toFixed(2)+' m high','高さ '+h.toFixed(2)+' m のフレームを置く')):'')+
+  button('close',D('Do not place it','置かない'))+
   (rise>.005?button('grade:frame',D('Level the ground first','先に地面をならす'),'',!w.rovers.length):'')+
   button('placeAnyway',D('Place it anyway','それでも置く'))+'</div>']
 }
