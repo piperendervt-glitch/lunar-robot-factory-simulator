@@ -47,7 +47,8 @@ export function giantUI({D,button},{btn,line,tile,choice,field,xy}){
   const list={}
   for(const p of w.pallets||[]){
    if(p.on!=null&&p.on!==t.id)continue
-   if(t.kind==='carrier'&&p.kind!=='deck')continue
+   // The deck between the legs has to be set down before the next one.
+   if(t.kind==='carrier'&&(p.kind!=='deck'||t.hang&&t.hang.id!==p.id))continue
    const far=t.kind==='crane'&&!inReach(craneAim(t,p))
    list['deck:'+p.id]=deckName(p,D)+' · '+tonne(palletKg(p))+(far?D(' · out of reach',' ・届かない'):'')
   }
@@ -55,7 +56,7 @@ export function giantUI({D,button},{btn,line,tile,choice,field,xy}){
    list['lander:'+i]=D('Cargo of supply lander ','補給船の荷 ')+(i+1)+(inReach(craneAim(t,l))?'':D(' · out of reach',' ・届かない'))
   return list
  }
- const draftOf=(d,t)=>d.giant??={load:'',shape:'circle',width:20,length:20,angle:0,thick:'thick'}
+ const draftOf=(d,t)=>d.giant=(d.giants??={})[t.id]??={load:'',shape:'circle',width:20,length:20,angle:0,thick:'thick'}
  function order(d,t){
   const p=draftOf(d,t),[from,id]=(p.load||'').split(':')
   if(t.kind==='crane')return {work:'lift',id:t.id,x:p.x,y:p.y,...(from==='lander'?{lander:+id}:{pallet:from?+id:undefined})}

@@ -1,3 +1,4 @@
+import './heavy-view69.mjs'
 import assert from 'node:assert/strict'
 import {init,command,advanceTicks,restorePower} from '../src/sim.mjs'
 import {ground,paved} from '../src/terrain.mjs'

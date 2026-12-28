@@ -1,6 +1,7 @@
 // Local axes match the wheel frame. A camera turn adds to the chassis
 // heading. Earth uses the same transform, with only the last reported fix.
-import {machine,EXCAVATOR} from './heavy-spec.mjs'
+import {machine,EXCAVATOR,CARRIER} from './heavy-spec.mjs'
+const both=[-1,1]
 export const cabOrigin=EXCAVATOR.cab
 export const cabOf=t=>{
  const [u,v,z]=(machine(t)||EXCAVATOR).cab
@@ -14,4 +15,28 @@ export function heavySize(t){
  if(t.kind==='shop')return {width:18,depth:12,h:8}
  const [width,depth,h]=(machine(t)||EXCAVATOR).size
  return {width,depth,h}
+}
+// Where the wheels of any machine stand, in its own frame. The carrier
+// moves its feet. `lift` is the height of a foot in the air.
+export function carrierFeet(t){
+ // Without a deck the halves are apart. Each then stands on a triangle,
+ // because its middle wheel has stepped in beside the hip.
+ const apart=t.ready&&!t.hang?1:0,list=[]
+ for(const s of both)for(const [i,u] of CARRIER.axles.entries()){
+  const n=(s<0?0:3)+i,order=[0,4,2,3,1,5][n]
+  let du=0,lift=0
+  if(t.walking){
+   const f=((t.gait||0)+order/6)%1
+   if(f<5/6)du=.45-f*1.08
+   else{const g=(f-5/6)*6;du=-.45+.9*g*g*(3-2*g);lift=.55*Math.sin(Math.PI*g)}
+  }
+  list.push({u:u+du,v:s*(i===1&&apart?CARRIER.inner:CARRIER.track),s,x:u,lift})
+ }
+ return list
+}
+export function wheelsOf(t){
+ if(t.kind==='carrier')return carrierFeet(t)
+ const m=machine(t),list=[]
+ for(const u of m.axles||both.map(s=>s*m.axle))for(const s of both)list.push({u,v:s*m.track,s,x:u,lift:0})
+ return list
 }

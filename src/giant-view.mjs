@@ -6,6 +6,7 @@ import {box as B,cyl as C,rod as R,group,stock,tilt} from './mesh.mjs'
 import {both,beam,cable,wheel,screw,steel,rim,alloy,dark,seal,foil,safety,white,edge,tau,packageCase} from './heavy-geometry.mjs'
 import * as tour from './future-machines.mjs'
 import {CRANE,CARRIER,PAVER} from './heavy-spec.mjs'
+import {carrierFeet} from './heavy-seat.mjs'
 import {jibTop,HOOK,BOX} from './crane-work.mjs'
 import {deck as deckSize,palletSize} from './pallet-space.mjs'
 import {freightBatch} from './supply.mjs'
@@ -82,12 +83,19 @@ function toppled(frame,t,angle,half){
  return frame.clone().multiply(M().makeTranslation(p.x,p.y,0)).multiply(turn).multiply(M().makeTranslation(-p.x,-p.y,0))
 }
 const rimOf=(a,b)=>d=>Math.min(a/Math.max(1e-6,Math.abs(Math.cos(d))),b/Math.max(1e-6,Math.abs(Math.sin(d))))
-function running({piece,l,t,p,metal},m,contacts,frame){
+// Full tread on the wheels within arm's reach of the camera only.
+function tyre({piece,l,metal,cam},m,hub){
+ const far=l===2&&cam.distanceTo(V().setFromMatrixPosition(hub))>7.5
+ if(far)piece('wheelFar',hub,()=>stock(m.D/2.2,m.b/.8,()=>wheel(1)),metal,m.n)
+ else piece('wheel',hub,()=>stock(m.D/2.2,m.b/.8,()=>wheel(l,l===2)),metal,m.n)
+}
+function running(api,m,contacts,frame){
+ const {t,p}=api
  const from=.2,step=.2/contacts.length
  for(const [i,{u,b}] of contacts.entries()){
   if(p<from+i*step)continue
   const hub=shift(frame,u,b*m.track,m.D/2).multiply(pitch(t.wheelAngle||0)).multiply(roll(-b*Math.PI/2))
-  piece('wheel',hub,()=>stock(m.D/2.2,m.b/.8,()=>wheel(l,l===2)),metal,m.n)
+  tyre(api,m,hub)
  }
 }
 function crane(api,w,t,p,pose){
@@ -204,22 +212,6 @@ const foot=(x,l)=>()=>{
  R([0,0,0],[0,.53,0],.185,steel,l?14:6)
  if(l){B(0,.05,.3,.42,.31,.34,edge,.05);C(0,.05,.56,.13,.2,dark,14)}
 }
-export function carrierFeet(t){
- // Without a deck the halves are apart. Each then stands on a triangle,
- // because its middle wheel has stepped in beside the hip.
- const apart=t.ready&&!t.hang?1:0,list=[]
- for(const s of both)for(const [i,u] of CARRIER.axles.entries()){
-  const n=(s<0?0:3)+i,order=[0,4,2,3,1,5][n]
-  let du=0,lift=0
-  if(t.walking){
-   const f=((t.gait||0)+order/6)%1
-   if(f<5/6)du=.45-f*1.08
-   else{const g=(f-5/6)*6;du=-.45+.9*g*g*(3-2*g);lift=.55*Math.sin(Math.PI*g)}
-  }
-  list.push({u:u+du,v:s*(i===1&&apart?CARRIER.inner:CARRIER.track),s,x:u,lift})
- }
- return list
-}
 function carrier(api,w,t,p,pose){
  const {piece,l,metal,road,support}=api,m=CARRIER
  const h=t.ready?t.height:m.cruise
@@ -242,7 +234,7 @@ function carrier(api,w,t,p,pose){
   const H=support(X,Y,road(X,Y))-(t.sink||0)+f.lift
   const hub=t.fallen?at(frame,f.u,f.v,m.D/2):V(X,Y,H+m.D/2)
   const wheelM=M().makeRotationZ(t.a||0).setPosition(hub).multiply(pitch(t.walking?0:t.wheelAngle||0)).multiply(roll(-f.s*Math.PI/2))
-  piece('wheel',wheelM,()=>stock(m.D/2.2,m.b/.8,()=>wheel(l,l===2)),metal,6)
+  tyre(api,m,wheelM)
   if(p<.2)continue
   const ankle=hub.clone().add(V(0,-.53*f.s,0).transformDirection(frame).multiplyScalar(.53))
   const A=at(frame,f.x,hip*f.s,h-.79),reach=ankle.clone().sub(A),d=clamp(reach.length()/(thigh+shank),.13,1)*(thigh+shank)

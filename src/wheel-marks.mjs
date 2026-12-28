@@ -5,11 +5,15 @@ import {SCALE,STRIDE} from './terrain.mjs'
 import {onGarageFloor} from './deposition.mjs'
 import {teeth,toothAngle,halfBlade} from './tread-profile.mjs'
 import {vehicle} from './rover.mjs'
+import {machine} from './heavy-spec.mjs'
+import {wheelsOf} from './heavy-seat.mjs'
 
 const step=2*Math.PI/teeth
 // Tire geometry, local +X at angle zero. The wheel rotates by -r.wheel.
 const phase=Math.PI/2+toothAngle-halfBlade
 const limit=2048
+// A negative scale names the heavy machine whose wheels left the prints.
+const heavies=['excavator','crane','carrier','paver']
 export const recentTracks=new WeakMap()
 
 // Record a chassis pose for every passing grouser. The six hubs share
@@ -30,13 +34,13 @@ export function travelRecorder(w,out){
  if(w.downlink)return
  const prev=[],poses=[],large=new Map()
  function sample(){
-  for(const r of w.heavy||[])if(r.ready&&r.kind==='excavator'){
+  for(const r of w.heavy||[])if(r.ready&&machine(r)&&!r.walking){
    const p=large.get(r.id),phase=r.wheelAngle*32/(2*Math.PI)
    if(p&&phase!==p.phase){
     const sign=Math.sign(phase-p.phase)
     for(let k=Math.floor(sign*p.phase)+1;k<=phase*sign;k++){
      const f=(k*sign-p.phase)/(phase-p.phase)
-     out.push(p.x+f*(r.x-p.x),p.y+f*(r.y-p.y),p.a+f*(r.a-p.a),-1)
+     out.push(p.x+f*(r.x-p.x),p.y+f*(r.y-p.y),p.a+f*(r.a-p.a),-1-heavies.indexOf(r.kind))
     }
     if(out.length>8*limit)out.splice(0,out.length-4*limit)
    }
@@ -60,6 +64,7 @@ export function travelRecorder(w,out){
  return sample
 }
 
+const vehicleSpots=[-.418,0,.418].flatMap(u=>[-.457,.457].map(v=>({u,v})))
 // Commit only after the worker response has survived cancellation. A
 // change in elevation also invalidates stamps on newly exposed soil.
 export function rememberTracks(terrain,out,contacts,retain){
@@ -84,11 +89,12 @@ export function rememberTracks(terrain,out,contacts,retain){
  if(contacts)for(const q of contacts)if(pressure[q.node])marks.push(q)
  for(let i=0;i<out.length;i+=4){
   const c=Math.cos(out[i+2]),s=Math.sin(out[i+2]),scale=out[i+3]
-  const big=scale<0
-  for(const u of big?[-1.65,1.65]:[-.418,0,.418])for(const v of big?[-1.85,1.85]:[-.457,.457]){
+  const kind=heavies[-1-scale],b=kind&&machine({kind}).b/.144
+  const spots=kind?wheelsOf({kind,ready:true,hang:true}):vehicleSpots
+  for(const {u,v} of spots){
    const x=out[i]+c*u-s*v,y=out[i+1]+s*u+c*v
    const node=Math.round(x*SCALE)+STRIDE*Math.round(y*SCALE)
-   if(pressure[node]&&!onGarageFloor(x,y))marks.push(big?{x,y,c,s,node,heavy:true,scale:.8/.144}:{x,y,c,s,node,scale})
+   if(pressure[node]&&!onGarageFloor(x,y))marks.push(kind?{x,y,c,s,node,heavy:true,scale:b}:{x,y,c,s,node,scale})
   }
  }
  // Trim in blocks so a long haul doesn't force a redraw every tick.

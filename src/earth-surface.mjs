@@ -1,5 +1,6 @@
 import {BufferAttribute,InstancedMesh,IcosahedronGeometry,MeshStandardMaterial,Matrix4,Vector3} from 'three'
-import {EXCAVATOR as spec} from './heavy.mjs'
+import {EXCAVATOR as spec,machine} from './heavy.mjs'
+import {wheelsOf} from './heavy-seat.mjs'
 import {SCALE,STRIDE,paved} from './terrain.mjs'
 import {worksDelta,face,faceAtMass} from './earthworks.mjs'
 import {SOIL} from './physics.mjs'
@@ -10,7 +11,6 @@ const mid=(N-1)/2
 const sat=x=>Math.min(1,Math.max(0,x))
 const smooth=x=>x*x*(3-2*x)
 const pulse=x=>sat(1-x*x)**2
-const sides=[-1,1]
 
 // Height after unloading. wheel() uses mean stress over b sqrt(D z),
 // which is 2/3 of peak stress for n=1. The 5 mm boot limit does not
@@ -121,7 +121,7 @@ export function workingSurface(g,marks,height){
   works=t.works?.filter(e=>Math.abs(x-e.x)<=e.width/2+49&&Math.abs(y-e.y)<=e.height/2+49)
   tips()
   fronts=works?.filter(e=>!e.fill&&e.kg<e.total&&e.at).map(e=>({...face(e),pitch:e.pitch}))
-  tracks=!!w.treads||!!w.heavy?.some(t=>t.kind==='excavator')
+  tracks=!!w.treads||!!w.heavy?.some(t=>machine(t))
   veneer=w.treads?.layer
   onSlab=w.treads?.onSlab
   if(w.treads)for(const q of w.treads.contacts){
@@ -129,17 +129,19 @@ export function workingSurface(g,marks,height){
   }
   // A supplied wheel list already includes any visible drum excavator.
   if(!w.treads)for(const t of w.heavy||[]){
-   if(t.kind!=='excavator'||!t.ready&&t.progress<.122||paved(w,t.x,t.y))continue
+   const m=machine(t)
+   if(!m||t.fallen||!t.ready&&t.progress<.122||paved(w,t.x,t.y))continue
    const c=Math.cos(t.a||0),s=Math.sin(t.a||0)
    let i=0
-   for(const a of sides)for(const d of sides){
+   for(const {u,v,lift:up} of wheelsOf(t)){
+    if(up)continue
     if(!t.ready&&t.progress<.122+.083*i++)continue
-    const X=t.x+a*c*spec.axle-d*s*spec.track,Y=t.y+a*s*spec.axle+d*c*spec.track
+    const X=t.x+u*c-v*s,Y=t.y+u*s+v*c
     if(Math.max(Math.abs(X-x),Math.abs(Y-y))<14){
      const last=wheels[now.length]
      const same=last&&last.x===X&&last.y===Y&&last.rev===tRev&&last.dz===w.terrain.dz
      const lift=same?last.lift:height?seatOffset(X,Y,height,w):0
-     now.push({x:X,y:Y,c,s,h:t.sink||.034,lift,rev:tRev,dz:w.terrain.dz})
+     now.push({x:X,y:Y,c,s,h:t.sink||.034,lift,rev:tRev,dz:w.terrain.dz,...(m===spec?{}:{D:m.D,b:m.b})})
     }
    }
   }

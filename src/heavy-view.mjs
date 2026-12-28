@@ -326,6 +326,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
  let l,prior,soil,air,display,drawRoad
  function piece(s,m,draw,material=metal,capacity=1,key=0){
   const name=s+l
+  if(s==='wheelFar')s='wheel'
   let part=cache.get(name)
   if(!part){
    const geometry=material===looseSoil||material===clods||material===lodged?soilGeometry(draw,s==='mouth'):l===2?withDetail(()=>pack(draw)):pack(draw)
@@ -571,7 +572,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
    -.73*clamp((t.metres||0)/800)-.54*clamp((t.hours||0)/8)))
   const giant=giants[t.kind]
   if(t.pallet||giant){
-   const api={piece,wire:lead,l,t,p,metal,soil:looseSoil,road,support,grit,level:(x,y)=>ground(x,y,w)}
+   const api={piece,cam,wire:lead,l,t,p,metal,soil:looseSoil,road,support,grit,level:(x,y)=>ground(x,y,w)}
    if(t.pallet)drawPallet(api,w,t.pallet)
    else if(p>0){
     const pose=chassisPose(t,road,support)
