@@ -2,7 +2,7 @@
 // command adapter writes to the simulation, never the camera.
 import {yaw,stick} from './xr-controls.mjs'
 import {padDown,feetTrigger} from './vr-buttons.mjs'
-import {feetStep,feetVelocity} from './vr-feet.mjs'
+import {feetStep,feetVelocity,armEase} from './vr-feet.mjs'
 import {neck,headLean} from './vr-lean.mjs'
 import {vrOptions,cycleWalk,stickMetresPerSecond} from './vr-options.mjs'
 import {anchor,gaitStep,placeHead,shiftRoom,transport,horizontal,followFoot,paceSample,LEAN} from './vr-gait.mjs'
@@ -75,9 +75,7 @@ function sampleFeet(s,v,w,e,g,az){
  const enabled=vrOptions.mode==='feet'
  s.feetTap=null
  if(s.releasing)for(const [name,lock] of Object.entries(s.releasing)){
-  const t=Math.min(1,(s.time-lock.release)/.25)
-  lock.weight=1-t*t*(3-2*t)
-  if(t===1)delete s.releasing[name]
+  if(!armEase(lock,s.time))delete s.releasing[name]
  }
  if(!enabled&&!s.manual)return
  const hand=side=>{

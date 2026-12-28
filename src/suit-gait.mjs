@@ -126,8 +126,10 @@ function manualPose(s,p,manual){
   s.facing=yaw;s.restX=x;s.restY=y;s.turning=true
   if(swing)s.last=swing.side===1?0:1
  }
+ // The arms go against the legs: a full swing at a pace of 60 cm.
+ const [l,r]=feet,swinging=max(-1,min(1,((r.x-l.x)*sn-(r.y-l.y)*c)/.6))
  return {time,x,y,z,yaw,feet,hip,sway,roll,standing:false,weight:1,
-  swing:0,lean:0,phase:0,period:0,lift:0,landings:p.landings,reset:!s.pose}
+  swing:swinging,lean:0,phase:0,period:0,lift:0,landings:p.landings,reset:!s.pose}
 }
 
 // Ease into the predicted swing. In particular, its .49 m radius and

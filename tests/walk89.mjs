@@ -5,6 +5,7 @@ import {suitGait} from '../src/suit-gait.mjs'
 import {suitFit,suitModel} from '../src/suit-model.mjs'
 import {suitRig} from '../src/suit-rig.mjs'
 import {handTargets} from '../src/suit-motion.mjs'
+import {hangingPalm} from '../src/suit-rig.mjs'
 import {helmetView} from '../src/helmet.mjs'
 import {sampleWalk,finishWalk,walkOrder} from '../src/vr-walk.mjs'
 import {gaitStep} from '../src/vr-gait.mjs'
@@ -389,20 +390,24 @@ for(const side of ['left','right']){
  const t=trial(),{left,right}=t.input
  const viewer={transform:{position:{x:0,y:1.57,z:0}}},grips={left:{position:left},right:{position:right}}
  const reach=()=>handTargets({viewer,grips,feet:t.sample},new Vector3(t.body.x,t.body.y,1.57),0,t.pose)
- const relative=()=>reach().right.sub(new Vector3(t.body.x+t.pose.sway,t.body.y,t.pose.hip))
- const initial=relative()
- right.pressed=true;t.next();near(relative().distanceTo(initial),0)
+ const hang=()=>reach().right.distanceTo(hangingPalm(1,t.pose))
+ const real=()=>reach().right.distanceTo(new Vector3(t.body.x+right.x,t.body.y-right.z,right.y))
+ near(real(),0)
+ // Too short for a boot, a press leaves the glove on the real hand.
+ right.pressed=true;t.next();near(real(),0);t.run(.2);near(real(),0)
  right.y+=.1;right.z-=.25;left.x-=.18
- for(let i=0;i<45;i++){
-  t.next();near(relative().distanceTo(initial),0)
+ let last=reach().right,most=0
+ for(let i=0;i<90;i++){
+  t.next()
+  const now=reach().right
+  most=Math.max(most,now.distanceTo(last));last=now
   near(reach().left.x,t.body.x+left.x)
  }
+ near(hang(),0);assert.ok(most<.05,'no jump on the way down: '+most)
  right.pressed=false;t.next()
- near(relative().distanceTo(initial),0)
- t.run(.12)
- const half=reach().right.y-t.body.y
- assert.ok(half>.28&&half<.38)
- t.run(.14);near(reach().right.y,t.body.y-right.z,1e-6)
+ assert.ok(hang()<.02)
+ t.run(.17);assert.ok(hang()>.05&&real()>.05)
+ t.run(.2);near(real(),0,1e-6)
 }
 
 // Use the XR adapter, the real 30 Hz EVA command path and the suit
