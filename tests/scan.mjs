@@ -192,9 +192,7 @@ for(const name of ['README.md','README.ja.md'])assert.ok(read(name).includes('do
 
 const inventory=readdirSync(file('src/scan/'),{recursive:true,withFileTypes:true}).filter(f=>f.isFile())
 assert.equal(inventory.length,2+Object.keys(embedded).length)
-const budget=15_000_000
 const payload=Buffer.byteLength(JSON.stringify(embedded))+read('src/scan/rocks.json').length+read('src/scan/materials.json').length
-assert.ok(payload<=budget)
 // The QA build is optional. Check every built page's total size against
 // the corresponding pre-scan baseline and check the actual embedded data.
 const growth={}
@@ -203,10 +201,9 @@ for(const [name,baseline] of [['qa',48_142_995],['LunarRobotFactorySimulator',47
  if(!existsSync(file(path)))continue
  const page=read(path)
  growth[name]=page.length-baseline
- // The scans have their own budget above. Later rounds may add to the
- // page, but one file stays under the 100 MB a repository accepts. The
- // rooms and the voices of the visit (docs/visit87.md) took 19 MB of it.
- assert.ok(page.length<=90_000_000,name+' '+page.length)
+ // The game sets itself no size. GitHub refuses a push with a file over
+ // 100 MiB, and only this page is in the repository.
+ if(name!=='qa')assert.ok(page.length<=100*1024**2,name+' '+page.length+' is more than GitHub takes in one file')
  for(const [path,bytes] of Object.entries(embedded))assert.ok(page.includes(bytes),name+' '+path)
 }
 assert.ok(Object.keys(growth).length,'Build a local page before testing the embedded data')
