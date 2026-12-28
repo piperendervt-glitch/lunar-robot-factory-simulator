@@ -1,5 +1,6 @@
 // A repeating 32 cm patch in the undeformed coordinates of each part.
 // RG hold the two normal slopes. BA vary roughness and metal fraction.
+import {made} from './loading.mjs'
 import * as T from 'three'
 import {photoSize} from './depth.mjs'
 import {microMap,ceramicPaint,ceramicNormal} from './microstructure.mjs'
@@ -150,11 +151,13 @@ export function hardwareFinish(renderer,photos=[]){
   if(!mapped()||extended)return
   original??=finishMap(size)
   const build=surfaceMap(original,true)
+  let turns=0
   for(;;){
    const start=performance.now()
    let part
    do{part=build.next()}while(!part.done&&performance.now()-start<7)
    if(typeof __QA__!=='undefined'&&__QA__)performance.measure('surface maps',{start,end:performance.now()})
+   made('maps',++turns,40)
    if(part.done){
     extended=map.value=part.value
     setFilter(extended,filter)

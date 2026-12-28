@@ -33,7 +33,7 @@ def exercise(page):
             page.locator('[data-debug=startVR]').click()
         else:
             choose('vrDemo:enter')
-        page.wait_for_function('()=>!!fakeHeadset.step')
+        page.wait_for_function('()=>!!fakeHeadset.step&&!lab.waiting')
         page.evaluate("""()=>{
           const S=fakeHeadset
           S.hands()

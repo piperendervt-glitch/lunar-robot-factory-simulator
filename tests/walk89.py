@@ -19,7 +19,7 @@ def exercise(page):
     assert choice.inner_text() == '足を動かす'
     choice.click()
     page.locator('[data-key="vrDemo:enter"]').click()
-    page.wait_for_function('()=>!!fakeHeadset.step')
+    page.wait_for_function('()=>!!fakeHeadset.step&&!lab.waiting')
     # Only WebXR input changes. Observe the simulation, rendered boots
     # and headset separately, with the head and both sticks stationary.
     page.evaluate("""()=>{
@@ -140,7 +140,7 @@ def exercise(page):
     page.goto(Path('play/qa.html').resolve().as_uri() + '#debug')
     page.locator('[data-debug="vrWalk:feet"]').click()
     page.locator('[data-debug=startVR]').click()
-    page.wait_for_function('()=>!!fakeHeadset.step')
+    page.wait_for_function('()=>!!fakeHeadset.step&&!lab.waiting')
     result = page.evaluate("""()=>{
       const S=fakeHeadset
       S.hands()

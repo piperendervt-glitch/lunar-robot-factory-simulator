@@ -1,5 +1,6 @@
 // The title excursion owns its scene, ground contacts and clock. There
 // is deliberately no mission parameter, save slot, command or tick here.
+import {made} from './loading.mjs'
 import * as T from 'three'
 import {boarder} from './future-boarder.mjs'
 import {tourDisplay} from './tour-display.mjs'
@@ -625,10 +626,18 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   return [...people.programs(),ground.prepareFragments()]
  }
  function* prepare(u,desktop,entryReady){
-  if(u.walker){walk(u,0);layout(u);instruments(u,0)}
+  // The suit, the driver and the cars take a second or two each to build.
+  if(u.walker){walk(u,0);yield}
+  if(u.walker||!u.frame.seated){prepareVisitor();yield}
+  if(u.walker)walk(u,0)
+  layout(u)
+  if(u.walker)instruments(u,0)
+  yield
   layout(u)
   detector.configure(scene,u.graphics)
   if(entryReady&&sealed(u)){
+   const passes=detector.link()
+   passes.next()
    const entry=prepareView(renderer,true)
    // The VR cab uses the lighter passengers. Submit the wearer's suit
    // too, before the first step or a fade can bring it into view.
@@ -655,6 +664,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
     }
     if(__QA__)performance.mark('tour links submitted')
     yield* entry.submit(cabinSurfaces,true)
+    yield* passes
     if(__QA__)performance.mark('tour cabin ready')
     entryReady()
     yield
@@ -670,6 +680,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    // and the irradiance grids must be ready to enter the closed lock.
    if(renderer.extensions.has('KHR_parallel_shader_compile'))detector.prime(scene,camera,[ground.terrain])
    yield* entry.submit(fieldLight.prepare,true)
+   yield* passes
    entryReady()
    yield
   }
@@ -688,11 +699,15 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   function* surfaces(){
    if(!u.frame.seated){prepareVisitor();yield}
    if(u.graphics.photoFinish)yield* materials()
-   else if(desktop?.density>=2)yield* cab()
+   // The headset keeps the light cut of the cab. Built between two of its
+   // pictures, the close one would hold them up for seconds.
+   else if(desktop?.density>=2&&!renderer.xr.isPresenting)yield* cab()
    if(scanLevel(u.graphics)||camera.position.distanceToSquared(lock.root.position)<18**2)
     yield* fieldLight.prepare()
   }
   yield* job.submit(surfaces,!!desktop&&!u.graphics.tourVR)
+  made('draw')
+  yield
   draw(u,0)
  }
  // The card already linked the light rig for the headset. Queue the
@@ -793,7 +808,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   renderer.setOpaqueSort(opaqueOrder)
   try{
    const show=()=>{
-    if(renderer.xr.isPresenting)helmet.draw(u,camera,render)
+    // Behind closed doors the base outside may still be linking.
+    if(renderer.xr.isPresenting)sealed(u)?cabinOnly(()=>helmet.draw(u,camera,render)):helmet.draw(u,camera,render)
     else{
      if(u.walker)helmet.draw({...u,helmet:{...u.helmet,stereo:false}},camera,()=>{})
      if(sealed(u))cabinOnly(()=>render(camera))

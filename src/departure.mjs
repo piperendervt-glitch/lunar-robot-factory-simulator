@@ -18,6 +18,7 @@ export function departure(resume,{D,button,ico},starts=[],trials=[]){
   (resume?button('resume',D('Continue','続きから')+ico('play'),'hot'):'')+
   button('liftoff',D('From the first landing','最初の着陸から')+ico('go'),resume?'':'hot')+
   button('planFlight',D('Launch details','打ち上げの詳細設定')+ico('settings'))+
+  button('challenges','<span>'+D('Challenges','課題に挑む')+' <small>'+D('from the middle of the work','途中の局面から解く')+'</small></span>'+ico('goal'))+
   trials.map(({id})=>button('startBase:'+id,'<span>'+labels[id]+'</span>'+ico('go'))+
    '<small>'+(id==='moonwalk'?D('In a spacesuit at a developed base. For Quest 3 and other PC headsets, or this screen. Your saved mission is kept.','発展した基地に宇宙服で立ちます。Quest 3 などを PC につないで。この画面でも歩けます。いまの記録は消えません。'):
     D('One workshop is about to become two. Your saved mission is kept.','工場が 1 つから 2 つに増える直前の基地です。いまの記録は消えません。'))+'</small>'+
@@ -25,6 +26,7 @@ export function departure(resume,{D,button,ico},starts=[],trials=[]){
      button('trial',D('VR trial · walk and ride at that base','VR 体験版：その基地を歩いて、車で巡る')+ico('go')):'')).join('')+
   starts.map(({id,day})=>button('startBase:'+id,'<span>'+labels[id]+' <small>'+D('Day '+day,day+' 日目')+'</small></span>'+ico('base'))).join('')+
   (starts.length?'<small>'+D('Intro setting. These worlds were reached by automated play from the first flight.','入門設定。どれも、初便から自動操作で到達した世界です。')+'</small>':'')+
+  button('testyard','<span>'+D('Earth test yard','地球の試験場')+' <small>'+D('drive a small rover in real weather and soil','本物の天気と土で、小さなローバーを走らせる')+'</small></span>'+ico('go'))+
   button('luna',D('Wave plate lab','波で判定する板の実験室')+ico('go'))+
   '</article>'+button('debug',D('Developer mode','開発者モード'),'debugEntry')+button('startSettings','⚙','gear',false,D('Settings','設定'))+'</div>'
 }

@@ -17,7 +17,7 @@ const launch=preset=>fieldLaunch(init({...presets.standard,realism:{preset}}))
 const ids=['soil','ice','charge','mend','haul','frames','film','rover','power','reactor','night','dayall','pad','visitor','shot','oxygen','settle','rooms','invite','refuge','farewell',
  'ryTrip','rySample','ryHome','ryPod',...Object.keys(parcels).map(k=>'bring/'+k),...products.flatMap(k=>['make/'+k,'bring/for-'+k]),...trips.map(k=>'trip/'+k)]
 // The commands behind the buttons. A job has no way to act but these.
-const ordinary=new Set(['request','retreat','configure','target','field','retry','haul','order','assemble','maintain','machine','metal','reactor','service','driver','town','habitat','crew','ryugu','collectPod','ice','cancelMaintenance','supply'])
+const ordinary=new Set(['request','retreat','configure','target','field','retry','stop','haul','order','assemble','maintain','machine','metal','reactor','service','driver','town','habitat','crew','ryugu','collectPod','ice','cancelMaintenance','supply'])
 
 // Run the running jobs for some hours. `see` looks at every order.
 function work(w,hours,{step=30,see,until=()=>false,view=earthDisplay,big=0}={}){

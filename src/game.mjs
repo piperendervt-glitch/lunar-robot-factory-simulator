@@ -27,7 +27,7 @@ import {basics,possibilities,guideList,questions,groundMarks} from './explore.mj
 import {powerPanel,buildPower,circuitPreview,loadLabel,powerChange} from './energy-ui.mjs'
 import {teachingPanel} from './teaching-ui.mjs'
 import {dumpPreview,builderIssue} from './sim.mjs'
-import {snapPart,chooseBuilder,materials,materialText,problemText,attachmentSeconds} from './construction.mjs'
+import {snapPart,chooseBuilder,materials,materialText,problemText,attachmentSeconds,fitHeight,breaks,breakPage} from './construction.mjs'
 import {localDesk} from './residency.mjs'
 import {divisionHTML} from './compute-ui.mjs'
 import {evaTargets} from './eva.mjs'
@@ -190,12 +190,17 @@ const brand='<div class="brand">'+ico('logo')+'<div><strong>LUNAR</strong><small
 const button=(k,s,cls='',off=false,tt='')=>'<button data-key="'+k+'" class="'+cls+'" '+(off?'disabled ':'')+(tt?'aria-label="'+tt+'" title="'+tt+'"':'')+'>'+s+'</button>'
 const attr=(k,sel)=>k===sel?'sel':''
 import {loadMission,writeMission,storeMission,matchesSave,storageTight} from './save.mjs'
-import {starts,trials,arrivals,startWorld} from './starts/index.mjs'
+import {starts,trials,arrivals,startWorld,positionWorld} from './starts/index.mjs'
+import {beginChallenge,challengeOf,live as unsettled} from './challenge.mjs'
+import {challengeSlot} from './challenge-store.mjs'
+import {challengeList,challengeSheet,goalCard,goalSheet,againSheet,resultSheet,pauseChallenge,freshWish,readWish,enter as enterRecord} from './challenge-ui.mjs'
 import {vrCard,headsetPictures} from './vr-demo.mjs'
+import {waitingRoom} from './trial-wait.mjs'
 import {loadWalk,chooseWalk,walkOptions,modeName} from './vr-options.mjs'
 import {excursionDesk} from './future-ui.mjs'
 import {trialDesk} from './trial-desk.mjs'
 import {debugMode} from './debug-mode.mjs'
+import {loadingScreen,made,painted} from './loading.mjs'
 import {suitBreath,breathModes,breathHint} from './breath.mjs'
 import {clearAzimuth} from './clear-view.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
@@ -205,6 +210,8 @@ const read=(k,d)=>{try{for(let v=SAVE_VERSION;v>=29;v--){const data=localStorage
 // than a text still on its way from the worker, which is then dropped.
 let saveSerial=0,saveDue=false,saveMs=0,savePacked=false,lowStorage=false
 function storeWorld(value){
+ // A challenge never touches the slot of the mission.
+ if(world?.challenge){runs.keep({id:world.challenge.id,v:SAVE_VERSION,text:value});return}
  const key=prefix+'world'
  // A failed setItem leaves the previous slot in place. Never delete
  // it to make space, even when retrying a quota error in packed form.
@@ -244,9 +251,13 @@ let metalTab=0,billTarget,notebook='',seedHidden=read('seedHidden',false)
 // until the player saves the trial on purpose.
 let trialRun=false
 let developer
+// Challenges: the difficulty chosen last, the records, the run on file and
+// whether its result has been shown.
+let wish=readWish(read('challengeWish',null)),records=read('challengeRecords',{}),chosenChallenge='',briefed=true,judged=true,entry=null
+const runs=challengeSlot(()=>{if(world?.challenge)stored=false})
 function openDeveloper(){
  if(world||developer)return
- developer=debugMode({ja,D,stage,u,readSlot,stop:()=>{keys={};releaseWalk()},
+ developer=debugMode({ja,D,stage,u,readSlot,enterXR:enterHeadset,stop:()=>{keys={};releaseWalk()},
   start(base){
    loaded={source:SAVE_VERSION,world:base}
    resume();trialRun=true
@@ -273,6 +284,35 @@ async function lookForHeadset(){
 function vrPicture(k){
  vrDemo.picture=k;write('vrPicture',k)
  selectProfile(headsetPictures[k](),false)
+ if(u.helmet?.headset)queueGraphics()
+}
+// The first picture in the headset needs some forty programs. Linked by that
+// picture itself they stop the page for a quarter of a minute, Chrome says that
+// it does not respond, and the wearer sees nothing. Link them a few at a time,
+// with a sign in the headset meanwhile. The clock of the base stands still.
+let headsetSign=null
+const inHeadset=()=>D('The headset shows this wait too. Please keep it on.','ヘッドセットの中にも同じ表示が出ます。かぶったままお待ちください。')
+async function enterHeadset(){
+ const suit=u.helmet
+ if(suit&&!suit.headset){suit.headset=true;queueGraphics()}
+ await stage.startXR()
+ if(!suit||!preparingGraphics)return
+ // What is left of the flat view can wait.
+ if(!u.graphics.rayTracing){preparingGraphics.return();preparingGraphics=prepareFrames()}
+ const sign=headsetSign=waitingRoom(stage.iconRenderer,D('Spacewalk','月面を歩く'),D('Preparing the base','基地を準備しています'),
+  D('The first time takes longer. Please keep the headset on.','初めての時は少し長くかかります。そのままお待ちください'),loading.words,()=>loading.part)
+ loading.open(D('Walk on the Moon','月面を歩く'),{hint:inHeadset()})
+ try{
+  // By the clock, not by the headset's pictures: it sends none while it lies
+  // on the table.
+  while(preparingGraphics&&stage.xr&&u.helmet===suit){
+   if(preparingGraphics.next().done)preparingGraphics=null
+   await new Promise(r=>setTimeout(r,0))
+  }
+ }finally{
+  if(headsetSign===sign)headsetSign=null
+  sign.dispose();preparationMessage()
+ }
 }
 function startVRDemo(){
  vrDemo={picture:read('vrPicture','smooth')}
@@ -285,7 +325,7 @@ function startVRDemo(){
 }
 async function vrDemoAction(k){
  if(!vrDemo||!u.helmet)return
- if(k==='flat'){vrDemo.begun=true;return dialog('')}
+ if(k==='flat'){vrDemo.begun=true;if(preparingGraphics)waitFor=D('Outside in the spacesuit','宇宙服で外へ');return dialog('')}
  if(k!=='enter'){
   vrPicture(k);dialog('vrDemo')
   return
@@ -293,7 +333,7 @@ async function vrDemoAction(k){
  const demo=vrDemo
  try{
   if(!stage.startXR)throw Error('WebGL 2')
-  await stage.startXR()
+  await enterHeadset()
   if(demo!==vrDemo)return
   demo.begun=true;demo.error='';demo.inside=true
   dialog('')
@@ -411,6 +451,7 @@ function flightSubmitted(){
  if(line)control.present(line)
 }
 function beginSurface(){
+ const landed=atGoal
  clean(false);atGoal=preparingFlight=false;caption=undefined
  sound.stop();breath.close()
  setFlight(PRELUDE,9)
@@ -425,6 +466,9 @@ function beginSurface(){
  u.first=u.mouseHelp=true
  dialog('')
  readout()
+ // Landing skipped: nothing of the place itself has been drawn yet.
+ if(!landed&&!manual&&!entering)loading.open(entering=D('The landing site','着陸地点'))
+ queueGraphics()
 }
 if(manual)setFlight(0)
 function resume(){
@@ -443,7 +487,7 @@ function resume(){
  stage.rays?.renew()
  // A developed yard has many visible material variants, even on High.
  // Submit them together before the first frame waits on any one link.
- if(usesPhoto(u.graphics)||w.heavy?.length||w.park?.units.length||w.landers.length)queueGraphics()
+ queueGraphics()
  refreshDisplay()
  control.observe(w)
  // Only a local mission may restore a live camera. The last received
@@ -645,7 +689,7 @@ const fieldDesk=workDesk($('ryWork'),$('ryTarget'),{D,button,duration,note,ui,re
  note(D('Plan transmitted','計画を送りました'))
  return true
 }})
-$('game').insertAdjacentHTML('beforeend','<aside id="firstSteps" hidden></aside><aside id="orderQueue" class="panel" hidden></aside><div id="dragBox" hidden></div><div id="hoverHint" hidden></div><section id="fieldMenu" class="panel" hidden></section>')
+$('game').insertAdjacentHTML('beforeend','<aside id="challengeGoal" hidden></aside><aside id="firstSteps" hidden></aside><aside id="orderQueue" class="panel" hidden></aside><div id="dragBox" hidden></div><div id="hoverHint" hidden></div><section id="fieldMenu" class="panel" hidden></section>')
 let visibleObjects=[],arrival,lastProjection
 let parkDesk,heavyDesk
 const estimateTrip=tripReader(workerSource)
@@ -666,7 +710,7 @@ H.insertAdjacentHTML('beforeend',`<div id="pilots" hidden>
  </div>
  <div id="pilButtons" class="panel"></div>
 </div><div id="earthReadout" hidden></div>`)
-H.insertAdjacentHTML('beforeend','<output id="frameStats" hidden></output><output id="graphicsAlert" hidden></output><output id="viewPreparing" hidden></output><aside id="transmission" role="status" hidden></aside><aside id="call" aria-live="polite" hidden></aside>')
+H.insertAdjacentHTML('beforeend','<output id="frameStats" hidden></output><output id="graphicsAlert" hidden></output><aside id="transmission" role="status" hidden></aside><aside id="call" aria-live="polite" hidden></aside>')
 explain(H,{read,write,language:()=>ja})
 let stage,slow=false,lastDraw=0
 try{
@@ -680,10 +724,13 @@ try{
  surface.replaceWith(replacement)
  stage=mapView(replacement)
 }
-const tourDesk=excursionDesk(widget(),stage,H,dialog,home,()=>u.graphics)
+const loading=loadingScreen((a,b)=>D(a,b))
+const tourDesk=excursionDesk(widget(),stage,H,dialog,home,()=>u.graphics,loading)
 // The same scene on foot. Only one of the two is ever open.
-const visitDesk=trialDesk(widget(),stage,H,dialog,home,()=>u.graphics,{breath,volume:()=>sound.levels.effects,footstep:()=>sound.footstep()})
-const openDesk=()=>tourDesk.active?tourDesk:visitDesk.active?visitDesk:null
+const visitDesk=trialDesk(widget(),stage,H,dialog,home,()=>u.graphics,{breath,volume:()=>sound.levels.effects,footstep:()=>sound.footstep(),loading})
+// The Earth test yard draws and drives itself. The base rests meanwhile.
+let yard=null
+const openDesk=()=>yard||(tourDesk.active?tourDesk:visitDesk.active?visitDesk:null)
 const productImages=installIcons(H,stage.iconRenderer,stage.iconHeap),hideProduct=catalogInput(H)
 function graphicsReason(){
  return stage.fallback?D('WebGL 2 or HDR unavailable · 2D map','WebGL 2 または HDR が使えないため地図表示'):
@@ -692,32 +739,62 @@ function graphicsReason(){
 }
 const usesPhoto=g=>g&&photoOptions.some(key=>g[key])
 let preparingGraphics,homeSamples=0
-function preparationMessage(){
- const label=$('gPreparing')||$('viewPreparing')
- $('viewPreparing').hidden=true
- label.hidden=!preparingGraphics
- label.textContent=!preparingGraphics?'':usesPhoto(u.graphics)?
-  D('Preparing the photoreal view','写実の表示を準備しています'):D('Preparing the base view','基地の表示を準備しています')
+// The wait that covers the display: the name of the place that is entered.
+let entering='',waitFor=''
+const picturing=()=>usesPhoto(u.graphics)?D('Preparing the photoreal view','写実の表示を準備しています'):D('Preparing the base view','基地の表示を準備しています')
+function preparationMessage(title=waitFor){
+ waitFor=preparingGraphics?title:''
+ const label=$('gPreparing')
+ if(label){label.hidden=!preparingGraphics;label.textContent=preparingGraphics?picturing():''}
+ if(entering||openDesk()||manual)return
+ // The graphics window tells it in its own place.
+ if(!preparingGraphics||label||stage.xr)loading.close()
+ else if(!w||modal==='vrDemo')loading.open('',{corner:true})
+ else if(title)loading.open(title,{over:true})
+ // Another quality can still be chosen, which ends this one.
+ else loading.open(picturing(),{over:true,back:()=>dialog('graphics'),way:D('Graphics settings','画質の設定を開く')})
 }
-function queueGraphics(){
+// Into another place, behind the screen that says so. fn blocks the page for
+// a moment, so the screen has to reach the display first.
+async function enter(title,fn,look){
+ if(manual)return fn()
+ if(entering)return
+ entering=title;loading.open(title,look)
+ await painted()
+ try{await fn()}
+ catch(e){entering='';loading.close();throw e}
+ if(!w)arrived()
+}
+function arrived(){
+ if(!entering||preparingGraphics||preparingFlight)return
+ entering='';loading.close()
+ then=performance.now()
+}
+// Nothing happens at the base while nobody can see it.
+const covered=()=>loading.shown&&!$('home')
+function queueGraphics(title=''){
  // A new request replaces the old poller. Only the animation loop can
  // commit a frame, so a cancelled request can never restore its preset.
  if(manual||!w&&!$('home')||stage.fallback||stage.xr)return
  preparingGraphics?.return()
  preparingGraphics=prepareFrames()
- preparationMessage()
+ preparationMessage(title)
 }
 function* prepareFrames(){
+ made('read')
  // Even without KHR, give the status a full paint before a blocking draw.
  yield
  if(w)yield* drawFrame(0,true)
  else yield* stage.prepareGraphics(homePreview??=init(),homeView())
 }
+// What costs new programs or models. The rest changes at once.
+const looks=({stats,scale,cap,adaptive,...g})=>JSON.stringify(g)
 function applyGraphics(g,persist=true){
  pacer.reset()
  if(stage.fallback)g={...preset('low'),stats:g.stats}
- if(preparingGraphics||usesPhoto(g)||usesPhoto(u.graphics))queueGraphics()
+ const anew=preparingGraphics||usesPhoto(g)||usesPhoto(u.graphics)||w&&u.graphics&&looks(g)!==looks(u.graphics)
  u.graphics=g;u.renderScale=g.scale;u.lite=g.shadow===0
+ if(anew)queueGraphics()
  productImages?.quality(g)
  $('frameStats').hidden=!g.stats
  $('graphicsAlert').textContent=graphicsReason()
@@ -1057,13 +1134,15 @@ function buildPanel(c,q,j,eta){
   button('chain',(u.chain?'✓ ':'')+D('Extend from new part','付けた先から延ばす'),u.chain?'sel':'')+button('register',D('Bind to a number','番号に登録'),assignment?'sel':'')+
   button('cancelBuild',D('Exit build','建設を終了'))+'</div>'
  const faces=D(['East','West','North','South','Up','Down'],['東','西','北','南','上','下'])
+ const fits=q.yard==null?fitHeight(future(w),u):u.h
  const settings=u.k?'<h3>'+name(u.k)+'</h3>':(stone?stone.controls(w,u):'')+
   (u.metal?button('shape:frame',metalName(u.metal,ja)+' 10 kg × '+w.metal.stock[u.metal]+'　×','sel'):'')+
   (w.metal.stock.brace||u.tie==='fiber'?button('fiberTie',metalName('brace',ja)+' × '+w.metal.stock.brace,u.tie==='fiber'?'sel':''):'')+
   (w.metal.stock.tie||u.tie==='local'?button('localTie',D('Lunar tie rods','月で作ったタイロッド')+' × '+w.metal.stock.tie,u.tie==='local'?'sel':''):'')+
   '<div class="pad">'+menu(tags.map((v,i)=>[i,faces[i]+'<br>'+v]),u.dir,'d:')+'</div><div class="spread height">'+
   '<label for="frameHeight">'+D('Height','高さ')+' (m)</label>'+button('adjust:-1','−1 cm','',!!u.metal)+
-  '<input id="frameHeight" type="number" required min="0.30" max="1.50" step="0.01" inputmode="decimal">'+button('adjust:1','+1 cm','',!!u.metal)+'</div>'
+  '<input id="frameHeight" type="number" required min="0.30" max="1.50" step="0.01" inputmode="decimal">'+button('adjust:1','+1 cm','',!!u.metal)+'</div>'+
+  (fits<u.h?button('h:'+fits,D('Height that clears the ground ','地面に当たらない高さ ')+fits.toFixed(2)+' m'):'')
  const builders=button('who:-1',D('Auto','自動'),attr(-1,u.who))+builderChoices(w).map(i=>
   button('who:'+i,builderLabel(i),attr(i,u.who),i>=w.equipment.builder||w.lost.includes(i))).join('')
  const bottom='<div class="spread wrap"><small>'+D('Builder','結合ロボット')+'</small><div class="buttons wrap">'+builders+'</div></div><div class="hint" id="actual"></div>'+
@@ -1087,6 +1166,8 @@ function buildPanel(c,q,j,eta){
  const problem=assignmentHere?.fixed?D('Installed. Another part cannot go here.','取り付け完了。ここには重ねて置けません。'):
   assignmentHere?D('Already assigned to builder ','結合ロボット ')+builderLabel(assignmentHere.who)+D('.',' が担当しています。'):q.issue&&problemText(w,q,q.issue,ui())
  const warning=q.warnings?.map(k=>k==='load'&&q.critical?.open?D('Arch needs support on both sides','アーチの両側に支えが必要です'):txt(k)).join(' · ')
+ const broken=breaks(q)&&(q.warnings.includes('tip')?D('The base would tip over here.','ここに置くと、基地が倒れます。'):
+  D('Parts would break and fall here.','ここに置くと、つなぎ目が折れて崩れます。'))
  const blocked=stages.some(s=>s.blocked)
  const powerState=blocked?D('Check supply or faults','給電・故障を確認'):stages.some(s=>s.limited)?D('Limited power','電力不足'):
   stages.some(s=>s.discharge)?D('Uses battery','蓄電池も使用'):D('Enough power','電力に余裕あり')
@@ -1098,9 +1179,9 @@ function buildPanel(c,q,j,eta){
   row(D('Have / need','在庫 / 必要'),materialText(materials(w,u,ui())))+
   row(D('At full power','所要時間の目安'),estimate)+
   row(D('Power','電力'),q.waitRail?D('No dispatch','未手配'):rated?rated+' · '+powerState:D('Select a valid site','置ける場所を選ぶと表示'),blocked?'short':'')+
-  '<div class="verdict '+(assignmentHere?'':problem?'short':warning||blocked||q.rail==='gap'||q.rail==='side'?'caution':'enough')+'">'+
+  '<div class="verdict '+(assignmentHere?'':problem||broken?'short':warning||blocked||q.rail==='gap'||q.rail==='side'?'caution':'enough')+'">'+
    (rail&&q.rail!=='connected'?'⚠ '+rail+' ':'')+(problem||
-   (warning?D('Can place · ','設置可 ・ ')+warning:blocked?D('Can queue. Work may stall.','予約できます。給電まで作業は止まります。'):
+   (broken?'⚠ '+broken:warning?D('Can place · ','設置可 ・ ')+warning:blocked?D('Can queue. Work may stall.','予約できます。給電まで作業は止まります。'):
     q.waitRail?D('Record a plan','予定のみ登録できます'):D('Click to place','クリックで設置できます')) )+'</div>'
  const summaryEl=$('buildSummary')
  if(summaryEl.last!==summary&&!summaryEl.matches(':active')){summaryEl.innerHTML=summary;summaryEl.last=summary}
@@ -1284,6 +1365,8 @@ function readout(){
  visibleObjects=instruments(w,D,live)
  watchSeed(w,seedMemory())
  if(w.rovers.length)visibleObjects.push(dockInstrument(D))
+ $('challengeGoal').hidden=!w.challenge||!!u.first||!$('lesson').hidden||!!u.selected||build||!!u.observe
+ if(!$('challengeGoal').hidden)html('challengeGoal',goalCard(w,ui()))
  $('firstSteps').hidden=!(u.first||u.mouseHelp)||!!u.observe||!!u.selected||build||!!u.pin
  if(!$('firstSteps').hidden)html('firstSteps',firstSteps(w,u,ui()))
  const queued=queuePanel(w,u,ui())
@@ -1336,7 +1419,7 @@ function readout(){
  activity=eta.active
  callPanel(live)
  arrival=eta.active.find(a=>a.kind==='travel'&&a.who===u.rover)
- $('objective').hidden=!$('firstSteps').hidden||!$('lesson').hidden||!!u.selected||build||!!u.observe
+ $('objective').hidden=!!w.challenge||!$('firstSteps').hidden||!$('lesson').hidden||!!u.selected||build||!!u.observe
  $('objective').dataset.key='guide'
  $('objective').ariaLabel=D('Field guide','月面の案内')
  html('objective','<div class="cap"><em>'+title+'</em>　'+key('guide')+' ↗</div>'+
@@ -1880,6 +1963,7 @@ function dialog(k,returning=false){
   root?.scrollTo(0,0)
   capture=''
  }
+ if(!k&&!briefed){briefed=true;paused=false;then=performance.now()}
  if(!k){historyStack.length=0;catalogQuery='';catalogFilter='all'}
  if(k!=='earth')ryTab=null
  if(k!=='production')notebook=''
@@ -1894,7 +1978,7 @@ function dialog(k,returning=false){
  modal=k;$('modal').hidden=!k;keys={};joy=[0,0]
  // Keep the real surface tabs reachable. Other controls under the scrim
  // stay out of the focus order, including the neighbouring action strip.
- const tabs=!!k&&!$('game').hidden&&!u.observe&&!k.startsWith('confirm-')&&!['tutorial','menu','replace','reset','startSettings','luna'].includes(k)
+ const tabs=!!k&&!$('game').hidden&&!u.observe&&!k.startsWith('confirm-')&&!['tutorial','menu','replace','reset','startSettings','luna','challenges','challenge','challengeInfo','challengeAgain','challengeResult'].includes(k)
  // While the clock runs behind the window, its pause and speed buttons
  // stay above the scrim too.
  const clock=!!k&&!held()
@@ -1968,7 +2052,22 @@ function contents(k){
   s=walkOptions(widget())
  }else if(k==='menu'){
   title=D('Mission paused','一時停止')
-  s=pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)+storageWarning()
+  s=w?.challenge?pauseChallenge(widget())+storageWarning():pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)+storageWarning()
+ }else if(k==='challenges'){
+  title=D('Challenges','課題に挑む')
+  s=challengeList(records,runs.run,widget())
+ }else if(k==='challenge'){
+  title=D(...challengeOf(chosenChallenge).name)
+  s=challengeSheet(chosenChallenge,wish,records,runs.run,widget())
+ }else if(k==='challengeInfo'){
+  title=D(...challengeOf(w.challenge.id).name)
+  s=goalSheet(w,!briefed,widget())
+ }else if(k==='challengeAgain'){
+  title=D('Start this challenge over?','課題をはじめからやり直しますか？')
+  s=againSheet(widget())
+ }else if(k==='challengeResult'){
+  title=w.challenge.won?D('Challenge solved','課題を達成しました'):D('Not this time','課題を達成できませんでした')
+  s=resultSheet(w,entry,widget())
  }else if(k.startsWith('confirm-')){
   ;[title,s]=confirmExit(widget(),k.slice(8),trialRun)
  }else if(k==='tutorial'){
@@ -1991,6 +2090,8 @@ function contents(k){
    builderChoices(w,first).map(i=>button('builderStart:'+i,D('Assign builder ','結合ロボット ')+builderLabel(i)+
     (q.waitRail?D(' · plan only',' で予定を登録'):D(' · start',' に指示して開始')),i===first?'hot':'',!!builderIssue(w,i))+
     (q.waitRail?'':buildPower(w,q,D,i))).join('')
+ }else if(k==='breakage'){
+  ;[title,s]=breakPage(future(w),u,ui())
  }else if(k==='teachMenu'){
   title=D('Record a trip / repeat','お手本の記録とくり返し')
   s=teachingPanel(w,D,button,u.rover)
@@ -2101,7 +2202,7 @@ function contents(k){
    '<p>'+D('Pan with ','視点移動 ')+[key('up'),key('left'),key('down'),key('right')].join(' ')+' · '+D('Drive the selected rover. Drag to pan. Middle drag or Alt + arrows to rotate. Click to plan a move, right-click to dig or unload.','選択中は運転。左ドラッグで移動、中ドラッグ・Alt＋矢印で回転。左クリックで移動メニュー、右で掘る・降ろす。')+'</p>'+
    '<small>'+key('slower')+' '+key('faster')+' '+D('Speed','倍率')+' · '+key('pause')+' '+D('Pause','一時停止')+' · Esc '+D('Back. Progress saves in this browser.','一段戻る。この端末に自動保存します。')+'</small>'+
    '<p class="hint">'+D('Materials, joints, prices and efficiencies include assumptions.','材料・継手・価格・効率には仮定を含みます。')+'</p>')+
-   fold('save',D('Save or start over','保存・やり直し'),actions(button('save',D('Save & pause','保存して停止')),button('reset',D('Restart…','最初から…'))))
+   (w.challenge?'':fold('save',D('Save or start over','保存・やり直し'),actions(button('save',D('Save & pause','保存して停止')),button('reset',D('Restart…','最初から…')))))
  }else if(k==='reset'){
   title=D('Plan a new launch?','最初の便の計画からやり直しますか？')
   s='<p>'+D('This replaces the local mission save.','このブラウザーの現在の進行状況を置き換えます。')+'</p>'+button('restart',D('Start over','やり直す'),'hot')
@@ -2388,7 +2489,7 @@ function saveBehind(){
 function unsaved(){
  if(saveDue)save(false,true)
  try{
-  return !matchesSave(localStorage.getItem(prefix+'world'),world)
+  return !matchesSave(world.challenge?runs.run?.text:localStorage.getItem(prefix+'world'),world)
  }catch{return true}
 }
 function resetConsole(){
@@ -2405,6 +2506,7 @@ function resetConsole(){
  dialog('')
  sound.stop();breath.close()
  control=radioDesk(sound,true,voiceLanguage)
+ briefed=judged=true;entry=null
  atGoal=shortFlight=preparingFlight=paused=assignment=stereo=trialRun=false
  if(vrDemo){vrDemo=null;applyGraphics(preferences(read('graphics',null)),false)}
  caption=lastProgress=undefined
@@ -2432,7 +2534,7 @@ async function leaveMission(action,discard=false){
    return
   }
   loaded=slot
-  resume()
+  enter(D('Your base','保存した基地'),resume)
   return
  }
  if(!discard&&!saveFromMenu())return
@@ -2444,9 +2546,10 @@ async function leaveMission(action,discard=false){
  if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{})
  // Let the browser decide whether this tab may close. The persistent title
  // message is already visible if close() has no effect.
- if(exited)window.close()
+ if(exited){await runs.settled();window.close()}
 }
 function home(cold=false){
+ entering=''
  if(world){resetConsole();loaded=readSlot()}
  else dialog('')
  $('planner')?.remove()
@@ -2463,6 +2566,7 @@ function home(cold=false){
  const preparing=cold===true&&!manual&&!stage.fallback
  if(preparing)queueGraphics()
  else drawHome()
+ if(!preparing)loading.close(manual)
  // The title shows the ship of a new mission. What is prepared for it here
  // also serves the landing, which follows without a pause.
  if(!preparing&&u.graphics.rayTracing)queueGraphics()
@@ -2475,6 +2579,8 @@ function drawHome(){
  stage.draw(homePreview,homeView(),0)
 }
 window.addEventListener('resize',()=>{homeSamples=Math.max(homeSamples,stage.rays?.admitted?60:0);requestAnimationFrame(drawHome)})
+const places={moonwalk:['Walk on the Moon','月面を歩く'],workshop:['Seed factories','工場を増やしてみる'],advanced:['A developed base','発展した基地'],
+ ready:['Ready for Ryugu','送り出しの準備が整った基地'],arrival:['Above Ryugu','リュウグウの上空'],direct:['Above Ryugu','リュウグウの上空']}
 async function launch(plan){
  const trial=trials.some(a=>a.id===plan?.baseStart)
  if(loaded.world&&!trial){pendingLaunch=plan;dialog('replace');return}
@@ -2482,24 +2588,36 @@ async function launch(plan){
   const screen=$('home')
   if(!screen||screen.inert)return
   screen.inert=true
+  if(!manual){
+   entering=D(...places[plan.baseStart]||places.advanced)
+   loading.open(entering)
+   await painted()
+  }
   try{
    const base=await startWorld(plan.baseStart)
-   if(screen!==$('home'))return
+   if(screen!==$('home')){entering='';loading.close();return}
    loaded={source:SAVE_VERSION,world:base}
    resume()
    paused=true
    trialRun=trial
    save()
-   if(plan.baseStart==='moonwalk'){paused=false;startVRDemo()}
+   // The card can be read while the base is still being made behind it.
+   if(plan.baseStart==='moonwalk'){paused=false;startVRDemo();entering='';preparationMessage()}
    else if(trial){u.first='seed';introduce('guide-seed')}
    readout()
    if(base.ryuguReport)dispatch('ryugu')
   }catch(error){
    screen.inert=false
+   entering='';loading.close()
    screen.querySelector('small').textContent=D('Unable to read the saved base.','基地の保存を読み込めません。')
    console.error(error)
   }
   return
+ }
+ if(!manual){
+  if(entering)return
+  loading.open(entering=D('The first landing','最初の着陸'))
+  await painted()
  }
  resetConsole()
  sound.start()
@@ -2519,6 +2637,72 @@ async function launch(plan){
  if(manual)sound.set('flight')
  readout()
  if(manual){stage.draw(w,u,.2);flightSubmitted()}
+}
+// ---- challenges ----
+const editWish=next=>{wish=next;write('challengeWish',wish)}
+function playChallenge(id,run){
+ const a=challengeOf(id)
+ return enter(D(...a.name),async()=>{
+  let base
+  if(run)base=loadMission(key=>key==='lrfs'+run.v+'.world'?run.text:null).world
+  else base=beginChallenge(await positionWorld(a.start),id,wish)
+  if(!base)throw Error('The challenge could not be read')
+  loaded={source:SAVE_VERSION,world:base}
+  resume()
+  paused=true
+  briefed=false
+  // A run that ended already goes on as a base to play with.
+  judged=!unsettled(base)
+  // The wide view of the base, not the one of the last machine looked at.
+  mode('base',true)
+  save(true)
+  dialog('challengeInfo')
+ },{hint:D(...a.aim)})
+}
+function concludeChallenge(){
+ judged=true
+ paused=true;warpEnd=null;speed=1;limited=fraction=0
+ if(w.challenge.won){
+  entry=enterRecord(records,w)
+  records=entry.records
+  write('challengeRecords',records)
+ }
+ save(true)
+ dialog('challengeResult')
+ sound.set(w.challenge.won?'received':'warning')
+}
+function challengeAction(action,value){
+ if(action==='open'){chosenChallenge=value;return dialog('challenge')}
+ if(action==='level'||action==='pace'||action==='reset'){
+  editWish(action==='level'?freshWish(value,wish):action==='pace'?{...wish,pace:value}:freshWish(wish.preset,{pace:wish.pace}))
+  return dialog('challenge')
+ }
+ if(action==='info')return dialog('challengeInfo')
+ if(action==='again')return dialog('challengeAgain')
+ if(action==='resume')return runs.run&&playChallenge(runs.run.id,runs.run)
+ if(action==='start')return playChallenge(value)
+ if(action==='restart'&&world?.challenge){
+  // The same difficulty as this run, whatever the sheet was set to since.
+  editWish({...readWish(world.realism),pace:world.challenge.pace})
+  return playChallenge(world.challenge.id)
+ }
+ if((action==='leave'||action==='next')&&world?.challenge){
+  if(unsettled(world))save(true)
+  else runs.clear()
+  home()
+  if(action==='next'){chosenChallenge=value;return dialog('challenge')}
+  return dialog('challenges')
+ }
+}
+// Sliders and boxes of the sheet. The page is not written again while one is
+// held, so that the pointer keeps it.
+function tuneChallenge(e){
+ const {multiplier,feature}=e.target.dataset
+ if(multiplier){
+  editWish({...wish,multipliers:{...wish.multipliers,[multiplier]:e.target.valueAsNumber}})
+  e.target.previousElementSibling.value='×'+e.target.valueAsNumber.toFixed(2)
+  if(e.type==='change')dialog('challenge')
+ }else if(feature&&e.type==='change'){editWish({...wish,[feature]:e.target.checked});dialog('challenge')}
 }
 function planFlight(){
  $('home')?.remove()
@@ -2668,7 +2852,7 @@ function pilotAction(cmd,value){
  else if(cmd==='stereo')stereo=!stereo
  else if(cmd==='xr'){
   if(!stage.startXR)note(D('Requires WebGL 2','WebGL 2 が必要です'))
-  else stage.startXR().catch(()=>note(D('Use localhost with Quest Link or SteamVR. Stereo preview is available.','localhost と Quest Link または SteamVR を確認してください。両眼プレビューも使えます。')))
+  else enterHeadset().catch(()=>note(D('Use localhost with Quest Link or SteamVR. Stereo preview is available.','localhost と Quest Link または SteamVR を確認してください。両眼プレビューも使えます。')))
  }else if(cmd==='leavePilot'){
   if(stage.xr)stage.endXR()
   recordInput(world,'close',[])
@@ -2822,10 +3006,11 @@ function residentAction(cmd,k,index){
     action:key=>dispatch('suit:'+(key==='part'?(world.crew.eva?.part?'replace':'pickup'):key))}})
   breath.set(read('breath','auto'))
   refreshDisplay()
+  if(!stage.xr)queueGraphics(D('Outside in the spacesuit','宇宙服で外へ'))
   // With a headset connected, get its picture ready before it is put on.
   const suit=u.helmet
-  if(u.graphics.rayTracing)navigator.xr?.isSessionSupported?.('immersive-vr').then(ready=>{
-   if(ready&&u.helmet===suit){suit.headset=true;queueGraphics()}
+  navigator.xr?.isSessionSupported?.('immersive-vr').then(ready=>{
+   if(ready&&u.helmet===suit){suit.headset=true;queueGraphics(D('Outside in the spacesuit','宇宙服で外へ'))}
   }).catch(()=>{})
   return
  }
@@ -2964,6 +3149,35 @@ function easyStep(){
  const end=performance.now()
  easyAt=end+Math.max(50,15*(end-start))
 }
+// Built on first use, behind the loading screen. Nothing of the mission goes in.
+async function openYard(){
+ if(yard||w)return
+ const mine=yard={active:true,tick(){if(!stage.setAnimationLoop)requestAnimationFrame(loop)},key(){},action(){},stop(){}}
+ const title=D('Earth test yard','地球の試験場')
+ preparingGraphics?.return();preparingGraphics=null
+ loading.open(title,{scene:'yard'});made('yard')
+ $('home').inert=true
+ const back=()=>{
+  if(yard!==mine)return
+  yard=null;then=performance.now()
+  if(__QA__)delete globalThis.yardLab
+  $('home').inert=false
+  $('home').querySelector('[data-key=testyard]')?.focus({preventScroll:true})
+  preparationMessage()
+  homeSamples=stage.rays?.admitted?60:1
+ }
+ try{
+  await painted()
+  const {mountYard}=await import('./earth-lab.mjs')
+  const lab=await mountYard({ja,close:back,progress:part=>{made('yard',part,1);loading.tick()}})
+  if(__QA__)globalThis.yardLab=lab
+ }catch(error){
+  console.error(error);back()
+  const line=$('home')?.querySelector('[data-key=testyard] small')
+  if(line)line.textContent=D('It could not be opened. It needs WebGL 2.','開けませんでした。WebGL 2 が必要です。')
+ }
+ loading.close()
+}
 // Every button and shortcut ends here. key is "cmd:value:more". Screens of the
 // title and the opening are handled first, then the groups of buttons below.
 // To find what a button does, search for cmd==='name'.
@@ -2989,8 +3203,11 @@ function carryOut(key){
   shortOpening=!shortOpening;write('shortOpening',shortOpening)
   return dialog(modal)
  }
- if(key==='resume')return resume()
+ if(key==='resume')return loaded.world&&enter(D('Your base','保存した基地'),resume)
  if(key==='luna')return dialog('luna')
+ if(key==='testyard')return openYard()
+ if(key==='challenges')return runs.ready.then(()=>dialog('challenges'))
+ if(key.startsWith('challenge:'))return challengeAction(...key.split(':').slice(1))
  if(key==='liftoff')return launch()
  if(key.startsWith('startBase:'))return launch({baseStart:key.split(':')[1]})
  if(key==='confirmLaunch'){
@@ -3016,7 +3233,8 @@ function carryOut(key){
  if(cmd==='menu')return dialog('menu')
  if(cmd==='continue'){paused=false;return dialog('')}
  if(cmd==='store')return saveFromMenu()
- if(['load','title','quit'].includes(cmd))return unsaved()?dialog('confirm-'+cmd):leaveMission(cmd)
+ if(world?.challenge&&['store','load','save','reset','restart'].includes(cmd))return finish()
+ if(['load','title','quit'].includes(cmd))return !world?.challenge&&unsaved()?dialog('confirm-'+cmd):leaveMission(cmd)
  if(cmd==='confirm'||cmd==='discard')return leaveMission(value||cmd,cmd==='discard')
  if(cmd==='guide')return dialog('guide')
  if(flightButtons.some(group=>group(cmd,value,key)))return
@@ -3958,11 +4176,17 @@ function buildButtons(cmd,value,key){
 // Orders to the builder robots.
 function placeButtons(cmd,value,key){
  let err=''
- if((cmd==='place'||cmd==='builderStart'&&modal==='assignBuilder')&&u.mode==='build'){
+ const sure=modal==='breakage'&&(cmd==='placeAnyway'||cmd==='placeFit')
+ if((cmd==='place'||sure||cmd==='builderStart'&&modal==='assignBuilder')&&u.mode==='build'){
   if(u.preview.issue){note($('buildSummary').lastElementChild.innerText);return true}
-  const who=cmd==='builderStart'?+value:chooseBuilder(w,u.who)
+  const who=sure?u.riskWho:cmd==='builderStart'?+value:chooseBuilder(w,u.who)
+  if(!sure&&breaks(u.preview)){
+   u.riskWho=who
+   dialog('breakage')
+   return true
+  }
   dialog('')
-  err=command(w,u.preview.waitRail?'waitRail':'request',[u.sel,u.dir,u.h,u.k,who,u.shape,u.tie,u.k?'':u.metal])
+  err=command(w,u.preview.waitRail?'waitRail':'request',[u.sel,u.dir,cmd==='placeFit'?+value:u.h,u.k,who,u.shape,u.tie,u.k?'':u.metal])
   if(!err){sound.set('assign');save()}
   if(!err&&u.preview.yard!=null)note(D('The site rover and a builder carry it out and set it.','工事担当のローバーと結合ロボットが運んで取り付けます。'))
   else if(!err&&u.preview.waitRail)note(railText(u.preview,D))
@@ -3977,6 +4201,19 @@ function placeButtons(cmd,value,key){
  else if(cmd==='remove'){err=command(w,'remove',[u.sel]);if(!cell(w,u.sel))u.sel=everyCell(w).at(-1).id}
  else if(cmd==='cancelPlan'||cmd==='retryPlan'){
   const [op,who,id,dir,k,token]=key.split(':')
+  const plan=op==='retryPlan'&&token==='waiting'&&w.railPlans?.find(j=>j.who===+who&&j.id===+id&&j.dir===+dir&&(j.k||'')===k)
+  if(plan){
+   // The rail was still open when this was planned, so nobody has seen
+   // yet what the part does to the base.
+   const [sel,dir,h,k,who,shape,tie,metal]=plan.args
+   if(breaks(quote(future(w),sel,dir,h,k,shape,tie,metal))){
+    dialog('');mode('build',false)
+    delete u.detached
+    Object.assign(u,{sel,dir,h,k,shape,tie,metal,riskWho:who})
+    readout();dialog('breakage')
+    return true
+   }
+  }
   err=command(w,op,[+who,+id,+dir,k,token==='waiting'?token:+token])
   if(!err)save()
   dialog(!err&&plans(w).length?'plans':'')
@@ -4056,6 +4293,7 @@ H.addEventListener('click',e=>{
  else if(e.target===$('modal'))dialog('')
 })
 H.addEventListener('change',e=>{
+ if(modal==='challenge')return tuneChallenge(e)
  if(/^(batch|plan-recipe)-/.test(e.target.id))return showOrders()
  if(e.target.closest('.ryDesk')&&e.target.name){
   const {name,type,value,checked}=e.target
@@ -4129,6 +4367,7 @@ H.addEventListener('change',e=>{
 })
 let pointTimer,pointRevision=0
 H.addEventListener('input',e=>{
+ if(modal==='challenge')return tuneChallenge(e)
  if(e.target.id==='to-x'||e.target.id==='to-y'){
   clearTimeout(pointTimer)
   const out=$('pointEstimate'),serial=++pointRevision
@@ -4659,6 +4898,8 @@ function controls(ticks,budget){
 function report({used,free,paid,reason,last,focus,suggest,select,cutting,notifications=[],completions=[],slides}){
  mergeWork(world.completions,completions)
  if(developer){refreshDisplay();return used}
+ // The sheet with the result says it. No line at the edge as well.
+ if(last?.startsWith('challenge'))last=undefined
  if(u.helmet&&(world.crew?.eva?.phase!=='outside'||world.crew.people.find(p=>p.id===world.crew.eva.person)?.health==='dead'))mode('base')
  refreshDisplay()
  if(u.intro>=9)samplePower(series,w)
@@ -4721,6 +4962,7 @@ function report({used,free,paid,reason,last,focus,suggest,select,cutting,notific
  }else if(saveDue||performance.now()-saveTime>Math.max(3000,30*saveMs)||!warpEnd&&!observingFast()&&
    (reason||last||paid!==w.accounts.latest||progress!==lastProgress))saveMs>20||!saveMs?saveBehind():save()
  lastProgress=progress
+ if(!judged&&w.challenge&&!unsettled(w))concludeChallenge()
  return used
 }
 // Preserve synchronous manual QA stepping for existing scripts.
@@ -4732,7 +4974,7 @@ function advance(ticks=1,deadline=Infinity){
 }
 function play(dt,sync=false){
  if(developer?.held)return
- if(paused||held()||inFlight()||document.hidden&&!stage.xr||dt<=0)return
+ if(paused||held()||inFlight()||covered()||document.hidden&&!stage.xr||dt<=0)return
  // A pilot session keeps the receive buffer on this thread. Do not
  // structured-clone multiple frames per eye or lose a hand sample.
  if(world.teleop.active||u.helmet)sync=true
@@ -4784,10 +5026,12 @@ function play(dt,sync=false){
 // worker, and drawFrame() shows the latest world that came back.
 function loop(now,frame){
  developer?.watch()
+ loading.tick()
  watchVRDemo()
  // A headset that was laid down sends no frames. Do not make up for them.
  const dt=Math.min(stage.xr?.25:Infinity,Math.max(0,(now-then)/1000));then=now
  if(openDesk()){openDesk().tick(dt,frame,now);return}
+ if(headsetSign&&stage.xr){if(frame)headsetSign.draw(frame,stage.xrSpace,now);return}
  // The clock stopped before the postponed save found a tick to follow.
  if(saveDue&&w&&(paused||held()))save(false,true)
  if(!w){
@@ -4816,7 +5060,7 @@ function loop(now,frame){
   return
  }
  if(stage.xr&&u.helmet)sampleWalk(u,w,frame,stage.xrSpace,now)
- if(u.intro<9&&!document.hidden&&!modal&&!preparingFlight){
+ if(u.intro<9&&!document.hidden&&!modal&&!preparingFlight&&!covered()){
   // A shader compile or a restored tab must not skip an entire shot.
   showFilm(filmTime+Math.min(dt,.25))
  }
@@ -4846,15 +5090,18 @@ function loop(now,frame){
    lastDraw=now
    preparingGraphics=null
    preparationMessage()
+   arrived()
   }
  }else if(stage.xr||!document.hidden&&pacer.tick(now,u.graphics,display,canMeasure(now))){
   drawFrame(Math.min(.22,Math.max(0,(now-lastDraw)/1000)))
   if(stage.xr&&u.helmet?.stickWalking&&u.helmet.gait&&u.helmet.tracking.lastPose?.landings.length)sound.footstep()
   lastDraw=now
+  arrived()
   if(preparingFlight&&!modal){
    // Three creates the launch models and GPU programs on the first draw.
    // Count down only after that frame has actually been submitted.
    preparingFlight=false
+   arrived()
    then=performance.now()
    sound.set('flight')
   }
@@ -4897,10 +5144,10 @@ if(__QA__){
    const {calls,triangles}=stage.info.render
    return {physics,draw:performance.now()-end,calls,triangles,worker:simulation.active}
   },
-  future:tourDesk,trial:visitDesk,get worker(){return simulation.active},get busy(){return simulation.busy},
+  future:tourDesk,trial:visitDesk,get waiting(){return !!headsetSign},get worker(){return simulation.active},get busy(){return simulation.busy},
   frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get shown(){return shown},get speed(){return speed},get call(){return {...guideContext(),reason:lost.offered,offer:room.offer}}}
 }
-readout();if(!w){home(true);photosReady.then(drawHome)}
+readout();if(!w){home(true);photosReady.then(drawHome)}else loading.close(true)
 // The VR launcher opens the page at the trial itself.
 if(!w&&location.hash==='#moonwalk')photosReady.then(()=>{if($('home'))launch({baseStart:'moonwalk'})})
 if(!w&&location.hash==='#visit')photosReady.then(()=>{if($('home'))dispatch('trial')})

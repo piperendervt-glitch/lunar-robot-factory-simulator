@@ -3,16 +3,17 @@ import {rideState,speed} from './future-ride.mjs'
 import {plan,futureGround,rideAt} from './future-plan.mjs'
 import {headsetPictures} from './vr-demo.mjs'
 import {preset} from './graphics.mjs'
+import {made,painted} from './loading.mjs'
 
 // Keep the native display rectangle. Use single-sample HDR in the tour.
 const smoothRide=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
-export function excursionDesk({D,button},stage,hud,dialog,home,settings){
+export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading){
  const help=()=>D('Space or trigger to board · drag or use arrow keys to look · F for film colour · H for controls · Esc or B to leave',
   'スペースかトリガーで後席へ　ドラッグ・矢印で視線移動　F で映画の色調を切替　H で操作表示　Esc か B で終了')
  let active=false,mark=1,error='',ride,view,u,warm,entered=false,pending=false,vr=false,drag,notice
  const next=()=>new Promise(requestAnimationFrame)
  let blur=true,filmTone=true,fade=false,links,preview,first=false
- let outside,started,seconds
+ let outside,started,seconds,veiled=false
  // Share the device's quality but never mutate its colour preference.
  const picture=g=>({...g,filmTone})
  function switchTone(){
@@ -46,7 +47,8 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    }}}
  }
  function stop(){
-  active=false
+  active=veiled=false
+  loading?.close()
   view?.display?.clear()
   links?.return();links=preview=null
   warm?.return();warm=null
@@ -81,7 +83,8 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   // variants. Start those links while building the site. No change to
   // the headset preset or to the graphics used for the actual frames.
   const initial=(flat||desktop.level==='photoreal')?desktop:u.graphics
-  while(!(view=stage.excursion(true,initial,true)))yield
+  let turns=0
+  while(!(view=stage.excursion(true,initial,true))){made('build',++turns,10);yield}
   view.preload(desktop)
   // Work shared by both views can be resumed after an early choice.
   // Do it ahead of the optional headset preview on an idle card.
@@ -115,7 +118,10 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   }
   const request=u
   let flat
-  pending=true
+  pending=veiled=true
+  loading?.open(D('The base 13 years on','約 13 年後の基地'),{scene:'visit',
+   hint:k==='vr'?D('The headset shows this wait too. Please keep it on.','ヘッドセットの中にも同じ表示が出ます。かぶったままお待ちください。'):help(),
+   back(){if(stage.xr)stage.endXR();stop();home()}})
   try{
    vr=k==='vr'
    if(vr)await stage.startXR()
@@ -123,6 +129,8 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    // start. The iterator can resume where the card left it, including
    // partially submitted programs. Never advance the ride while loading.
    else if(!first&&warm){
+    if(loading)await painted()
+    if(u!==request)return
     // A second set of exterior programs for the smooth preview can
     // starve the requested desktop links on a cold cache. Stop that
     // queue while the card is still visible. Preserve a ready cab.
@@ -181,7 +189,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    if(!vr)screen(0)
   }catch(e){
    error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
-   console.warn(e);entered=false;vr=false;hud.hidden=false;dialog('future')
+   console.warn(e);entered=false;vr=veiled=false;loading?.close();hud.hidden=false;dialog('future')
   }finally{if(u===request)pending=false}
  }
  function screen(dt){
@@ -192,6 +200,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   // Resume the normal asynchronous meter along with the ride clock.
   if(__QA__&&u.manual&&!u.freeze)u.manual=false
   view.draw(links?{...u,graphics:preview}:u,dt)
+  if(veiled){veiled=false;loading?.close()}
  }
  function present(dt){
   if(!entered||vr||u.manual||u.freeze)return false
@@ -200,7 +209,11 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
  }
  function tick(dt){
   if(!entered){
-   if(!pending&&warm&&warm.next().done)warm=null
+   if(!pending&&warm){
+    if(warm.next().done)warm=null
+    const status=document.getElementById('futurePreparing')
+    if(status&&!error)status.textContent=warm&&loading?D('Getting ready meanwhile: ','先に準備を進めています：')+loading.words():''
+   }
    return
   }
   if(vr&&!stage.xr)return exit()

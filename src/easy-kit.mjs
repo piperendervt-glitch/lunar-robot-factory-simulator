@@ -36,6 +36,17 @@ export const resting=(w,i)=>fit(w,i)&&!busy(w.rovers[i])&&!w.rovers[i].fieldTask
 export const low=r=>!docked(r)&&r.kwh<=.25*capacity(r)
 export const cargoAshore=w=>w.landers.some(l=>Object.values(l.items||{}).some(n=>n>0))
 
+// Open ground beside the way to the hopper.
+const aside=[{x:4,y:-8.5},{x:3,y:-6},{x:1,y:-9}]
+const HOPPER=-1
+// Who bars the way of loaded rover i at the hopper: one that rests there, or
+// one that wants to unload as well and got just as far.
+function barring(w,i){
+ const r=w.rovers[i]
+ if(r.stalled?.id!==HOPPER)return -1
+ return w.rovers.findIndex((o,j)=>j!==i&&scheduled(w,'rover'+j)&&(!o.load&&docked(o)&&resting(w,j)||
+  o.stalled?.id===HOPPER&&fit(w,j)&&near(o,dock)<3&&(near(o,dock)>near(r,dock)||near(r,dock)>=3)))
+}
 // Start a stalled rover again. After a few tries on the same spot it needs help.
 export function unstick(w,i,memo){
  const r=w.rovers[i],name=roverName(i),tries=memo.tries??={}
@@ -43,6 +54,15 @@ export function unstick(w,i,memo){
  if(!t||near(t,r)>1.5)t=tries[i]={n:0,x:r.x,y:r.y}
  if(t.n>=5)return null
  t.n++
+ const j=t.n<4?barring(w,i):-1
+ const at=j>=0&&aside.find(p=>w.rovers.every(o=>near(p,o)>2)&&!w.landers.some(l=>near(p,l)<4))
+ if(at){
+  t.cleared=true
+  return send('field',[j,{kind:'move',...at}],j,[roverName(j)[0]+' makes room at the hopper.',roverName(j)[1]+'をどかして、ホッパーの前を空けます。'])
+ }
+ // Now that the way is free, plan it afresh. A second try along the old way
+ // would creep, and a loaded rover needs its speed on the slope.
+ if(t.cleared){t.cleared=false;return send('stop',[i],i,[name[0]+' takes a new way.',name[1]+'が道を選び直します。'])}
  return send('retry',[],i,[name[0]+' is stuck. Trying again.',name[1]+'が止まったので、もう一度動かします。'])
 }
 // What one rover should do next to bring soil in. Null while it is busy.
@@ -52,8 +72,10 @@ function digger(w,i,memo){
  if(!resting(w,i))return null
  if(low(r))return send('field',[i,{kind:'charge'}],i,[name[0]+' goes back to charge.',name[1]+'を充電に戻します。'])
  if(docked(r)&&r.kwh<.6*capacity(r)&&!r.load)return null
+ // Two loaded rovers nose to nose at the hopper cannot get past each other.
+ // The second one waits until the first has tipped its load.
  if(r.load>=.45*m.cap||r.load>1&&memo.empty)
-  return send('target',[i,'dock'],i,[name[0]+' takes '+kg(r.load)+' to the hopper.',name[1]+'が砂 '+kg(r.load)+' をホッパーへ運びます。'])
+  return w.rovers.some((o,j)=>j!==i&&fit(w,j)&&o.load&&near(o,dock)<6&&(o.goal||o.stalled)?.id===HOPPER)?null:send('target',[i,'dock'],i,[name[0]+' takes '+kg(r.load)+' to the hopper.',name[1]+'が砂 '+kg(r.load)+' をホッパーへ運びます。'])
  return send('target',[i,'rock'],i,[name[0]+' goes to dig.',name[1]+'が砂を掘りに行きます。'])
 }
 // Hours until the battery is empty. The sieve never takes the last of it,

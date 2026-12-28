@@ -29,6 +29,7 @@ with sync_playwright() as pw:
     assert '計算で見積もった将来の姿です。まだ遊びでは建てられません' in p.locator('#modal').inner_text()
     if n!=1:p.locator(f'[data-key="future:{n}"]').click()
  def clean(p):
+    p.wait_for_function("()=>document.querySelector('#loading').hidden")
     assert not p.locator('#hud').is_visible()
     assert not p.locator('body').inner_text().strip(),p.locator('body').inner_text()[:160]
     same(p)

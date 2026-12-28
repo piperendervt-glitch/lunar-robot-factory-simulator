@@ -86,7 +86,7 @@ with sync_playwright() as pw:
             if fallback:
                 assert 'Preparing the photoreal view' in result['shown'], result
             else:
-                assert '写実の表示を準備しています' in result['shown'], result
+                assert ('基地の表示' if preset == 'ultra' else '写実の表示')+'を準備しています' in result['shown'], result
                 assert result['gap'] < 2000, result
             check(page, preset, 1728 if preset == 'ultra' else 1280)
         if not fallback:
@@ -107,7 +107,8 @@ with sync_playwright() as pw:
             page.wait_for_function("()=>window.polling", timeout=15000)
             assert page.locator('#gPreparing').is_visible()
             page.locator('#modal [data-key="close"]').click()
-            open_graphics(page)
+            # The loading screen takes over from the window, and leads back to it.
+            page.locator('#loading.over button').click()
             assert page.locator('#gPreparing').is_visible()
             page.locator('#modal [data-key="gPreset:ultra"]').click()
             page.evaluate('release()')

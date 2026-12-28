@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {made} from './loading.mjs'
 
 // Capture the visible draws while the mirror masks, camera, environment
 // and light rig are in place. Both linear passes use the same programs.
@@ -85,11 +86,28 @@ export function prepareView(renderer,around=false){
  function* submit(prepareSurfaces,queueTogether=false){
   const initial=renderer.info.programs.length
   const pending=new Set()
+  const total=passes.reduce((n,p)=>n+p.batch.length+p.clipped.length,0)
+  // A link counts half when it is sent off and half when it is back.
+  let sent=0,most=1
+  const tell=()=>{most=Math.max(most,pending.size);made('light',sent*(2-pending.size/most),2*total)}
   // pop() the longest links first. A lander uses two projection sets.
   const weight=o=>o.isInstancedMesh&&o.material?.userData?.hardware?4:
    o.geometry?.attributes.reference1?3:o.geometry?.attributes.reference0?2:
    o.material?.userData?.hardware&&o.material.isMeshPhysicalMaterial?1:0
+  // A program that reports itself linked still has the rest of the queue
+  // before its answers, and asking stops the page until they come. With
+  // forty links in flight that was eight seconds. Wait for the end of the
+  // queue first, then ask.
+  function* drained(){
+   const gl=renderer.getContext(),fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+   if(!fence)return
+   try{
+    gl.flush()
+    while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){tell();yield}
+   }finally{gl.deleteSync(fence)}
+  }
   function* finishBatch(){
+   if(pending.size)yield* drained()
    while(pending.size){
     const start=performance.now()
     for(const p of pending){
@@ -99,14 +117,16 @@ export function prepareView(renderer,around=false){
      pending.delete(p)
      if(performance.now()-start>8)break
     }
+    tell()
     if(pending.size)yield
    }
   }
   for(const pass of passes)for(const objects of [pass.batch,pass.clipped]){
    objects.sort((a,b)=>weight(a)-weight(b))
    while(objects.length){
-    const before=renderer.info.programs.length
+    const before=renderer.info.programs.length,left=objects.length
     for(const p of batchOf(pass,objects,objects===pass.clipped))pending.add(p)
+    sent+=left-objects.length;tell()
     // Keep independent links in flight while ANGLE compiles the larger
     // material programs. Still give the compositor a frame between bursts.
     if(!queueTogether&&renderer.info.programs.length!==before)yield

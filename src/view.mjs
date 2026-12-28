@@ -1,5 +1,6 @@
 // Renderer. Draws the simulation state and decides nothing. Light comes from where the world layer
 // puts the Sun, Earth and stars. The sky has no atmospheric glow.
+import {made} from './loading.mjs'
 import * as T from 'three'
 import {futureView} from './future-view.mjs'
 import {seenUtc} from './future-date.mjs'
@@ -11,7 +12,7 @@ import {wearerMap,wearerReceiver} from './wearer-shadow.mjs'
 import {remoteView} from './remote-view.mjs'
 import {tag,tagBase,inspect,envelope,sockets,chartFocus} from './selection.mjs'
 import {plans} from './build-plans.mjs'
-import {deckPoint} from './construction.mjs'
+import {breaks,deckPoint} from './construction.mjs'
 import {roverWrist} from './actuation.mjs'
 import {trayPose,hubGround} from './collector.mjs'
 import {scoopView} from './scoop-view.mjs'
@@ -1617,7 +1618,7 @@ export function view(canvas){
     loc(ghost,volume.x,volume.y,volume.z)
     ghost.scale.set(volume.width,volume.depth,volume.h)
     if(q.k==='mirror'||foldout(q.k))faceNormal(ghost,normal)
-    ghost.material.color.set(q.rail==='gap'||q.rail==='side'?0xffa321:q.err||q.issue?0xff3523:0x38ff89);outline.material.color.copy(ghost.material.color)
+    ghost.material.color.set(breaks(q)?0xff3523:q.rail==='gap'||q.rail==='side'?0xffa321:q.err||q.issue?0xff3523:0x38ff89);outline.material.color.copy(ghost.material.color)
     preview.visible=true
     ghost.material.opacity=.19
     outline.material.opacity=.94
@@ -2400,8 +2401,10 @@ export function view(canvas){
  // fully constructed cache entries, which the regular draw can reuse.
  function* models(w){
   yardDecks(w)
-  for(const c of everyCell(w))if(!frames.has(c.id)){frameMesh(w,c);yield}
-  for(const c of everyCell(w))if(c.k&&!equipment.has(c.id)){installPart(equipment,d=>seatOf(w,d),c,true);yield}
+  const all=[...everyCell(w)].length
+  let n=0
+  for(const c of everyCell(w))if(++n&&!frames.has(c.id)){frameMesh(w,c);made('build',n,2*all);yield}
+  for(const c of everyCell(w))if(++n&&c.k&&!equipment.has(c.id)){installPart(equipment,d=>seatOf(w,d),c,true);made('build',n,2*all);yield}
   for(const [k,x] of Object.entries(sockets))if(!bays[k]&&w.equipment[k]){
    bays[k]=socket(k,x)
    yield
@@ -2414,16 +2417,24 @@ export function view(canvas){
  // in the dark for seconds. The head turns, so take what is out of view too.
  function* prepareHeadset(w,u){
   const job=prepareView(renderer,true)
+  const passes=detector.link()
+  passes.next()
   goggles=true;prepare=job.collect
   try{
+   // Already worn, between two of its pictures: there is no head to follow,
+   // so collect the view of the monitor.
+   const {xr}=renderer,{enabled,isPresenting}=xr
+   xr.enabled=xr.isPresenting=false
    try{draw(w,u,0)}
-   finally{prepare=null}
+   finally{prepare=null;xr.enabled=enabled;xr.isPresenting=isPresenting}
    yield
    yield* job.submit(function*(){})
+   yield* passes
   }finally{goggles=false;resolution=null}
  }
  function* prepareGraphics(w,u){
-  if(renderer.xr.isPresenting||!renderer.extensions.has('KHR_parallel_shader_compile'))return
+  const worn=renderer.xr.isPresenting
+  if(worn&&!u.helmet?.headset||!renderer.extensions.has('KHR_parallel_shader_compile'))return
   if(w&&u.intro>=9&&!u.observe){
    const {density,texture}=u.graphics
    if(detail(density,texture,u.graphics))rebuildHardware()
@@ -2446,8 +2457,11 @@ export function view(canvas){
    let start=performance.now()
    for(const _ of models(w))if(performance.now()-start>16){yield;start=performance.now()}
   }
+  // The programs of the flat view are no use in the headset.
+  if(worn&&!u.graphics.rayTracing){yield* prepareHeadset(w,u);return}
   const rays=w&&u.graphics?.rayTracing?detector.rays:null
   if(rays)yield* rays.known()
+  made('build',1,1)
   const job=prepareView(renderer)
   prepare=job.collect
   if(rays)rays.state.preparing=true
@@ -2459,9 +2473,10 @@ export function view(canvas){
   if(u.graphics?.photoFinish||weather)yield* prepareMaps()
   const cold=yield* job.submit(u.graphics?.photoFinish||weather?prepareSurfaces:null)
   // The trees were being built in the worker meanwhile.
-  if(rays){yield* rays.finish(scene);rays.state.admitted=rays.state.ready}
+  if(rays){made('rays');yield* rays.finish(scene);rays.state.admitted=rays.state.ready}
   if(u.helmet?.headset&&(!u.graphics.rayTracing||rays?.state.ready))yield* prepareHeadset(w,u)
   if(!cold||remoteActive||u.helmet||renderer.xr.isPresenting)return
+  made('draw')
   // The driver can still specialize programs on their first draw.
   // Exercise the real linear passes without replacing the canvas or
   // metering a partial image. Release the fence even on cancellation.

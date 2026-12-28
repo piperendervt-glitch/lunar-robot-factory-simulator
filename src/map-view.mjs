@@ -2,6 +2,7 @@
 // The layer offsets in Build separate stacked floors, never ground targets.
 import {builderLabel} from './builder-berths.mjs'
 import {pose,cell,dock} from './sim.mjs'
+import {breaks} from './construction.mjs'
 import {builderPoint,envelope,sockets,metalSockets,chartFocus} from './selection.mjs'
 import {METAL} from './metallurgy.mjs'
 import {EARTH,MOON,clamp,SUPPLY} from './physics.mjs'
@@ -560,7 +561,7 @@ export function mapView(canvas){
    const ghost=c===u.preview?.dest,selected=c.id===u.sel&&build
    const b=ghost?envelope(c):c
    const [x,y]=post(b.x,b.y,c.z)
-   const color=ghost?(['gap','side'].includes(u.preview.rail)?'#ffb155':u.preview.err||u.preview.issue?'#ff725f':'#5eff9a'):selected?ice:white
+   const color=ghost?(breaks(u.preview)?'#ff725f':['gap','side'].includes(u.preview.rail)?'#ffb155':u.preview.err||u.preview.issue?'#ff725f':'#5eff9a'):selected?ice:white
    const width=(ghost?b.width:.92)*pixels,height=(ghost?b.depth:.92)*pixels
    g.save();g.translate(x,y);g.rotate(a)
    g.lineWidth=selected?3:1.5

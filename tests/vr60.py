@@ -39,7 +39,7 @@ READY = "async()=>{while(!rtLight.state.ready&&!rtLight.failed){lab.adapt(0);awa
 START = """async([mode,grid])=>{
  const S=fakeHeadset;S.manual=mode==='manual';S.times=[];S.steps=[]
  lab.cmd('xr')
- while(!S.session||S.session.ended||!lab.u.helmet)await new Promise(r=>setTimeout(r,5))
+ while(!S.session||S.session.ended||!lab.u.helmet||!rtScene.renderer.xr.isPresenting||lab.waiting)await new Promise(r=>setTimeout(r,5))
  rtLight.state.dynamic=!grid
  let before=performance.now()
  rtScene.renderer.setAnimationLoop(()=>{

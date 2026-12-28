@@ -35,7 +35,7 @@ def timing(page, secs):
         page.wait_for_timeout(9000)  # Same monitor warm-up as vr63.py.
         page.evaluate('()=>{fakeHeadset.manual=true}')
         page.locator(enter).click()
-        page.wait_for_function('()=>!!fakeHeadset.step')
+        page.wait_for_function("()=>!!fakeHeadset.step&&!document.querySelector('#loading:not([hidden])')")
         page.evaluate('()=>{fakeHeadset.hands()}')
         page.evaluate(scripts['STEP'], 4)
         if mode == 'keyboard':

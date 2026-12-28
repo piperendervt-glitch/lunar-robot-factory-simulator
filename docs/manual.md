@@ -18,6 +18,8 @@ Earth Control speaks in the selected language and reports each kind of event on 
 
 Use the gear to pause, save, load, change settings, read the guide, return to the title screen or quit. **Esc** closes a menu, clears a selection or exits placement. With nothing selected in Base, **Esc** opens the pause menu. Saves made in flight resume at touchdown. [Flight chart and radio cues](flight35.md)
 
+Wherever you have to wait, such as on opening the game, at the landing site, for a saved base or a trial, on going outside in the spacesuit or on changing the graphics, a **loading screen** says what is being prepared, how far it has come and for how long. The clock of the base stands still meanwhile. The first time can take some tens of seconds, later ones are shorter. In VR the headset shows it too.
+
 [Download the single-file game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases/download/v0.10.0-beta.2/LunarRobotFactorySimulator.html). Save the HTML and open it locally in Chrome or Edge with WebGL 2 and HDR. If either is unavailable, the game explains why and switches to a 2D map. The repository ZIP holds only the source, not the game page. No server or install is necessary. The game uses the browser language on first launch. Use the gear on the title screen to change it. After landing, press **J** or use **Settings → Language**.
 
 The game briefly measures frame times on first launch. **Settings → Graphics & full screen → Auto test** repeats the measurement in the current view and chooses Low, Medium, High or Ultra. Select **Photoreal** manually to see finer shadows and ground detail on the Moon and Ryugu, especially around wheels and lander legs.
@@ -49,6 +51,12 @@ A sleeping rover still powers its receiver, clock and heater. In permanent shado
 Realism also sets contract payments, service rates, prices and launch fees. Before launch, open **Details** to adjust the initial budget, income and prices independently. Each multiplier starts at 1× for the selected preset and ranges from 0.10× to 3.00×. Prices include launch fees. Launching with any multiplier changed marks your score **Adjusted**.
 
 **Minimum** lands with daytime service power and communications. **Earth → Order supplies** is available from landing. A mining rover can travel on the same flight as the equipment you need. Give the freight order under **Fleet → Cargo routes** so it can carry the crates back and install equipment.
+
+### Challenges
+
+**Challenges** on the title screen start from a base in the middle of its work and set a goal. Four teach a job each, and six are problems people will meet when they build on the Moon. Any way that reaches the goal counts. Choose Intro, Standard or Realistic, change single settings, and pick how much time you get. Best time, money spent and mass brought from Earth are kept for each level. A challenge is saved by itself, apart from your mission, and can be continued from the list. [All challenges, in Japanese](challenge89.md)
+
+**Earth test yard** on the title screen lets you drive a small four-wheel rover under the gravity, air, weather and soils of Earth. Drive with W A S D or the arrow keys and compare sand, clay, ramps, rain and snow. A run can be saved as CSV. Your lunar base is not affected. [Sources and limits](earth90.md) (in Japanese).
 
 ### Find your way around the factory
 
@@ -83,7 +91,7 @@ For a seated Quest 3 test, run `node serve-vr.mjs`, which builds the page first 
 
 **Repeat a trip.** With a rover parked and its bucket raised, open **Details → Record or repeat**. Start recording, then drive or use the bucket. Stop with the bucket raised, save the recording and choose a rover with a working controller. A trench or another vehicle can obstruct the return trip. Details also lets you set coordinates or operate the bucket, alignment and cargo bed manually.
 
-**Extend the base.** A 1 m frame takes 30 kg of sinter feed and 1 h 33 min 45 s to fire at 8 kW (45 MJ). An available builder carries it along the rail and attaches it. Open **Details** to pick a specific builder, select an upper or lower face, set the height from 0.30 to 1.50 m in 1 cm steps and check corner gaps, tilt and joint loads.
+**Extend the base.** A 1 m frame takes 30 kg of sinter feed and 1 h 33 min 45 s to fire at 8 kW (45 MJ). An available builder carries it along the rail and attaches it. Open **Details** to pick a specific builder, select an upper or lower face, set the height from 0.30 to 1.50 m in 1 cm steps and check corner gaps, tilt and joint loads. Keeping the base level is up to you: level the ground with a rover or choose a shorter frame where it rises. If a part would break or tip the base, the outline turns red and the game says why before it takes the order. You can still place it.
 
 **Make another rover.** The build menu (**C**) lists the conveyor under **Logistics** and the coil winder and robot works under **Production**. Mount these on free cells. A module blocks through traffic. A builder takes it off and carries the material back, which can open another route.
 The assembly order under **More** uses 60 kg of sinter feed and 120 kg of workshop spares. Assembly takes about 3 h 49 min on one line at full power, or 4 h 11 min including the initial charge in Realistic. A vehicle at the hopper can block another rover’s return.

@@ -24,7 +24,7 @@ async function startKey(key,base){
  return key+':'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
 }
 
-export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
+export function debugMode({ja,D,stage,u,readSlot,start,exit,stop,enterXR=()=>stage.startXR()}){
  const style=document.createElement('style'),root=document.createElement('div')
  style.textContent=styles
  root.id='debugPanel'
@@ -134,7 +134,7 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
   entering=true
   stop()
   try{
-   await stage.startXR()
+   await enterXR()
    wasInside=true
    u.helmet.guide={}
   }catch{
