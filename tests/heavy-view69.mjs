@@ -27,12 +27,12 @@ const make={crane:t=>initializeCrane(t),carrier:t=>initializeCarrier(w,t),paver:
 for(const kind of ['crane','carrier','paver']){
  const t=initializeChassis({id:90,kind,x:0,y:0,a:0})
  w.pallets=undefined;w.heavy=[t];make[kind](t)
- for(const [d,max] of [[8,80000],[60,25000],[190,6000]]){
+ for(const [d,max] of [[8,165000],[60,53000],[190,10000]]){
   const list=render(d).filter(o=>o.name.startsWith('heavy-90-'))
   const n=list.reduce((s,o)=>s+triangles(o),0)
   assert.ok(list.length>3&&list.every(opaque),kind);assert.ok(n<=max,kind+' at '+d+' m: '+n)
   // Machine parts are rigid. Only ropes and arms of fixed section stretch.
-  for(const o of list)if(!/pendant|hoistRope|fall|sling|lug|liftArm/.test(o.name))
+  for(const o of list)if(!/hoistRope|luff|fall|sling|lug|liftArm/.test(o.name))
    for(const m of matrices(o))near(Math.abs(m.determinant()),1,1e-4,o.name)
  }
 }

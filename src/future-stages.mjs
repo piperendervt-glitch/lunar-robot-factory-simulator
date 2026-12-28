@@ -2,7 +2,8 @@
 // are local metres. The same patterns go from the rack onto the next jig.
 import * as T from 'three'
 import {group,tilt,along,box as B,cyl as C,rod as R,sheet} from './mesh.mjs'
-import {beam,ring,both,dark,steel,edge,rim,alloy,seal,cable,wheel} from './heavy-geometry.mjs'
+import {beam,ring,both,dark,steel,edge,rim,alloy,seal,cable} from './heavy-geometry.mjs'
+import {wheel} from './excavator-shapes.mjs'
 import {columns} from './heavy-shop-view.mjs'
 import {roverBody,tire} from './hardware.mjs'
 import {scoopAt} from './assemblies.mjs'

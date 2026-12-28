@@ -2,7 +2,8 @@
 // outside pole of the southern end cap at zero for each entrance.
 import * as T from 'three'
 import {group,tilt,along,box as B,rod as R,cyl as C} from './mesh.mjs'
-import {both,tau,beam,ring,cable,steel,alloy,white,edge,foil,seal,dark,rim,drum,wheel} from './heavy-geometry.mjs'
+import {both,tau,beam,ring,cable,steel,alloy,white,edge,seal,dark,rim} from './heavy-geometry.mjs'
+import {drum,wheel} from './excavator-shapes.mjs'
 import {pressureLock,lockLights,entryPane,entrySpots,handling} from './future-hatch.mjs'
 import {pressureTube,cargoPallet} from './future-airlock.mjs'
 import {futureGround} from './future-plan.mjs'

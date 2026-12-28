@@ -5,6 +5,8 @@ const both=[-1,1]
 export const cabOrigin=EXCAVATOR.cab
 export const cabOf=t=>{
  const [u,v,z]=(machine(t)||EXCAVATOR).cab
+ // The camera of the crane stands on the deck that slews.
+ if(t.kind==='crane'&&t.slew){const c=Math.cos(t.slew),s=Math.sin(t.slew);return [u*c-v*s,u*s+v*c,z]}
  return [u,v,t.kind==='carrier'?z-8+(t.height??8):z]
 }
 export function heavyEye(t,z=t.z||0){

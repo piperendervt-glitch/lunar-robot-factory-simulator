@@ -14,10 +14,10 @@ import {worksLamps,hallLamps,hallSignLamps,jigs,serviceRows,hallEnd,bayRows,eave
 const {PI}=Math,both=[-1,1]
 export {worksLamps,hallLamps,hallSignLamps,jigs,serviceRows,hallEnd,bayRows,eaves,auxiliary}
 export const dispatchYaw=.145
-// The outer flange of the right-hand lift arm, in the last jig.
+// The end ring of the front drum on its open side, in the last jig.
 export const weldPoint=[
- jigs[3][0]+2.764*Math.cos(dispatchYaw)-2.022*Math.sin(dispatchYaw),
- jigs[3][1]+2.764*Math.sin(dispatchYaw)+2.022*Math.cos(dispatchYaw),2.175]
+ jigs[3][0]+3.9*Math.cos(dispatchYaw)-1.7825*Math.sin(dispatchYaw),
+ jigs[3][1]+3.9*Math.sin(dispatchYaw)+1.7825*Math.cos(dispatchYaw),1.75]
 export const arcOutput=t=>.09+(.74+.17*Math.cos(41*t))*(.5+.5*Math.sin(4*t))
 export const shutter=t=>.505+.495*Math.sin(1.596*t-.982)
 export const traverseRate=.207,runwayRate=.119

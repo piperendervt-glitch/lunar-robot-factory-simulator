@@ -9,7 +9,8 @@ import * as M from './heavy-geometry.mjs'
 import * as shop from './heavy-shop-view.mjs'
 import {EXCAVATOR} from './heavy.mjs'
 import {crane,carrier} from './future-machines.mjs'
-import {digger,excavationFinish} from './future-digger.mjs'
+import {digger} from './future-digger.mjs'
+import * as dig from './excavator-shapes.mjs'
 import {access} from './future-vehicle-visibility.mjs'
 import {firedFloor} from './future-floor.mjs'
 import {lineServices,shopServices,shopStock} from './future-foundry.mjs'
@@ -325,11 +326,11 @@ function firstLine(sun){
 
 function trolley(){
  // Under construction, before fitting the ballast bin and the drums.
- M.chassis(1)
+ dig.chassis(1)
  for(const s of both)for(const t of both){
   const x=s*EXCAVATOR.axle
   if(s<0)B(x,1.11*t,.432,.472,.396,.947,steel)
-  else tilt([x,t*EXCAVATOR.track,1.1],-t*half,()=>M.wheel(1))
+  else tilt([x,t*EXCAVATOR.track,1.1],-t*half,()=>dig.wheel(1))
  }
 }
 function assemblyStand(stage){
@@ -387,7 +388,7 @@ function assemblyStand(stage){
   B(s*5.94,0,9.36,.216,27.96,.098,rim)
  }
  group([0,6,0],half,trolley)
- group([0,-6,0],half,()=>M.chassis(1))
+ group([0,-6,0],half,()=>dig.chassis(1))
  for(const x of both)for(const y of both)B(x*1.11,-6+y*1.65,.432,.472,.396,.946,steel)
 }
 
@@ -672,7 +673,7 @@ function lifted(){
   }
  }
  B(0,0,-sling,1.621,.276,.22,ochre)
- group([0,0,-sling-1.365],0,()=>tilt([0,0,0],half,()=>M.drum(1)))
+ group([0,0,-sling-1.365],0,()=>tilt([0,0,0],half,()=>dig.drum(1)))
 }
 
 // At the last jig the shop turns the chassis across the aisle for
@@ -729,11 +730,10 @@ function assemblyStages(hall,part,samples){
  const stages=[]
  for(const [i,[x,y]] of assembly.entries()){
   const o=part(hall,()=>digger(i+1,1),false,.279),yaw=i===3?dispatchYaw:half
-  excavationFinish(o.geometry,'built')
   if(i===3)access(o.geometry,'excavator','built')
   o.name='excavatorStep'+(i+1)
   o.rotation.z=yaw
-  o.position.set(x,y,.005)
+  o.position.set(x,y,.007)
   stages.push(o)
   for(const s of both)for(const t of both){
    const dx=t*EXCAVATOR.axle,dy=s*(i?EXCAVATOR.track:1.192)
@@ -837,8 +837,8 @@ function lightingFrames(lit){
   })
  }
  for(const s of both){
-  // The robot on the outer service rail welds the flange of the
-  // right-hand lift arm before the machine leaves the jig.
+  // The robot on the outer service rail welds the end ring of the
+  // front drum before the machine leaves the jig.
   if(s===1&&!lit){
    B(6.72,78.1,.705,.819,1.166,.769,steel)
    C(6.72,78.1,1.194,.287,.263,edge,12)

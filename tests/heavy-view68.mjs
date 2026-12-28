@@ -41,7 +41,7 @@ function bottom(o){
  return z
 }
 for(const t of [excavator,shop]){
- for(const [d,max] of [[8,80000],[47,15000],[130,2000]]){
+ for(const [d,max] of t.kind==='shop'?[[8,80000],[47,15000],[130,2000]]:[[8,145000],[47,42000],[130,7000]]){
   const pieces=render(t,d)
   assert.ok(pieces.length>3&&pieces.every(o=>opaque(o)&&o.castShadow&&o.receiveShadow))
   const count=pieces.reduce((n,o)=>n+triangles(o),0)

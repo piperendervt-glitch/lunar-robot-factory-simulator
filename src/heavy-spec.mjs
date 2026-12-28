@@ -14,17 +14,17 @@ export const CRANE={...common,...craneSpec,axle:3.15,ballast:45000,pack:48,speed
  // Lower works, slewing deck with mast and winches, and the lattice jib.
  masses:{deck:7200,upper:3000,jib:1800},upperAt:-1,minReach:6.47,maxReach:24.9,
  slewRate:.05,luffRate:.2,hoist:.25,
- sections:[...row([0,-2.2,2.2],3.3),...row([-3.9],2)],boxes:[[-.35,0,5.1,3.1]],size:[10.2,6.2,8.8],cab:[1.3,0,3.6]}
+ sections:[...row([0,-2.2,2.2],3.3),...row([-3.9],2)],boxes:[[-.35,0,5.1,3.1]],size:[10.2,6.2,8.8],cab:[1.75,1.64,5.24]}
 // The load rides on its own 900 kg deck. The two three-legged halves
 // weigh 3.1 t and clamp that deck from both sides.
 export const DECK=900
 export const CARRIER={...common,...carrierSpec,mass:carrierSpec.mass-DECK,axle:3.7,ballast:0,limit:20000,pack:48,speed:.4,drive:21000,brake:4200,
  low:2.5,high:8,cruise:3.4,inner:3.1,thigh:3.321,shank:4.19,hip:2.5,widest:6.4,
  sections:[...row([0,-1.85,1.85,-3.7,3.7],1,5.5),...row([0,-1.85,1.85,-3.7,3.7],1,-5.5),...row([0],.9,3.35),...row([0],.9,-3.35),{u:0,v:0,r:4.4,tall:true}],
- boxes:[[0,5.5,4.7,.95],[0,-5.5,4.7,.95]],size:[9.4,12.9,8],cab:[4.2,2.46,8.3]}
+ boxes:[[0,5.5,4.7,.95],[0,-5.5,4.7,.95]],size:[9.4,12.9,8],cab:[4.2,2.46,8.42]}
 export const PAVER={...common,...paverSpec,axle:2.4,pack:24,speed:.25,drive:36000,brake:7200,
  blade:4.4,shoe:-4.61,reel:500,
- sections:[...row([0,-1.65,1.65],2.35),...row([-3.4,3.4],2.2)],boxes:[[0,0,5.2,2.4]],size:[10.4,4.8,4.5],cab:[1.5,0,3.2]}
+ sections:[...row([0,-1.65,1.65],2.35),...row([-3.4,3.4],2.2)],boxes:[[0,0,5.2,2.4]],size:[10.4,4.8,4.7],cab:[2.62,-1.12,3.2]}
 // The pressurised rover has the outside size JAXA published in 2024: 6.24 m
 // long, 4.85 m wide and high. Its mass is not public. This is our bill.
 export const CRUISER={...common,D:1.52,b:.57,n:6,axle:1.948,track:2.052,axles:[-1.948,0,1.948],mass:8838,pack:120,speed:1.5,drive:15000,brake:5000,

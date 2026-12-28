@@ -440,6 +440,8 @@ export function packageCase(l){
    B(0,.162*s,.493,.524,.043,.992,steel)
    B(.263*s,0,.873,.016,.216,.081,dark)
   }
-  B(0,0,.996,.198,.197,.034,safety,.029)
+  // A small bright grip. In shade a wide one would tint the whole lid.
+  B(0,0,.994,.198,.197,.03,edge,.029)
+  B(0,0,1.001,.12,.045,.024,'b86e08',.01)
  }
 }

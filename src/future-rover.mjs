@@ -85,7 +85,7 @@ export function cabin(l,m,z){
  exterior(l,m)
  interior(l,m)
 }
-function chassis(l,m){
+export function chassis(l,m){
  B(0,0,1.093,5.637,2.62,.723,dark,.193)
  B(0,0,1.406,5.685,2.734,.142,alloy,.095)
  for(const s of both){

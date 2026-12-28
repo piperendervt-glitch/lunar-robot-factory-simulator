@@ -112,8 +112,10 @@ assert.ok(cover>0,'tube buried by '+(-cover)+' m')
 // future72b. Their lane is kept clear over the full width below.
 boxes('parked car',p.cars.slice(2),p.car.length/2,p.car.width/2,p.car.height)
 boxes('digger',p.excavators.filter(q=>!q.moving&&!q.service),3.4,5,5)
-boxes('carrier',p.carriers,4.65,5.86,8)
-boxes('paver',p.pavers,3.8,2.5,4)
+// Both kinds stand across the X axis of the plan.
+assert.ok([...p.carriers,...p.pavers].every(q=>abs(cos(q.yaw))<1e-9))
+boxes('carrier',p.carriers,6.03,4.65,9.06)
+boxes('paver',p.pavers,2.65,5.22,4.5)
 boxes('tool',p.heads.filter(q=>q.onArm==null),1.5,1.5,1.6)
 for(const [i,q] of p.rovers.entries()){
  const s=i?0:3.6
