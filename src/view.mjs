@@ -11,7 +11,7 @@ import {wearerMap,wearerReceiver} from './wearer-shadow.mjs'
 import {remoteView} from './remote-view.mjs'
 import {tag,tagBase,inspect,envelope,sockets,chartFocus} from './selection.mjs'
 import {plans} from './build-plans.mjs'
-import {deckPoint} from './construction.mjs'
+import {breaks,deckPoint} from './construction.mjs'
 import {roverWrist} from './actuation.mjs'
 import {trayPose,hubGround} from './collector.mjs'
 import {scoopView} from './scoop-view.mjs'
@@ -1617,7 +1617,7 @@ export function view(canvas){
     loc(ghost,volume.x,volume.y,volume.z)
     ghost.scale.set(volume.width,volume.depth,volume.h)
     if(q.k==='mirror'||foldout(q.k))faceNormal(ghost,normal)
-    ghost.material.color.set(q.rail==='gap'||q.rail==='side'?0xffa321:q.err||q.issue?0xff3523:0x38ff89);outline.material.color.copy(ghost.material.color)
+    ghost.material.color.set(breaks(q)?0xff3523:q.rail==='gap'||q.rail==='side'?0xffa321:q.err||q.issue?0xff3523:0x38ff89);outline.material.color.copy(ghost.material.color)
     preview.visible=true
     ghost.material.opacity=.19
     outline.material.opacity=.94

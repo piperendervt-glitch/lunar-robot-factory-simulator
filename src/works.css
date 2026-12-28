@@ -296,11 +296,22 @@ abbr[data-meaning]{text-decoration:underline dotted #ffce7caa;text-underline-off
  #game.driving #action .machineRead :is(span,b){display:inline;font-size:11px;margin-right:6px}
  #hud #game.driving #action .implements button{min-height:24px}
 }
+/* In full screen Chrome lays its round exit button over the top 74 px. The
+   controls stay below it. What tints the picture behind them still has to
+   reach the edge of the screen, or it ends in a line across the view. */
+@media(display-mode:fullscreen){:root{--notch:max(74px,env(safe-area-inset-top))}}
+:root:fullscreen{--notch:max(74px,env(safe-area-inset-top))}
 @media(display-mode:fullscreen){
- #hud{top:max(74px,env(safe-area-inset-top))}
- #hud #home{padding-top:12px}
+ #hud{top:var(--notch)}
+ #hud #home{padding-top:calc(var(--notch) + 12px)}
 }
-:fullscreen #hud{top:max(74px,env(safe-area-inset-top))}
+:fullscreen #hud{top:var(--notch)}
+.shade{top:calc(0px - var(--notch,0px));height:calc(100% + var(--notch,0px))}
+#hud #home{top:calc(0px - var(--notch,0px))}
+#hud #home :is(.gear,.debugEntry){top:calc(var(--notch,0px) + var(--edge))}
+#modal{box-shadow:0 calc(0px - var(--notch,0px)) #090b087d}
+#intro{box-shadow:0 calc(0px - var(--notch,0px)) #010307a6}
+#pilots{box-shadow:0 calc(0px - var(--notch,0px)) #020912b0}
 #hud #game :is(.estimate,.warning){background:#383e32}
 #game #mini{max-height:32vh}
 #game #mini svg{max-height:17vh}

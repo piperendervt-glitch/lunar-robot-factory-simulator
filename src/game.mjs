@@ -27,7 +27,7 @@ import {basics,possibilities,guideList,questions,groundMarks} from './explore.mj
 import {powerPanel,buildPower,circuitPreview,loadLabel,powerChange} from './energy-ui.mjs'
 import {teachingPanel} from './teaching-ui.mjs'
 import {dumpPreview,builderIssue} from './sim.mjs'
-import {snapPart,chooseBuilder,materials,materialText,problemText,attachmentSeconds} from './construction.mjs'
+import {snapPart,chooseBuilder,materials,materialText,problemText,attachmentSeconds,fitHeight,breaks,breakPage} from './construction.mjs'
 import {localDesk} from './residency.mjs'
 import {divisionHTML} from './compute-ui.mjs'
 import {evaTargets} from './eva.mjs'
@@ -1091,7 +1091,8 @@ function buildPanel(c,q,j,eta){
   (w.metal.stock.tie||u.tie==='local'?button('localTie',D('Lunar tie rods','月で作ったタイロッド')+' × '+w.metal.stock.tie,u.tie==='local'?'sel':''):'')+
   '<div class="pad">'+menu(tags.map((v,i)=>[i,faces[i]+'<br>'+v]),u.dir,'d:')+'</div><div class="spread height">'+
   '<label for="frameHeight">'+D('Height','高さ')+' (m)</label>'+button('adjust:-1','−1 cm','',!!u.metal)+
-  '<input id="frameHeight" type="number" required min="0.30" max="1.50" step="0.01" inputmode="decimal">'+button('adjust:1','+1 cm','',!!u.metal)+'</div>'
+  '<input id="frameHeight" type="number" required min="0.30" max="1.50" step="0.01" inputmode="decimal">'+button('adjust:1','+1 cm','',!!u.metal)+'</div>'+
+  (u.metal||u.shape!=='frame'?'':button('fitLegs',(u.fit===false?'':'✓ ')+D('Cut the legs to fit the ground','脚の高さを地面に合わせる'),u.fit===false?'':'sel'))
  const builders=button('who:-1',D('Auto','自動'),attr(-1,u.who))+builderChoices(w).map(i=>
   button('who:'+i,builderLabel(i),attr(i,u.who),i>=w.equipment.builder||w.lost.includes(i))).join('')
  const bottom='<div class="spread wrap"><small>'+D('Builder','結合ロボット')+'</small><div class="buttons wrap">'+builders+'</div></div><div class="hint" id="actual"></div>'+
@@ -1101,9 +1102,9 @@ function buildPanel(c,q,j,eta){
   '<div id="buildOptions" '+(u.buildDetails?'':'hidden')+'>'+cap+info+pick+tools+settings+bottom+'<div id="prediction" class="hint"></div></div></section>')
  const input=$('frameHeight')
  if(input)input.disabled=!!u.metal
- if(input&&input.dataset.value!==String(u.h)){
-  if(input!==document.activeElement)input.value=u.h.toFixed(2)
-  input.dataset.value=u.h
+ if(input&&input.dataset.value!==String(u.tall)){
+  if(input!==document.activeElement)input.value=u.tall.toFixed(2)
+  input.dataset.value=u.tall
  }
  const invalid=input&&!input.validity.valid
  const apart=q.yard!=null,issue=apart?'':builderIssue(w,q.who)
@@ -1115,6 +1116,8 @@ function buildPanel(c,q,j,eta){
  const problem=assignmentHere?.fixed?D('Installed. Another part cannot go here.','取り付け完了。ここには重ねて置けません。'):
   assignmentHere?D('Already assigned to builder ','結合ロボット ')+builderLabel(assignmentHere.who)+D('.',' が担当しています。'):q.issue&&problemText(w,q,q.issue,ui())
  const warning=q.warnings?.map(k=>k==='load'&&q.critical?.open?D('Arch needs support on both sides','アーチの両側に支えが必要です'):txt(k)).join(' · ')
+ const broken=breaks(q)&&(q.warnings.includes('tip')?D('The base would tip over here.','ここに置くと、基地が倒れます。'):
+  D('Parts would break and fall here.','ここに置くと、つなぎ目が折れて崩れます。'))
  const blocked=stages.some(s=>s.blocked)
  const powerState=blocked?D('Check supply or faults','給電・故障を確認'):stages.some(s=>s.limited)?D('Limited power','電力不足'):
   stages.some(s=>s.discharge)?D('Uses battery','蓄電池も使用'):D('Enough power','電力に余裕あり')
@@ -1122,13 +1125,14 @@ function buildPanel(c,q,j,eta){
  const estimate=q.waitRail?D('No arrival estimate','到着見込みなし'):eta.place==null||invalid?D('Choose a location','位置を選んでください'):duration(attachmentSeconds(eta))
  const row=(title,value,cls='')=>'<div class="'+cls+'"><small>'+title+'</small><b>'+value+'</b></div>'
  const rail=railText(q,D)
- const summary=row(D('Build','置く物'),icon(slotToken(u),label,u.k||u.metal?undefined:{h:u.h,structure:w.realism.structure,tie:u.tie})+label+(rail&&q.rail==='connected'?' · '+rail:''))+
-  row(D('Have / need','在庫 / 必要'),materialText(materials(w,u,ui())))+
+ const summary=row(D('Build','置く物'),icon(slotToken(u),label,u.k||u.metal?undefined:{h:u.tall,structure:w.realism.structure,tie:u.tie})+label+(rail&&q.rail==='connected'?' · '+rail:''))+
+  row(D('Have / need','在庫 / 必要'),materialText(materials(w,{...u,h:u.tall},ui())))+
+  (u.tall<u.h&&!problem?row(D('Height','高さ'),u.tall.toFixed(2)+' m'+D(' · cut to fit the ground',' ・ 地面に合わせて短くします')):'')+
   row(D('At full power','所要時間の目安'),estimate)+
   row(D('Power','電力'),q.waitRail?D('No dispatch','未手配'):rated?rated+' · '+powerState:D('Select a valid site','置ける場所を選ぶと表示'),blocked?'short':'')+
-  '<div class="verdict '+(assignmentHere?'':problem?'short':warning||blocked||q.rail==='gap'||q.rail==='side'?'caution':'enough')+'">'+
+  '<div class="verdict '+(assignmentHere?'':problem||broken?'short':warning||blocked||q.rail==='gap'||q.rail==='side'?'caution':'enough')+'">'+
    (rail&&q.rail!=='connected'?'⚠ '+rail+' ':'')+(problem||
-   (warning?D('Can place · ','設置可 ・ ')+warning:blocked?D('Can queue. Work may stall.','予約できます。給電まで作業は止まります。'):
+   (broken?'⚠ '+broken:warning?D('Can place · ','設置可 ・ ')+warning:blocked?D('Can queue. Work may stall.','予約できます。給電まで作業は止まります。'):
     q.waitRail?D('Record a plan','予定のみ登録できます'):D('Click to place','クリックで設置できます')) )+'</div>'
  const summaryEl=$('buildSummary')
  if(summaryEl.last!==summary&&!summaryEl.matches(':active')){summaryEl.innerHTML=summary;summaryEl.last=summary}
@@ -1144,7 +1148,7 @@ function buildPanel(c,q,j,eta){
  const opening=j&&unroll(j)&&j.id===c.id&&j.phase==='lock'&&!j.fixed
  if(opening)status=j.reclaim?D('Folding before pickup','収納・回収中'):j.k==='reflector'?D('Deploying mirror','鏡の展開中'):D('Hold until the end bar locks.','先端の固定後に発電を開始します。')
  const orderTie=q.err==='tie'?button('tieOrder',D('Supply flight','補給便へ')):''
- const bill='<div class="requirements">'+D('Materials','必要な材料')+' · '+materialText(materials(w,u,ui()),false)+'</div>'
+ const bill='<div class="requirements">'+D('Materials','必要な材料')+' · '+materialText(materials(w,{...u,h:u.tall},ui()),false)+'</div>'
  const prediction=invalid?'<span class="red">'+txt('height')+'</span>':
   bill+power+(reading?'<div class="estimate">'+reading+'</div>':'')+timing+forecast(q)+warnings+'<span class="'+(q.err&&!opening?'red':'aqua')+'">'+status+'</span>'+orderTie+
   (stone?stone.forecast(q,j):'')
@@ -1293,7 +1297,8 @@ function readout(){
  const score=origin(w)
  if(!w.rovers[u.rover])u.rover=0
  let r=w.rovers[u.rover],build=u.mode==='build',drive=u.mode==='drive',c=cell(w,u.sel),b=future(w),j=w.jobs[0]
- let q=u.preview=quote(b,u.sel,u.dir,u.h,u.k,u.shape,u.tie,u.k?'':u.metal,build)
+ u.tall=fitHeight(b,u)
+ let q=u.preview=quote(b,u.sel,u.dir,u.tall,u.k,u.shape,u.tie,u.k?'':u.metal,build)
  if(build){
   // A crew of its own sets the parts of a separate frame.
   if(q.yard==null)q.who=chooseBuilder(w,u.who)
@@ -2019,6 +2024,8 @@ function contents(k){
    builderChoices(w,first).map(i=>button('builderStart:'+i,D('Assign builder ','結合ロボット ')+builderLabel(i)+
     (q.waitRail?D(' · plan only',' で予定を登録'):D(' · start',' に指示して開始')),i===first?'hot':'',!!builderIssue(w,i))+
     (q.waitRail?'':buildPower(w,q,D,i))).join('')
+ }else if(k==='breakage'){
+  ;[title,s]=breakPage(future(w),u,ui())
  }else if(k==='teachMenu'){
   title=D('Record a trip / repeat','お手本の記録とくり返し')
   s=teachingPanel(w,D,button,u.rover)
@@ -3292,7 +3299,7 @@ function missionButtons(cmd,value,key){
  else if(cmd==='restart'){
   // A hidden restart button can retain keyboard focus until the next paint.
   document.activeElement?.blur()
-  tier='small';items={};supplyDesigns=[];impact=regional=false;point={x:16,y:-4};dialog('');paused=false;speed=1;limited=fraction=0;mode('base');Object.assign(u,{sel:0,k:'',shape:'frame',tie:false,metal:'',dir:0,h:1,who:-1,snap:true})
+  tier='small';items={};supplyDesigns=[];impact=regional=false;point={x:16,y:-4};dialog('');paused=false;speed=1;limited=fraction=0;mode('base');Object.assign(u,{sel:0,k:'',shape:'frame',tie:false,metal:'',dir:0,h:1,fit:true,who:-1,snap:true})
   loaded.unavailable=null
   loaded.world=null;write('migrated'+(SAVE_VERSION-1),true);write('world',null)
   home()
@@ -3972,9 +3979,10 @@ function buildButtons(cmd,value,key){
  else if(cmd==='advise'){advise()}
  else if(cmd==='d')u.dir=+value
  else if((cmd==='adjust'||cmd==='h')&&!u.metal){
-  u.h=rounded(clamp(cmd==='h'?+value:u.h+(+value)/100,.3,1.5))
+  u.h=rounded(clamp(cmd==='h'?+value:(u.tall??u.h)+(+value)/100,.3,1.5));u.fit=false
   if($('frameHeight'))$('frameHeight').value=u.h.toFixed(2)
  }
+ else if(cmd==='fitLegs')Object.assign(u,{fit:u.fit===false,h:1})
  else if(cmd==='who')u.who=+value
  else if(cmd==='buildDetails')u.buildDetails=!u.buildDetails
  else if(cmd==='next'||cmd==='prev'){const all=everyCell(w),i=all.findIndex(c=>c.id===u.sel);u.sel=all[(i+(cmd==='next'?1:-1)+all.length)%all.length].id}
@@ -3986,11 +3994,18 @@ function buildButtons(cmd,value,key){
 // Orders to the builder robots.
 function placeButtons(cmd,value,key){
  let err=''
- if((cmd==='place'||cmd==='builderStart'&&modal==='assignBuilder')&&u.mode==='build'){
+ const sure=modal==='breakage'&&(cmd==='placeAnyway'||cmd==='placeFit')
+ if((cmd==='place'||sure||cmd==='builderStart'&&modal==='assignBuilder')&&u.mode==='build'){
   if(u.preview.issue){note($('buildSummary').lastElementChild.innerText);return true}
-  const who=cmd==='builderStart'?+value:chooseBuilder(w,u.who)
+  const who=sure?u.riskWho:cmd==='builderStart'?+value:chooseBuilder(w,u.who)
+  if(!sure&&breaks(u.preview)){
+   u.riskWho=who
+   dialog('breakage')
+   return true
+  }
+  if(cmd==='placeFit'){Object.assign(u,{h:1,fit:true});readout()}
   dialog('')
-  err=command(w,u.preview.waitRail?'waitRail':'request',[u.sel,u.dir,u.h,u.k,who,u.shape,u.tie,u.k?'':u.metal])
+  err=command(w,u.preview.waitRail?'waitRail':'request',[u.sel,u.dir,u.tall,u.k,who,u.shape,u.tie,u.k?'':u.metal])
   if(!err){sound.set('assign');save()}
   if(!err&&u.preview.yard!=null)note(D('The site rover and a builder carry it out and set it.','工事担当のローバーと結合ロボットが運んで取り付けます。'))
   else if(!err&&u.preview.waitRail)note(railText(u.preview,D))
@@ -4005,6 +4020,19 @@ function placeButtons(cmd,value,key){
  else if(cmd==='remove'){err=command(w,'remove',[u.sel]);if(!cell(w,u.sel))u.sel=everyCell(w).at(-1).id}
  else if(cmd==='cancelPlan'||cmd==='retryPlan'){
   const [op,who,id,dir,k,token]=key.split(':')
+  const plan=op==='retryPlan'&&token==='waiting'&&w.railPlans?.find(j=>j.who===+who&&j.id===+id&&j.dir===+dir&&(j.k||'')===k)
+  if(plan){
+   // The rail was still open when this was planned, so nobody has seen
+   // yet what the part does to the base.
+   const [sel,dir,h,k,who,shape,tie,metal]=plan.args
+   if(breaks(quote(future(w),sel,dir,h,k,shape,tie,metal))){
+    dialog('');mode('build',false)
+    delete u.detached
+    Object.assign(u,{sel,dir,h,k,shape,tie,metal,fit:false,riskWho:who})
+    readout();dialog('breakage')
+    return true
+   }
+  }
   err=command(w,op,[+who,+id,+dir,k,token==='waiting'?token:+token])
   if(!err)save()
   dialog(!err&&plans(w).length?'plans':'')
@@ -4208,7 +4236,7 @@ H.addEventListener('input',e=>{
   input.previousElementSibling.textContent=input.value+input.dataset.unit
   write('optics',u.optics)
  }else if(e.target.id==='frameHeight'){
-  if(e.target.validity.valid)u.h=e.target.valueAsNumber
+  if(e.target.validity.valid)Object.assign(u,{h:e.target.valueAsNumber,fit:false})
   readout()
  }else if(e.target.form?.id==='gradeForm')gradePreview()
  else if(e.target.closest('#aimFields')){
