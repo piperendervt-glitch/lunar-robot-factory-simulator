@@ -25,6 +25,7 @@ with sync_playwright() as pw:
  def same(p):
     assert p.evaluate("()=>lab.w===oldWorld&&localStorage.getItem('lrfs40.world')===saved")
  def enter(p,n):
+    p.locator('[data-key="homePage:visit"]').click()
     p.locator('[data-key=future]').click()
     assert '計算で見積もった将来の姿です。まだ遊びでは建てられません' in p.locator('#modal').inner_text()
     if n!=1:p.locator(f'[data-key="future:{n}"]').click()

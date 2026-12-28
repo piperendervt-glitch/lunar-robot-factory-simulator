@@ -26,7 +26,7 @@ with sync_playwright() as sw:
             page.evaluate("y=>{for(const e of document.querySelectorAll('#modal,#modal *'))if(e.scrollHeight>e.clientHeight+8&&/auto|scroll/.test(getComputedStyle(e).overflowY))e.scrollTop=y}", scroll)
             page.screenshot(path=str(shots / f'{name}.png'))
     def open_desk():
-        cmd('fleet'); page.locator('#modal [data-key="heavy"]').first.click()
+        cmd('detail:ops'); page.locator('#modal [data-key="detail:heavy"]').first.click()
     def show(kind):
         click('list'); click('unit:'+str(unit(kind)['id']))
     def finish(kind, state):
@@ -68,7 +68,7 @@ with sync_playwright() as sw:
     snap('plant-on'); snap('plant-on2', 400)
     show('heliumMill'); click('bottle:'+str(unit('heliumMill')['id'])); assert unit('fusionPlant')['refit']
     cmd('ledger'); assert '仮説の核融合' in page.locator('#modal').inner_text()
-    cmd('power'); page.locator('#modal [data-key="easy:face:detail"]').first.click()
+    cmd('detail:power')
     assert '核融合の発電炉（仮説）' in page.locator('#modal').inner_text()
     if shots: page.screenshot(path=str(shots / 'power.png'))
     open_desk(); show('heliumMill'); click('pileFor:'+str(unit('heliumMill')['id'])); snap('dig')

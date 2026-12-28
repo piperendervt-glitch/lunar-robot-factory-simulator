@@ -68,6 +68,7 @@ with sync_playwright() as pw:
                   return k==='KHR_parallel_shader_compile'?null:get.call(this,k)
                 }""")
         page.goto(url)
+        page.locator('#home [data-key="homePage:more"]').click()
         page.locator('#home [data-key="startBase:advanced"]').click()
         page.wait_for_function("()=>lab.w?.v===40 && JSON.parse(localStorage.getItem('lrfs40.graphics'))?.preset==='auto'")
         open_graphics(page)

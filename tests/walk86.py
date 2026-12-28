@@ -26,13 +26,15 @@ def exercise(page):
         page.locator('.vrState.on').wait_for()
 
     def choose(key):
-        page.locator(f'[data-key="{key}"]').click()
+        # On the card's page of finer settings.
+        for k in ('vrDemo:more', key, 'vrDemo:more'):
+            page.locator(f'[data-key="{k}"]').click()
 
     def enter(debug=False):
         if debug:
             page.locator('[data-debug=startVR]').click()
         else:
-            choose('vrDemo:enter')
+            page.locator('[data-key="vrDemo:enter"]').click()
         page.wait_for_function('()=>!!fakeHeadset.step&&!lab.waiting')
         page.evaluate("""()=>{
           const S=fakeHeadset
@@ -112,7 +114,9 @@ def exercise(page):
     page.locator('.vrState.on').wait_for()
     page.reload()
     page.locator('.vrState.on').wait_for()
+    page.locator('[data-key="vrDemo:more"]').click()
     assert page.locator('[data-key="vrWalk:room"].sel').count()
+    page.locator('[data-key="vrDemo:more"]').click()
     enter()
     click(1, 3)
     # The south lander's foot exclusion circle is centred on (6,-26).

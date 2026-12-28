@@ -11,8 +11,7 @@ import {trialSound} from './trial-sound.mjs'
 import {captions} from './trial-script.mjs'
 import {passage} from './trial-pass.mjs'
 import {headsetPictures} from './vr-demo.mjs'
-import {walkOptions,vrOptions,helmetOption} from './vr-options.mjs'
-import {fold} from './panel.mjs'
+import {walkOptions,vrOptions,helmetOption,modeName} from './vr-options.mjs'
 import {preset} from './graphics.mjs'
 import {setSeen,seenUtc} from './future-date.mjs'
 import {dateBoard,dateCard,describe,drawSky,presets,shiftDate,fields,iso} from './trial-date.mjs'
@@ -29,7 +28,7 @@ const smooth=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8
 const waitWords=[['VR trial','Preparing the base','The first time takes longer. Please keep the headset on.'],
  ['VR 体験版','基地を準備しています','初めての時は少し長くかかります。そのままお待ちください']]
 export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,volume=()=>.65,footstep=()=>{},loading}={}){
- let active=false,entered=false,pending=false,vr=false,first=false,error=''
+ let active=false,entered=false,pending=false,vr=false,first=false,error='',more=false
  let trial,walk,ground,movers,view,warm,wait,u,note,noteText='',caption,drag,keys={},leaving=0,time=0,stockReady=true,veiled=false
  const japanese=()=>D('en','ja')==='ja'
  const sound=trialSound()
@@ -57,14 +56,15 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  const rooms=new Map(),greeted=new Set()
  function card(){
   if(entered)return dateCard({D,button,ja:japanese()},day)
+  if(more)return [D('VR trial · detailed settings','VR 体験版の詳細設定'),'<div class="vrCard">'+walkOptions({D,button})+helmetOption({D,button})+
+   '<div class="row wrap">'+button('trial:more',D('Done','決定'),'hot')+'</div></div>']
   return [D('VR trial · a day at the base 13 years on','VR 体験版：約 13 年後の基地を歩く'),'<div class="vrCard"><p>'+
    D('You begin in the airlock. The air is let out, the doors open, and the Moon is yours to walk. Your driver waits. Take the lit handrail to board. After the ride, board once more for a guided tour of the base.',
     '減圧室から始まります。空気が抜けて扉が開いたら、自由に歩けます。車は待っています。光る手すりを握ると乗れます。到着後にもう一度乗ると、案内付きで基地を一周します。')+'</p>'+
    '<div class="row wrap">'+button('trial:vr',D('Enter in VR','VR で入る'),'hot',!stage.excursion)+
    button('trial:flat',D('Walk on this screen','この画面で歩く'),'',!stage.excursion)+'</div>'+
    '<small id="trialPreparing" role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small>'+
-   log.card()+walkOptions({D,button})+
-   fold('trialAdvanced',D('Advanced','詳細設定'),helmetOption({D,button}))+
+   log.card()+button('trial:more',D('VR settings · walking: ','VR の詳細設定 ・ 歩き方：')+modeName(japanese()),'toDetail')+
    '<small>'+D('Headset: left stick walks, right stick turns, left trigger walks faster. Screen: WASD, Shift to walk faster, drag to look, E to board and get off, T to choose the day, Esc to leave. Your saved mission is not touched.',
     'ヘッドセット：左スティックで歩く、右スティックで向きを変える、左トリガーで速く歩く。画面：WASD で歩く、Shift で速く、ドラッグで見回す、E で乗り降り、T で日付、Esc で終了。いままでの記録には触れません。')+'</small></div>']
  }
@@ -117,7 +117,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  }
  async function act(k){
   if(!active){
-   active=true
+   active=true;more=false
    document.getElementById('home').inert=true
    reset();dialog('trial')
    if(stage.excursion)warm=prepare()
@@ -126,6 +126,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   }
   if(entered)return dayAction(k)
   if(pending)return
+  if(k==='more'){more=!more;return dialog('trial')}
   if(k.startsWith('record'))return log.press(k)
   pending=veiled=true
   loading?.open(D('The base 13 years on','約 13 年後の基地'),{scene:'visit',

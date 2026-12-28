@@ -43,9 +43,10 @@ with sync_playwright() as pw:
     try:
         record(source)
         page.goto(source.resolve().as_uri())
-        expect(button("startBase:advanced")).to_have_text("発展した基地から")
+        click("homePage:more")
+        expect(button("startBase:advanced")).to_contain_text("発展した基地から")
         if ready:
-            expect(button("startBase:ready")).to_have_text("送り出しの準備が整った基地から")
+            expect(button("startBase:ready")).to_contain_text("送り出しの準備が整った基地から")
             shot("09-choices")
             click("startBase:ready")
             expect(page.locator("#elapsed")).to_contain_text(f"{start_day:,}日", timeout=60000)

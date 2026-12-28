@@ -6,9 +6,9 @@ import {followsBase,keepsTime} from '../src/windows.mjs'
 import {seedTasks} from '../src/seed-guide.mjs'
 
 // Work goes on behind a work window. Anything that asks, sets up or pauses waits.
-for(const k of ['production','fleet','power','park','heavy','schedule','earth','ops','contracts','notices','guide','catalog','search','supply','winter','grade','bill','safety'])
+for(const k of ['production','fleet','power','park','heavy','schedule','earth','ops','opsGrowth','opsStock','opsGear','opsCompute','contracts','notices','guide','catalog','search','supply','winter','grade','bill','safety'])
  assert.ok(keepsTime(k),k)
-for(const k of ['','menu','settings','startSettings','stopOptions','graphics','keys','tutorial','replace','reset','confirm-title','confirm-quit','confirm-load','luna','lab','pilot','vrDemo','future'])
+for(const k of ['','menu','settings','startSettings','settingsMore','challengeTune','stopOptions','graphics','keys','tutorial','replace','reset','confirm-title','confirm-quit','confirm-load','luna','lab','pilot','vrDemo','future'])
  assert.ok(!keepsTime(k),k)
 
 // Every window the game can draw is either refreshed or keeps its own state,

@@ -113,7 +113,7 @@ def bake(p):
 if __name__=='__main__':
     with sync_playwright() as pw:
         b=pw.chromium.launch(channel='chrome',args=['--enable-webgl','--ignore-gpu-blocklist','--enable-gpu']);p=b.new_page(viewport=dict(width=640,height=360));p.set_default_timeout(280000)
-        p.goto((root/'play/qa.html').resolve().as_uri());p.locator('[data-key=trial]').click();p.wait_for_timeout(300)
+        p.goto((root/'play/qa.html').resolve().as_uri());p.locator('[data-key="homePage:visit"]').click();p.locator('[data-key=trial]').click();p.wait_for_timeout(300)
         p.locator('[data-key="trial:flat"]').click();p.wait_for_function('()=>lab.trial.entered&&lab.trial.ready')
         p.evaluate("""()=>{const t=lab.trial;t.u.freeze=true;t.trial.skip('lock')
          t.walk.put(t.u,{x:640,y:-2190,z:-200});t.u.freeze=false;t.step(.01);t.step(.01);t.u.freeze=true;window.moverBoxes=t.movers}""")

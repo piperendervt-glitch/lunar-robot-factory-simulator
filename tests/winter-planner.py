@@ -9,6 +9,7 @@ with sync_playwright() as sw:
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.context.set_offline(True)
  p.goto(Path('play/LunarRobotFactorySimulator.html').resolve().as_uri())
+ p.locator('[data-key="homePage:more"]').click()
  p.locator('[data-key="planFlight"]').click()
  def click(id):p.locator('#planner [data-key="'+id+'"]').first.click()
  def tab(id):p.locator('[data-winter="'+id+'"]').first.click()

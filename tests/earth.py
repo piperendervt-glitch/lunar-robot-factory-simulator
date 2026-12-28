@@ -18,6 +18,7 @@ with sync_playwright() as pw:
         p.goto(page_url);p.wait_for_function('window.lab');p.evaluate('lab.home()')
         if p.evaluate('document.documentElement.lang')!=lang:p.evaluate("lab.cmd('lang')")
         store=p.evaluate('JSON.stringify(Object.entries(localStorage).sort())')
+        p.locator('[data-key="homePage:more"]').click()
         p.locator('[data-key=testyard]').click()
         p.wait_for_function('globalThis.yardLab',timeout=60000);p.wait_for_function("document.getElementById('loading').hidden")
         tag=f'{lang}-{w}'

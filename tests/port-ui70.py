@@ -46,8 +46,8 @@ with sync_playwright() as sw:
         entry('x').fill(str(x)); entry('y').fill(str(y))
     page.evaluate("""d=>{lab.render(9);lab.cmd('m:base');const {slab,...rest}=d;Object.assign(lab.w,rest)
       lab.w.terrain.slabs=[slab];lab.w.terrain.workRev=1;lab.w.terrain.rev++;lab.w.credits=9000;lab.w.free=true;lab.w.rev++;lab.run(.1)}""", world)
-    cmd('fleet')
-    page.locator('#modal [data-key="heavy"]').first.click()
+    cmd('detail:ops')
+    page.locator('#modal [data-key="detail:heavy"]').first.click()
     click('build')
     for kind, x, y, kg in (('depot', -70, -40, '2,910 kg'), ('tower', -70, -100, '3,114 kg'), ('lights', 5, -135, '258 kg')):
         entry('kind').select_option(kind); at(x, y)
@@ -76,7 +76,7 @@ with sync_playwright() as sw:
     assert entry('shape').input_value() == 'rect'
     snap('road')
     # The port page lists what the pad still lacks and books the pad.
-    cmd('spaceport'); modal.locator('[data-key="easy:face:detail"]').first.click()
+    cmd('detail:spaceport')
     text = modal.inner_text()
     assert '超大型船の着陸場' in text, text[:1500]
     modal.locator('details', has_text='超大型船の着陸場').first.evaluate("e=>e.open=true")
@@ -89,7 +89,7 @@ with sync_playwright() as sw:
     assert '超大型' in text, text[:600]
     snap('supply')
     page.evaluate("()=>lab.run(1)")
-    cmd('close'); cmd('lang'); cmd('spaceport')
+    cmd('close'); cmd('lang'); cmd('detail:spaceport')
     assert 'Pads for giant landers' in modal.inner_text()
     assert not errors, errors[:3]
     browser.close()

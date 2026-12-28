@@ -54,6 +54,16 @@ export function challengeList(records,run,{D,button,ico}){
   group('learn',D('Learn the work','仕事をおぼえる課題'),D('Also a tutorial. One job at a time.','チュートリアルを兼ねています。1つずつ仕事に慣れましょう。'))+
   group('real',D('Problems of the real Moon','現実の月開発の課題'),D('Problems that people will meet when they build on the Moon.','人が月に基地をつくるとき、本当に向き合うことになる課題です。'))
 }
+// The conditions one by one, on a screen of their own.
+export function challengeTune(id,wish,{D,button}){
+ const slider=(key,label)=>'<label><b>'+label+'</b><output>×'+wish.multipliers[key].toFixed(2)+'</output><input type="range" data-multiplier="'+key+'" aria-label="'+label+'" min="0.1" max="3" step="0.05" value="'+wish.multipliers[key]+'"></label>'
+ return '<div class="challengeSheet"><p>'+D('Starting from the level “'+levelName(D,wish.preset,changed(wish))+'”. These settings are kept for the next challenge too.','難易度「'+levelName(D,wish.preset,changed(wish))+'」をもとに、条件を1つずつ変えられます。ほかの課題にも使われます。')+'</p>'+
+  '<h3>'+D('Money','お金')+'</h3><div class="challengeSliders">'+slider('budget',D('Money at the start','はじめの資金'))+slider('income',D('Income','収入'))+slider('price',D('Prices','価格'))+'</div>'+
+  '<h3>'+D('What is simulated','再現すること')+'</h3><div class="challengeFlags">'+Object.entries(features).map(([k,f])=>{
+   const lock=fixed.includes(k)
+   return '<label><input type="checkbox" data-feature="'+k+'"'+(wish[k]&&!lock?' checked':'')+(lock?' disabled':'')+'><b>'+D(...f.name)+'</b><small>'+(lock?D('Fixed: it depends on where this base stands.','この課題では変えられません。基地の配置で決まっています。'):D(...f.detail))+'</small></label>'}).join('')+'</div>'+
+  '<div class="row wrap">'+button('challenge:reset',D('Back to the level’s own settings','選んだ難易度の設定に戻す'))+button('challenge:open:'+id,D('Done','決定'),'hot')+'</div></div>'
+}
 export function timeLine(a,wish,D){
  const days=daysFor(a,{...wish,pace:paceOf(a,wish)})
  return days==null?D('No time limit','時間の制限なし'):a.hold?D('To last: ','持ちこたえる時間：')+span(days*86400,D):D('Time limit: ','制限時間：')+span(days*86400,D)
@@ -65,19 +75,13 @@ export function challengeSheet(id,wish,records,run,{D,button,ico}){
  const about={intro:D('Machines work fast. Little wears out.','機械の動きが速く、摩耗もありません。'),
   standard:D('Real speed. Parts wear and need care.','現実の速さで動き、部品がすり減ります。'),
   realistic:D('Orders are delayed. Flights can fail.','指示が遅れて届き、補給便が失敗することもあります。')}
- const slider=(key,label)=>'<label><b>'+label+'</b><output>×'+wish.multipliers[key].toFixed(2)+'</output><input type="range" data-multiplier="'+key+'" aria-label="'+label+'" min="0.1" max="3" step="0.05" value="'+wish.multipliers[key]+'"></label>'
  const best=Object.entries(r).map(([k,b])=>'<tr><th>'+(k==='custom'?D('Custom','個別設定'):D(...levels[k]))+'</th><td>'+span(b.seconds,D)+'</td><td>'+cr(b.spent)+'</td><td>'+kg(b.earth)+'</td><td>'+(b.own?'✓':'—')+'</td></tr>').join('')
  return '<div class="challengeSheet"><p>'+D(...a.scene)+'</p><p class="challengeAim">'+ico('goal')+D(...a.aim)+'</p>'+
   '<h3>'+D('Difficulty','難易度')+'</h3><div class="challengePick">'+Object.entries(levels).map(([k,l])=>pick('challenge:level:'+k,D(...l),wish.preset===k,about[k])).join('')+'</div>'+
   '<h3>'+(a.hold?D('How long to last','持ちこたえる長さ'):D('Time','時間'))+'</h3><div class="challengePick four">'+paces.filter(([k])=>!a.hold||k!=='none').map(([k])=>{
    const days=daysFor(a,{...wish,pace:k})
    return pick('challenge:pace:'+k,D(...paceName[k]),pace===k,days==null?'':span(days*86400,D))}).join('')+'</div>'+
-  fold('tune',D('Fine settings','細かい設定')+(changed(wish)?D(' · changed',' ・ 変更あり'):''),
-   '<div class="challengeSliders">'+slider('budget',D('Money at the start','はじめの資金'))+slider('income',D('Income','収入'))+slider('price',D('Prices','価格'))+'</div>'+
-   '<div class="challengeFlags">'+Object.entries(features).map(([k,f])=>{
-    const lock=fixed.includes(k)
-    return '<label><input type="checkbox" data-feature="'+k+'"'+(wish[k]&&!lock?' checked':'')+(lock?' disabled':'')+'><b>'+D(...f.name)+'</b><small>'+(lock?D('Fixed: it depends on where this base stands.','この課題では変えられません。基地の配置で決まっています。'):D(...f.detail))+'</small></label>'}).join('')+'</div>'+
-   button('challenge:reset',D('Back to the level’s own settings','選んだ難易度の設定に戻す')))+
+  button('challenge:tune',D('Detailed settings','詳細設定')+(changed(wish)?D(' · changed',' ・ 変更あり'):'')+ico('go'),'toDetail')+
   (best?fold('best',D('Your records','これまでの記録'),'<table class="challengeBest"><tr><th></th><th>'+D('Time','時間')+'</th><th>'+D('Money','費用')+'</th><th>'+D('From Earth','地球からの荷物')+'</th><th>'+D('Without “Leave it to us”','おまかせなし')+'</th></tr>'+best+'</table>'):'')+
   '<p class="challengeFacts"><span>'+timeLine(a,wish,D)+'</span><span>'+D('Money: ','資金：')+cr(money)+'</span></p>'+
   (run?'<small>'+D('A challenge in progress will be replaced.','途中の課題は、新しく始めると消えます。')+'</small>':'')+

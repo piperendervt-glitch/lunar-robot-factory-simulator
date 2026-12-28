@@ -19,6 +19,7 @@ with sync_playwright() as pw:
     def click(name, parent=''):
         page.locator(parent + ' [data-key="' + name + '"]:visible').first.click()
 
+    click('homePage:more')
     click('startBase:arrival')
     click('ryView:ryuguMap', '#modal')
     page.locator('#ryWork').wait_for()
