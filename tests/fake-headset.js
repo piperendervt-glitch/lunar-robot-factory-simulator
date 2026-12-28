@@ -11,6 +11,9 @@
   const a=Math.cos(yaw),b=Math.sin(yaw),c=Math.cos(pitch),d=Math.sin(pitch)
   return Float32Array.of(a,0,-b,0,b*d,c,a*d,0,b*c,-d,a*c,0,...p,1)
  }
+ // A pose may give a quaternion q, as a recorded one does, for yaw and pitch.
+ const turned=({q:[x,y,z,w],...p})=>({position:{x:p.x,y:p.y,z:p.z,w:1},orientation:{x,y,z,w},
+  matrix:Float32Array.of(1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w),0,2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w),0,2*(x*z+y*w),2*(y*z-x*w),1-2*(x*x+y*y),0,p.x,p.y,p.z,1)})
  const transform=(yaw,pitch,x,y,z)=>({matrix:mat(yaw,pitch,[x,y,z]),position:{x,y,z,w:1},
   orientation:{x:Math.cos(yaw/2)*Math.sin(pitch/2),y:Math.sin(yaw/2)*Math.cos(pitch/2),z:-Math.sin(yaw/2)*Math.sin(pitch/2),w:Math.cos(yaw/2)*Math.cos(pitch/2)}})
  // Optional tracked controllers. Existing pad-only tests supply no spaces.
@@ -25,8 +28,8 @@
  }
  const getPose=space=>{
   if(!space?.pose)return null
-  const {yaw,pitch,x,y,z}=space.pose
-  return {transform:transform(yaw,pitch,x,y,z)}
+  const {yaw,pitch,x,y,z,q,guessed}=space.pose
+  return {emulatedPosition:!!guessed,transform:q?turned(space.pose):transform(yaw,pitch,x,y,z)}
  }
  // Tangents of a Quest 3 eye: wider towards the temple than the nose.
  const project=(right,near,far)=>{
@@ -80,8 +83,10 @@
     if(!this.waiting.delete(id)||this.ended)return
     const now=S.clock??performance.now(),p=S.pose(now/1000),{depthNear:n,depthFar:far}=this.renderState
     this.last=now;S.frames++
-    const pose={transform:transform(p.yaw,p.pitch,p.x,p.y,p.z),views:['left','right'].map((eye,i)=>{
+    const head=p.q?turned(p):transform(p.yaw,p.pitch,p.x,p.y,p.z),m=head.matrix
+    const pose={transform:head,views:['left','right'].map((eye,i)=>{
      const d=(i-.5)*S.ipd
+     if(p.q)return {eye,transform:turned({...p,x:p.x+d*m[0],y:p.y+d*m[1],z:p.z+d*m[2]}),projectionMatrix:project(i,n,far)}
      return {eye,transform:transform(p.yaw,p.pitch,p.x+d*Math.cos(p.yaw),p.y,p.z-d*Math.sin(p.yaw)),projectionMatrix:project(i,n,far)}
     })}
     f(now,{session:this,getViewerPose:()=>pose,getPose})
