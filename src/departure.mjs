@@ -26,6 +26,7 @@ export function departure(resume,{D,button,ico},starts=[],trials=[]){
      button('trial',D('VR trial · walk and ride at that base','VR 体験版：その基地を歩いて、車で巡る')+ico('go')):'')).join('')+
   starts.map(({id,day})=>button('startBase:'+id,'<span>'+labels[id]+' <small>'+D('Day '+day,day+' 日目')+'</small></span>'+ico('base'))).join('')+
   (starts.length?'<small>'+D('Intro setting. These worlds were reached by automated play from the first flight.','入門設定。どれも、初便から自動操作で到達した世界です。')+'</small>':'')+
+  button('testyard','<span>'+D('Earth test yard','地球の試験場')+' <small>'+D('drive a small rover in real weather and soil','本物の天気と土で、小さなローバーを走らせる')+'</small></span>'+ico('go'))+
   button('luna',D('Wave plate lab','波で判定する板の実験室')+ico('go'))+
   '</article>'+button('debug',D('Developer mode','開発者モード'),'debugEntry')+button('startSettings','⚙','gear',false,D('Settings','設定'))+'</div>'
 }

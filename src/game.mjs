@@ -728,7 +728,9 @@ const loading=loadingScreen((a,b)=>D(a,b))
 const tourDesk=excursionDesk(widget(),stage,H,dialog,home,()=>u.graphics,loading)
 // The same scene on foot. Only one of the two is ever open.
 const visitDesk=trialDesk(widget(),stage,H,dialog,home,()=>u.graphics,{breath,volume:()=>sound.levels.effects,footstep:()=>sound.footstep(),loading})
-const openDesk=()=>tourDesk.active?tourDesk:visitDesk.active?visitDesk:null
+// The Earth test yard draws and drives itself. The base rests meanwhile.
+let yard=null
+const openDesk=()=>yard||(tourDesk.active?tourDesk:visitDesk.active?visitDesk:null)
 const productImages=installIcons(H,stage.iconRenderer,stage.iconHeap),hideProduct=catalogInput(H)
 function graphicsReason(){
  return stage.fallback?D('WebGL 2 or HDR unavailable · 2D map','WebGL 2 または HDR が使えないため地図表示'):
@@ -3147,6 +3149,35 @@ function easyStep(){
  const end=performance.now()
  easyAt=end+Math.max(50,15*(end-start))
 }
+// Built on first use, behind the loading screen. Nothing of the mission goes in.
+async function openYard(){
+ if(yard||w)return
+ const mine=yard={active:true,tick(){if(!stage.setAnimationLoop)requestAnimationFrame(loop)},key(){},action(){},stop(){}}
+ const title=D('Earth test yard','地球の試験場')
+ preparingGraphics?.return();preparingGraphics=null
+ loading.open(title,{scene:'yard'});made('yard')
+ $('home').inert=true
+ const back=()=>{
+  if(yard!==mine)return
+  yard=null;then=performance.now()
+  if(__QA__)delete globalThis.yardLab
+  $('home').inert=false
+  $('home').querySelector('[data-key=testyard]')?.focus({preventScroll:true})
+  preparationMessage()
+  homeSamples=stage.rays?.admitted?60:1
+ }
+ try{
+  await painted()
+  const {mountYard}=await import('./earth-lab.mjs')
+  const lab=await mountYard({ja,close:back,progress:part=>{made('yard',part,1);loading.tick()}})
+  if(__QA__)globalThis.yardLab=lab
+ }catch(error){
+  console.error(error);back()
+  const line=$('home')?.querySelector('[data-key=testyard] small')
+  if(line)line.textContent=D('It could not be opened. It needs WebGL 2.','開けませんでした。WebGL 2 が必要です。')
+ }
+ loading.close()
+}
 // Every button and shortcut ends here. key is "cmd:value:more". Screens of the
 // title and the opening are handled first, then the groups of buttons below.
 // To find what a button does, search for cmd==='name'.
@@ -3174,6 +3205,7 @@ function carryOut(key){
  }
  if(key==='resume')return loaded.world&&enter(D('Your base','保存した基地'),resume)
  if(key==='luna')return dialog('luna')
+ if(key==='testyard')return openYard()
  if(key==='challenges')return runs.ready.then(()=>dialog('challenges'))
  if(key.startsWith('challenge:'))return challengeAction(...key.split(':').slice(1))
  if(key==='liftoff')return launch()

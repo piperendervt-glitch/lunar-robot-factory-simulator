@@ -6,6 +6,7 @@
 #loading .view{position:absolute;inset:-3%;background:center/cover no-repeat;animation:loadingDrift 60s linear infinite alternate}
 #loading.base .view{background-image:url(load-base.webp)}
 #loading.visit .view{background-image:url(load-visit.webp)}
+#loading.yard .view{background-image:url(load-yard.webp)}
 #loading .view:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#05070af0 4%,#05070a99 34%,transparent 66%)}
 @keyframes loadingDrift{to{transform:scale(1.06) translate(-1%,.6%)}}
 #loading article{position:relative;width:min(620px,100%);display:grid;gap:10px;text-shadow:0 1px 4px #000}

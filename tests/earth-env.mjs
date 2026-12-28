@@ -4,6 +4,7 @@ import * as E from '../src/earth-env.mjs'
 import * as R from '../src/earth-rover.mjs'
 import {height,surface,places,lanes,ramps,deck,DECK} from '../src/earth-yard.mjs'
 import {wheel} from '../src/physics.mjs'
+import {recorder,sheet,sum} from '../src/earth-log.mjs'
 const near=(a,b,part,text)=>assert.ok(Math.abs(a-b)<=Math.abs(b)*part+1e-12,`${text}: ${a}, expected ${b}`)
 
 // WGS 84 at the equator, 45° and the pole; ISA; dry air at 15 °C.
@@ -64,6 +65,12 @@ assert.ok(run({stall:.12,amps:.6},'ramp20',[1,1],5).pos[2]<.6);assert.ok(run({st
 {const o=run({},'sand',[1,1],5,E.moonlike(still));near(o.wheels.reduce((s,w)=>s+w.load,0),2.5*1.624,.05,'weight on the Moon');assert.ok(o.wheels[0].slip>run({},'sand',[1,1],5).wheels[0].slip)}
 // Energy: what left the battery is volts × amps, and it runs down as rated.
 {const o=run({wattHours:3},'start',[0,0],0),e=still;R.advance(o,e,60);near(o.used,5*60.6,.01,'electronics');near(1-o.charge,o.used/(3*3600),.06,'charge')}
+// The record: 50 rows a second, every row as long as its heading, and sums that fit.
+{const o=R.start(R.rover,places.concrete,still),log=recorder();log.begin(still,R.rover);o.command=[1,1]
+ for(let i=0;i<200;i++){R.advance(o,still,.02);log.take(o)}
+ const lines=sheet(log).trim().split('\r\n'),n=lines[2].split(',').length,s=sum(log)
+ assert.equal(log.rows.length,200);assert.ok(lines.slice(2).every(l=>l.split(',').length===n));assert.ok(lines[1].includes('mass=2.5'))
+ near(s.way,s.straight,.01,'a straight run');assert.ok(s.top>1.1&&s.energy>20)}
 // The same drive twice is the same drive, however the time is cut.
 {const a=run({},'dune',[1,.8],3,air),b=R.start(R.rover,places.dune,air);R.advance(b,air,.6);b.command=[1,.8];for(let i=0;i<300;i++)R.advance(b,air,.01);assert.deepEqual(a.pos.map(x=>+x.toFixed(4)),b.pos.map(x=>+x.toFixed(4)))}
 // Nothing blows up anywhere in the yard, at the extremes of every part.

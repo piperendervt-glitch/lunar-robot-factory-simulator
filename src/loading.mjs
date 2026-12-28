@@ -13,8 +13,10 @@ const steps={
  maps:['Working the surfaces of metal and cloth','金属や布の表面を仕上げています'],
  light:['Setting up light and shadow','光と影を準備しています'],
  rays:['Setting up the traced light','光の照り返しを準備しています'],
+ yard:['Laying the soils and planting the trees','土と砂を敷き、木を植えています'],
  draw:['Drawing the first picture','最初の画面を描いています']}
 export function reckon(was,{step,part}=making){
+ if(step==='yard')return Math.max(was,part)
  let sum=0
  for(const [k,n] of Object.entries(share)){
   if(k===step)return Math.max(was,sum+n*part)

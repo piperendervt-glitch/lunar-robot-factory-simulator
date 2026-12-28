@@ -124,6 +124,7 @@ flowchart LR
 | 中心 | `physics` `terrain` `lola` `sim` `power` `solar` `realism` `timing` |
 | 実行と保存 | `sim-worker` `sim-batch` `sim-bridge` `playback` `save` `earth` |
 | 課題モード | `challenge` `challenge-list` `challenge-setup` `challenge-ui` `challenge-store` |
+| 地球の試験場 | `earth-env` `earth-yard` `earth-rover` `earth-log` `earth-lab` `earth-view` `earth-ground` `earth-sky` `earth-scenery` `earth-parts` |
 | ローバーと掘削 | `rover` `collector` `traverse` `field-orders` `teaching` `reliability` `maintenance` |
 | 建設 | `masonry` `structure` `building-space` `builder-berths` `carriage` `yards` `yard-build` |
 | 製造 | `metallurgy` `steel` `glassworks` `machines` `factories` `production-plan` `industry` |
