@@ -206,11 +206,13 @@ function earthworks(t,x,y){
 }
 export function terrainDelta(x,y,w){
  const t=w?.terrain
- if(t?.slabs){
-  // A graded job sets the surface itself, whatever lay there before.
-  const h=slabSurface(t.slabs,x,y)
-  if(h===h)return h-ground(x,y)
- }
+ if(!t?.slabs?.length)return rawDelta(x,y,w)
+ // A graded job sets the surface itself, whatever lay there before.
+ const [h,f]=slabSurface(t.slabs,x,y),old=f<1?rawDelta(x,y,w):0
+ return f?old+f*(h-ground(x,y)-old):old
+}
+function rawDelta(x,y,w){
+ const t=w?.terrain
  const z=earthworks(t,x,y)+(t?.works?worksDelta(t.works,x,y):0)
  if(!t?.impacts)return z
  if(!grids.has(t))grids.set(t,{applied:0,field:new Map(),left:Infinity,right:-Infinity,bottom:Infinity,top:-Infinity})

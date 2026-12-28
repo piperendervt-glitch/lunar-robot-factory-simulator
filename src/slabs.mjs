@@ -93,15 +93,25 @@ export function slabAt(w,x,y){
  for(const e of w?.terrain?.slabs||[])if(state(e,x,y)===2)return e
 }
 export const slabbed=(w,x,y)=>!!w?.terrain?.slabs&&!!slabAt(w,x,y)
-// The graded surface replaces the relief. NaN where no blade has passed.
+// The graded surface replaces the relief: height, and how much of it
+// counts. Once the whole area is level the blade also battered its rim,
+// so the plane runs out into the old ground over a few metres.
+export const shoulder=3
+const flat=[NaN,0]
 export function slabSurface(list,x,y){
  for(let k=list.length-1;k>=0;k--){
-  const e=list[k]
-  if(!state(e,x,y))continue
-  const [u,v]=local(e,x,y)
-  return e.z+e.gu*u+e.gv*v
+  const e=list[k],r=Math.max(e.width,e.length)/2+shoulder
+  if(Math.abs(x-e.x)>r*1.42||Math.abs(y-e.y)>r*1.42)continue
+  const [u,v]=local(e,x,y),h=e.z+e.gu*u+e.gv*v
+  if(state(e,x,y))return [h,1]
+  if(e.stage==='grade')continue
+  const d=e.shape==='circle'?Math.hypot(u,v)-e.width/2:
+   Math.hypot(Math.max(0,Math.abs(u)-e.length/2),Math.max(0,Math.abs(v)-e.width/2))
+  if(d>=shoulder)continue
+  const f=1-Math.max(0,d)/shoulder
+  return [h,f*f*(3-2*f)]
  }
- return NaN
+ return flat
 }
 // Radiative cooling of a layer firmly on powder: dT/dt = -εσT⁴/(ρch).
 export const cooled=(age,h)=>Math.max(250,(FIRED.T**-3+3*eps*sigma*age/(FIRED.rho*c*h))**(-1/3))

@@ -218,7 +218,7 @@ import {winterView} from './winter-view.mjs'
 import {parkView} from './park-view.mjs'
 import {heavyView,chassisPose} from './heavy-view.mjs'
 import {parkClimb,parkRack} from './park-pose.mjs'
-import {cabOrigin} from './heavy-seat.mjs'
+import {cabOf} from './heavy-seat.mjs'
 import {lineView} from './line-view.mjs'
 import {townView} from './town-view.mjs'
 import {openTrench} from './underground-view.mjs'
@@ -2163,8 +2163,9 @@ export function view(canvas){
    if(u.observe==='heavy'){
     const t=w.heavy?.find(t=>t.id===u.heavyCab?.id)
     if(t){
-     cabFrame=chassisPose(t,road,support).frame
-     goal=V(...cabOrigin).applyMatrix4(cabFrame)
+     const pose=chassisPose(t,road,support)
+     cabFrame=pose.level||pose.frame
+     goal=V(...cabOf(t)).applyMatrix4(cabFrame)
      a-=Math.PI/2
     }
    }

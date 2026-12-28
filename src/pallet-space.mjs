@@ -2,7 +2,7 @@
 // and every contact test load this before the goods are defined.
 import {DECK} from './heavy-spec.mjs'
 
-export const deck={length:8.6,width:4.7,rest:1.2,kg:DECK}
+export const deck={length:8.6,width:4.7,rest:2.5,kg:DECK}
 // Outline and height above its own base, for hooks, clearances and views.
 export const palletSize=p=>p.size||[deck.length,deck.width,deck.rest]
 export function palletContact(w,x,y,r=0,ignore){

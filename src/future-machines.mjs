@@ -14,13 +14,13 @@ import {solarBox} from './future-batches.mjs'
 
 const {sin,cos,sqrt,hypot,atan2}=Math
 const paint=[white,'d4d6d6','e0dfdb'],half=tau/4
-function wheels(m,l){
+export function wheels(m,l){
  for(const [x,y,z] of m.wheels)tilt([x,y,z],-Math.sign(y)*half,()=>{
   stock(m.D/2.2,m.b/.8,()=>wheel(l,l===2&&!m.arm))
  })
 }
 
-function pin(x,y,z,r,l){
+export function pin(x,y,z,r,l){
  const n=[6,10,18][l]
  R([x-1.32*r,y,z],[x+1.32*r,y,z],r,dark,n)
  if(l)for(const s of both){
@@ -28,7 +28,7 @@ function pin(x,y,z,r,l){
   R([x+1.41*r*s,y,z],[x+1.57*r*s,y,z],.53*r,rim,8)
  }
 }
-function ram(a,b,l){
+export function ram(a,b,l){
  along(a,b,L=>{
   if(!l){C(0,0,L/2,.105,L,alloy,6);return}
   const f=L/1.99
@@ -114,7 +114,7 @@ export function carrier(progress=1,l=1,m=carrierSpec){
  }
 }
 
-function deck(m,l,progress){
+export function deck(m,l,progress,bare=false){
  const width=2*m.track-m.b-.39,length=m.axles.at(-1)*2+m.D+.08
  B(0,0,1.142,length,width-.27,.537,dark,l?.134:0)
  for(const s of both){
@@ -136,7 +136,8 @@ function deck(m,l,progress){
    for(const t of both)R([x+.547*t,y,m.D/2+.499],[x,y,m.D/2],.081,alloy,8)
   }
  }
- if(progress>=.35)wheels(m,l)
+ if(bare);
+ else if(progress>=.35)wheels(m,l)
  else for(const s of both)for(const t of both){
   B(.38*s*length,.32*t*width,.48,.369,.374,.96,edge)
   B(.38*s*length,.32*t*width,.062,.608,.612,.124,safety)
@@ -148,7 +149,7 @@ function deck(m,l,progress){
  }
 }
 
-function rigging(m,l){
+export function rigging(m,l){
  const H=m.pin
  C(0,0,1.936,1.986,.541,edge,l?32:12)
  C(0,0,2.262,1.751,.286,dark,l?32:12)
@@ -163,8 +164,8 @@ function rigging(m,l){
   R([0,.434*s,H],[0,.871*s,H],.214,alloy,l?14:6)
  }
 }
-const mast=8.18,apex=-1.748
-function support(l){
+export const mast=8.18,apex=-1.748
+export function support(l){
  for(const s of both){
   const tip=[apex,.47*s,mast]
   for(const x of [-1.442,-.158])beam([x,1.294*s,2.663],tip,.162,.203,alloy)
@@ -203,7 +204,7 @@ export function crane(progress=1,l=1,m=craneSpec,reach=m.arm*cos(m.parkAngle)){
 }
 // Ballast can be dumped through two floor gates. The 5 x 2.5 x 2.4 m
 // liner carries 30 m³ when full, and travels empty between sites.
-function balance(m,l){
+export function balance(m,l){
  const x=-m.counter,base=2.708,top=base+m.tray/12.5
  for(const s of both){
   beam([x-1.26,1.183*s,2.491],[-.6,1.183*s,2.491],.316,.361,edge)
@@ -284,7 +285,7 @@ function boom(m,l,reach){
   group([reach,0,H-1.27],0,()=>block(l))
  }
 }
-function block(l){
+export function block(l){
  B(0,0,0,.465,.532,.431,edge,.074)
  for(const s of both){
   B(0,.268*s,.044,.491,.083,.41,safety,l?.071:0)

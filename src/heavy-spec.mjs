@@ -19,9 +19,9 @@ export const CRANE={...common,...craneSpec,axle:3.15,ballast:45000,pack:48,speed
 // weigh 3.1 t and clamp that deck from both sides.
 export const DECK=900
 export const CARRIER={...common,...carrierSpec,mass:carrierSpec.mass-DECK,axle:3.7,ballast:0,limit:20000,pack:48,speed:.4,drive:21000,brake:4200,
- low:1.2,high:8,cruise:2.6,thigh:3.321,shank:4.19,hip:2.5,widest:6.4,
- sections:[...row([0,-1.85,1.85,-3.7,3.7],1,5.5),...row([0,-1.85,1.85,-3.7,3.7],1,-5.5),{u:0,v:0,r:4.4,tall:true}],
- boxes:[[0,5.5,4.7,.95],[0,-5.5,4.7,.95]],size:[9.4,12.9,8],cab:[4.2,0,7.4]}
+ low:2.5,high:8,cruise:3.4,inner:3.1,thigh:3.321,shank:4.19,hip:2.5,widest:6.4,
+ sections:[...row([0,-1.85,1.85,-3.7,3.7],1,5.5),...row([0,-1.85,1.85,-3.7,3.7],1,-5.5),...row([0],.9,3.35),...row([0],.9,-3.35),{u:0,v:0,r:4.4,tall:true}],
+ boxes:[[0,5.5,4.7,.95],[0,-5.5,4.7,.95]],size:[9.4,12.9,8],cab:[4.2,2.46,8.3]}
 export const PAVER={...common,...paverSpec,axle:2.4,pack:24,speed:.25,drive:36000,brake:7200,
  blade:4.4,shoe:-4.61,reel:500,
  sections:[...row([0,-1.65,1.65],2.35),...row([-3.4,3.4],2.2)],boxes:[[0,0,5.2,2.4]],size:[10.4,4.8,4.5],cab:[1.5,0,3.2]}

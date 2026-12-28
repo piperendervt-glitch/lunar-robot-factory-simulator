@@ -13,6 +13,10 @@ import {apronDust} from './building-finish.mjs'
 import {dock} from './realism.mjs'
 import {EXCAVATOR as spec,chargePoint} from './heavy.mjs'
 import {SHOP} from './heavy-shop.mjs'
+import {machine} from './heavy-spec.mjs'
+import {ground} from './terrain.mjs'
+import {giants,drawPallet} from './giant-view.mjs'
+import {slabView} from './slab-view.mjs'
 import * as mobile from './heavy-geometry.mjs'
 import * as shop from './heavy-shop-view.mjs'
 
@@ -27,6 +31,7 @@ const {both,reach,drop,pivot,lug,eye}=mobile
 // arrays at frame rate, or share an array between machines of different age.
 function weather(g,s,t,amount){
  const tyre=s==='wheel',drum=s==='drum',arm=s==='arm'
+ const wide=tyre&&machine(t)?spec.D/machine(t).D:1
  const hours=t.hours||0,km=t.metres/1000||0
  const use=Math.round(255*clamp(t.kind==='shop'?t.processed/1e5:
   hours/240+(tyre?km/16:drum?(t.cutKg||0)/2e6:km/90)))
@@ -39,7 +44,7 @@ function weather(g,s,t,amount){
  const {finish,dust,position:p,normal:n}=g.attributes
  for(let i=0;i<dust.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
-  const r=Math.sqrt(x*x+y*y)
+  const r=wide*Math.sqrt(x*x+y*y)
   const bottom=arm?clamp((x*.6-z)*.38):clamp(1-z/2.5)
   const wear=tyre?clamp((r-.72)*2.9):drum?clamp((r-.72)*5):.16+.55*bottom
   finish.setY(i,Math.round(use*wear))
@@ -65,7 +70,7 @@ function weather(g,s,t,amount){
  weatherVertices(g,'heavy',t)
  const a=g.attributes.weather
  if(tyre||drum)for(let i=0;i<dust.count;i++){
-  const r=Math.hypot(p.getX(i),p.getY(i))
+  const r=wide*Math.hypot(p.getX(i),p.getY(i))
   a.setZ(i,use/255*clamp((r-(tyre?1.068:.881))*40))
   // This is impaction from the moving tool, not vertical fallout. The
   // wheel's local +Z points along the axle, not towards the sky.
@@ -73,7 +78,7 @@ function weather(g,s,t,amount){
  }
 }
 
-function soilGeometry(build,slot){
+export function soilGeometry(build,slot){
  const g=pack(build),p=g.attributes.position
  const uv=new T.BufferAttribute(new Float32Array(2*p.count),2)
  for(let i=0;i<p.count;i++){
@@ -87,24 +92,24 @@ function soilGeometry(build,slot){
 }
 // Trim the outer corners of the two chevrons to the common rolling
 // cylinder. A flat bar tangent at its centre protrudes at either end.
-function trimGrousers(g){
+function trimGrousers(g,D=spec.D){
  const p=g.attributes.position,tips=[],seen=new Set()
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),r=Math.sqrt(x*x+y*y)
-  if(r>spec.D/2)p.setXY(i,x*spec.D/(2*r),y*spec.D/(2*r))
-  if(r<spec.D/2-1e-5)continue
+  if(r>D/2)p.setXY(i,x*D/(2*r),y*D/(2*r))
+  if(r<D/2-1e-5)continue
   const v=V().fromBufferAttribute(p,i),key=v.toArray().join()
   if(!seen.has(key)){seen.add(key);tips.push(v)}
  }
  g.userData.tips=tips
 }
-function restTyre(g,m,road,support,sink){
+function restTyre(g,m,road,support,sink,D=spec.D){
  const h=V(),a=m.elements
  let clearance=Infinity
  // Use the actual corners of each grouser. The edge of the tread on a
  // bank can be several centimetres above its nominal contact plane.
  for(const v of g.userData.tips){
-  if(a[2]*v.x+a[6]*v.y+a[10]*v.z>-.55)continue
+  if(a[2]*v.x+a[6]*v.y+a[10]*v.z>-.25*D)continue
   h.copy(v).applyMatrix4(m)
   clearance=Math.min(clearance,h.z-support(h.x,h.y,road(h.x,h.y)))
  }
@@ -271,6 +276,21 @@ function stream(scene,material,illumination){
 // across a bank and the individual contact heights under the tyres.
 export function chassisPose(t,road,support){
  const c=Math.cos(t.a||0),s=Math.sin(t.a||0),h=t.sink||0,contacts=[]
+ if(giants[t.kind]){
+  const m=machine(t),n=m.n,uu=2*m.axles.reduce((q,u)=>q+u*u,0)
+  let z=0,dx=0,dy=0
+  for(const u of m.axles)for(const b of both){
+   const X=t.x+c*u-s*b*m.track,Y=t.y+s*u+c*b*m.track,H=support(X,Y,road(X,Y))-h
+   contacts.push({u,b,H})
+   z+=H/n;dx+=u*H/uu;dy+=b*H/(n*m.track)
+  }
+  const frame=translate(t.x,t.y,z).multiply(yaw(t.a||0)).multiply(pitch(-Math.atan(dx))).multiply(roll(Math.atan(dy)))
+  if(t.kind==='carrier'){
+   // The hull is level. The cab camera follows its height.
+   return {contacts,z,dx,dy,frame,level:translate(t.x,t.y,z).multiply(yaw(t.a||0))}
+  }
+  return {contacts,z,dx,dy,frame}
+ }
  let z=0,dx=0,dy=0
  for(const a of both)for(const b of both){
   const X=t.x+c*a*spec.axle-s*b*spec.track,Y=t.y+s*a*spec.axle+c*b*spec.track
@@ -309,7 +329,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
   let part=cache.get(name)
   if(!part){
    const geometry=material===looseSoil||material===clods||material===lodged?soilGeometry(draw,s==='mouth'):l===2?withDetail(()=>pack(draw)):pack(draw)
-   if(s==='wheel')trimGrousers(geometry)
+   if(s==='wheel')trimGrousers(geometry,machine(display)?.D)
    const o=tag(capacity>1?new T.InstancedMesh(geometry,material,capacity):new T.Mesh(geometry,material),'heavy',id)
    o.matrixAutoUpdate=false
    o.name='heavy-'+id+'-'+name
@@ -320,7 +340,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
    cache.set(name,part)
   }
   const {o}=part,i=part.count++
-  if(s==='wheel')restTyre(o.geometry,m,drawRoad,support,display.sink||0)
+  if(s==='wheel'&&!display.fallen&&!display.walking)restTyre(o.geometry,m,drawRoad,support,display.sink||0,machine(display)?.D)
   if(part.key!==key){
    o.geometry.dispose()
    o.geometry=material===looseSoil||material===clods||material===lodged?soilGeometry(draw,s==='mouth'):pack(draw)
@@ -356,6 +376,25 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
     prev=v
    }
   },metal,1,[a.x,a.y,a.z,b.x,b.y,b.z,rev].join())
+ }
+ // The power lead of the paver. Its long fixed run is meshed once.
+ function lead(name,a,b,key){
+  const d=Math.hypot(a.x-b.x,a.y-b.y),n=Math.min(400,Math.ceil(d/(l===2?.9:2.4)))
+  if(!n)return
+  piece(name,M(),()=>{
+   let prev=a
+   for(let i=1;i<=n;i++){
+    const v=a.clone().lerp(b,i/n)
+    if(i!==n){
+     // Lay slack in shallow snakes, as it leaves the drum.
+     const q=.16*Math.sin(i*.61)*Math.sin(Math.PI*i/n)
+     v.x-=q*(b.y-a.y)/d;v.y+=q*(b.x-a.x)/d
+     v.z=drawRoad(v.x,v.y)+.03
+    }
+    R(prev.toArray(),v.toArray(),.03,mobile.seal,5)
+    prev=v
+   }
+  },metal,1,[key,b.x,b.y,b.z.toFixed(1)].join())
  }
  function works(w,t,road,p,cam){
   // The finished deck sits on the original ten survey points. Its feet
@@ -517,11 +556,12 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
   piece('delivery',M().compose(at,turn,unit),()=>mobile.packageCase(l))
  }
  return {draw(w,t,cam,road,density,share,dust,rovers,lod=1){
-  const plant=t.kind==='shop',p=t.ready?1:t.progress
+  const plant=t.kind==='shop',p=t.ready||t.pallet?1:t.progress
+  const wide=giants[t.kind]?1.35:1
   const d=Math.hypot(t.x-cam.x,t.y-cam.y,cam.z-road(t.x,t.y)-(plant?3.7:1.7))
   // A 48 mm tooth still spans 1.4 pixels at 32 m in a 1080p, 60°
   // view. Match the other machines' close range during the excursion.
-  l=density>=2&&d*lod<(plant?29:fieldFinish?32:18)+(prior===2?3:0)?2:d*lod<(density?88:38)+(prior?7:0)?1:0
+  l=density>=2&&d*lod<wide*(plant?29:fieldFinish?32:18)+(prior===2?3:0)?2:d*lod<wide*(density?88:38)+(prior?7:0)?1:0
   if(minimumDetail&&density>=2)l=Math.max(l,minimumDetail(id))
   // Only the tour opts in, for machines standing on immutable surveyed
   // ground. The game must continue to solve tyre and drum contacts.
@@ -529,7 +569,19 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
   prior=l;display=t;drawRoad=road
   soil=plant?apronDust(w,t):clamp(1-Math.exp(-3.6*(t.dust||0)
    -.73*clamp((t.metres||0)/800)-.54*clamp((t.hours||0)/8)))
-  if(p>0){
+  const giant=giants[t.kind]
+  if(t.pallet||giant){
+   const api={piece,wire:lead,l,t,p,metal,soil:looseSoil,road,support,grit,level:(x,y)=>ground(x,y,w)}
+   if(t.pallet)drawPallet(api,w,t.pallet)
+   else if(p>0){
+    const pose=chassisPose(t,road,support)
+    giant(api,w,t,p,pose)
+    if(t.charging&&l){
+     const id=chargePoint(w,t),to=id==='base'?dock:w.park?.units.find(a=>a.id===id)
+     if(to)wire(V(0,-1.6,1.4).applyMatrix4(pose.frame),V(to.x,to.y,road(to.x,to.y)+.28),road,w.terrain.rev)
+    }
+   }
+  }else if(p>0){
    if(plant)works(w,t,road,p,cam)
    else chassis(w,t,road,p,share,dust)
   }
@@ -556,15 +608,22 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
 }
 
 export function heavyView(api){
- const fleet=new Map()
+ const fleet=new Map(),slabs=slabView(api)
  return (w,cam,road,density,particles,dust,rovers,lod=1)=>{
   api.metal.heavyLight?.reset()
-  if(!w?.heavy?.length&&!fleet.size)return
+  if(w?.terrain?.slabs||slabs.live)slabs(w,cam,road,density),slabs.live=!!w?.terrain?.slabs
+  if(!w?.heavy?.length&&!w?.pallets?.length&&!fleet.size)return
   const active=new Set()
   for(const t of w?.heavy||[])if(t.ready||t.progress>0||w.lineWork?.plan?.id===t.id){
    active.add(t.id)
    if(!fleet.has(t.id))fleet.set(t.id,rig(api,t.id))
    fleet.get(t.id).draw(w,t,cam,road,density,particles,dust,rovers,lod)
+  }
+  for(const q of w?.pallets||[]){
+   const id='pallet'+q.id
+   active.add(id)
+   if(!fleet.has(id))fleet.set(id,rig(api,id))
+   fleet.get(id).draw(w,{x:q.x,y:q.y,pallet:q},cam,road,density,particles,dust,rovers,lod)
   }
   for(const [id,r] of fleet)if(!active.has(id)){
    r.dispose()

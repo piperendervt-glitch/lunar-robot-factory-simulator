@@ -1,18 +1,16 @@
 // The paving machine: a grader blade in front, seven microwave sources in
 // a shoe behind the wheels, and a cable that pays out from a reel.
 import {clamp} from './physics.mjs'
-import {inField} from './terrain.mjs'
+import {inField,changed} from './terrain.mjs'
 import {PAVER as spec} from './heavy-spec.mjs'
 import {distance,travel,halt,failHeavy,heavyMass,machine} from './heavy.mjs'
 import {steer,obstructed} from './heavy-drive.mjs'
-import {FIRED,slabPlan,slabBill,lane,firing,place,show,slabHeat} from './slabs.mjs'
+import {LEAD,leadLoss,leadLength,connected} from './paver-power.mjs'
+import {FIRED,slabPlan,slabBill,lane,firing,place,show,slabHeat,shoulder} from './slabs.mjs'
 
-// 2 kV pair in 35 mm² aluminium: one kilometre of conductor at 500 m.
-export const LEAD={volts:2000,ohm:2*2.82e-8/35e-6,max:spec.reel,kg:.189}
+export {LEAD,leadLoss,leadLength}
 export const GRADE={speed:.12,J:220}
-export const leadLoss=(kw,m)=>(kw*1000/LEAD.volts)**2*LEAD.ohm*m/1000
 const slabOf=(w,t)=>w.terrain.slabs?.find(e=>e.id===t.pave?.slab)
-export const leadLength=t=>t.lead?distance(t.lead,t.lead.via)+distance(t.lead.via,t):0
 // Nearest connection that can reach every corner of the job.
 export function leadFrom(w,p){
  const r=Math.max(p.width,p.length||p.width)/2+12,points=[{x:0,y:4,id:'base'}]
@@ -69,22 +67,6 @@ export function paverCommand(w,t,p){
  w.span=null
  return ''
 }
-const connected=(w,t)=>t.lead&&(t.lead.id==='base'||w.park?.units.some(u=>u.id===t.lead.id&&u.ready&&!u.fallen))
-// What the machine asks of the bus. The lead warms with the square of
-// the current, so its loss is part of the request.
-export function paverLoads(w,load){
- for(const t of w.heavy)if(t.kind==='paver'&&t.ready&&!t.fault&&t.lead&&t.phase==='pave'&&connected(w,t)){
-  const kw=t.pave.stage==='fire'?spec.kw:12
-  load('paver'+t.id,'paver',kw+leadLoss(kw,leadLength(t)))
- }
-}
-export function paverFeed(w,s,t){
- const l=t.kind==='paver'&&s.rates.loads.find(l=>l.id==='paver'+t.id)
- if(!l)return 0
- const input=l.kw*l.fraction,k=leadLoss(1,leadLength(t))
- return 2*input/(1+Math.sqrt(1+4*k*input))
-}
-export const paverStep=t=>t.phase==='pave'&&t.pave.stage==='fire'?20:.5
 // The next place to stand. Fired strips are never driven on: the machine
 // comes back over ground that is still waiting, or around the last strip.
 function start(e,i,offset){
@@ -131,6 +113,7 @@ function paving(w,t,dt,power){
    // Everything is level. Go round once more and start to fire.
    e.stage='sinter';e.lane=0;e.s=e.shown=0;e.pass=1
    show(w,e,true)
+   changed(w.terrain,e.x,e.y,Math.hypot(e.width,e.length)/2+shoulder)
    const out=place(e,lane(e,e.lanes-1).half+14,lane(e,e.lanes-1).v)
    const far=e.length/2+14,v=-e.side*(e.width/2+4)
    j.path=[out,place(e,far,v),place(e,-far,v),place(e,-far,lane(e,0).v),start(e,0,-spec.shoe)]

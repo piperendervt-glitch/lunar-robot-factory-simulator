@@ -10,7 +10,7 @@ import {EXCAVATOR,machine,sweepOf} from './heavy-spec.mjs'
 import {position as railPosition} from './line-physics.mjs'
 import {doseRate,thickness,survival} from './reactor.mjs'
 import {record} from './incidents.mjs'
-import {paverLoads,paverFeed,paverStep} from './paver-work.mjs'
+import {paverLoads,paverFeed,paverStep} from './paver-power.mjs'
 
 export {EXCAVATOR,machine,sweepOf}
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)

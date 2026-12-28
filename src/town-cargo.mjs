@@ -17,7 +17,7 @@ export const heavyCargo={
  heavyWinch:[110,.16,165,'Crane · winch, brake and rope','クレーンの巻き上げ機・ブレーキ・ロープ',2],
  slewRing:[180,.20,270,'Crane · slewing bearing and drive','クレーンの旋回軸受けと駆動部',2],
  legDrive:[45,.06,70,'Leg carrier · wheel drive','六脚の運搬機の車輪駆動部'],
- legActuator:[35,.07,55,'Leg carrier · joint screw','六脚の運搬機の関節の直動ねじ'],
+ legActuator:[35,.07,55,'Leg carrier · joint drive','六脚の運搬機の関節の駆動部'],
  magnetron:[300,.40,450,'Paver · microwave source and power supply','舗装機のマイクロ波発生器と電源',4],
  cableReel:[175,.24,125,'Paver · 250 m power lead and reel','舗装機の電線 250 m とリール',2]
 }
