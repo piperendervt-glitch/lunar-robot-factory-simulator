@@ -29,6 +29,11 @@ export function nuclearSpec({kw,cycle}){
  const wings=panels>20?4:2
  return {kw:size,cycle:way,kg,heat,area,panels,wings,rows:Math.ceil(panels/wings),efficiency:size/heat}
 }
+// Width and height of one radiator leaf, and the fold that stays when the
+// wing is up. Places are [along, side] on the frame, 2.95 m high.
+export const LEAF={w:2.4,h:2,fold:10*Math.PI/180}
+export const wingPlaces=n=>n===4?[[-.75,-1],[-.75,1],[2,-1],[2,1]]:[[-.75,0],[2,0]]
+export const wingTop=q=>3.3+q.rows*LEAF.h*Math.cos(LEAF.fold)
 export function nuclearParts(p){
  const {kw,cycle}=nuclearSpec(p),[core,shield,convert,panel,control]=crates[cycle][kw]
  return {nukeCore:core,nukeShield:shield,nukeConvert:convert,nukePanel:panel,nukeControl:control,nukeCable:2,nukeBox:2,nukeFrame:2}

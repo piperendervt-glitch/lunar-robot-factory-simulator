@@ -1,5 +1,6 @@
 import {DEPOT_TANKS} from './heavy-spec.mjs'
 import {ground} from './terrain.mjs'
+import {nuclearSpec,wingPlaces,wingTop} from './nuclear.mjs'
 import {shellOver,shellSand,shellHeight,shellWidth,place,stretch} from './shelter.mjs'
 
 // Compass order is shared by the drawing, the bearing seats and collisions.
@@ -177,6 +178,16 @@ export function buildingBoxes(w){
    boxes.push([x-2.5,y-2.5,z,x+2.5,y+2.5,z+3.1*Math.min(1,p*5)])
    if(p>.4)boxes.push([x-1.3,y-1.3,z+3,x+1.3,y+1.3,z+up])
    if(p>.2)boxes.push([x-3.4,y-3.4,z+up,x+3.4,y+3.4,z+up+3.3])
+  }else if(t.kind==='nuclear'){
+   const c=Math.cos(t.a),s=Math.sin(t.a),q=nuclearSpec(t)
+   // Upright boxes round each turned part. Long parts are cut in cubes.
+   const solid=(u,v,hx,hy,lo,hi)=>{
+    const n=Math.max(1,Math.round(hx/hy)),k=hx/n,e=Math.abs(k*c)+Math.abs(hy*s),g=Math.abs(k*s)+Math.abs(hy*c)
+    for(let i=0;i<n;i++){const U=u-hx+k*(2*i+1),X=x+U*c-v*s,Y=y+U*s+v*c;boxes.push([X-e,Y-g,z+lo,X+e,Y+g,z+hi])}
+   }
+   solid(0,0,6,1.1,0,p>.42?3.1:1.1)
+   if(p>.86||t.ready)for(const [u,v] of wingPlaces(q.wings))solid(u,.62*v,1.3,.3,3,wingTop(q))
+   if(t.box&&p>.5)solid(...t.box,1.5,.9,0,1.7)
   }else if(t.boxes){
    if(p>.1)for(const [i,[u,v,a,b]] of t.boxes.entries())if(i<p*t.boxes.length)boxes.push([x+u-a,y+v-b,z,x+u+a,y+v+b,z+2.4])
   }
