@@ -16,6 +16,7 @@ await import('./ryugu-craft41.mjs')
 await import('./pods41.mjs')
 await import('./route41.mjs')
 import './plant24.mjs'
+import './page.mjs'
 import './park67.mjs'
 import './heavy68.mjs'
 import './heavy-clearance68.mjs'
