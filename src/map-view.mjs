@@ -16,6 +16,7 @@ import {inkFor,laidRoute,routeAt} from './line-chart.mjs'
 import {driverPoint} from './driver-physics.mjs'
 import {installed} from './driver-chart.mjs'
 import {dangerRadius} from './driver.mjs'
+import {bore} from './driver-profile.mjs'
 import {podRadius,podOnGround} from './town-space.mjs'
 import {yardPose} from './yards.mjs'
 import {heavySize,heavyAreas} from './heavy-seat.mjs'
@@ -306,9 +307,10 @@ export function mapView(canvas){
   if(n){
    const end=driverPoint(w,d,n)
    g.save()
-   g.lineWidth=Math.max(4/pixels,1.4)
+   const size=bore(d)
+   g.lineWidth=Math.max(4/pixels,1.4*size)
    cable([d,end],'driver',gold,'driver')
-   g.lineWidth=Math.max(1.5/pixels,.6)
+   g.lineWidth=Math.max(1.5/pixels,.6*size)
    line([d,end],ink)
    if(d.job){
     const p=driverPoint(w,d,d.job.s)

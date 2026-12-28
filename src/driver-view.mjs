@@ -5,7 +5,8 @@ import {tag} from './selection.mjs'
 import {pack} from './assemblies.mjs'
 import {box as B,cyl as C,rod as R,group,along,lathe,loft,withDetail} from './mesh.mjs'
 import {driverPoint,driverMotion,driverDrop,driverShoulder} from './driver-physics.mjs'
-import {driverAxis} from './driver-profile.mjs'
+import {driverAxis,bore} from './driver-profile.mjs'
+import {grandway,grandBay,grandSled,grandShell,grandTrain} from './driver-grand.mjs'
 import {loadingSeconds,feederModules} from './driver-load.mjs'
 import {dock} from './realism.mjs'
 import {installed} from './driver-chart.mjs'
@@ -30,7 +31,7 @@ export function driverSlot(){
     vec2 offset=vWorld.xy-uAxis.xy;
     float along=dot(offset,uAxis.zw);
     float across=dot(offset,vec2(uAxis.w,-uAxis.z));
-    if(along>0.&&along<uBed.x&&abs(across)<.99){
+    if(along>0.&&along<uBed.x&&abs(across)<uBed.z){
      int j=int(along);
      float h0=texelFetch(uFloor,ivec2(j%256,j/256),0).r;
      float h1=texelFetch(uFloor,ivec2((j+1)%256,(j+1)/256),0).r;
@@ -68,7 +69,7 @@ export function driverSlot(){
    }
    built=end;floor.needsUpdate=true
   }
-  bed.value.set(end,d.z0+.016,0)
+  bed.value.set(end,d.z0+.016,.99*bore(d))
  }}
 }
 
@@ -159,6 +160,7 @@ function support(a,point,detail){
 }
 
 export function guideway(w,d,lo,hi,level,road,f=s=>driverPoint(w,d,s),finished=false){
+ if(bore(d)>1)return grandway(d,lo,hi,level,road,f,finished)
  const yaw=Math.PI/2-d.az*rad,u=Math.cos(yaw),v=Math.sin(yaw)
  const point=(p,y,z)=>[p.x-y*v,p.y+y*u,p.z+z]
  const detailed=level===2
@@ -247,6 +249,8 @@ export function capsule(){
 // for 0.76 m from the capsule's tail to the front of the deck. It carries
 // at most 150 kg. Grow both lengths with the same cube-root convention.
 export const cargoScale=kg=>kg>=100?.76/.62*Math.cbrt(kg/150):1
+// The shell fills a wider bore only when its load does.
+export const cargoGirth=(kg,size)=>Math.min(size,Math.max(1,1.2*Math.cbrt(kg/150)))
 export function workTrain(){
  B(0,0,.209,1.34,1.23,.191,iron,.089)
  B(-.31,0,.492,.551,1.036,.421,white,.055,.048)
@@ -288,8 +292,8 @@ export function driverSample(kind,design){
  if(kind==='coilKit')coils(1,.004,true)
  else if(kind==='feeder')feederTrough()
  else if(kind==='driver'){
-  const line={...design,az:90,sections:[]}
-  guideway(null,line,0,3,2,()=>0,s=>({x:s,y:0,z:2.3,ground:0}))
+  const line={...design,az:90,sections:[]},size=bore(line)
+  guideway(null,line,0,size>1?10:3,2,()=>0,s=>({s,x:s,y:0,z:1.3+size,ground:0}))
  }else bank({storage:kind==='rotorBank'?'flywheel':'capacitor'},0,true,kind==='pulser')
 }
 export function loadingBay(level){
@@ -408,19 +412,21 @@ export function driverView(scene,metal){
  let root,key,bucket,train,bay,detail
  const run=feederView(scene,metal)
  const blocks=new Map(),payloads=[]
+ let line
  const ensure=(i)=>{
-  if(!payloads[i])payloads[i]=add(root,withDetail(()=>pack(capsule)),metal)
+  if(!payloads[i])payloads[i]=add(root,withDetail(()=>pack(bore(line)>1?grandShell:capsule)),metal)
   return payloads[i]
  }
  return (w,eye,road,goal,graphics)=>{
-  run(w,road)
+  run(w,road);line=w?.driver
   const d=w?.driver,n=installed(d)
-  const revision=d&&[d.x,d.y,d.z0,d.pitch,d.az,d.storage,d.switching,d.banks,d.gap,d.follow,d.levelAt,d.rc].join()
+  const revision=d&&[d.x,d.y,d.z0,d.pitch,d.az,d.storage,d.switching,d.banks,d.gap,d.follow,d.levelAt,d.rc,bore(d)].join()
   if(root&&(!n||key!==revision)){
    clear(root);blocks.clear();payloads.length=0
    root=train=bucket=bay=null
   }
   if(!n)return
+  const size=bore(d),wide=size>1
   if(!root){
    key=revision
    root=tag(new T.Group(),'driver')
@@ -430,9 +436,9 @@ export function driverView(scene,metal){
   if(!bay||skin!==detail){
    if(bay)clear(bay)
    detail=skin
-   const shape=()=>pack(()=>loadingBay(skin))
+   const shape=()=>pack(()=>{group([0,0,0],0,()=>loadingBay(skin),size);if(wide)grandBay(size,skin<1?1:skin)})
    bay=add(root,skin===0?withDetail(shape):shape(),metal)
-   bay.position.set(d.x,d.y,d.z0+1)
+   bay.position.set(d.x,d.y,d.z0+size)
    bay.rotation.set(0,-d.pitch*rad,Math.PI/2-d.az*rad,'ZYX')
   }
   if(skin===2)dustFoot(bay.geometry,w,d,-1)
@@ -448,7 +454,7 @@ export function driverView(scene,metal){
    const r=Math.max(Math.abs(p.x-goal.x),Math.abs(p.y-goal.y))
    if(r<6400){
     const dist=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z)
-    const level=dist<24?2:dist<85?1:0
+    const level=dist<16+8*size?2:dist<55+30*size?1:0
     const seg=d.sections[Math.floor(s/100)]
     const finished=skin>=0&&level>0
     const k=[s,t,level,seg?.commissioned,!!seg?.broken,seg?.banks,seg?.fillHeight,finished].join()
@@ -464,29 +470,33 @@ export function driverView(scene,metal){
    s=t
   }
   for(const [k,m] of blocks)if(!active.has(k)){clear(m);blocks.delete(k)}
-  function place(o,p,scale=1,tail=0,heading=yaw){
+  function place(o,p,scale=1,tail=0,heading=yaw,girth=size){
    o.visible=true
    o.position.set(p.x,p.y,p.z)
    o.rotation.set(0,p.beta==null?-pitch:-p.beta*rad,heading,'ZYX')
    // Anchor the rear face. Longer equipment must clear the bay door.
-   o.scale.x=scale
-   if(scale!==1)o.translateX(tail*(scale-1))
+   const long=Math.max(scale,girth)
+   o.scale.set(long,girth,girth)
+   if(long!==size)o.translateX(tail*(long-size))
+   // A slimmer shell rests lower in the wide cradle.
+   if(girth!==size)o.translateZ(-.142*(size-girth))
   }
   if(d.job&&d.job.phase!=='deliver'){
-   train??=add(root,pack(workTrain),metal)
+   train??=add(root,pack(()=>{group([0,0,0],0,workTrain,size);if(wide)grandTrain(size)}),metal)
    place(train,driverPoint(w,d,d.job.s))
+   train.scale.setScalar(1)
   }else if(train)train.visible=false
-  if(!bucket)bucket=add(root,withDetail(()=>pack(sled)),metal)
+  if(!bucket)bucket=add(root,withDetail(()=>pack(()=>{sled();if(wide)grandSled()})),metal)
   const s=d.shot,time=s?.launch!=null?w.t-s.launch:0
   const car=s?driverMotion(w,d,s,time).bucket:driverPoint(w,d,0)
   place(bucket,car,bucketScale(d.bucket),.4625)
   bucket.visible=d.bucket!==0
   let used=0
   if(s&&(s.target==='test'||s.launch==null||time<s.release)){
-   if(s.phase!=='load')place(ensure(used++),car,cargoScale(s.kg),.31)
+   if(s.phase!=='load')place(ensure(used++),car,cargoScale(s.kg),.31,yaw,cargoGirth(s.kg,size))
    else if(s.kg<100){
     const left=loadingSeconds(d,s.kg)-s.elapsed
-    if(left<12)place(ensure(used++),driverPoint(w,d,-.9*left/12))
+    if(left<12)place(ensure(used++),driverPoint(w,d,-.9*left/12),1,.31,yaw,1)
    }else{
     // Show the hoist packing one casing, extending it during the
     // final 12 s of each lift. Power cuts freeze the hoist as well.
@@ -494,7 +504,7 @@ export function driverView(scene,metal){
     const left=loadingSeconds(d,next)-s.elapsed
     const start=on?cargoScale(on):0
     const scale=start+(cargoScale(next)-start)*Math.max(0,Math.min(1,1-left/12))
-    if(scale>0)place(ensure(used++),car,scale,.31)
+    if(scale>0)place(ensure(used++),car,scale,.31,yaw,cargoGirth(s.kg,size))
    }
   }
   for(const f of d.flying||[]){
@@ -502,7 +512,7 @@ export function driverView(scene,metal){
    const {payload}=driverMotion(w,d,f,w.t-f.launch)
    if(Math.hypot(payload.x-eye.x,payload.y-eye.y,payload.z-eye.z)<1000){
     payload.beta=driverAxis(d,f.length).beta+(f.dPitch||0)
-    place(ensure(used++),payload,cargoScale(f.kg),.31,yaw-(f.dAz||0)*rad)
+    place(ensure(used++),payload,cargoScale(f.kg),.31,yaw-(f.dAz||0)*rad,cargoGirth(f.kg,size))
    }
   }
   for(let i=used;i<payloads.length;i++)payloads[i].visible=false

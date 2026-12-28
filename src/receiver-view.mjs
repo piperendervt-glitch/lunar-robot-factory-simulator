@@ -5,7 +5,8 @@ import {tag} from './selection.mjs'
 import {pack} from './assemblies.mjs'
 import {box as B,cyl as C,rod as R,withDetail} from './mesh.mjs'
 import {receivers,storePoint,task,deployPose,fetchPose,RADIUS,MASTS,STORE} from './driver-receiver.mjs'
-import {capsule,cargoScale} from './driver-view.mjs'
+import {capsule,cargoScale,cargoGirth} from './driver-view.mjs'
+import {bore} from './driver-profile.mjs'
 
 const white='f2f0e6',orange='de511b',iron='586574',black='17202c',steel='c3c5c1',gold='e8aa42',cell='1c3f7a'
 const HIGH=6.2,sides=[-1,1]
@@ -170,7 +171,10 @@ export function receiverView(scene,metal){
    let used=0
    const shell=(x,y,z,kg,turn)=>{
     const m=site.shells[used]??=add(site.root,shape('shell',capsule),metal);used++
-    m.visible=true;m.position.set(x,y,z);m.rotation.z=turn;m.scale.x=cargoScale(kg)
+    m.visible=true;m.rotation.z=turn
+    // A shell from a wide line is as thick here as it was on the rail.
+    const thick=cargoGirth(kg,bore(w.driver))
+    m.position.set(x,y,z+.144*(thick-1));m.scale.set(Math.max(thick,cargoScale(kg)),thick,thick)
    }
    ;(n.waiting||[]).forEach((p,j)=>{
     const c=!j&&sled||p,r=Math.hypot(c.x-n.x,c.y-n.y)
