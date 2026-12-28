@@ -79,6 +79,15 @@
 /* The spacewalk trial, before the headset goes on. */
 .rideHelp{position:absolute;bottom:4%;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:.7em 1em;background:#08131de3;color:white;border-radius:6px;pointer-events:none}
 .vrCard{display:grid;gap:12px;max-width:640px}
+.trialCaption{bottom:11%;font-size:1.08em;max-width:min(860px,90%);line-height:1.6}
+.trialDate label{display:grid;grid-template-columns:minmax(9em,auto) 1fr;gap:12px;align-items:center}
+.trialDate{max-width:100%;grid-template-columns:minmax(0,1fr)}
+.trialDate input{min-width:0;width:100%}
+.trialDate canvas{position:static;display:block;width:100%;height:auto;border-radius:6px}
+#modal .trialDate .days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#modal .trialDate .days button{white-space:normal}
+body.visiting #home{visibility:hidden}
+.trialDate output{line-height:1.7}
 .vrState{padding:9px 13px;border:1px solid #b98a3d;border-left:4px solid var(--gold);border-radius:5px;background:#3a2c10a6;color:#ffe6b0}
 .vrState.on{border-color:#57a3ad;border-left-color:var(--ice);background:#0e3038a6;color:#dffcff}
 #hud .vrCard .row button{min-height:52px;font-size:17px;padding:10px 24px;white-space:normal}

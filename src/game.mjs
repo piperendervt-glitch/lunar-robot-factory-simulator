@@ -2966,7 +2966,7 @@ function carryOut(key){
  if(desk){
   if(key.startsWith(desk===visitDesk?'trial:':'future:'))return desk.action(key.slice(key.indexOf(':')+1))
   if(desk===visitDesk&&key.startsWith('vrWalk:')){chooseWalk(key);dialog('trial')}
-  if(key==='close'){desk.stop();home()}
+  if(key==='close'){if(desk.entered)desk.action('date-close');else{desk.stop();home()}}
   return
  }
  if(key==='debug')return openDeveloper()

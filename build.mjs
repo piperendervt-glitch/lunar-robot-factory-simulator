@@ -92,6 +92,8 @@ define.__LENGTHS__=JSON.stringify(lengths)
 define.__LOCK_ATLAS__=JSON.stringify(read('src/tex/lock.bin').toString('base64'))
 define.__LOCK_ESCAPE__=JSON.stringify(read('src/tex/lock-escape.bin').toString('base64'))
 define.__LOCK_DIRECT__=JSON.stringify(read('src/tex/lock-direct.bin').toString('base64'))
+define.__TRIAL_AUDIO__=JSON.stringify(Object.fromEntries(['','ja','en'].flatMap(d=>readdirSync('src/audio/trial/'+d).filter(f=>f.endsWith('.ogg'))
+ .map(f=>[(d&&d+'/')+f.slice(0,-4),read('src/audio/trial/'+(d&&d+'/')+f).toString('base64')]))))
 define.__TRIAL_GROUND__=JSON.stringify(existsSync('src/tex/trial-ground.bin')?read('src/tex/trial-ground.bin').toString('base64'):'')
 define.__GRAIN_LANE__=JSON.stringify(read('src/tex/grain-lane.bin').toString('base64'))
 for(const prefix of ['','en/'])console.log('Operator',prefix||'ja/',voiceIds.filter(id=>sounds[prefix+id]).length,'of',voiceIds.length,'takes',

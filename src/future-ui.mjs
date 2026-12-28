@@ -1,3 +1,4 @@
+import {setSeen} from './future-date.mjs'
 import {rideState,speed} from './future-ride.mjs'
 import {plan,futureGround,rideAt} from './future-plan.mjs'
 import {headsetPictures} from './vr-demo.mjs'
@@ -97,6 +98,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    active=true
    document.getElementById('home').inert=true
    reset();dialog('future')
+   setSeen(null)
    if(stage.excursion)warm=prepare()
    return
   }

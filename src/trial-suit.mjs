@@ -38,7 +38,7 @@ export function litGrips(){
  return {root,update(time,wanted,indoors,dt){
   level+=((wanted?1:0)-level)*(1-Math.exp(-dt/.25))
   root.visible=level>.01
-  const cd=(indoors?140:3400)*(.72+.28*Math.sin(time*2.6))*level
+  const cd=(indoors?1500:7000)*(.72+.28*Math.sin(time*2.6))*level
   m.color.copy(base).multiplyScalar(SENSOR*cd*Math.PI/136000)
  }}
 }

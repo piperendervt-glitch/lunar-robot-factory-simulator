@@ -204,7 +204,7 @@ const integrate=lookup+`
  }`
 const receive=lookup+`
  uniform sampler2D tourFlux;
- uniform float doorWidth;
+ uniform float doorWidth,lockDay;
  vec4 incident(vec3 point,vec3 n,vec3 ray,float rough){
   int k=soilLevel(point.xy);
   vec2 uv=soilUV(point.xy,0.,k);
@@ -341,6 +341,9 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  const rowHeads={value:rows.map(p=>new T.Vector4(p.x,p.y,p.z,p.n*(p.span===5?-1:1)))}
  const rowAxes={value:rows.map(({yaw=0})=>new T.Vector2(Math.cos(yaw),Math.sin(yaw)))}
  const uniforms={wallHeads,rowHeads,rowAxes,doorWidth,lockCar,soilGrid,tourFlux:{value:result.texture},workshop,workLights,processLight,walls,beamCentre}
+ // The lining's light with the doors open was integrated for the Sun of
+ // the building's own date. On other dates only its lamps count.
+ uniforms.lockDay={value:direction.lit===undefined?1:0}
  uniforms.lockAtlas={value:embeddedLock()}
  uniforms.lockDirect={value:embeddedDirect()}
  uniforms.stripCount={value:3}
@@ -559,7 +562,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
     ${pressure?`
     vec3 cabin=lockPoint;
     if(inLock){
-     float open=doorWidth/4.7;
+     float open=doorWidth/4.7*lockDay;
      ${metal?`lockDim.x=vFinish.x>=128.?vExposure.x:mix(access.y,1.,.5+.5*N.z);`:''}
      skyReturn=lockLight(cabin,N,viewRay*mat3(viewMatrix),material.roughness,open,lockDim);
      if(cabin.z<.416&&abs(cabin.y)>2.3){

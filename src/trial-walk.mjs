@@ -5,7 +5,8 @@ import {vrOptions} from './vr-options.mjs'
 import {sampleWalk,finishWalk,walkOrder} from './vr-walk.mjs'
 import {setPace,pacedStep} from './eva-pace.mjs'
 import {stride} from './eva-physics.mjs'
-import {SUIT} from './eva-physics.mjs'
+import {SUIT,gripForce,footLift} from './eva-physics.mjs'
+import {plan} from './future-plan.mjs'
 
 const HZ=30,body=.27
 export const paces={walk:stride().speed,lope:1.8}
@@ -19,8 +20,18 @@ export function moonWalk({support,solid,movers=()=>[]}){
   exertion:0,sample:0,part:null,suit:{damage:0,grit:.12,oxygen:SUIT.oxygen,kwh:SUIT.kwh,water:SUIT.water},
   fallen:false,task:null,auto:'',drop:null,ladder:false,visor:false}
  const w={t:0,sun:{vis:1},terrain:{pressure:{}},buildings:[],habitats:[],rovers:[],lines:[],teleop:{delay:0},
-  crew:{eva:e,people:[]},support:p=>support(p.x,p.y,p.z),partition}
+  crew:{eva:e,people:[]},support:p=>support(p.x,p.y,p.z),partition,status}
  let pending=0,fraction=0
+ // The wrist display. An eight hour suit, used at an even rate, for show:
+ // nothing in this visit runs out.
+ const shift=8*3600,gait=stride()
+ function status(){
+  const left=Math.max(3600,shift-w.t),f=left/shift
+  Object.assign(e.suit,{oxygen:SUIT.oxygen*f,kwh:SUIT.kwh*f,water:SUIT.water*f})
+  return {pressure:SUIT.pressure,minutes:w.t/60,left,speed:gait.speed,grip:gripForce(),suit:e.suit,remaining:left,
+   back:Math.hypot(e.x-plan.airlock.x,e.y-plan.airlock.y)/gait.speed,entrance:plan.airlock,depot:0,target:'EVA',
+   bob:e.move.x||e.move.y?footLift(e.distance,gait):0}
+ }
  const inBox=(b,x,y,z,r)=>{
   if(z>b.z1||z+1.9<b.z0)return false
   const c=Math.cos(b.yaw),s=Math.sin(b.yaw),dx=x-b.x,dy=y-b.y

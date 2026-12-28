@@ -48,7 +48,9 @@ import {ports} from './future-ports.mjs'
 import {field} from './future-field.mjs'
 import {lightingLayout} from './future-network.mjs'
 import {plan as sitePlan,futureGround,rideAt,cleared} from './future-plan.mjs'
-import {lunarSky,distantPhase,earthDistance} from './future-sky.mjs'
+import {distantPhase,distantGlobe,earthDistance} from './future-sky.mjs'
+import {seenUtc,daylightAt,earthSpin} from './future-date.mjs'
+import {planet} from './planets.mjs'
 import {distanceFromTrail,gradedApron} from './future-relief.mjs'
 import {screenedAlbedo} from './future-sun-grid.mjs'
 import {firedRoad} from './future-road.mjs'
@@ -169,14 +171,20 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  camera.up.set(0,0,1)
  const entry={x:plan.airlock.x-5,y:plan.airlock.y+1.65}
  if(!prime)yield
- const s=lunarSky(plan.utc),direction=V(s.x,s.y,s.z),sky=surfaceSky(stars.sky)
- const rotation=new T.Matrix3().set(...skyMatrix(Date.parse(plan.utc)/1000))
+ const utc=seenUtc(),own=utc!==plan.utc,day=daylightAt(utc),s=day.sky
+ const direction=V(...day.direction),sky=surfaceSky(stars.sky)
+ const rotation=new T.Matrix3()
+ if(own){
+  direction.lit=day.lit
+  const [a,b,c]=s.equator
+  rotation.set(a[0],b[0],c[0],a[1],b[1],c[1],a[2],b[2],c[2])
+ }else rotation.set(...skyMatrix(Date.parse(utc)/1000))
  const site={terrain:terrainState(),port:{x:0,y:0,tiles:0},sun:{...s,vis:1},cleared,trail:distanceFromTrail,rovers:[],heavy:[]}
  site.footings=[plan.hall,...plan.homes,...plan.greenhouses]
  site.underBoot=pressedByBoot(plan,walkingPath(plan))
  site.clodAlbedo=(x,y)=>Math.abs(x-gradedApron.x)<gradedApron.halfWidth&&
   Math.abs(y-gradedApron.y)<gradedApron.halfLength?screenedAlbedo:.12
- const sun=new T.DirectionalLight(0xfffbf5,SENSOR)
+ const sun=new T.DirectionalLight(0xfffbf5,SENSOR*(own?Math.max(day.lit,1e-6):1))
  scene.userData.visorShadow=sun.shadow
  const shine=new T.DirectionalLight(0x9fc2ff,SENSOR*.000119*s.earth)
  shine.position.set(...s.earthDir)
@@ -273,7 +281,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const skin=cover(plan.airlock,kit)
  lock.root.add(skin)
  const {earth}=ground
- distantPhase(earth,s,SENSOR)
+ if(own)distantGlobe(earth,s,SENSOR,earthSpin(rotation,utc),planet,day.lit<.05)
+ else distantPhase(earth,s,SENSOR)
  // Both the surveyed rock samples and their distant substitutes share
  // the film response of the fines around them on this excursion.
  const bankActive={value:false}
@@ -556,8 +565,9 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   const visible=!inside||Math.abs(eye.y-start.y+direction.y*path)<2.35*door&&eye.z-start.z+direction.z*path<4.54
   // One meter for the whole excursion. Sight of the solar disc
   // controls flare alone. The same sensitivity limit applies indoors.
-  camera.userData.maxFilmGain=512
-  scene.userData.solarSight=visible?1:0
+  // On a night of the visitor's choice the eye has had time to adapt.
+  camera.userData.maxFilmGain=day.lit<.05?4096:512
+  scene.userData.solarSight=visible?day.lit:0
   scene.userData.distant=eye.z-goal.z>32
   sky.update(camera,direction,false,scene.userData.solarSight)
  }
@@ -787,7 +797,22 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    if(holdFar)distantSun.shadow.autoUpdate=farAuto
   }
  }
- return {prepare,draw,screenPrograms,prepareLighting:fieldLight.prepare,
+ function dispose(){
+  channel?.close()
+  helmet.dispose?.()
+  const done=new Set()
+  const free=x=>{if(x?.dispose&&!done.has(x)){done.add(x);x.dispose()}}
+  scene.traverse(o=>{
+   free(o.geometry)
+   for(const m of [o.material].flat())if(m&&!done.has(m)){
+    for(const v of Object.values(m))if(v?.isTexture&&!v.userData?.shared)free(v)
+    free(m)
+   }
+   if(o.isLight)o.shadow?.map&&free(o.shadow.map)
+  })
+  scene.clear()
+ }
+ return {prepare,draw,screenPrograms,dispose,utc,scene,prepareLighting:fieldLight.prepare,
   display:tourDisplay(renderer.getContext()),
   preload:g=>{if(scanLevel(g))return Promise.all([scans.prepare(true),prepareRocks(renderer)])},
   ...(__QA__?{fieldLight,scene,camera,models,ground,faces,renderer,frameCount:()=>frames}:{})}

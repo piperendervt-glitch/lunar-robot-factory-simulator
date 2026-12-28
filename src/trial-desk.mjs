@@ -11,11 +11,14 @@ import {captions} from './trial-script.mjs'
 import {headsetPictures} from './vr-demo.mjs'
 import {walkOptions,walkGuide} from './vr-options.mjs'
 import {preset} from './graphics.mjs'
+import {setSeen,seenUtc} from './future-date.mjs'
+import {dateBoard,dateCard,describe,drawSky,presets,shiftDate,fields,iso} from './trial-date.mjs'
+import {feel} from './trial-touch.mjs'
 
 const smooth=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
 const guide=walkGuide({
- ja:['左トリガーを引いている間　速く歩く','右スティック 左右　30 度ずつ向きを変える','光る手すりを握る・右トリガー・A　車に乗る、降りる','A　（車から離れている時）日よけの上げ下ろし','B を 2 回　終わる','右スティックを押す　この案内を出す・消す'],
- en:['Hold left trigger: walk faster','Right stick, sideways: turn by 30 degrees','Grip the lit handrail, right trigger or A: board, get off','A, away from the car: sun visor','B twice: leave','Press the right stick: show or hide this']
+ ja:['左トリガーを引いている間　速く歩く','右スティック 左右　30 度ずつ向きを変える','光る手すりを握る・右トリガー・A　車に乗る、降りる','A　（車から離れている時）日よけの上げ下ろし','左 Y　眺める日（太陽、地球、星）を選ぶ','B を 2 回　終わる','右スティックを押す　案内を出す・消す'],
+ en:['Hold left trigger: walk faster','Right stick, sideways: turn by 30 degrees','Grip the lit handrail, right trigger or A: board, get off','A, away from the car: sun visor','Left Y: choose the day to see','B twice: leave','Press the right stick: show or hide this']
 })
 export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,volume=()=>.65}={}){
  let active=false,entered=false,pending=false,vr=false,first=false,error=''
@@ -24,7 +27,10 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  const sound=trialSound()
  const next=()=>new Promise(requestAnimationFrame)
 
+ // Day under choice, and the way through the dark to it.
+ let day=0,field=2,choosing=false,move=null,change=null,board,stickHeld=0
  function card(){
+  if(entered)return dateCard({D,button,ja:japanese()},day)
   return [D('VR trial · a day at the base 13 years on','VR 体験版：約 13 年後の基地を歩く'),'<div class="vrCard"><p>'+
    D('You begin in the airlock. The air is let out, the doors open, and the Moon is yours to walk. Your driver waits. Take the lit handrail to board. After the ride, board once more for a guided tour of the base.',
     '減圧室から始まります。空気が抜けて扉が開いたら、自由に歩けます。車は待っています。光る手すりを握ると乗れます。到着後にもう一度乗ると、案内付きで基地を一周します。')+'</p>'+
@@ -32,27 +38,30 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    button('trial:flat',D('Walk on this screen','この画面で歩く'),'',!stage.excursion)+'</div>'+
    '<small id="trialPreparing" role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small>'+
    walkOptions({D,button})+
-   '<small>'+D('Headset: left stick walks, right stick turns, left trigger walks faster. Screen: WASD, Shift to walk faster, drag to look, E to board and get off, Esc to leave. Your saved mission is not touched.',
-    'ヘッドセット：左スティックで歩く、右スティックで向きを変える、左トリガーで速く歩く。画面：WASD で歩く、Shift で速く、ドラッグで見回す、E で乗り降り、Esc で終了。いままでの記録には触れません。')+'</small></div>']
+   '<small>'+D('Headset: left stick walks, right stick turns, left trigger walks faster. Screen: WASD, Shift to walk faster, drag to look, E to board and get off, T to choose the day, Esc to leave. Your saved mission is not touched.',
+    'ヘッドセット：左スティックで歩く、右スティックで向きを変える、左トリガーで速く歩く。画面：WASD で歩く、Shift で速く、ドラッグで見回す、E で乗り降り、T で日付、Esc で終了。いままでの記録には触れません。')+'</small></div>']
  }
  function reset(){
   ground??=trialGround()
   movers=trialMovers(()=>trial.frame)
   walk=moonWalk({...ground,movers})
   trial=trialState({free:(x,y,z)=>walk.free(x,y,z)})
-  leaving=time=0;first=false
+  leaving=time=0;first=choosing=false;change=null
   u={frame:trial.frame,graphics:smooth(),renderScale:100,alt:-.04,az:-Math.PI/2,walker:walk,grips:false,
    helmet:{ja:japanese(),stable:true,step:false,stereo:false,lines:guide,action}}
   walk.put(u,{x:plan.airlock.x-5,y:plan.airlock.y+1.65,z:plan.airlock.z})
  }
  function stop(){
-  active=entered=pending=vr=false
+  active=entered=pending=vr=choosing=false
+  change?.job?.return();change=null
+  if(board)board.mesh.visible=false
   view?.display?.clear()
   warm?.return();warm=null
   drag=null;keys={}
   for(const o of [note,caption])o?.remove()
   note=caption=null;noteText=''
   sound.stop();breath?.close()
+  document.body.classList.remove('visiting')
   hud.hidden=false
   const title=document.getElementById('home')
   if(title)title.inert=false
@@ -77,12 +86,13 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    if(stage.excursion)warm=prepare()
    return
   }
-  if(entered||pending)return
+  if(entered)return dayAction(k)
+  if(pending)return
   pending=true
   try{
    vr=k==='vr'
    sound.start(volume())
-   if(vr)await stage.startXR()
+   if(vr){await stage.startXR();feel(stage.session)}
    else{
     // Its own programs for the settings of this screen.
     const g=settings()
@@ -103,12 +113,109 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    if(!active)return
    view=stage.excursion()
    entered=true
+   document.body.classList.add('visiting')
+   if(!vr)u.helmet.lowered=1
+   if(!vr)u.helmet.lowered=1
    dialog('');hud.hidden=true
    breath?.set('auto')
+   sound.say('lock-start',japanese()?'ja':'en')
   }catch(e){
    error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
    console.warn(e);entered=vr=false;hud.hidden=false;sound.stop();dialog('trial')
   }finally{pending=false}
+ }
+ // Another day. The scene is made again for its Sun, in the dark.
+ function* renew(){
+  let next
+  while(!(next=stage.excursion(true,u.graphics,true)))yield
+  let loaded=!next.preload
+  Promise.resolve(next.preload?.(u.graphics)).then(()=>{loaded=true})
+  while(!loaded)yield
+  if(next.prepareLighting)yield* next.prepareLighting()
+  yield* next.prepare(u,vr?undefined:u.graphics,()=>{})
+  view=next
+  stage.retire()
+ }
+ function openDay(){
+  if(change||trial.busy||warm)return
+  day=Date.parse(seenUtc());field=2;choosing=true;keys={}
+  if(vr){board=null;return}
+  drag=null;hud.hidden=false;dialog('trial');sketch()
+ }
+ function closeDay(){
+  choosing=false
+  if(board)board.mesh.visible=false
+  if(!vr){dialog('');hud.hidden=true}
+ }
+ function goDay(){
+  closeDay()
+  if(iso(day)===seenUtc())return
+  change={t:0,job:null}
+ }
+ function sketch(){
+  const c=document.getElementById('trialSky')
+  if(!c)return
+  const q=describe(iso(day),japanese())
+  drawSky(c.getContext('2d'),0,0,c.width,c.height,q)
+  document.getElementById('trialSkyText').innerHTML=q.lines.join('<br>')
+  document.getElementById('trialDate').value=iso(day).slice(0,16)
+  const d=new Date(day)
+  document.getElementById('trialDay').value=Math.floor((day-Date.UTC(d.getUTCFullYear(),0,1))/864e5)
+  document.getElementById('trialHour').value=d.getUTCHours()
+ }
+ function dayAction(k){
+  if(!choosing)return
+  if(k==='date-go')goDay()
+  else if(k==='date-close')closeDay()
+  else if(k.startsWith('day-')){day=Date.parse(presets.find(p=>p[0]===k.slice(4))[1]);sketch()}
+ }
+ document.addEventListener('input',e=>{
+  if(!choosing||vr)return
+  const {id,value}=e.target
+  if(id==='trialDate'){const t=Date.parse(value+':00Z');if(t>=Date.UTC(2020,0,1)&&t<Date.UTC(2100,0,1))day=t;else return}
+  else if(id==='trialDay')day=Date.UTC(new Date(day).getUTCFullYear(),0,1)+864e5*value+day%864e5
+  else if(id==='trialHour')day=day-day%864e5+36e5*value
+  else return
+  sketch()
+ })
+ // The board hangs a little below the eyes, where the wearer looked when
+ // it was opened. The left stick edits it and does not walk meanwhile.
+ function dayBoard(dt){
+  if(!choosing||!vr)return
+  const s=u.helmet.tracking,x=s?.left?.axes.at(-2)||0,y=s?.left?.axes.at(-1)||0
+  if(Math.max(Math.abs(x),Math.abs(y))<.5)stickHeld=0
+  else{
+   const first=!stickHeld
+   stickHeld+=dt
+   if(first||stickHeld>.45){
+    if(!first)stickHeld-=.09
+    if(Math.abs(x)>Math.abs(y)){if(first)field=(field+Math.sign(x)+4)%4}
+    else day=shiftDate(day,fields[field],-Math.sign(y))
+   }
+  }
+  board??=dateBoard()
+  const {mesh}=board
+  if(mesh.parent!==view.scene||!mesh.visible){
+   view.scene.add(mesh)
+   const eye=u.frame.eye||u.frame.rear,a=u.az+(u.helmet.yaw||0)
+   mesh.position.set(eye[0]-1.15*Math.sin(a),eye[1]+1.15*Math.cos(a),eye[2]-.16)
+   mesh.rotation.set(Math.PI/2,0,a,'ZXY')
+   mesh.visible=true
+  }
+  board.paint(day,field,japanese())
+ }
+ function changing(dt){
+  change.t+=dt
+  if(change.t<.4)return Math.min(1,change.t/.36)
+  if(!change.job){setSeen(iso(day));change.job=renew()}
+  if(!change.done){
+   const until=performance.now()+(vr?6:24)
+   do if(change.job.next().done){change.done=true;change.t=.4;break}while(performance.now()<until)
+   return 1
+  }
+  const f=1-(change.t-.4)/.8
+  if(f<=0){change=null;return 0}
+  return f
  }
  // One notice for both: on the visor in VR, at the foot of the screen.
  function say(text,seconds=0){
@@ -143,6 +250,17 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  }
  function action(k){
   if(!entered)return
+  if(change)return
+  if(k==='sample'){choosing?closeDay():openDay();return}
+  if(choosing){
+   if(k==='visor')goDay()
+   if(k==='return')closeDay()
+   if(k==='rise'){
+    const i=presets.findIndex(p=>Date.parse(p[1])===day)
+    day=Date.parse(presets[(i+1)%presets.length][1])
+   }
+   return
+  }
   if(k==='inspect'){use();return}
   if(k==='visor'){if(!use())u.helmet.visor=walk.e.visor=!walk.e.visor;return}
   if(k==='part'||k==='patch'){
@@ -189,6 +307,15 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   dt=Math.min(dt,.25)
   if(!u.manual&&warm){if(warm.next().done)warm=null}
   if(!warm)trial.open()
+  if(change){
+   // The base stands still while its day is changed.
+   if(vr&&frame)walk.sample(u,frame,stage.xrSpace,now)
+   const f=changing(dt)
+   u.frame.fade=f
+   say(f>=1?D('Changing the day…','日付を変えています…'):'')
+   if(!vr||view)draw(0)
+   return
+  }
   advance(dt,frame,now)
   draw(dt)
  }
@@ -213,14 +340,16 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   }else{
    u.hands=null
    const fast=!!(keys.ShiftLeft||keys.ShiftRight||v.tracking?.left?.buttons[0]?.pressed)
-   if(trial.busy)keys={}
+   if(trial.busy||choosing)keys={}
+   if(choosing&&v.across!==undefined)v.across=v.forward=0
    walk.play(u,dt,{xr:vr,keys:input(),fast})
    if(vr)hands()
   }
   u.grips=trial.stage==='foot'&&!trial.busy&&!f.moving
   if(breath)v.breath=breath.tick(dt,{eva:walk.e,volume:volume()})
-  say(prompt())
-  sound.update({dt,frame:f,stage:trial.stage,volume:volume(),indoors:Math.abs(walk.e.x-plan.airlock.x)<10&&Math.abs(walk.e.y-plan.airlock.y)<4&&trial.stage!=='seat'||f.car.s<8,walk:walk.e})
+  dayBoard(dt)
+  say(choosing?'':prompt())
+  sound.update({dt,frame:f,stage:trial.stage,volume:volume(),room:'lock',pressure:f.pressure})
   const line=sound.line
   subtitle(line?captions[line][japanese()?1:0]:'')
  }
@@ -237,6 +366,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    u.alt=-.05
    if(e.leg===1)sound.say('tour-start',japanese()?'ja':'en')
   }
+  if(e.type==='out')sound.say('lock-open',japanese()?'ja':'en')
   if(e.type==='stand'){walk.put(u,e);u.alt=-.05}
   if(e.type==='arrive')sound.say(['ride-end','tour-pad-end','tour-stop-end'][e.leg],japanese()?'ja':'en')
  }
@@ -245,17 +375,19 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  }
  function look(dx,dy){u.az-=dx;u.alt=Math.max(-1.51,Math.min(1.51,u.alt-dy))}
  function key(e){
-  if(e.code==='Escape'){e.preventDefault();exit();return}
+  if(e.code==='Escape'){e.preventDefault();choosing?closeDay():exit();return}
+  if(choosing)return
   if(!entered||vr)return
   if(/^(Key[WASD]|Arrow|Shift)/.test(e.code))keys[e.code]=true
   else if((e.code==='KeyE'||e.code==='Space'||e.code==='Enter')&&!e.repeat)use()
+  else if(e.code==='KeyT'&&!e.repeat)openDay()
   else if(e.code==='KeyV'&&!e.repeat)u.helmet.visor=walk.e.visor=!walk.e.visor
   else return
   e.preventDefault()
  }
  window.addEventListener('keyup',e=>{delete keys[e.code]})
  window.addEventListener('blur',()=>{keys={}})
- window.addEventListener('pointerdown',e=>{if(entered&&!vr)drag={x:e.clientX,y:e.clientY,id:e.pointerId}})
+ window.addEventListener('pointerdown',e=>{if(entered&&!vr&&!choosing)drag={x:e.clientX,y:e.clientY,id:e.pointerId}})
  window.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId)return
   look(.004*(e.clientX-drag.x),.004*(e.clientY-drag.y));drag.x=e.clientX;drag.y=e.clientY

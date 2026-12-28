@@ -15,10 +15,10 @@ const sphere=s=>[s.center.x,s.center.y,s.center.z,s.radius]
 export function surveyWorker(worker){
  const {mesh,xy}=terrainMesh(true),land=new Mesh(mesh)
  const survey=terrainSurvey(mesh,xy,futureGround),hills=distantRelief(land,futureGround)
- worker.onmessage=({data:{x,y,beds,rooms,spare}})=>{
+ worker.onmessage=({data:{x,y,beds,utc,rooms,spare}})=>{
   if(beds){
    const strip=opticalBeds()
-   strip.hills=highlandAtlas(lunarSky(plan.utc),futureGround)
+   strip.hills=highlandAtlas(lunarSky(utc||plan.utc),futureGround)
    worker.postMessage({beds:strip},[strip.data.buffer,strip.cover.buffer,strip.hills.buffer])
    return
   }

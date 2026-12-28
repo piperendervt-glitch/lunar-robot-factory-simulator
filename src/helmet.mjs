@@ -145,12 +145,12 @@ function wrist(scene){
  const print=(x,y,text,n=34,color='#b3cdcf')=>{
   ctx.font='bold '+n+'px Consolas,monospace';ctx.fillStyle=color;ctx.fillText(text,x,y)
  }
- return (w,eye,u,q,xr,body)=>{
+ return (w,eye,u,q,xr,body,dt=0)=>{
   box.visible=!!q&&!u.helmet.debug?.aiming
   tool.visible=!!q&&usingTool(w.crew.eva)
   warning.visible=false
   if(!q)return
-  const e=w.crew.eva,s=e.suit,v=u.helmet
+  const e=w.crew.eva,s=e.suit,v=u.helmet,endless=e.unlimited&&!w.status
   const assignment=tapes[(e.person-1)%tapes.length]
   if(e.person!==person){
    person=e.person
@@ -178,7 +178,9 @@ function wrist(scene){
     warning.translateZ(-.82);warning.translateY(-.32)
    }
   }else{
-   const offset=new T.Vector3(-.055,.51,-.234).applyAxisAngle(up,a)
+   // On a flat screen the forearm hangs until the wearer looks down.
+   if(v.lowered!==undefined){v.lowered+=((u.alt<-.24?0:1)-v.lowered)*(1-Math.exp(-dt/.12));box.visible&&=v.lowered<.98}
+   const offset=new T.Vector3(-.055,.51,-.234-.5*(v.lowered||0)).applyAxisAngle(up,a)
    box.position.copy(eye).add(offset)
    box.rotation.set(Math.PI/2-.45,0,a+.045,'ZXY')
    box.scale.setScalar(scale)
@@ -195,12 +197,12 @@ function wrist(scene){
   print(567,38,(w.radio&&!w.radio.mbps?'LOS':delay.toFixed(2)+'s')+' / 0s',31)
   for(const [i,k,title,unit] of [[0,'oxygen','O₂','kg'],[1,'kwh','BAT','kWh'],[2,'water','H₂O','kg']]){
    const x=19+276*i,f=s[k]/SUIT[k],color=f<.2?'#ffac57':'#6ae7cb'
-   print(x,100,title,38);print(x+104,100,e.unlimited?'∞':Math.floor(f*100)+'%',47,color)
+   print(x,100,title,38);print(x+104,100,endless?'∞':Math.floor(f*100)+'%',47,color)
    ctx.fillStyle='#233943';ctx.fillRect(x,117,234,15);ctx.fillStyle=color;ctx.fillRect(x,117,f*234,15)
-   print(x,181,e.unlimited?'∞':s[k].toFixed(2)+' '+unit,36,'#edf3ec')
+   print(x,181,endless?'∞':s[k].toFixed(2)+' '+unit,36,'#edf3ec')
   }
-  print(18,240,'LEFT '+(e.unlimited?'∞':hhmm(q.remaining)),41,q.remaining-q.back<600?'#ffc374':'#6ae7cb')
-  print(435,240,'HOME '+(e.unlimited?'∞':hhmm(q.back)),41,'#edf3ec')
+  print(18,240,'LEFT '+(endless?'∞':hhmm(q.remaining)),41,q.remaining-q.back<600?'#ffc374':'#6ae7cb')
+  print(435,240,'HOME '+(endless?'∞':hhmm(q.back)),41,'#edf3ec')
   print(18,312,Math.round(q.grip)+' N',36)
   print(234,312,(e.visor?'VISOR':'CLEAR'),34,'#ffc374')
   const home=q.entrance
@@ -275,7 +277,7 @@ export function helmetView(scene,renderer){
   return body
  }
  function position(w,u){
-  const v=u.helmet,e=w.crew.eva,q=evaStatus(w)
+  const v=u.helmet,e=w.crew.eva,q=w.status?.()??evaStatus(w)
   if(v.debug?.replay)return new T.Vector3().fromArray(v.debug.replay)
   if(xr.isPresenting&&v.tracking&&v.gait){
    const eye=walkEye(v,q)
@@ -291,7 +293,7 @@ export function helmetView(scene,renderer){
  function update(w,u,cam,dt=0,light){
   if(u.helmet)hud??=wrist(scene)
   // Seated in a vehicle the arms belong to the seated body.
-  hud?.(w,cam.position,u,u.helmet&&w.crew.eva.phase!=='seat'?evaStatus(w):null,xr.isPresenting,body)
+  hud?.(w,cam.position,u,u.helmet&&w.crew.eva.phase!=='seat'?w.status?.()??evaStatus(w):null,xr.isPresenting,body,dt)
   if(u.helmet?.guide)board??=guideBoard(scene)
   board?.(cam.position,u,xr.isPresenting)
   if(!u.helmet){stepped=null;air?.hide();return}

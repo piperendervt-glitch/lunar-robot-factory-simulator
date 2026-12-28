@@ -174,6 +174,8 @@ export function sunGrid(ground,sun,plan){
  for(let j=0,k=0;j<height;j++)for(let i=0;i<width;i++,k+=4)data[k]=ground(x0+i*step,y0+j*step)
  pools(data,plan.lamps)
  daylight(data,sun)
+ // The Sun of a visitor's date may stand behind far hills.
+ if(sun.lit!==undefined&&sun.lit<1)for(let k=1;k<data.length;k+=4)data[k]*=sun.lit
  servicePools(plan,x0,y0,width,height,step,(i,power)=>{
   data[4*i+2]+=power*5000/160/136000*albedo
  })
