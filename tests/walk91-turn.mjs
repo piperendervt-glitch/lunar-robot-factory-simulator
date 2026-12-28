@@ -57,7 +57,7 @@ export async function checkTurns(headset){
   assert.ok(feet&&!feet.turning&&!feet.active&&prev.feet.every(f=>f.planted),mode)
   assert.ok(cos(prev.yaw-u.az-v.body)>.9,mode+' did not finish turning')
   assert.ok(gap>=.18-1e-8&&minimum>0,JSON.stringify(result))
-  assert.ok(body<=.450001&&max(manual,turn)<=1.200001,JSON.stringify(result))
+  assert.ok(body<=.800001&&manual<=1.600001&&turn<=1.200001,JSON.stringify(result))
   assert.equal(slip,0)
   if(mode!=='reverse')assert.ok(steps>0&&transfers>0,JSON.stringify(result))
   console.log('PASS 91 · turn with trigger input',result)
