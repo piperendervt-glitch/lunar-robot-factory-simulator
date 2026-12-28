@@ -5,7 +5,7 @@ import {debugKeyboard} from './debug-keyboard.mjs'
 import {pickTarget,pickSky,debugPlot} from './debug-target.mjs'
 import {warpView} from './debug-warp-view.mjs'
 import {walkGuide} from './vr-options.mjs'
-import {canStartAim} from './vr-buttons.mjs'
+import {canStartAim,debugTrigger} from './vr-buttons.mjs'
 
 export const debugGuide=walkGuide({
  ja:['左の引き金で狙い、離してワープ','左スティックで向き　右の引き金か X で中止','右の引き金でタグ　板は左右の引き金で操作','左 X でタグ一覧・場所へワープ','右 A で日よけ　右 B で速さ 1 倍・3 倍'],
@@ -100,7 +100,7 @@ export function debugView(actions){
    const down=!!h.pad?.buttons[0]?.pressed
    h.line.visible=!!rayPose
    h.grip.visible=!!gripPose
-   h.pressed=down&&!h.down&&(board.visible||warp.active||canStartAim(v))
+   h.pressed=down&&!h.down&&debugTrigger(h.pad,board.visible)&&(board.visible||warp.active||canStartAim(v))
    h.down=down
    if(gripPose)transform.fromArray(gripPose).premultiply(rig).decompose(h.grip.position,h.grip.quaternion,h.grip.scale)
    if(!rayPose){h.range=null;continue}

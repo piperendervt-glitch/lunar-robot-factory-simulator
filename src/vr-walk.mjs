@@ -1,11 +1,12 @@
 // XR input before the game tick, room translation after it. Only the
 // command adapter writes to the simulation, never the camera.
 import {yaw,stick} from './xr-controls.mjs'
-import {padDown} from './vr-buttons.mjs'
-import {vrOptions,cycleWalk} from './vr-options.mjs'
+import {padDown,feetTrigger} from './vr-buttons.mjs'
+import {feetStep,feetVelocity} from './vr-feet.mjs'
+import {vrOptions,cycleWalk,stickMetresPerSecond} from './vr-options.mjs'
 import {anchor,gaitStep,placeHead,shiftRoom,transport,horizontal,followFoot,paceSample,LEAN} from './vr-gait.mjs'
 import {floorRoom,squareRoom,wrap} from './vr-room.mjs'
-import {supportBelow} from './eva-walk.mjs'
+import {supportBelow,stepSite} from './eva-walk.mjs'
 import {buildingBlocked} from './building-space.mjs'
 
 function start(v,frame,local,head,u){
@@ -53,29 +54,99 @@ function grip(frame,p,space){
  const pose=p?.gripSpace&&frame.getPose(p.gripSpace,space)
  return pose&&!pose.emulatedPosition?pose.transform:null
 }
-function vibrate(pad){
- try{pad?.hapticActuators?.[0]?.pulse(.13,28)?.catch(()=>{})}catch{}
+function vibrate(pad,weak=false){
+ try{pad?.hapticActuators?.[0]?.pulse(weak?.07:.13,weak?18:28)?.catch(()=>{})}catch{}
 }
 function rebase(s,v,e,head,az){
  s.anchor=v.anchor
+ if(s.manual)s.footTriggers={left:false,right:false}
+ s.feet=s.manual=s.lastPose=s.releasing=null;s.stepping=false
  s.input={};s.last=s.tail=s.step=s.route=null;s.following=false;s.metres=0
  s.dim=0
  s.height=height(e)
  anchor(s,head,{x:e.x,y:e.y,z:e.z+s.height},az)
  s.ground=e.z
 }
+
+function sampleFeet(s,v,w,e,g,az){
+ const enabled=vrOptions.mode==='feet'
+ s.feetTap=null
+ if(s.releasing)for(const [name,lock] of Object.entries(s.releasing)){
+  const t=Math.min(1,(s.time-lock.release)/.25)
+  lock.weight=1-t*t*(3-2*t)
+  if(t===1)delete s.releasing[name]
+ }
+ if(!enabled&&!s.manual)return
+ const hand=side=>{
+  const grip=s.grips[side],pressed=enabled&&feetTrigger(v,side,s[side])
+  if(!grip){
+   if(pressed)s.footTriggers[side]=false
+   return null
+  }
+  const {x,y,z}=grip.position
+  return {x,y,z,yaw:grip.orientation?yaw(grip.orientation):0,pressed}
+ }
+ const left=hand('left'),right=hand('right')
+ const walking=s.across||s.forward||s.following||Math.hypot(s.eye.x-e.x,s.eye.y-e.y)>=.12
+ const automatic=walking||e.auto||e.ladder||e.fallen||e.drop!=null
+ const blocked=!enabled||s.blocked||!!automatic||g.reset&&!!s.manual
+ if(enabled&&blocked)for(const side of ['left','right']){
+  if(s.footTriggers[side])s.footTriggers[side]=false
+ }
+ if(automatic||!s.manual&&(s.stepping||blocked)){
+  // The automatic gait takes its first swing from the last drawn soles.
+  if(s.feet){
+   s.releasing=s.feet.locks
+   for(const lock of Object.values(s.releasing))lock.release??=s.time
+  }
+  s.manual=s.feet=null
+  return
+ }
+ const initial=s.lastPose?.feet
+ const state=s.manual??={}
+ // A change of hands must not rotate the pelvis over planted soles.
+ // Finish each pair of automatic steps before accepting another push.
+ // Keep sampling triggers throughout, including a turn back mid-pair.
+ const replant=s.feet?.turning&&!s.stepping
+ const heading=replant?s.lastPose.yaw:state.heading??(az+v.body)
+ const turn=Math.abs(wrap(heading-az-v.body))>Math.PI/8
+ const underway=s.feet?.turning&&s.stepping
+ const turning=underway||turn&&s.feet&&!s.feet.active&&!blocked&&
+  Math.hypot(e.x-s.feet.target.x,e.y-s.feet.target.y)<.005
+ const feet=s.feet=feetStep(state,{time:s.time,body:e,az,yaw:heading,
+  left,right,initial,replant,wait:turn||underway,gain:vrOptions.feetGain,blocked,
+  ground:(x,y)=>supportBelow(w,{x,y,z:e.z}),
+  canPlant:(x,y)=>{
+   const site=stepSite(w,e,x,y)
+   return !!site&&!site.ladder&&!site.machine
+  }})
+ feet.turning=!!turning
+ if(blocked&&!feet.active&&!Object.keys(feet.locks).length){
+  s.manual=s.feet=null
+  return
+ }
+ s.feetTap=feet.tap
+ g.landing=feet.landing
+ if(vrOptions.haptics&&feet.limit)vibrate(s[feet.limit],true)
+}
 const profile=typeof __QA__!=='undefined'&&__QA__
 export function sampleWalk(u,w,frame,local,now){
  const started=profile&&performance.now()
  const v=u.helmet,e=w.crew.eva,time=now/1000
  const viewer=frame?.getViewerPose(local),pose=viewer?.transform
- if(!pose){v.gait=null;return}
+ if(!pose){
+  v.gait=null
+  if(v.tracking){v.tracking.reset=true;v.tracking.feetTap=null}
+  return
+ }
  const head={x:pose.position.x,y:pose.position.y,z:pose.position.z,yaw:yaw(pose.orientation)}
  if(v.session!==frame.session||!v.tracking)start(v,frame,local,head,u)
  const s=v.tracking
  v.yaw=head.yaw
  v.debug?.align(v,pose)
- if(s.anchor!==v.anchor)rebase(s,v,e,head,u.az)
+ if(s.anchor!==v.anchor||s.manual&&(s.source!==w.terrain?.pressure||s.distance>e.distance||s.t>w.t))
+  rebase(s,v,e,head,u.az)
+ s.source=w.terrain?.pressure;s.distance=e.distance
  // Share this frame's native pose and controls with the two eye passes.
  // Leave the stick command on its original sampling schedule.
  let l,r
@@ -112,14 +183,27 @@ export function sampleWalk(u,w,frame,local,now){
   s.bearing??=u.az+g.turn.heading
   v.guide=null
  }else s.bearing=null
- if(g.landing&&haptics&&!e.move.blocked)vibrate(g.landing==='left'?left:right)
  s.speed=g.armSpeed
  s.metres=g.armSpeed?Math.min(.5,s.metres+g.distance):0
  s.from={x:e.x,y:e.y,z:e.z,auto:!!e.auto}
  s.t=w.t;s.follow=e.move.kind==='walk'
  if(g.freeze||blocked||mode==='stick')s.following=false
  s.blocked=blocked
+ sampleFeet(s,v,w,e,g,u.az)
+ if(g.landing&&haptics&&!e.move.blocked)vibrate(g.landing==='left'?left:right)
  if(profile)s.cpu=performance.now()-started
+}
+
+// Preserve the original arithmetic and move payload at 1× and whenever
+// steering with keys. A pace normalizes its direction, losing the tilt.
+export function directionOrder(angle,keyX,keyY,pad){
+ const x=keyX+(pad?.across||0),y=keyY+(pad?.forward||0)
+ if(!x&&!y)return
+ const tilt=Math.hypot(x,y),norm=Math.max(1,tilt)
+ const a=Math.cos(angle)/norm,b=Math.sin(angle)/norm
+ const dir={x:x*a-y*b,y:x*b+y*a}
+ if(keyX||keyY||vrOptions.stickSpeed===1)return ['move',dir]
+ return ['pace',{...dir,speed:stickMetresPerSecond()*Math.min(1,tilt)}]
 }
 
 export function walkOrder(v,e,az,ticks=1,fraction=0){
@@ -129,8 +213,17 @@ export function walkOrder(v,e,az,ticks=1,fraction=0){
   s.following=false
   return ['pace',{...horizontal(az+g.yaw,0,1),speed:paceSample(s,ticks,fraction)}]
  }
- const target=followFoot(s,e,g)
+ // At 2× with developer 3× a tick can carry the suit 18 cm. The part
+ // still awaiting display isn't a physical step back when releasing.
+ const target=followFoot(s,e,g,v.stickWalking&&e.move?.kind==='pace'?s.tail:null)
  if(target)return ['walk',target]
+ if(vrOptions.mode==='feet'&&s.feet&&!e.ladder){
+  const {x,y}=feetVelocity(s.manual,e,s.feet.target,ticks/30)
+  // A debug pace is applied three times at ×3. The foot controller
+  // always requests the same physical travel, including in that mode.
+  const speed=Math.hypot(x,y)/(e.unlimited&&e.speed===3?3:1)
+  if(speed>1e-8)return ['pace',{x,y,speed}]
+ }
 }
 // A thin partition can be closer than the lean limit. Sweep a small
 // binocular envelope from the body, leaving room for both eyes.

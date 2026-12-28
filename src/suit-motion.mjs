@@ -11,16 +11,32 @@ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 const toolActions=['inspect','calibrate','replace']
 export const usingTool=e=>toolActions.includes(e.task?.action)
 
-export function handTargets(s,eye,az){
+export function handTargets(s,eye,az,pose){
  const hands={left:null,right:null}
  if(!s?.grips)return hands
  // Same local reference space and same cyclopean origin as helmet.draw.
  const p=s.viewer.transform.position,c=Math.cos(az),d=Math.sin(az)
  for(const side of ['left','right']){
   const g=s.grips[side]?.position
-  if(!g)continue
-  const x=g.x-p.x,f=p.z-g.z
-  hands[side]=new T.Vector3(eye.x+c*x-d*f,eye.y+d*x+c*f,eye.z+g.y-p.y)
+  const at=g=>new T.Vector3(eye.x+c*(g.x-p.x)-d*(p.z-g.z),eye.y+d*(g.x-p.x)+c*(p.z-g.z),eye.z+g.y-p.y)
+  const actual=g&&at(g),lock=s.feet?.locks[side]??s.releasing?.[side]
+  if(!lock||!pose){hands[side]=actual||null;continue}
+  // Store the displayed target relative to the moving jacket, so that
+  // lowering the hips, leaning the head or turning cannot pump the arm.
+  const a=Math.cos(pose.yaw),b=Math.sin(pose.yaw),r=pose.sway||0
+  const origin=new T.Vector3(pose.x+a*r,pose.y+b*r,pose.z+pose.hip)
+  const held=l=>{
+   if(!l.relative){
+    const q=at(l.hand)
+    if(l.previous)q.lerp(held(l.previous),l.previous.weight)
+    q.sub(origin)
+    l.relative={x:a*q.x+b*q.y,y:a*q.y-b*q.x,z:q.z}
+    delete l.previous
+   }
+   const {x,y,z}=l.relative
+   return new T.Vector3(a*x-b*y,b*x+a*y,z).add(origin)
+  }
+  hands[side]=actual?actual.lerp(held(lock),lock.weight):held(lock)
  }
  return hands
 }
@@ -68,7 +84,15 @@ export function suitMotion(){
   const ground=(x,y)=>supportBelow(w,{x,y,z:p.z})
   time+=dt
   const pose=suitGait(state,{...p,time,yaw,fallen,ladder,ground,reset,triple:e.speed===3,
+   manual:g&&s.feet,parallel:s?.input?.mode==='feet',
    gait:g?.armSpeed&&e.move.kind==='pace'?g:null},suitFit)
+  if(s){
+   s.lastPose=pose;s.stepping=!!(state.moving||state.stopping)
+   // Follow the displayed boots, including partial ticks. A speed change
+   // can change the height of the arc midway through a step.
+   const lift=v.stickWalking?pose.lift:0,prior=s.stickLift||0
+   s.stickLift=reset?0:prior+T.MathUtils.clamp(lift-prior,-.5*dt,.5*dt)
+  }
   remember(e,ladder||fallen||e.drop!=null?[]:pose.landings)
   prev={x,y,z,person,tick,distance,fallen,replay:v?.debug?.replay}
   return {pose,firstPerson:!!v,hidden:!!v?.debug?.replay,tool:usingTool(e),

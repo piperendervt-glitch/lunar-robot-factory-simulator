@@ -38,7 +38,7 @@ class Context{
   return node
  }
  createBufferSource(){
-  const node={loop:false,connect:to=>(node.to=to),start(){node.started=true},stop(time){node.stopped=time}}
+  const node={loop:false,connect:to=>(node.to=to),start(...args){node.started=true;node.args=args},stop(time){node.stopped=time}}
   sources.push(node)
   return node
  }
@@ -129,6 +129,28 @@ try{
  await settle()
  broken.update('flight',null,false,false,{phase:'cutoff',thrust:false})
  assert.equal(sources.length,before[1])
+ // A boot plays only the initial contact, once per landing. The same
+ // decoded recording is used on later steps, respecting pause and mute.
+ const steps=mixer({effects:.5},{touchdown:files.touchdown})
+ steps.footstep()
+ steps.start()
+ steps.hold(true);steps.footstep()
+ steps.hold(false);steps.volume('effects',0);steps.footstep()
+ await settle()
+ assert.equal(named('thud').length,0)
+ steps.volume('effects',.5)
+ for(let i=1;i<=2;i++){
+  steps.footstep()
+  await settle()
+  assert.equal(named('thud').length,i)
+  const s=named('thud').at(-1)
+  assert.deepEqual(s.args,[10,0,.23])
+  assert.equal(s.loop,false)
+  assert.deepEqual(s.to.gain.last,{value:0,time:10.055,constant:.036})
+  s.onended()
+  assert.equal(s.to.to,null)
+ }
+ assert.deepEqual(contexts.at(-1).decoded,['thud'])
 }finally{
  for(const [k,v] of Object.entries(prior))if(v)globalThis[k]=v;else delete globalThis[k]
 }
