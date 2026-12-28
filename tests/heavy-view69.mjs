@@ -72,8 +72,9 @@ for(const kind of ['crane','carrier','paver']){
 }
 {
  // Nothing of the camera head stands in its own picture.
- const {position:p}=geometry(()=>head(2)).attributes
- for(let i=0;i<p.count;i++)if(p.getX(i)>.12)assert.ok(Math.abs(p.getZ(i))>.1&&p.getX(i)<.14,'head '+[p.getX(i),p.getY(i),p.getZ(i)])
+ const p=geometry(()=>head(2))
+ assert.ok(p.length>6000)
+ for(let i=0;i<p.length;i+=6)if(p[i]>.12)assert.ok(p[i+2]>.1&&p[i]<.14,'head '+p.slice(i,i+3))
 }
 {
  // Every square metre that was fired is drawn once.
