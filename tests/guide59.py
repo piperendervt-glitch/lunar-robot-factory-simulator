@@ -114,7 +114,7 @@ with sync_playwright() as sw:
     assert T('物の流れ', 'how material flows') in text(), text()
     shot('window')
     click('ask:close'); cmd('close')
-    cmd('settings'); assert not page.locator('#call').is_visible()
+    cmd('settingsMore:play'); assert not page.locator('#call').is_visible()
     label = lambda: page.locator('#modal [data-key="guideMode"]').inner_text()
     assert T('迷っている時だけ', 'Only when I seem lost') in label()
     page.locator('#modal [data-key="guideMode"]').click()

@@ -73,7 +73,7 @@ with sync_playwright() as sw:
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.add_init_script(monitor)
     page.goto(Path('play/LunarRobotFactorySimulator.html').resolve().as_uri())
-    for k in ['planFlight','level:standard','launch','skip']:
+    for k in ['homePage:more','planFlight','level:standard','launch','skip']:
         click(k)
     click('machine:hopper')
     for k in ['1','e','Space']:

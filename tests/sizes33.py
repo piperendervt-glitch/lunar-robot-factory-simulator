@@ -34,7 +34,7 @@ STATE = """() => ({
 INSPECT = """scene => {
  const issues=[],band=[],bounds={}
  const names={
-   title:['#home h1','#home p','[data-key=liftoff]','[data-key=planFlight]','#home .gear'],
+   title:['#home h1','#home p','[data-key=liftoff]','[data-key="homePage:more"]','#home .gear'],
    plan:['#planner h1','#presets button','.planControls button','#planCost>div:nth-child(5)','#planCost>div:last-child','#checkout button'],
    hud:['#stats','#stats button','#clock','#clock button','#tools button','#lesson',
         '#lesson button','#tabs button','#action button'],
@@ -293,6 +293,7 @@ def check_mode(browser, mode, report, args):
                 write_report()
 
     frames('title')
+    click(page, 'homePage:more')
     click(page, 'planFlight')
     page.locator('#planBody').wait_for()
     frames('plan')

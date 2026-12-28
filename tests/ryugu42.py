@@ -53,6 +53,7 @@ with sync_playwright() as pw:
             before = after
         p.mouse.click(x, y, button="right")
 
+    btn("homePage:more")
     btn("startBase:ready")
     p.wait_for_selector("#elapsed b")
     p.keyboard.press("u")
@@ -99,6 +100,7 @@ with sync_playwright() as pw:
     assert p.locator(".ryDesk").inner_text().count("出発準備中") == 1
     print("PASS Earth launch price, manual override, alternate preset, orbit gestures and status", flush=True)
     p.reload()
+    btn("homePage:more")
     btn("startBase:direct")
     btn("confirmLaunch")
     p.locator(".ryDesk").wait_for()

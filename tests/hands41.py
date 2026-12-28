@@ -70,6 +70,7 @@ def desk():
     hit('#modal [data-key=ryugu]')
 def setup():
     shot('01-top')
+    btn('homePage:more')
     btn('startBase:'+base)
     p.wait_for_selector('#elapsed b')
     log('press K')

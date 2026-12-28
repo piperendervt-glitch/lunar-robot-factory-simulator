@@ -201,6 +201,7 @@ def main():
                              + '\nObject.assign(fakeHeadset,{width:448,height:480,manual:true})')
         try:
             page.goto(Path('play/qa.html').resolve().as_uri())
+            page.locator('[data-key="homePage:visit"]').click()
             page.locator('[data-key=future]').click()
             page.wait_for_function('()=>lab.future.ready')
             page.locator('[data-key="future:flat"]').click()
@@ -208,6 +209,7 @@ def main():
             for level in ('low', 'medium', 'high', 'ultra', 'photoreal', 'xr'):
                 if level == 'xr':
                     page.keyboard.press('Escape')
+                    page.locator('[data-key="homePage:visit"]').click()
                     page.locator('[data-key=future]').click()
                     page.locator('[data-key="future:vr"]').click()
                     page.wait_for_function('()=>fakeHeadset.step && lab.future.entered')

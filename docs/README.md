@@ -12,7 +12,7 @@ Start with the player guide, or with the code guide to change the game. Everythi
 
 ## Development records / 開発の記録
 
-- **Screens and controls / 画面と操作**: [おまかせと詳細操作](easy60.md), [課題モード](challenge89.md), [地球の試験場](earth90.md), [管制室に聞く](guide59.md), [操作の早見表](controls42.md), [時間の進み方](live57.md), [用語](wording35.md)
+- **Screens and controls / 画面と操作**: [かんたんと詳細の画面](screens92.md), [おまかせと詳細操作](easy60.md), [課題モード](challenge89.md), [地球の試験場](earth90.md), [管制室に聞く](guide59.md), [操作の早見表](controls42.md), [時間の進み方](live57.md), [用語](wording35.md)
 - **Building and logistics / 建設と物流**: [結合ロボット、離れたフレーム、荷の受け渡し](ground61.md), [種工場](seed50.md), [月の核分裂炉](nuclear80.md), [核融合とヘリウム3](fusion81.md), [マスドライバー](driver43.md), [最初の建設](build36.md)
 - **Rovers / ローバー**: [構成と選び方](rover38.md), [遠出と給電](range36.md), [滑り](slide42.md), [掘った跡](surface36.md)
 - **Ryugu / リュウグウ**: [遠征](ryugu41.md), [実測の形](ryugu46.md), [岩と地面](ryugu48.md)

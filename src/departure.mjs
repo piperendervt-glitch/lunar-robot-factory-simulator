@@ -1,44 +1,71 @@
 import {volumeControls} from './sound.mjs'
-import {fold,actions} from './panel.mjs'
-import {stickSpeedOptions,helmetOption} from './vr-options.mjs'
+import {walkOptions,helmetOption} from './vr-options.mjs'
 
 export const terrainNote=D=>D(
  'Heights near the base use the 20 m polar survey. Small bowls and stones are inferred detail, not measured obstacles. Contact uses the terrain mesh with local cuts and deposits.',
  '基地周辺の標高は極域の 20 m 格子の実測値です。小さなクレーターや岩は仮定で補った描画です。接地は掘削・堆積を含む地面で計算します。')
 
-export function departure(resume,{D,button,ico},starts=[],trials=[]){
+// The title has three pages: where to begin, what can be looked at without a
+// mission, and everything for those who want to choose more themselves.
+export function departure(resume,{D,button,ico},starts=[],trials=[],page=''){
+ const badge='<svg viewBox="0 0 98 72" aria-hidden="true"><path d="M6 57 Q46 -30 92 57 M3 61 H95 M20 69 H76" stroke-width="5"/><path d="M30 56 L47 22 L58 44 L63 34 L76 56 Z" fill="currentColor" stroke="none"/><circle cx="69" cy="10" r="6" fill="currentColor" stroke="none"/></svg>'
+ const item=(key,name,note,icon='go',style='')=>button(key,'<span>'+name+(note?'<small>'+note+'</small>':'')+'</span>'+ico(icon),style)
+ const has=id=>trials.some(a=>a.id===id)
+ const heading=(title,text)=>'<header>'+button('homePage',ico('back')+D('Back','戻る'),'homeBack')+'<h2>'+title+'</h2><p>'+text+'</p></header>'
+ const group=(name,...items)=>items.some(Boolean)?'<section><h3>'+name+'</h3>'+items.filter(Boolean).join('')+'</section>':''
  const labels={advanced:D('From a developed base','発展した基地から'),ready:D('Ready for Ryugu','送り出しの準備が整った基地から'),
   arrival:D('Above Ryugu · from the Moon','リュウグウの上空に着いた所から'),
-  direct:D('Above Ryugu · direct from Earth','地球から直接リュウグウの上空に着いた所から'),
-  moonwalk:D('Trial · walk on the Moon in VR','体験版：VR で月面を歩く'),
-  workshop:D('Trial · seed factories','体験版：工場を増やしてみる')}
- const badge='<svg viewBox="0 0 98 72" aria-hidden="true"><path d="M6 57 Q46 -30 92 57 M3 61 H95 M20 69 H76" stroke-width="5"/><path d="M30 56 L47 22 L58 44 L63 34 L76 56 Z" fill="currentColor" stroke="none"/><circle cx="69" cy="10" r="6" fill="currentColor" stroke="none"/></svg>'
- return '<div id="home"><article>'+badge+'<h1>'+D('Lunar Robot<br>Factory <span>Simulator</span>','月面ロボット<br>工場<span>シミュレーター</span>')+'</h1>'+
+  direct:D('Above Ryugu · direct from Earth','地球から直接リュウグウの上空に着いた所から')}
+ const body=page==='visit'?heading(D('Visits and VR','見学・VR体験'),D('A short look at the Moon. Your saved mission is kept.','すぐに始められる短い体験です。いまの記録は消えません。'))+
+   group(D('The base about 13 years from now','約 13 年後の基地'),
+    item('future',D('Tour the base','基地を見学する'),D('A guided ride, on this screen','案内つきの車で巡る。この画面で見る')),
+    item('trial',D('Walk and ride at that base','基地を歩いて、車で巡る'),D('VR headset or this screen','VR 体験版。この画面でも歩ける')))+
+   group(D('The base you can build in the game','ゲームの中で育てる基地'),
+    has('moonwalk')&&item('startBase:moonwalk',D('Walk on the Moon','月面を歩く'),D('In a spacesuit. VR headset or this screen','宇宙服で外へ。VR でも、この画面でも')),
+    has('workshop')&&item('startBase:workshop',D('Add a second workshop','工場を増やしてみる'),D('One workshop is about to become two','工場が 1 つから 2 つに増える直前から')))+
+   '<p class="homeNote">'+D('VR works with Quest 3 and other headsets connected to this PC.','VR は、Quest 3 などを PC につないで使います。')+'</p>':
+  page==='more'?heading(D('Detailed start and test sites','詳しい始め方・実験場'),D('For choosing the conditions yourself.','条件を自分で細かく決めたい人向けです。'))+
+   group(D('Choose how to begin','始め方を選ぶ'),
+    item('planFlight',D('Launch details','打ち上げの詳細設定'),D('Rocket, cargo, realism and funds','ロケット・積み荷・現実度・資金'),'settings'),
+    ...starts.map(({id,day})=>item('startBase:'+id,labels[id],D('Day '+day,day+' 日目'),'base')))+
+   group(D('Test sites','実験場'),
+    item('testyard',D('Earth test yard','地球の試験場'),D('A small rover in real weather and soil','本物の天気と土で、小さなローバーを走らせる')),
+    item('luna',D('Wave plate lab','波で判定する板の実験室')),
+    item('debug',D('Developer mode','開発者モード'),'','settings'))+
+   (starts.length?'<p class="homeNote">'+D('The bases above use the Intro setting and were reached by automated play from the first flight.','途中の基地は入門設定です。どれも、初便から自動操作で到達した世界です。')+'</p>':''):
+  badge+'<h1>'+D('Lunar Robot<br>Factory <span>Simulator</span>','月面ロボット<br>工場<span>シミュレーター</span>')+'</h1>'+
   '<p>'+D('From Earth, 380,000 km away, drive robots and turn lunar soil into a base. Build a factory that can keep running without deliveries from Earth.','地球から38万km。ロボットを遠隔で動かし、月の砂から基地を育てよう。目指すのは、地球からの補給なしで動き続ける工場。')+'</p>'+
   (resume?button('resume',D('Continue','続きから')+ico('play'),'hot'):'')+
   button('liftoff',D('From the first landing','最初の着陸から')+ico('go'),resume?'':'hot')+
-  button('planFlight',D('Launch details','打ち上げの詳細設定')+ico('settings'))+
-  button('challenges','<span>'+D('Challenges','課題に挑む')+' <small>'+D('from the middle of the work','途中の局面から解く')+'</small></span>'+ico('goal'))+
-  trials.map(({id})=>button('startBase:'+id,'<span>'+labels[id]+'</span>'+ico('go'))+
-   '<small>'+(id==='moonwalk'?D('In a spacesuit at a developed base. For Quest 3 and other PC headsets, or this screen. Your saved mission is kept.','発展した基地に宇宙服で立ちます。Quest 3 などを PC につないで。この画面でも歩けます。いまの記録は消えません。'):
-    D('One workshop is about to become two. Your saved mission is kept.','工場が 1 つから 2 つに増える直前の基地です。いまの記録は消えません。'))+'</small>'+
-    (id==='moonwalk'?button('future',D('Tour the base about 13 years from now','約 13 年後の基地を見学する')+ico('go'))+
-     button('trial',D('VR trial · walk and ride at that base','VR 体験版：その基地を歩いて、車で巡る')+ico('go')):'')).join('')+
-  starts.map(({id,day})=>button('startBase:'+id,'<span>'+labels[id]+' <small>'+D('Day '+day,day+' 日目')+'</small></span>'+ico('base'))).join('')+
-  (starts.length?'<small>'+D('Intro setting. These worlds were reached by automated play from the first flight.','入門設定。どれも、初便から自動操作で到達した世界です。')+'</small>':'')+
-  button('testyard','<span>'+D('Earth test yard','地球の試験場')+' <small>'+D('drive a small rover in real weather and soil','本物の天気と土で、小さなローバーを走らせる')+'</small></span>'+ico('go'))+
-  button('luna',D('Wave plate lab','波で判定する板の実験室')+ico('go'))+
-  '</article>'+button('debug',D('Developer mode','開発者モード'),'debugEntry')+button('startSettings','⚙','gear',false,D('Settings','設定'))+'</div>'
+  item('challenges',D('Challenges','課題に挑む'),D('Solve one problem at a time','1つずつ解いて、仕事をおぼえる'),'goal')+
+  item('homePage:visit',D('Visits and VR','見学・VR体験'),D('Walk on the Moon, tour a base','月面を歩く、未来の基地を見る'),'sky')+
+  button('homePage:more',D('Detailed start and test sites','詳しい始め方・実験場')+ico('settings'),'homeMore')
+ return '<div id="home" data-page="'+page+'"><article>'+body+'<output id="homeStatus" role="alert"></output></article>'+button('startSettings','⚙','gear',false,D('Settings','設定'))+'</div>'
 }
-export function displaySettings(sound,size,{D,button,shortOpening}){
- return '<b>'+D('English · Text size ','日本語 ・ 文字の大きさ ')+size+'%</b>'+
-  actions(button('lang',D('Switch to 日本語','言語 ・ English')),button('graphics',D('Graphics & full screen','画質・全画面')),
-   button('shortOpening',D('Repeat launches · ','次回の映像 ・ ')+(shortOpening?D('Short','短縮版'):D('Full','完全版')),shortOpening?'sel':''))+
-  fold('sound',D('Volume, subtitles & text size','音量・字幕と文字の大きさ'),volumeControls(sound,D)+
-   '<div class="sizeSettings"><small>'+D('Text size','文字の大きさ')+'</small>'+[100,115,130].map(n=>button('textSize:'+n,n+'%',n===size?'sel':'')).join('')+'</div>')+
-  fold('advanced',D('Advanced','詳細設定'),stickSpeedOptions({D,button})+helmetOption({D,button}))+
-  fold('terrain',D('About terrain measurements','地形の測量範囲と仮定'),'<small>'+terrainNote(D)+'</small>')
+
+// Settings. The first page has what everybody needs. The rest is on a screen
+// of its own, by subject.
+export const modeSwitch=(menus,{D,button})=>'<div class="sideSwitch" role="group" aria-label="'+D('Kind of screens','画面の種類')+'">'+
+ [['easy',D('Simple','かんたん')],['detail',D('Detailed','詳細')]].map(([k,name])=>
+  '<button type="button" data-key="easy:default:'+k+'" aria-pressed="'+(menus===k)+'" class="'+(menus===k?'sel':'')+'">'+name+'</button>').join('')+'</div>'
+export function displaySettings(sound,size,{D,button,ico},menus='easy'){
+ const row=(name,control,note='')=>'<div class="settingRow"><div><b>'+name+'</b>'+(note?'<small>'+note+'</small>':'')+'</div><div class="settingPick">'+control+'</div></div>'
+ return '<div class="settingRows">'+
+  row(D('Language','言語'),button('lang',D('Switch to 日本語','English に変える')))+
+  row(D('Text size','文字の大きさ'),[100,115,130].map(n=>button('textSize:'+n,n+'%',n===size?'sel':'')).join(''))+
+  row(D('Picture','画面のきれいさ'),button('graphics',D('Graphics & full screen','画質・全画面')))+
+  row(D('Screens in the game','ゲーム中の画面'),modeSwitch(menus,{D,button}),menus==='easy'?D('Choose a job, Earth Control gives the orders.','やりたいことを選ぶと、管制室が進めます。'):D('Every control and figure, set by yourself.','数値や手順を、自分で細かく決めます。'))+
+  '</div>'+volumeControls(sound,D)+
+  button('settingsMore',D('Detailed settings','詳細設定を開く')+ico('go'),'toDetail')
 }
+const topics={play:['Time and notices','時間と知らせ'],input:['Controls and view','操作と視点'],vr:['VR','VR'],mission:['This mission','このミッション'],terrain:['Terrain data','地形のデータ']}
+// parts: {play, input, vr, mission, terrain}, each the HTML of a page or empty.
+export function detailSettings(tab,parts,{D,button}){
+ const list=Object.keys(topics).filter(k=>parts[k]),open=parts[tab]?tab:list[0]
+ return '<nav class="neighbours" aria-label="'+D('Subject','分類')+'">'+list.map(k=>button('settingsMore:'+k,D(...topics[k]),k===open?'sel':'')).join('')+'</nav><div class="settingPage" data-page="'+open+'">'+parts[open]+'</div>'
+}
+export const vrSettings=({D,button})=>walkOptions({D,button})+helmetOption({D,button})
+export const terrainSettings=D=>'<p>'+terrainNote(D)+'</p>'
 
 export function pauseMenu({D,button,ico},hasSave,inFlight,dirty,trial=false){
  return '<div class="pauseInfo">'+(trial?hasSave?D('Trial. Nothing is saved, and your saved mission stays as it is. Save replaces it with this trial.','体験中です。進行は保存されず、いままでの記録はそのまま残ります。「保存」を押すと、記録がこの体験の世界に置き換わります。'):

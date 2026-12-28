@@ -49,7 +49,7 @@ The 3D view needs WebGL 2 with HDR. Without them the game explains why and shows
 
 **Earth test yard** on the title screen drives a small rover under [the weather and soils of Earth](docs/earth90.md), ready to be compared with a real one.
 
-Too many buttons? Press **Leave it to us**, bottom left, and pick a whole job. Not sure what to do next? Press **Ask Mission Control** (Y). The [player guide](docs/manual.md) covers everything else, from metal parts and solar cells to crews, seed factories and Ryugu.
+Press **Leave it to us**, bottom left, and pick a whole job. To set every machine and figure yourself, switch to **Detailed** next to it. Not sure what to do next? Press **Ask Mission Control** (Y). The [player guide](docs/manual.md) covers everything else, from metal parts and solar cells to crews, seed factories and Ryugu.
 
 ## What is real and what is assumed
 

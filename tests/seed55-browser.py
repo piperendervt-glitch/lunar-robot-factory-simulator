@@ -25,6 +25,7 @@ def play(browser, lang, size):
     done = lambda: value("[...document.querySelectorAll('.seedTasks button')].map(b=>b.classList.contains('tried'))")
 
     # An ordinary mission is saved first. The trial must leave it alone.
+    click('homePage:more')
     click('startBase:advanced')
     page.wait_for_function('lab.w?.t>866*86400')
     click('menu'); click('store'); click('title')
@@ -34,6 +35,7 @@ def play(browser, lang, size):
     assert value("document.querySelector('#home').scrollWidth<=innerWidth+1")
     if size[0] > 700: assert value("document.querySelector('#home article').lastElementChild.getBoundingClientRect().bottom<=innerHeight"), 'every start fits the title'
     shot('title')
+    click('homePage:visit')
     click('startBase:workshop')
     page.wait_for_function('lab.w?.t>916*86400&&lab.w.t<917*86400')
     page.wait_for_timeout(800)
@@ -118,6 +120,7 @@ def play(browser, lang, size):
     click('menu'); click('title')
     if page.locator('#modal [data-key="discard"]:visible').count(): click('discard')
     page.wait_for_selector('#home')
+    click('homePage:visit')
     click('startBase:workshop')
     page.wait_for_function('lab.w?.t>916*86400')
     click('menu'); click('store')

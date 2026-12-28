@@ -84,7 +84,7 @@ def check(browser, locale):
                 assert find('#loadout label').evaluate_all(
                     'labels=>labels.every(l=>l.clientHeight<=l.parentNode.clientHeight+1)')
 
-    for key in ('planFlight', 'preset:minimum', 'rocket:heavy', 'plus:reactor',
+    for key in ('homePage:more', 'planFlight', 'preset:minimum', 'rocket:heavy', 'plus:reactor',
                 'plus:battery', 'plus:rover', 'configureRover'):
         click(key)
     small()

@@ -22,7 +22,8 @@ for(const ja of [true,false]){
  assert.ok(!production(active,ui).split('<details')[0].includes(D('Power off','電源が切れています')))
  for(const key of ['factory','processes','rates','metal'])assert.ok(productionPage.includes('data-section="'+key+'"'))
  const offers=economy(w,ui,'contracts').s
- assert.equal(buttons(offers.split('<details')[0]),3)
+ // Related windows are in the row of neighbours above, not repeated here.
+ assert.equal(buttons(offers.split('<details')[0]),0)
  assert.equal(offers.match(/class="milestone /g).length,contracts.length)
  for(const c of contracts)assert.ok(offers.includes(D(...c.label)),c.id)
  const dispatch=fleet(w,[{i:0,k:'ice'}],ui)

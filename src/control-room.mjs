@@ -186,6 +186,7 @@ export function controlRoom(desk,detector,state={}){
    if(step.rover!=null&&w.rovers.length>1)detail+='<p class="detail">'+D('Mining rover ','採掘ローバー ')+String(step.rover+1).padStart(2,'0')+'</p>'
    if(step.kits)detail+='<p class="detail">'+D('Still missing: ','まだ無い物：')+step.kits.map(name).join(D(', ','、'))+'</p>'
    if(step.kit)detail+='<p class="detail">'+D('Needed from Earth: ','地球から必要な物：')+itemName(step.kit,ja)+'</p>'
+   if(ui.away?.(step))detail+='<p class="detail">'+D('That button is one of the detailed screens. “Where is it?” opens the page for you.','このボタンは「詳細」の画面にあります。「どこ？」を押すと、その画面を開きます。')+'</p>'
    const has=part=>shown.includes(part)&&text[part]
    const job=ui.handOver?.(step)
    const list=kind==='trouble'?troubles(w,ctx.bus).length:kind==='refused'?0:listed(w,ctx).length

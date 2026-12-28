@@ -44,6 +44,7 @@ def screens(browser, lang):
         page.screenshot(path=str(root / (lang+'-'+name+'.png')))
         print(lang, name, flush=True)
     page.evaluate('()=>lab.home()')
+    click('homePage:more')
     click('startBase:advanced')
     page.wait_for_function('lab.w?.t>866*86400')
     page.evaluate("()=>{lab.adapt(0);lab.cmd('production')}")
