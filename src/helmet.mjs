@@ -276,7 +276,7 @@ export function helmetView(scene,renderer){
   const v=u.helmet
   if(xr.isPresenting&&v?.gait&&v.tracking?.frame===xr.getFrame())face(u,v.tracking.right)
   body=motion(w,u,dt,xr.isPresenting)
-  if(body)body.bare=!!v.off
+  if(body)body.bare=!!v?.off
   if(typeof __QA__!=='undefined'&&__QA__)globalThis.walkBody=body
   return body
  }
