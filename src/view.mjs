@@ -2414,16 +2414,24 @@ export function view(canvas){
  // in the dark for seconds. The head turns, so take what is out of view too.
  function* prepareHeadset(w,u){
   const job=prepareView(renderer,true)
+  const passes=detector.link()
+  passes.next()
   goggles=true;prepare=job.collect
   try{
+   // Already worn, between two of its pictures: there is no head to follow,
+   // so collect the view of the monitor.
+   const {xr}=renderer,{enabled,isPresenting}=xr
+   xr.enabled=xr.isPresenting=false
    try{draw(w,u,0)}
-   finally{prepare=null}
+   finally{prepare=null;xr.enabled=enabled;xr.isPresenting=isPresenting}
    yield
    yield* job.submit(function*(){})
+   yield* passes
   }finally{goggles=false;resolution=null}
  }
  function* prepareGraphics(w,u){
-  if(renderer.xr.isPresenting||!renderer.extensions.has('KHR_parallel_shader_compile'))return
+  const worn=renderer.xr.isPresenting
+  if(worn&&!u.helmet?.headset||!renderer.extensions.has('KHR_parallel_shader_compile'))return
   if(w&&u.intro>=9&&!u.observe){
    const {density,texture}=u.graphics
    if(detail(density,texture,u.graphics))rebuildHardware()
@@ -2446,6 +2454,8 @@ export function view(canvas){
    let start=performance.now()
    for(const _ of models(w))if(performance.now()-start>16){yield;start=performance.now()}
   }
+  // The programs of the flat view are no use in the headset.
+  if(worn&&!u.graphics.rayTracing){yield* prepareHeadset(w,u);return}
   const rays=w&&u.graphics?.rayTracing?detector.rays:null
   if(rays)yield* rays.known()
   const job=prepareView(renderer)

@@ -192,6 +192,7 @@ const attr=(k,sel)=>k===sel?'sel':''
 import {loadMission,writeMission,storeMission,matchesSave,storageTight} from './save.mjs'
 import {starts,trials,arrivals,startWorld} from './starts/index.mjs'
 import {vrCard,headsetPictures} from './vr-demo.mjs'
+import {waitingRoom} from './trial-wait.mjs'
 import {loadWalk,chooseWalk,walkOptions,modeName} from './vr-options.mjs'
 import {excursionDesk} from './future-ui.mjs'
 import {trialDesk} from './trial-desk.mjs'
@@ -246,7 +247,7 @@ let trialRun=false
 let developer
 function openDeveloper(){
  if(world||developer)return
- developer=debugMode({ja,D,stage,u,readSlot,stop:()=>{keys={};releaseWalk()},
+ developer=debugMode({ja,D,stage,u,readSlot,enterXR:enterHeadset,stop:()=>{keys={};releaseWalk()},
   start(base){
    loaded={source:SAVE_VERSION,world:base}
    resume();trialRun=true
@@ -273,6 +274,33 @@ async function lookForHeadset(){
 function vrPicture(k){
  vrDemo.picture=k;write('vrPicture',k)
  selectProfile(headsetPictures[k](),false)
+ if(u.helmet?.headset)queueGraphics()
+}
+// The first picture in the headset needs some forty programs. Linked by that
+// picture itself they stop the page for a quarter of a minute, Chrome says that
+// it does not respond, and the wearer sees nothing. Link them a few at a time,
+// with a sign in the headset meanwhile. The clock of the base stands still.
+let headsetSign=null
+async function enterHeadset(){
+ const suit=u.helmet
+ if(suit&&!suit.headset){suit.headset=true;queueGraphics()}
+ await stage.startXR()
+ if(!suit||!preparingGraphics)return
+ // What is left of the flat view can wait.
+ if(!u.graphics.rayTracing){preparingGraphics.return();preparingGraphics=prepareFrames()}
+ const sign=headsetSign=waitingRoom(stage.iconRenderer,D('Spacewalk','月面を歩く'),D('Preparing the base','基地を準備しています'),
+  D('The first time takes longer. Please keep the headset on.','初めての時は少し長くかかります。そのままお待ちください'))
+ try{
+  // By the clock, not by the headset's pictures: it sends none while it lies
+  // on the table.
+  while(preparingGraphics&&stage.xr&&u.helmet===suit){
+   if(preparingGraphics.next().done)preparingGraphics=null
+   await new Promise(r=>setTimeout(r,0))
+  }
+ }finally{
+  if(headsetSign===sign)headsetSign=null
+  sign.dispose();preparationMessage()
+ }
 }
 function startVRDemo(){
  vrDemo={picture:read('vrPicture','smooth')}
@@ -293,7 +321,7 @@ async function vrDemoAction(k){
  const demo=vrDemo
  try{
   if(!stage.startXR)throw Error('WebGL 2')
-  await stage.startXR()
+  await enterHeadset()
   if(demo!==vrDemo)return
   demo.begun=true;demo.error='';demo.inside=true
   dialog('')
@@ -2668,7 +2696,7 @@ function pilotAction(cmd,value){
  else if(cmd==='stereo')stereo=!stereo
  else if(cmd==='xr'){
   if(!stage.startXR)note(D('Requires WebGL 2','WebGL 2 が必要です'))
-  else stage.startXR().catch(()=>note(D('Use localhost with Quest Link or SteamVR. Stereo preview is available.','localhost と Quest Link または SteamVR を確認してください。両眼プレビューも使えます。')))
+  else enterHeadset().catch(()=>note(D('Use localhost with Quest Link or SteamVR. Stereo preview is available.','localhost と Quest Link または SteamVR を確認してください。両眼プレビューも使えます。')))
  }else if(cmd==='leavePilot'){
   if(stage.xr)stage.endXR()
   recordInput(world,'close',[])
@@ -2824,7 +2852,7 @@ function residentAction(cmd,k,index){
   refreshDisplay()
   // With a headset connected, get its picture ready before it is put on.
   const suit=u.helmet
-  if(u.graphics.rayTracing)navigator.xr?.isSessionSupported?.('immersive-vr').then(ready=>{
+  navigator.xr?.isSessionSupported?.('immersive-vr').then(ready=>{
    if(ready&&u.helmet===suit){suit.headset=true;queueGraphics()}
   }).catch(()=>{})
   return
@@ -4788,6 +4816,7 @@ function loop(now,frame){
  // A headset that was laid down sends no frames. Do not make up for them.
  const dt=Math.min(stage.xr?.25:Infinity,Math.max(0,(now-then)/1000));then=now
  if(openDesk()){openDesk().tick(dt,frame,now);return}
+ if(headsetSign&&stage.xr){if(frame)headsetSign.draw(frame,stage.xrSpace,now);return}
  // The clock stopped before the postponed save found a tick to follow.
  if(saveDue&&w&&(paused||held()))save(false,true)
  if(!w){
@@ -4897,7 +4926,7 @@ if(__QA__){
    const {calls,triangles}=stage.info.render
    return {physics,draw:performance.now()-end,calls,triangles,worker:simulation.active}
   },
-  future:tourDesk,trial:visitDesk,get worker(){return simulation.active},get busy(){return simulation.busy},
+  future:tourDesk,trial:visitDesk,get waiting(){return !!headsetSign},get worker(){return simulation.active},get busy(){return simulation.busy},
   frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get shown(){return shown},get speed(){return speed},get call(){return {...guideContext(),reason:lost.offered,offer:room.offer}}}
 }
 readout();if(!w){home(true);photosReady.then(drawHome)}

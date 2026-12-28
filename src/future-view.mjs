@@ -629,6 +629,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   layout(u)
   detector.configure(scene,u.graphics)
   if(entryReady&&sealed(u)){
+   const passes=detector.link()
+   passes.next()
    const entry=prepareView(renderer,true)
    // The VR cab uses the lighter passengers. Submit the wearer's suit
    // too, before the first step or a fade can bring it into view.
@@ -670,6 +672,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    // and the irradiance grids must be ready to enter the closed lock.
    if(renderer.extensions.has('KHR_parallel_shader_compile'))detector.prime(scene,camera,[ground.terrain])
    yield* entry.submit(fieldLight.prepare,true)
+   yield* passes
    entryReady()
    yield
   }
@@ -688,7 +691,9 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   function* surfaces(){
    if(!u.frame.seated){prepareVisitor();yield}
    if(u.graphics.photoFinish)yield* materials()
-   else if(desktop?.density>=2)yield* cab()
+   // The headset keeps the light cut of the cab. Built between two of its
+   // pictures, the close one would hold them up for seconds.
+   else if(desktop?.density>=2&&!renderer.xr.isPresenting)yield* cab()
    if(scanLevel(u.graphics)||camera.position.distanceToSquared(lock.root.position)<18**2)
     yield* fieldLight.prepare()
   }
@@ -793,7 +798,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   renderer.setOpaqueSort(opaqueOrder)
   try{
    const show=()=>{
-    if(renderer.xr.isPresenting)helmet.draw(u,camera,render)
+    // Behind closed doors the base outside may still be linking.
+    if(renderer.xr.isPresenting)sealed(u)?cabinOnly(()=>helmet.draw(u,camera,render)):helmet.draw(u,camera,render)
     else{
      if(u.walker)helmet.draw({...u,helmet:{...u.helmet,stereo:false}},camera,()=>{})
      if(sealed(u))cabinOnly(()=>render(camera))

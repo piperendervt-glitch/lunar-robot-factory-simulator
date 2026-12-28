@@ -978,5 +978,19 @@ export function sensor(renderer){
    renderer.compile(batch,camera,world)
   }finally{renderer.setRenderTarget(target)}
  }
- return {draw,prime,configure:indirect.configure,rays:indirect.rays,hdr}
+ // The passes that follow every scene. The first next() submits them. Over
+ // when they are linked.
+ function* link(){
+  if(!renderer.extensions.has('KHR_parallel_shader_compile'))return
+  const camera=new T.Camera(),shape=new T.BufferGeometry(),old=renderer.getRenderTarget(),programs=[]
+  try{
+   for(const [pass,target] of [[output,null],[sample,meter],[sight,disc]]){
+    renderer.setRenderTarget(target)
+    renderer.compile(new T.Mesh(shape,pass.material),camera)
+    programs.push(renderer.properties.get(pass.material).currentProgram)
+   }
+  }finally{renderer.setRenderTarget(old)}
+  while(programs.some(p=>p?.program&&!p.isReady()))yield
+ }
+ return {draw,prime,link,configure:indirect.configure,rays:indirect.rays,hdr}
 }

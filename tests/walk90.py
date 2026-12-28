@@ -30,7 +30,7 @@ def measure(browser, scale):
     for _ in range(round(10 * abs(scale - 1))):
         page.locator(f'[data-debug="vrWalk:stickSpeed:{sign}"]').click()
     page.locator('[data-debug=startVR]').click()
-    page.wait_for_function('()=>!!fakeHeadset.step')
+    page.wait_for_function('()=>!!fakeHeadset.step&&!lab.waiting')
     result = page.evaluate("""()=>{
       const S=fakeHeadset, {w,u}=lab, {speed}=w.crew.eva
       // A level test path well away from the landers and rovers.
@@ -43,6 +43,9 @@ def measure(browser, scale):
       S.clock=performance.now()
       const step=()=>{S.clock+=1000/60;S.step()}
       for(let i=0;i<6;i++)step()
+      // The first step after the wait is cut to 0.25 s, 7.5 ticks. Leave that
+      // half, or rounding decides whether the last tick is counted.
+      S.clock+=5;step()
       const start=w.t,eye=()=>u.helmet.tracking.eye.y,first=eye()
       let prev=first,landings=0
       const increments=[]
