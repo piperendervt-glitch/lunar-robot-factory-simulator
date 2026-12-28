@@ -2345,6 +2345,9 @@ await import('./hud95.mjs')
 await import('./scan.mjs')
 await import('./challenge.mjs')
 await import('./earth-env.mjs')
+await import('./rover-link.mjs')
+await import('./rover-fit.mjs')
+await import('./rover-bridge.mjs')
 // Run the comparison requiring the original survey after the self-contained
 // checks. Missing or mismatched survey data still fails the entire suite.
 await import('./ryugu-shape.mjs')
