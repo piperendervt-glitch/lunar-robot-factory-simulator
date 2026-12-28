@@ -73,6 +73,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   active=entered=pending=vr=choosing=false
   change?.job?.return();change=null
   pass?.job?.return();inside?.scene.leave?.();pass=inside=null
+  // The tour opens the same scene with the eye of the film.
+  if(view)view.scene.userData.printBias=0
   if(board)board.mesh.visible=false
   view?.display?.clear()
   warm?.return();warm=null
