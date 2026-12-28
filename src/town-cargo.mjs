@@ -19,6 +19,12 @@ export const heavyCargo={
  legDrive:[45,.06,70,'Leg carrier · wheel drive','六脚の運搬機の車輪駆動部'],
  legActuator:[35,.07,55,'Leg carrier · joint drive','六脚の運搬機の関節の駆動部'],
  magnetron:[300,.40,450,'Paver · microwave source and power supply','舗装機のマイクロ波発生器と電源',4],
+ cryoStack:[300,.40,900,'Propellant plant · 40 kW electrolyser','推進剤工場の水電解装置 40 kW',4],
+ cryoCold:[300,.40,1100,'Propellant plant · hydrogen liquefier','推進剤工場の水素液化機',4],
+ cryoTank:[240,.40,420,'Propellant plant · tank lining, valves and pumps','推進剤工場のタンク内張り・弁・ポンプ',4],
+ cryoLine:[100,.24,150,'Propellant plant · 50 m insulated line','推進剤工場の断熱配管 50 m',2],
+ padLamp:[14,.04,18,'Landing lamp for a large pad','大きな着陸場の着陸灯'],
+ portRadar:[180,.24,700,'Control tower · radar, radio and cameras','管制塔のレーダー・無線・カメラ',2],
  cableReel:[175,.24,125,'Paver · 250 m power lead and reel','舗装機の電線 250 m とリール',2]
 }
 export const townCargo={

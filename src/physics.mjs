@@ -670,13 +670,18 @@ function supplyVehicle(booster){
  return {booster,tli,trim,landed,dry,prop:tli-landed,cargo:landed-dry,
   volume:1.5*ratio,scale:Math.cbrt(ratio),flight:Math.ceil(touchdown*30)/30}
 }
-export const SUPPLY={small:supplyVehicle(70000),medium:supplyVehicle(150000),large:supplyVehicle(320000)}
+export const SUPPLY={small:supplyVehicle(70000),medium:supplyVehicle(150000),large:supplyVehicle(320000),
+ // A 4,000 t launcher sets a 38 t lander on the ground. It is a design of
+ // its own, not an enlarged pod: footpads 7.8 m out and a hoist on deck.
+ giant:{...supplyVehicle(4e6),scale:5}}
+// The classes that are the same pod at another scale.
+const pods=Object.fromEntries(['small','medium','large'].map(k=>[k,SUPPLY[k]]))
 
 // The first lander keeps its own tanks, engines and shell envelope.
 // Scale the launch stages as for supply flights. The original launcher
 // remains available for payloads above the large-class limit.
 const heavy={booster:first.dry+first.prop,tli:ROCKET.payload}
-export const FIRST_ROCKETS=Object.fromEntries(Object.entries({...SUPPLY,heavy}).map(([tier,{booster,tli}])=>{
+export const FIRST_ROCKETS=Object.fromEntries(Object.entries({...pods,heavy}).map(([tier,{booster,tli}])=>{
  const k=booster/heavy.booster
  const stage=s=>({dry:k*s.dry,prop:k*s.prop,thrust:k*s.thrust,isp:s.isp})
  return [tier,{booster,tli,first:stage(first),upper:stage(upper),area:k*ROCKET.area,

@@ -27,9 +27,16 @@ export const PAVER={...common,...paverSpec,axle:2.4,pack:24,speed:.25,drive:3600
  sections:[...row([0,-1.65,1.65],2.35),...row([-3.4,3.4],2.2)],boxes:[[0,0,5.2,2.4]],size:[10.4,4.8,4.5],cab:[1.5,0,3.2]}
 const kinds={excavator:EXCAVATOR,crane:CRANE,carrier:CARRIER,paver:PAVER}
 export const machine=t=>Object.hasOwn(kinds,t.kind)?kinds[t.kind]:undefined
-export const shopBox=[[0,0,9,6]]
-export const footprintOf=t=>t.kind==='shop'?shopBox:(machine(t)||EXCAVATOR).boxes
+// Works that stay where they were built. size is width, depth, height.
+export const WORKS={shop:{size:[18,12,8]},depot:{size:[24,14,6.4]},tower:{size:[7,7,21]},lights:{size:[3,3,1.4]}}
+export const fixed=t=>Object.hasOwn(WORKS,t.kind)
+// Twelve lamps stand around the rim of the pad they were ordered for.
+export const LAMPS=12
+export const lampAt=(t,i)=>[t.ring*Math.cos((i+.5)*Math.PI*2/LAMPS),t.ring*Math.sin((i+.5)*Math.PI*2/LAMPS)]
+const ring=t=>Array.from({length:LAMPS},(_,i)=>[...lampAt(t,i),.45,.45])
+const whole=Object.fromEntries(Object.entries(WORKS).map(([k,{size:[a,b]}])=>[k,[[0,0,a/2,b/2]]]))
+export const footprintOf=t=>t.kind==='lights'?ring(t):whole[t.kind]||(machine(t)||EXCAVATOR).boxes
 // Half length and half width of the plot a machine is assembled on.
-export const plot=kind=>kind==='shop'?[9,6]:kind==='excavator'?[5,2.25]:
+export const plot=kind=>WORKS[kind]?WORKS[kind].size.slice(0,2).map(n=>n/2):kind==='excavator'?[5,2.25]:
  [kinds[kind].size[0]/2,kinds[kind].size[1]/2]
 export const sweepOf=t=>Math.max(...(machine(t)||EXCAVATOR).sections.map(({u,v,r})=>Math.hypot(u,v)+r))

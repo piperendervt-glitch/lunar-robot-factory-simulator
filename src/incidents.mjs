@@ -18,7 +18,7 @@ export function record(w,type,id,detail='',value=0){
  return entry
 }
 
-const risk={small:[.02,.07],medium:[.015,.05],large:[.01,.04]}
+const risk={small:[.02,.07],medium:[.015,.05],large:[.01,.04],giant:[.01,.04]}
 export function flightRisk(tier,successes=0){
  const [a,b]=risk[tier],factor=10/(10+Math.min(10,successes))
  const launch=a*factor,landing=b*factor

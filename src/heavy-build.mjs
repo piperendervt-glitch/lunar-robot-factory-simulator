@@ -5,7 +5,7 @@ import {SOIL} from './physics.mjs'
 import {dock,armTime,CHARGER,EFF} from './realism.mjs'
 import {crewFree,collectorFree} from './line-build.mjs'
 import {lead} from './site-lead.mjs'
-import {freight,incomingFittings,footprint} from './supply.mjs'
+import {freight,incomingFittings,footprint,bigPads} from './supply.mjs'
 import {townCargo} from './town-cargo.mjs'
 import {metalMass,metalName} from './metallurgy.mjs'
 import {startTown,townStand} from './town.mjs'
@@ -16,7 +16,8 @@ import {surveyed} from './lola.mjs'
 import {shopKit,shopCommand,shopInlet,shopOutlet,SHOP,initializeShop,shopReceive} from './heavy-shop.mjs'
 import {distance,initializeChassis} from './heavy.mjs'
 import {heavyContact} from './heavy-space.mjs'
-import {plot} from './heavy-spec.mjs'
+import {plot,fixed,lampAt,LAMPS} from './heavy-spec.mjs'
+import {DEPOT,initializeDepot} from './depot.mjs'
 import {initializeCrane} from './crane-work.mjs'
 import {initializeCarrier} from './carrier-work.mjs'
 import {initializePaver} from './paver-work.mjs'
@@ -28,6 +29,9 @@ const bills={
  excavator:{base:{beam:280,plate:4000,rod:1600},earth:{hubDrive:4,pack:84,drumDrive:2,heavyActuator:4,drumBits:1,...common}},
  crane:{base:{beam:560,plate:2800,rod:2000},earth:{hubDrive:8,pack:40,heavyWinch:2,slewRing:1,heavyActuator:2,...common}},
  carrier:{base:{beam:140,plate:700,rod:500},earth:{legDrive:6,pack:40,legActuator:18,...common}},
+ depot:{base:{beam:120,plate:3200,rod:400},earth:{cryoStack:3,cryoCold:2,cryoTank:4,cryoLine:3,...common}},
+ tower:{base:{beam:240,plate:600,rod:300},earth:{portRadar:1,heavyControl:1}},
+ lights:{base:{beam:12,plate:60,rod:60},earth:{padLamp:12,heavyControl:1}},
  paver:{base:{beam:420,plate:4800,rod:1600},earth:{magnetron:7,hubDrive:6,pack:20,heavyActuator:4,cableReel:2,...common}}
 }
 const section=k=>k.startsWith('unit_')?k.slice(5):''
@@ -69,11 +73,56 @@ export function heavyImports(w,plan){
  return Object.keys(rows).length?{ordered,rows}:null
 }
 const post=t=>t.kind==='shop'?shopOutlet(t):{x:t.x,y:t.y+plot(t.kind)[1]}
+// The lamps and the propellant line are put up where they belong, not at
+// the edge of one site. Each load has its own bay.
+const rim=t=>{
+ const d=Math.max(1,distance(t,t.pad)),k=(t.pad.r+1)/d
+ return {x:t.pad.x+(t.x-t.pad.x)*k,y:t.pad.y+(t.y-t.pad.y)*k}
+}
+export function lineOf(t){
+ const end=rim(t),d=Math.max(1,distance(t,end)),k=Math.min(1,14/d)
+ return [{x:t.x+(end.x-t.x)*k,y:t.y+(end.y-t.y)*k},end]
+}
+function bay(t,load,i,n,last){
+ if(t.kind==='lights'){
+  const [u,v]=lampAt(t,Math.floor(i*LAMPS/n))
+  return {x:t.x+u,y:t.y+v+.45}
+ }
+ if(t.kind==='depot'&&load.parts?.cryoLine&&!last){
+  const [a,b]=lineOf(t),f=(i+.5)/n
+  return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f}
+ }
+ return post(t)
+}
+// What a site needs to know about the pad it serves.
+export function serving(w,p){
+ if(p.kind!=='lights'&&p.kind!=='depot')return p
+ let best=null,near=p.kind==='lights'?0:DEPOT.line+1
+ for(const e of bigPads(w)){
+  const d=Math.hypot(e.x-p.x,e.y-p.y)-e.width/2
+  if(d<near||p.kind==='lights'&&d<=0){best=e;near=d}
+ }
+ if(!best)return {...p,pad:null}
+ const pad={x:best.x,y:best.y,r:best.width/2,id:best.id}
+ return p.kind==='lights'?{...p,x:pad.x,y:pad.y,ring:pad.r+1.5,pad}:{...p,pad}
+}
 const stand=p=>({x:p.x,y:p.y+2})
 function location(w,t){
  const {x,y}=t,shop=t.kind==='shop',[dx,dy]=plot(t.kind)
+ if('pad' in t&&!t.pad)return 'pad'
+ if(t.kind==='lights'){
+  if(w.heavy?.some(a=>a!==t&&a.kind==='lights'&&distance(a,t)<8))return 'site'
+  for(let i=0;i<LAMPS;i++){
+   const [u,v]=lampAt(t,i),a=x+u,b=y+v,p={x:a,y:b}
+   if(!surveyed(a,b))return 'range'
+   if(townOccupied(w,p,1)||parkFootprint(w,a,b,1)||heavyContact(w,a,b,1,t)||palletContact(w,a,b,1)||
+    standing(w).some(c=>distance(c,p)<1.7)||[...w.landers,w.order].some(l=>l&&distance(l,p)<footprint(l.tier)+1)||
+    w.rovers.some(r=>distance(r,p)<1.2))return 'site'
+  }
+  return ''
+ }
  if(![x,y].every(Number.isFinite)||!surveyed(x+dx,y+dy)||!surveyed(x-dx,y-dy)||
-  shop&&distance(post(t),dock)>100)return 'range'
+  (shop||t.kind==='depot')&&distance(post(t),dock)>100)return 'range'
  const near=(p,r)=>p&&Math.abs(p.x-x)<dx+r&&Math.abs(p.y-y)<dy+r
  if(Math.abs(x+4.5)<dx+6&&Math.abs(y)<dy+2.5||
   [...w.landers,w.order].some(l=>l&&near(l,footprint(l.tier)))||
@@ -118,6 +167,7 @@ function crates(parts,room){
 const fastening=kg=>4*Math.ceil(kg/SHOP.unit)
 export function heavyQuote(w,p){
  if(!p||!Object.hasOwn(bills,p.kind))return {err:'invalid'}
+ if([p.x,p.y].every(Number.isFinite))p=serving(w,p)
  const {kind,source=0}=p,shop=shopAt(w,source),{base,earth}=bills[kind]
  const part=source?Object.fromEntries(Object.entries(shopKit(kind)).map(([k,n])=>['unit_'+k,n])):base
  const parts={...part,...earth},rows={},missing=[]
@@ -148,15 +198,15 @@ export function heavyQuote(w,p){
  }
  kwh=(kwh+.46*handling/3600)/EFF
  const eta=travel+handling+kwh*3600/CHARGER
- return {err,parts,rows,missing,kg:kg+imported,imported,cr,trips:loads.length,eta,kwh}
+ return {err,at:p,parts,rows,missing,kg:kg+imported,imported,cr,trips:loads.length,eta,kwh}
 }
 export function heavyBuildCommand(w,p,send){
  if(!p||typeof p!=='object')return 'invalid'
  if(p.work==='build'){
   const q=heavyQuote(w,p)
   if(q.err)return q.err
-  const {kind,x,y,source=0}=p
-  ;(w.heavy??=[]).push({id:w.uid++,kind,x,y,a:0,source,parts:q.parts,kg:q.kg,installed:{},
+  const {kind,x,y,pad,ring}=q.at,{source=0}=p
+  ;(w.heavy??=[]).push({id:w.uid++,kind,x,y,a:0,...(pad?{pad}:{}),...(ring?{ring}:{}),source,parts:q.parts,kg:q.kg,installed:{},
    installedKg:0,ready:false,phase:'queued',ordered:w.t,progress:0,wait:''})
  }else{
   const t=shopAt(w,p.id)
@@ -197,7 +247,7 @@ function assign(w,t,send){
   return {kg,volume:kg/SOIL.rho,earth:0}
  }):crates(bin,room)
  if(loads.some(l=>l.kg>room||l.volume>.25+1e-9))return 'builder'
- const bays=loads.map(l=>({...point,heavy:true,access:feed?1:2,kg:l.kg,loads:[l],parts:l.parts,
+ const bays=loads.map((l,i)=>({...feed?point:bay(t,l,i,loads.length,i===loads.length-1),heavy:true,access:feed?1:2,kg:l.kg,loads:[l],parts:l.parts,
   ...(l.shop?{source:stand(shopOutlet(source))}:{}),seconds:feed?1:fastening(l.kg)}))
  if(work==='build'&&location(w,t))return 'site'
  if(!townStand(w,bays[0]))return 'route'
@@ -239,6 +289,8 @@ export function acceptHeavy(w,j,b){
   if(last){
    t.ready=true;t.phase='ready';t.commissioned=w.t
    if(t.kind==='shop')initializeShop(t)
+   else if(t.kind==='depot')initializeDepot(t)
+   else if(fixed(t))t.lit=false
    else{
     initializeChassis(t)
     if(t.kind==='crane')initializeCrane(t)

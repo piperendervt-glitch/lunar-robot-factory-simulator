@@ -2,10 +2,12 @@
 // frame clock or random seed enters the exposure of an object.
 import {MOON,SOIL,clamp,supplyHeight,SUPPLY} from './physics.mjs'
 import {ground,excavate,paved} from './terrain.mjs'
+import {slabAt,thickness,FIRED} from './slabs.mjs'
 import {filmOffset,mirrorBeam} from './solar.mjs'
 import {fallout} from './impact.mjs'
 import {towerHub} from './ridge.mjs'
 import {bodies} from './yards.mjs'
+import {record} from './incidents.mjs'
 
 export const DESCENT_JETS=[[-6.2,-1.03],[-6.2,1.03],[-.85,-1.03],[-.85,1.03]]
 export const supplyRing=scale=>.6*scale
@@ -18,11 +20,55 @@ export const supplyReach=scale=>supplyRing(scale)+speed**2/MOON.g*(slope+Math.sq
 // Angular distribution is uniform in azimuth and launch slope dz/dr.
 export const EJECTA={speed:80,slope:.34,kg:25,loose:.04}
 export const fastReach=(v=EJECTA.speed,a=EJECTA.slope)=>2*v*v*a/MOON.g
+// The plume of the giant class. Its engines burn as hard as 57 small
+// pods, so the grains keep more of the gas speed. Published speeds run from
+// 300 m/s to 2 km/s (arXiv 2104.06248). The slowest is used here, at three
+// degrees, and the mass blown out follows the landed mass. Both assumed.
+export const GIANT={speed:300,slope:.052,kg:EJECTA.kg*SUPPLY.giant.landed/SUPPLY.small.landed,core:12,spread:8.7}
+// Dry ship and a full ascent charge over the landed mass.
+export const LIFTOFF=.75
+export const sheet=l=>l.tier==='giant'?GIANT:EJECTA
+const fired=(w,x,y)=>{
+ const e=slabAt(w,x,y)
+ return e&&!e.hurt?e:null
+}
+// Thin tiles under the jets lift and break: the centre of a pad for this
+// class needs the full thickness.
+export const slabHolds=(w,l)=>{
+ for(let i=0;i<13;i++){
+  const r=i?GIANT.core-.5:0,a=i*Math.PI/6,x=l.x+r*Math.cos(a),y=l.y+r*Math.sin(a),e=fired(w,x,y)
+  if(!e)continue
+  const c=Math.cos(e.a),s=Math.sin(e.a),X=x-e.x,Y=y-e.y
+  if(thickness(e,X*c+Y*s,Y*c-X*s)<FIRED.thick-1e-9)return false
+ }
+ return true
+}
+// Equal shares of the lifted soil. 85% leaves within 12 m of the axis.
+const wide=new WeakMap()
+function wideScour(w,l){
+ if(!w.terrain?.slabs)return 1
+ const key=[l.x,l.y,w.terrain.workRev,w.terrain.slabs.map(e=>e.stage+(e.hurt||'')).join()].join('/')
+ const old=wide.get(w.terrain)
+ if(old?.key===key)return old.share
+ let loose=0
+ const hold=slabHolds(w,l)
+ for(let i=0;i<12;i++){
+  const r=GIANT.spread*Math.sqrt(-Math.log(1-(i+.5)/12))
+  for(let k=0;k<16;k++){
+   const a=(k+.5*(i%2))*Math.PI/8
+   loose+=hold&&fired(w,l.x+r*Math.cos(a),l.y+r*Math.sin(a))?EJECTA.loose:1
+  }
+ }
+ const share=loose/192
+ wide.set(w.terrain,{key,share})
+ return share
+}
 // Coverage of the scour ring by actually delivered sections. The residual
 // includes loose grit on the blocks. A damaged apron loses its benefit.
 export function scour(w,l){
+ if(l.tier==='giant')return wideScour(w,l)
  const pads=[w.port,...(w.aprons||[])].filter(p=>p?.tiles&&!p.damage)
- if(!pads.length)return 1
+ if(!pads.length&&!w.terrain?.slabs)return 1
  let loose=0
  const r=supplyRing(SUPPLY[l.tier].scale)
  for(let i=0;i<48;i++){
@@ -31,16 +77,15 @@ export function scour(w,l){
    const u=Math.floor((x-p.x)/1.2+1.5),v=Math.floor((y-p.y)/1.2+1.5)
    return u>=0&&v>=0&&u<3&&v<3&&3*v+(v===1?2-u:u)<p.tiles
   })
-  loose+=!pad?1:pad.sealed?0:EJECTA.loose
+  loose+=pad?pad.sealed?0:EJECTA.loose:fired(w,x,y)?EJECTA.loose:1
  }
  return loose/48
 }
 
 // Minimum launch slope to clear every intervening terrain sample.
 // Include cuts and berms without treating a completed job as a shield.
-export function screenSlope(w,origin,ux,uy,d,v){
+export function screenSlope(w,origin,ux,uy,d,v,low=0){
  const {x,y,z}=origin
- let low=0
  for(let s=.2;s<d;s+=s<12?.1:s<50?.5:2){
   low=Math.max(low,(ground(x+ux*s,y+uy*s,w)-z)/s+MOON.g*s/(2*v*v))
  }
@@ -57,9 +102,9 @@ export function screenSlope(w,origin,ux,uy,d,v){
 
 // Fraction of a strip penetrated by the sheet. normal is the actual
 // exposed face normal. A round detector uses its projected aperture.
-export function intercept({kg,d,z,height,area,normal,ux,uy,limit,low=0,v=EJECTA.speed,a=EJECTA.slope}){
+export function intercept({kg,d,z,height,area,normal,ux,uy,limit,low=0,v=EJECTA.speed,a=EJECTA.slope,tilt=0}){
  const sag=MOON.g*d/(2*v*v),mid=z/d+sag
- const from=Math.max(low,mid-height/(2*d)),to=Math.min(a,mid+height/(2*d))
+ const from=Math.max(low,mid-height/(2*d)),to=Math.min(a+tilt,mid+height/(2*d))
  const fraction=clamp((to-from)*d/height)
  const gradient=(to+from)/2-2*sag
  const projection=normal?Math.abs(normal[0]*ux+normal[1]*uy+normal[2]*gradient):1
@@ -71,11 +116,24 @@ export function intercept({kg,d,z,height,area,normal,ux,uy,limit,low=0,v=EJECTA.
 
 const impulse=(w,l)=>({
  x:l.x,y:l.y,z:ground(l.x,l.y,w)+.05,t:w.t,
- kg:EJECTA.kg*SUPPLY[l.tier].scale**2*scour(w,l)
+ kg:(l.tier==='giant'?GIANT.kg:EJECTA.kg*SUPPLY[l.tier].scale**2)*scour(w,l)*(l.thrust??1),
+ ...(l.tier==='giant'?{v:GIANT.speed,a:GIANT.slope,...lay(w,l)}:{})
 })
+// The thin sheet hugs the ground it leaves, so it follows its slope.
+function lay(w,l){
+ const r=GIANT.core,h=(u,v)=>ground(l.x+u,l.y+v,w)
+ return {gx:(h(r,0)-h(-r,0))/(2*r),gy:(h(0,r)-h(0,-r))/(2*r)}
+}
 export function startPlume(w,l){
  slowScreens.delete(l)
  const q=impulse(w,l)
+ if(l.tier==='giant'&&!slabHolds(w,l)){
+  const e=fired(w,l.x,l.y)||fired(w,l.x+GIANT.core-.5,l.y)
+  if(e){
+   e.hurt=1;w.terrain.workRev=(w.terrain.workRev||0)+1
+   record(w,'failure','slab'+e.id,'plume')
+  }
+ }
  if(l.hydro)w.port.hydroReused=(w.port.hydroReused||0)+1
  if(!q.kg){
   w.port.cleanLandings=(w.port.cleanLandings||0)+1
@@ -84,7 +142,7 @@ export function startPlume(w,l){
  ;(w.plumes??=[]).push(q)
  // Record the source debit even though diffuse returns do not make
  // a new surveyable stock. The depth stencil is common to excavation.
- excavate(w,q,q.kg,1.2*SUPPLY[l.tier].scale)
+ if(!slabAt(w,l.x,l.y))excavate(w,q,q.kg,1.2*SUPPLY[l.tier].scale)
  w.scoured=(w.scoured||0)+q.kg
 }
 
@@ -96,7 +154,7 @@ function fastSheet(w,body,q,sun,apply){
   const up=at.point(0,0,0),p=at.point(...n)
   return [p.x-up.x,p.y-up.y,p.z-up.z]
  }
- const light=[sun.x,sun.y,sun.z],v=EJECTA.speed
+ const light=[sun.x,sun.y,sun.z],v=q.v||EJECTA.speed,spread=q.a||EJECTA.slope
  let open=0,hit=0,joules=0,caught=0
  const age=w.t-q.t
  const face=(type,p,height,area,normal,limit,owner,key='damage')=>{
@@ -112,10 +170,11 @@ function fastSheet(w,body,q,sun,apply){
    }else if(d<=v*(age-1/30)+1e-7)return
   }
   const ux=(p.x-q.x)/d,uy=(p.y-q.y)/d
-  const low=screenSlope(w,q,ux,uy,d,v)
-  const args={kg:q.kg,d,z:p.z-q.z,height,area,normal,ux,uy,limit}
+  const tilt=q.a?q.gx*ux+q.gy*uy:0
+  const low=screenSlope(w,q,ux,uy,d,v,tilt)
+  const args={kg:q.kg,d,z:p.z-q.z,height,area,normal,ux,uy,limit,v,a:spread,tilt}
   const exposed=intercept({...args,low})
-  if(!apply)open+=intercept(args).caught
+  if(!apply)open+=intercept({...args,low:tilt}).caught
   if(!exposed.caught)return
   hit++
   joules+=exposed.energy;caught+=exposed.caught
@@ -155,13 +214,13 @@ function fastSheet(w,body,q,sun,apply){
 }
 export function plumeForecast(w,body,l,sun=w.sun){
  const q=impulse(w,l)
- return {...fastSheet(w,body,q,sun,false),kg:q.kg,scour:scour(w,l),reach:fastReach(),
-  seconds:Math.hypot(l.x,l.y)/EJECTA.speed}
+ return {...fastSheet(w,body,q,sun,false),kg:q.kg,scour:scour(w,l),reach:fastReach(sheet(l).speed,sheet(l).slope),
+  seconds:Math.hypot(l.x,l.y)/sheet(l).speed}
 }
 export function advancePlumes(w,body){
  for(const q of w.plumes)fastSheet(w,body,q,w.sun,true)
  // The entire driveable region fits inside a 1.8 km diagonal.
- w.plumes=w.plumes.filter(q=>(w.t-q.t)*EJECTA.speed<1800)
+ w.plumes=w.plumes.filter(q=>(w.t-q.t)*(q.v||EJECTA.speed)<1800)
 }
 
 // Integral of the four engines' common emission ramp in the landing film.

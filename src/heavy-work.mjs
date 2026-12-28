@@ -10,6 +10,7 @@ import {shopReceive} from './heavy-shop.mjs'
 import {mixOre,cutOre} from './geology.mjs'
 import {delta,steer} from './heavy-drive.mjs'
 import {CRANE} from './heavy-spec.mjs'
+import {depotCommand} from './depot.mjs'
 import {craneCommand,craneOperate} from './crane-work.mjs'
 import {carrierCommand,carrierOperate} from './carrier-work.mjs'
 import {paverCommand,paverOperate,slabTraffic} from './paver-work.mjs'
@@ -54,6 +55,7 @@ function serviceRover(w,t){
 export function heavyCommand(w,p){
  if(!p)return 'invalid'
  const t=find(w,p.id)
+ if(t?.kind==='depot')return depotCommand(w,t,p)
  if(!t||!machine(t))return 'missing'
  if(p.work==='stop'){halt(t);return ''}
  if(p.work==='charge'){

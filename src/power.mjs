@@ -21,6 +21,7 @@ import {driverLoads} from './driver-load.mjs'
 import {parkCut} from './park-parts.mjs'
 import {shopLoads} from './heavy-shop.mjs'
 import {heavyLoads} from './heavy.mjs'
+import {portWorksLoads} from './depot.mjs'
 import {leadId} from './site-lead.mjs'
 import {lineLoads} from './logistics.mjs'
 import {gridRates,yardFlow} from './line-grid.mjs'
@@ -427,6 +428,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  if(w.heavy?.length){
   shopLoads(w,load)
   heavyLoads(w,load)
+  portWorksLoads(w,load)
  }
  const factories=w.factories?.length?factoryLoads(w,load,base,temp):null
  const board=w.metal,coil=board?.interlock&&relayLoad(board,load)

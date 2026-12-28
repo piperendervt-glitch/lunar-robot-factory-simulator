@@ -15,6 +15,7 @@ export const shopLoss=T=>linerLoss(T)*scale**(2/3)
 export const shopRejection=radiate(450,SHOP.panel)
 // The Fe-Si is cast into equal-mass members small enough for a collector.
 const kits={excavator:{beam:140,plate:60,wheel:80,drum:100,box:40},
+ depot:{beam:60,plate:140,box:40},tower:{beam:110,plate:35,box:20},lights:{beam:6,plate:3,box:3},
  crane:{beam:240,plate:70,wheel:120,box:90},carrier:{beam:60,plate:20,wheel:30,box:20},paver:{beam:150,plate:140,wheel:120,box:120}}
 export const shopKit=kind=>kind==='shop'?{beam:180,plate:210,box:60}:
  kits[kind]??null

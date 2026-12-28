@@ -10,6 +10,8 @@ import {axis,slide,delta,steer,obstructed} from './heavy-drive.mjs'
 import {checkPark} from './park.mjs'
 import {record} from './incidents.mjs'
 import {newPallet,palletKg,palletOf,palletSize} from './pallets.mjs'
+import {cargoSpot,freight} from './supply.mjs'
+import {CARRIER,DECK} from './heavy-spec.mjs'
 
 const g=MOON.g
 export const BOX={u:-4,z:2.4,volume:30}
@@ -83,12 +85,25 @@ export function ballastFor(w,t,kg,poses,limit=1.33){
  return {...best,ok:false}
 }
 export const inReach=p=>p.reach>=spec.minReach-1e-6&&p.reach<=spec.maxReach+1e-6
+// A net takes whole units until the limit. The rest waits for the next lift.
+function netting(items,limit){
+ const net={}
+ let kg=0
+ for(const [k,n] of Object.entries(items)){
+  const m=Math.min(n,Math.floor((limit-kg)/freight[k].mass+1e-9))
+  if(m>0){net[k]=m;kg+=m*freight[k].mass}
+ }
+ return net
+}
+// An empty place on a deck that already stands at the drop point.
+export const deckAt=(w,x,y,ignore)=>w.pallets?.find(q=>q.kind==='deck'&&q.on==null&&q.lander==null&&q.id!==ignore&&Math.hypot(q.x-x,q.y-y)<1.5)
 function source(w,p){
  if(p.lander!=null){
   const l=w.landers[p.lander]
   if(!l||!Object.values(l.items).some(n=>n>0)||l.items.rover||l.crew)return null
-  const load={items:l.items,bare:0,kind:'net',size:[2.2,2.2,2]}
-  return {x:l.x,y:l.y,z:ground(l.x,l.y,w)+1,kg:palletKg(load),lander:l,load}
+  const deck=deckAt(w,p.x,p.y),room=deck?CARRIER.limit-palletKg(deck):HOOK.swl
+  const load={items:netting(l.items,room),bare:0,kind:'net',size:[2.2,2.2,2]},{x,y}=cargoSpot(l)
+  return {x,y,z:ground(x,y,w)+1,kg:palletKg(load),lander:l,load}
  }
  const q=palletOf(w,p.pallet)
  return q&&q.on==null?{x:q.x,y:q.y,z:q.z,kg:palletKg(q),pallet:q}:null
@@ -106,12 +121,15 @@ export function liftEstimate(w,t,p){
  }
  const kg=from.kg,q={kg,start,end,from,size,err:''}
  if(!inReach(start)||!inReach(end))return {...q,err:'reach'}
- if(kg>HOOK.swl)return {...q,err:'heavy'}
+ if(kg>HOOK.swl||!kg)return {...q,err:'heavy'}
+ const deck=(from.lander||from.pallet?.kind==='net')&&deckAt(w,p.x,p.y,from.pallet?.id)
+ if(deck&&kg+palletKg(deck)>CARRIER.limit+1e-6)return {...q,err:'heavy'}
  q.margin=Math.min(...poses.map(a=>craneMargin(w,t,{...a,kg,swing:[0,0]}).margin))
  q.ballast=ballastFor(w,t,kg,poses)
  q.limit=tippingReach(w,t,kg,end.slew)
- const site=obstructed(w,p.x,p.y,Math.hypot(size[0],size[1])/2,{ignore:t,pallet:from.pallet,rovers:true})
+ const site=!deck&&obstructed(w,p.x,p.y,Math.hypot(size[0],size[1])/2,{ignore:t,pallet:from.pallet,rovers:true})
  if(site)q.err=site
+ if(deck)q.deck=deck.id
  q.seconds=Math.abs(delta(end.slew-start.slew))/spec.slewRate+Math.abs(end.reach-start.reach)/spec.luffRate+
   4*12/spec.hoist+2*HOOK.latch+40
  return q
@@ -123,7 +141,7 @@ export function craneCommand(w,t,p){
   if(q.err)return q.err
   if(t.v)return 'busy'
   halt(t)
-  t.move={pallet:p.pallet??null,lander:p.lander!=null?{x:q.from.x,y:q.from.y}:null,x:p.x,y:p.y,a:p.a||0,stage:'over'}
+  t.move={pallet:p.pallet??null,lander:p.lander!=null?{x:q.from.lander.x,y:q.from.lander.y,items:q.from.load.items}:null,...(q.deck?{deck:q.deck}:{}),x:p.x,y:p.y,a:p.a||0,stage:'over'}
   t.phase='lift'
  }else if(p.work==='boom'){
   const {slew=0,luff=0,hoist=0}=p
@@ -232,7 +250,7 @@ function lifting(w,t,dt){
  const l=j.lander&&w.landers.find(l=>l.x===j.lander.x&&l.y===j.lander.y)
  const q=palletOf(w,t.hang?.id??j.pallet)
  if(!q&&!l){halt(t,'missing');return}
- const from=q||{x:l.x,y:l.y,z:ground(l.x,l.y,w)+1},top=palletSize(q||{size:[2.2,2.2,2]})[2]
+ const spot=l&&cargoSpot(l),from=q||{...spot,z:ground(spot.x,spot.y,w)+1},top=palletSize(q||{size:[2.2,2.2,2]})[2]
  const base=ground(t.x,t.y,w)
  switch(j.stage){
  case 'over':
@@ -246,8 +264,13 @@ function lifting(w,t,dt){
   if((j.left-=dt)>0)return
   if(q){if(q.on!=null){halt(t,'missing');return}attach(w,t,q)}
   else{
-   const load=newPallet(w,{x:l.x,y:l.y,z:from.z,kind:'net',bare:0,size:[2.2,2.2,2],items:{...l.items}})
-   for(const k in l.items)l.items[k]=0
+   // Rovers may have fetched some of it since the order was given.
+   const items={}
+   for(const [k,n] of Object.entries(j.lander.items||l.items)){
+    const m=Math.min(n,l.items[k]||0)
+    if(m>0){items[k]=m;l.items[k]-=m}
+   }
+   const load=newPallet(w,{x:spot.x,y:spot.y,z:from.z,kind:'net',bare:0,size:[2.2,2.2,2],items})
    attach(w,t,load)
   }
   j.stage='up'
@@ -259,13 +282,27 @@ function lifting(w,t,dt){
   if(swingTo(t,j,dt)&&still(t))j.stage='lower'
   return
  case 'lower':
-  if(resting(w,t)){j.stage='unhitch';j.left=HOOK.latch;t.rates.hook=0;return}
-  axis(t,'hook',ground(j.x,j.y,w)-base+t.hang.gear-.05,Math.min(spec.hoist,Math.max(.03,(q.z-ground(q.x,q.y,w))/6)),.05,dt)
+  if(resting(w,t)||j.deck&&palletOf(w,j.deck)&&t.hook<=j.top){j.stage='unhitch';j.left=HOOK.latch;t.rates.hook=0;return}
+  {
+   const deck=palletOf(w,j.deck),rise=deck?palletSize(deck)[2]:0,floor=ground(j.x,j.y,w)+rise
+   j.top=floor-base+t.hang.gear+.01
+   axis(t,'hook',floor-base+t.hang.gear-(deck?0:.05),Math.min(spec.hoist,Math.max(.03,(q.z-floor)/6)),.05,dt)
+  }
   return
  case 'unhitch':
   if((j.left-=dt)>0)return
   t.last={lift:q.id,end:w.t}
-  drop(w,t);j.stage='clear'
+  j.stage='clear'
+  {
+   // Set down on a deck, the net is opened and its crates lashed there.
+   const deck=palletOf(w,j.deck)
+   if(!deck||deck.on!=null||distance(deck,q)>1.6)drop(w,t)
+   else{
+    t.hang=null
+    for(const [k,n] of Object.entries(q.items))deck.items[k]=(deck.items[k]||0)+n
+    w.pallets.splice(w.pallets.indexOf(q),1);w.rev++
+   }
+  }
   return
  case 'clear':
   if(axis(t,'hook',travelHook(t),spec.hoist,.05,dt)){delete t.move;halt(t)}

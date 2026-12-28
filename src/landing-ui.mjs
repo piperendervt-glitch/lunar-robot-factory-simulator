@@ -3,7 +3,7 @@ import {leadLabel} from './site-lead.mjs'
 import {cargoSeconds} from './timing.mjs'
 import {sky,SUPPLY,MOON} from './physics.mjs'
 import {pickup} from './supply.mjs'
-import {EJECTA,plumeForecast,supplyReach} from './deposition.mjs'
+import {sheet,plumeForecast,supplyReach} from './deposition.mjs'
 import {serviceQuote,reuseShip} from './services.mjs'
 import {serviceError} from './services-panel.mjs'
 import {guideAt,overlapAt} from './port-traffic.mjs'
@@ -34,8 +34,8 @@ export function landingEditor(w,tier,D,button){
 
 // A vertical cross section of the unobstructed outer envelope. The
 // terrain-masked injury figures underneath use each actual receiver.
-function trajectory(distance,q,D){
- const f=d=>EJECTA.slope*d-MOON.g*d*d/(2*EJECTA.speed**2)
+function trajectory(distance,q,D,{speed,slope}){
+ const f=d=>slope*d-MOON.g*d*d/(2*speed**2)
  const x=6+88*distance/q.reach
  return '<svg class="surveyChart" viewBox="0 0 100 23" aria-label="'+D('Ballistic range','砂の到達範囲')+'">'+
   '<path d="M6 17Q50 -7 94 17Z" fill="#ef9d532a" stroke="#ffb56a" stroke-width=".35"/>'+
@@ -45,7 +45,7 @@ function trajectory(distance,q,D){
   '<text x="'+x+'" y="3.5">'+D('Base ','基地 ')+distance.toFixed(1)+' m</text>'+
   '<text x="6" y="21">'+D('Landing','着陸点')+'</text>'+
   '<text x="94" y="21" text-anchor="end">'+D('Level range ','平地で ')+Math.round(q.reach)+' m</text>'+
-  '<text x="94" y="6" text-anchor="end">'+EJECTA.speed+' m/s</text></svg>'
+  '<text x="94" y="6" text-anchor="end">'+speed+' m/s</text></svg>'
 }
 
 export function updateLanding(w,tier,D,button,duration){
@@ -86,7 +86,7 @@ export function updateLanding(w,tier,D,button,duration){
    (bermSections(a)===BERM_LOADS?'<span class="aqua">'+D('Berm built','土手完成')+'</span>':work('berm',D('Berm 800 kg','土手 800 kg')))+watch+'</div>'+
    '<small>'+leadLabel(w,D)+D(' · ','・')+(a?.tiles||0)+'/9 '+D('tiles','枚')+' · '+(a?.berm.reduce((sum,b)=>sum+b.kg,0)||0)+
    D(' / 800 kg of local soil',' / 800 kg 盛土')+(task?.phase==='print'?' · '+(task.joules/1e6).toFixed(1)+' MJ':'')+'</small>'
- output.innerHTML='<div style="display:grid;gap:6px 20px;margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))"><div>'+trajectory(dist,q,D)+
+ output.innerHTML='<div style="display:grid;gap:6px 20px;margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))"><div>'+trajectory(dist,q,D,sheet(l))+
   '<small>'+D('Minimum per trip ','運搬 1 往復の下限 ')+duration(trip)+
   ' · '+D('Fast sheet in ','高速粒子の到達 ')+q.seconds.toFixed(2)+' s · '+
   D('Slow fan ','低速砂 ')+supplyReach(f.scale).toFixed(1)+' m</small></div>'+

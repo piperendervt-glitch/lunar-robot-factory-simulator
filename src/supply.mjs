@@ -15,6 +15,7 @@ import {launchCost} from './economy.mjs'
 import {hydroPlan,hydroKit} from './port-physics.mjs'
 import {FIELD_SOUTH,inLandingField,freightField} from './apron.mjs'
 import {standing} from './yards.mjs'
+import {returning,giantPlan} from './depot.mjs'
 export {FIELD_SOUTH,inLandingField,freightField}
 
 export const flights=SUPPLY
@@ -128,9 +129,10 @@ export function shippingQuote(w,tier,items,point=null,roverSpec){
  const f=Object.hasOwn(flights,tier)&&flights[tier]
  const stage=f?stagePlan(tier,point):null
  const {mass,volume,goods,valid}=packing(items,w.economy,roverSpec)
+ const back=tier==='giant'&&w.landers.length&&returning(w)
  const ship=tier==='small'&&w.port?.reuse&&w.port.own?.ready&&reuseShip(w)
  const hydro=ship&&w.port.own.hydro
- const discount=ship?(hydro?hydroPlan:reusePlan)(mass,w.economy).discount:0
+ const discount=back?giantPlan(mass,w.economy).discount:ship?(hydro?hydroPlan:reusePlan)(mass,w.economy).discount:0
  const total=goods+(f?launchCost(f,w.economy):0)-discount,remaining=w.credits-total
  const err=!valid||!f?'invalid':w.tip?'down':w.order?'busy':!w.free?'lock':!mass?'empty':
   mass+(hydro?hydroKit:0)>f.cargo?'mass':volume>f.volume?'volume':
@@ -160,7 +162,9 @@ export function freightBatch(stock,limit=ROVER.cap){
 }
 
 // Clear the 2.75-scale ramp with the rear wheels before turning.
-export const pickup=l=>({x:l.x,y:l.y+3.45*flights[l.tier].scale})
+// The giant lander lowers its two boxes to the ground beside it instead.
+export const cargoSpot=l=>({x:l.x,y:l.y+(l.tier==='giant'?10.4:0)})
+export const pickup=l=>({x:l.x,y:l.y+(l.tier==='giant'?14.2:3.45*flights[l.tier].scale)})
 export const footprint=tier=>1.6*flights[tier].scale
 // Only solid bodies exclude a site. The original 1% slow-dust contour
 // helps suggest a nearby Intro site but never limits a player's choice.
@@ -168,7 +172,10 @@ const suggested=tier=>supplyRing(flights[tier].scale)+Math.sqrt(1/.01-1)
 export const tooClose=(l,c)=>Math.hypot(Math.max(0,Math.abs(l.x-c.x)-.5),
  Math.max(0,Math.abs(l.y-c.y)-.5))<footprint(l.tier)
 
+// The nearest finished round pad that suits a ship of this class.
+export const bigPads=w=>(w.terrain?.slabs||[]).filter(e=>e.stage==='done'&&e.shape==='circle'&&e.width>=20&&!e.hurt)
 function* candidates(w,tier){
+ if(!w.landing&&tier==='giant')for(const e of bigPads(w))yield {x:e.x,y:e.y}
  if(w.landing){
   if(inLandingField(w.landing))yield w.landing
   return

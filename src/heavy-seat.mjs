@@ -1,6 +1,6 @@
 // Local axes match the wheel frame. A camera turn adds to the chassis
 // heading. Earth uses the same transform, with only the last reported fix.
-import {machine,EXCAVATOR,CARRIER} from './heavy-spec.mjs'
+import {machine,EXCAVATOR,CARRIER,WORKS} from './heavy-spec.mjs'
 const both=[-1,1]
 export const cabOrigin=EXCAVATOR.cab
 export const cabOf=t=>{
@@ -12,8 +12,7 @@ export function heavyEye(t,z=t.z||0){
  return {x:t.x+u*Math.cos(a)-v*Math.sin(a),y:t.y+u*Math.sin(a)+v*Math.cos(a),z:z+h-(t.sink||0),az:a-Math.PI/2}
 }
 export function heavySize(t){
- if(t.kind==='shop')return {width:18,depth:12,h:8}
- const [width,depth,h]=(machine(t)||EXCAVATOR).size
+ const [width,depth,h]=(WORKS[t.kind]||machine(t)||EXCAVATOR).size
  return {width,depth,h}
 }
 // Where the wheels of any machine stand, in its own frame. The carrier

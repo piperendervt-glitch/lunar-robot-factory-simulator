@@ -2,6 +2,7 @@ import {SUPPLY} from './physics.mjs'
 import {slotGap,approachRisk} from './port-physics.mjs'
 import {orbitalSale} from './orbit-market.mjs'
 import {record} from './incidents.mjs'
+import {padLit,towered} from './depot.mjs'
 
 const same=(a,b)=>a.x===b.x&&a.y===b.y
 export function guideAt(w,site){
@@ -34,9 +35,9 @@ export function registerSlot(w,ship,kind='cargo'){
 }
 export function finalRisk(w,ship,base){
  const a=guideAt(w,ship)
- const lit=!!a?.lit&&!a.damage
+ const lit=!!a?.lit&&!a.damage||padLit(w,ship)
  const overlap=w.port?.slots?.find(s=>s.id===ship.slot)?.overlap
- return approachRisk(base,lit,!!overlap)
+ return approachRisk(base,lit,!!overlap&&!towered(w,ship))
 }
 export function settleFlights(w){
  const p=w.port
