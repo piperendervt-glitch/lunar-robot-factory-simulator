@@ -5,6 +5,7 @@ import {chassisInterval,failHeavy,machine as heavySpec} from './heavy.mjs'
 import {heavyContact} from './heavy-space.mjs'
 import {heavyStep,heavyCommand} from './heavy-work.mjs'
 import {shopInterval,shopStep} from './heavy-shop.mjs'
+import {freightDeck,receivingReach} from './pallets.mjs'
 import {dispatchHeavy,heavyBuildCommand} from './heavy-build.mjs'
 import {vehicle,vehicleMass,roverSpec,roverModel,capacity} from './rover.mjs'
 import {estimatePath,roverSolar} from './rover-field.mjs'
@@ -1343,6 +1344,42 @@ function returnFreight(w,r){
  go(w,r,{...dock,id:-1})
  if(!r.path)stalled(w,r)
 }
+// The arm of the base also reaches a deck or a net that has been set down
+// beside the dock. It takes one crate at a time and seats complete kits.
+function receiveDecks(w,dt){
+ for(const p of [...w.pallets]){
+  if(!freightDeck(w,p)||near(p,dock)>receivingReach||w.tip||w.grid<=0)continue
+  p.arm=(p.arm||0)+dt*Math.min(1,w.grid)
+  const each=(PLANT.place+PLANT.grip)*armTime(w)
+  while(p.arm>=each){
+   const {items,mass}=freightBatch(p.items,300)
+   if(!mass)break
+   p.arm-=each
+   for(const [k,n] of Object.entries(items))p.items[k]-=n
+   const crate={x:dock.x,y:dock.y,freight:items,load:mass,spec:w.rovers[0]?.spec}
+   emptyBin(w,crate,0)
+   for(const k of crate.installing||[])seatKit(w,k)
+  }
+  if(!freightDeck(w,p)){
+   delete p.arm;w.span=null
+   if(p.kind==='net')w.pallets.splice(w.pallets.indexOf(p),1)
+  }
+ }
+}
+function seatKit(w,k){
+ if(k==='builder'&&w.equipment.builder>=2){
+  const c=sidings(w).at(-1)
+  if(!c)return false
+  c.berth=w.equipment.builder
+ }
+ w.unpacked[k]--
+ w.equipment[k]++
+ receiveChip(w,k)
+ if(k==='parts')w.spares+=freight.parts.mass
+ if(k==='starter')w.cells.push(starter())
+ w.rev++;event(w,'installed')
+ return true
+}
 // The delivery vehicle's arm seats pre-built hardware in a deck socket.
 // It cannot operate while parked without power or away from the dock.
 function fitHardware(w,r,powerShare){
@@ -1350,18 +1387,8 @@ function fitHardware(w,r,powerShare){
  if(near(r,dock)>1.12)return
  r.fitTime+=powerShare*DT/armTime(w)
  if(r.fitTime<PLANT.place-1e-12)return
- if(r.installing[0]==='builder'&&w.equipment.builder>=2){
-  const c=sidings(w).at(-1)
-  if(!c)return
-  c.berth=w.equipment.builder
- }
- const k=r.installing.shift()
- w.unpacked[k]--
- w.equipment[k]++
- receiveChip(w,k)
- if(k==='parts')w.spares+=freight.parts.mass
- if(k==='starter')w.cells.push(starter())
- w.rev++;event(w,'installed')
+ if(!seatKit(w,r.installing[0]))return
+ r.installing.shift()
  if(r.installing.length)r.fitTime=0
  else{
   delete r.installing;delete r.fitTime;r.watts=60
@@ -2713,6 +2740,7 @@ function integrate(w,s,tick,keys){
  reactorTick(w,s,dt)
  machineTick(w,s,dt,tick===s.end)
  if(s.chassis)heavyStep(w,s,dt,tick===s.end)
+ if(tick===s.end&&w.pallets?.length)receiveDecks(w,dt)
  for(const [i,r] of w.rovers.entries()){
   if(s.mobile&&workStep(w,r,i,s.mobile[i],dt,tick===s.end,keys))continue
   if(r.serviced)continue

@@ -9,7 +9,7 @@ import {propagation} from './remote-clock.mjs'
 import {predict,predictionError} from './predict.mjs'
 import {planPoints} from './line-chart.mjs'
 
-const channels=(`t lead roverSpec equipment plan lights camera unpacked sites impacts cells yards factories productionPlan waitLog growth jobs turn feed packedFeed raw winter park onboardOff batteryIsolated serviceIsolated
+const channels=(`t lead roverSpec equipment plan lights camera unpacked sites impacts cells yards factories productionPlan waitLog growth jobs turn feed packedFeed raw winter park pallets onboardOff batteryIsolated serviceIsolated
  kwh lunarOnly lunar lunarKwh iceBeam iceKwh rawOre rawFe tailings tailingsOre tailingsFe metal slag ice water melting feedIce oxygen hydrogen oxygenMade boiled hydrogenBoiled
  computeKwh computeCredits economy accounts port driver spares kitLocal ties batch members store cool temp sun cargo
  ryuguLog ryuguReport ryuguHold ryuguRobot railPlans

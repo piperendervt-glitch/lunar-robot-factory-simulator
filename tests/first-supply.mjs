@@ -89,6 +89,7 @@ assert.deepEqual(w.equipment,{...equipment,reactor:0,cable:0,methane:0,extractor
  earthFeet:0,earthHub:0,earthMast:0,earthWing:0,earthArray:0,
  earthLiner:0,earthRectifier:0,earthRoll:0,earthWelder:0,earthPumps:0,heavyControl:0,heavySeals:0,
  hubDrive:0,drumDrive:0,heavyActuator:0,drumBits:0,
+ heavyWinch:0,slewRing:0,legDrive:0,legActuator:0,magnetron:0,cableReel:0,
  earthBorer:0,driverHead:0,feeder:0,coilKit:0,rotorBank:0,capBank:0,pulser:0,flightCan:0,
  earthCooler:0,earthCold:0,earthHydro:0,earthBeacon:0,earthSeam:0,earthCollar:0,
  earthPod:0,earthTunnel:0,earthDock:0,earthLock:0,earthWindow:0,earthN2:0,earthPatch:0,earthWater:0,processor:0,precision:0,

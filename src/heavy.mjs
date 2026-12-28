@@ -10,6 +10,7 @@ import {EXCAVATOR,machine,sweepOf} from './heavy-spec.mjs'
 import {position as railPosition} from './line-physics.mjs'
 import {doseRate,thickness,survival} from './reactor.mjs'
 import {record} from './incidents.mjs'
+import {paverLoads,paverFeed,paverStep} from './paver-work.mjs'
 
 export {EXCAVATOR,machine,sweepOf}
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -43,8 +44,10 @@ export function chargePoint(w,t){
 export function heavyLoads(w,load){
  for(const t of w.heavy)if(t.ready&&machine(t)&&t.charging&&chargePoint(w,t)&&t.kwh<machine(t).pack)
   load('heavyCharge'+t.id,'heavyCharge',machine(t).charge)
+ paverLoads(w,load)
 }
-export const movingHeavy=t=>!!(t.ready&&machine(t)&&(t.v||!t.charging&&(!t.fault||t.phase==='inspect')&&t.kwh&&
+const swaying=t=>t.swing&&!t.fallen&&t.swing.some(v=>Math.abs(v)>.02)
+export const movingHeavy=t=>!!(t.ready&&machine(t)&&!t.fallen&&(t.v||swaying(t)||!t.charging&&(!t.fault||t.phase==='inspect')&&(t.kwh||t.lead)&&
  !['ready','blocked','charge'].includes(t.phase)))
 export function chassisInterval(w,s,until){
  for(const t of w.heavy)if(t.ready&&machine(t)){
@@ -56,11 +59,11 @@ export function chassisInterval(w,s,until){
   // Standby heat and the charger are continuous bus loads. Even a
   // command halfway through a weather sample must retain those joules.
   const {kwh,used,inside,dose,gridKwh,charged}=t
-  ;(s.chassis??=[]).push({id:t.id,charge,heat,loss,gy,active,
+  ;(s.chassis??=[]).push({id:t.id,charge,heat,loss,gy,active,feed:active?paverFeed(w,s,t):0,
    origin:active?null:{kwh,used,inside,dose,gridKwh,charged}})
   if(charge)until((m.pack-t.kwh)*3600/(charge*CHARGE_EFF))
   else if(t.charging&&t.kwh>=m.pack)until(1/30)
-  if(active)until(t.phase==='drive'?1/30:.5)
+  if(active)until(t.phase==='drive'||t.phase==='boom'?1/30:t.kind==='paver'?paverStep(t):.5)
  }
 }
 export function halt(t,why=''){
@@ -126,6 +129,20 @@ export function heavyCollision(w,t,x,y,a,pad=0){
   if(w.lines?.some(l=>l.kind==='rail'&&l.carts?.some(q=>near(railPosition(l,q.s),.7))))return {u,kind:'cart'}
  }
 }
+// The common outcome of touching something, at walking pace or faster.
+function strike(w,t,hit,force){
+ if(hit.rover)hit.rover.damage=1
+ if(hit.walker)hit.walker.collision=w.t
+ if(hit.other&&machine(hit.other))failHeavy(w,hit.other,'collision')
+ if(hit.park)t.impact={id:hit.park.id,force}
+ t.v=0;failHeavy(w,t,'collision')
+}
+export function creep(w,t,dx,dy,da){
+ const hit=(dx||dy||da)&&heavyCollision(w,t,t.x+dx,t.y+dy,t.a+da)
+ if(hit){strike(w,t,hit,0);return false}
+ t.x+=dx;t.y+=dy;t.a+=da;t.metres+=Math.hypot(dx,dy)
+ return true
+}
 export function travel(w,t,target,turn,dt){
  const m=machine(t),mass=heavyMass(t),c=Math.cos(t.a),s=Math.sin(t.a)
  const z=u=>(ground(t.x+c*u-s*m.track,t.y+s*u+c*m.track,w)+ground(t.x+c*u+s*m.track,t.y+s*u-c*m.track,w))/2
@@ -155,11 +172,7 @@ export function travel(w,t,target,turn,dt){
  const x=t.x+c*d,y=t.y+s*d,a=t.a+yaw
  const hit=(d||yaw)&&heavyCollision(w,t,x,y,a)
  if(hit){
-  if(hit.rover)hit.rover.damage=1
-  if(hit.walker)hit.walker.collision=w.t
-  if(hit.other&&machine(hit.other))failHeavy(w,hit.other,'collision')
-  if(hit.park)t.impact={id:hit.park.id,force:mass*speed/dt}
-  t.v=0;failHeavy(w,t,'collision')
+  strike(w,t,hit,mass*speed/dt)
   return 0
  }
  const rim=speed+t.slip*Math.min(.5,Math.max(.08,Math.abs(speed))/Math.max(.01,1-lo))
@@ -188,8 +201,11 @@ export function chassisStep(w,t,b,dt,operate,end){
  if(t.inside<BOARD_LIMIT&&active)halt(t,'cold')
  const idle=(active?160:8)/1000
  const limit=t.inside<PACK_LIMIT?m.pack/2:0
- const available=Math.max(0,t.kwh-limit)*DISCHARGE_EFF/hours
- const aux=Math.min(idle+b.heat/1000,t.kwh*DISCHARGE_EFF/hours)
+ // A machine on a lead draws from the bus first, then from its battery.
+ const feed=b.feed||0
+ if(t.kind==='paver')t.feedKW=feed
+ const available=Math.max(0,t.kwh-limit)*DISCHARGE_EFF/hours+feed
+ const aux=Math.min(idle+b.heat/1000,t.kwh*DISCHARGE_EFF/hours+feed)
  let kw=0
  if(active&&t.inside>=BOARD_LIMIT&&available>aux){
   kw=operate(w,t,dt,available-aux)
@@ -200,8 +216,13 @@ export function chassisStep(w,t,b,dt,operate,end){
   halt(t,limit?'cold':'empty')
   if(t.v)travel(w,t,0,0,dt)
  }
- t.kw=Math.min(t.kwh*DISCHARGE_EFF/hours,kw+aux)
- const used=t.kw*hours/DISCHARGE_EFF
+ t.kw=Math.min(t.kwh*DISCHARGE_EFF/hours+feed,kw+aux)
+ const used=Math.max(0,t.kw-feed)*hours/DISCHARGE_EFF
+ if(feed){
+  t.gridKwh+=feed*hours
+  const spare=Math.min(m.pack-t.kwh,Math.max(0,feed-t.kw)*hours*CHARGE_EFF)
+  t.kwh+=spare;t.charged+=spare
+ }
  t.used+=used;t.kwh=Math.max(0,t.kwh-used)
  t.dose+=hours*b.gy
  t.inside+=(Math.max(0,aux-idle)*1000-b.loss)*dt/(m.mass*BLOCK.cp)
@@ -214,5 +235,5 @@ export function chassisStep(w,t,b,dt,operate,end){
    if(t.job?.recharge&&t.job.cycling){t.phase='approach';delete t.job.cycling}
   }
  }
- if(!t.kwh&&!t.charging&&active)halt(t,'empty')
+ if(!t.kwh&&!t.charging&&!feed&&active)halt(t,'empty')
 }

@@ -13,7 +13,13 @@ export const heavyCargo={
  hubDrive:[80,.10,120,'Heavy equipment · wheel drive','重機の車輪駆動部'],
  drumDrive:[120,.16,180,'Excavator · drum drive','大型掘削機のドラム駆動部',2],
  heavyActuator:[40,.08,60,'Heavy equipment · linear actuator','重機の直動機'],
- drumBits:[60,.04,90,'Excavator · cutting teeth and wear plates','大型掘削機の刃と摩耗板']
+ drumBits:[60,.04,90,'Excavator · cutting teeth and wear plates','大型掘削機の刃と摩耗板'],
+ heavyWinch:[110,.16,165,'Crane · winch, brake and rope','クレーンの巻き上げ機・ブレーキ・ロープ',2],
+ slewRing:[180,.20,270,'Crane · slewing bearing and drive','クレーンの旋回軸受けと駆動部',2],
+ legDrive:[45,.06,70,'Leg carrier · wheel drive','六脚の運搬機の車輪駆動部'],
+ legActuator:[35,.07,55,'Leg carrier · joint screw','六脚の運搬機の関節の直動ねじ'],
+ magnetron:[300,.40,450,'Paver · microwave source and power supply','舗装機のマイクロ波発生器と電源',4],
+ cableReel:[175,.24,125,'Paver · 250 m power lead and reel','舗装機の電線 250 m とリール',2]
 }
 export const townCargo={
  ...heavyCargo,

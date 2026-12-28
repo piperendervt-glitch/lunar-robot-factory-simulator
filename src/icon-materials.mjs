@@ -210,6 +210,31 @@ const cargoDraw={
   B(0,0,0,.37,.08,.03,iron)
   for(let j=-2;j<=2;j++)B(j*.075,-.062,.022,.048,.12,.026,alu,.005)
  },
+ heavyWinch:()=>{
+  group([0,0,.02],0,()=>{
+   for(const s of both)B(s*.19,0,.11,.025,.24,.24,steel,.006)
+   motor(false)
+   for(let j=0;j<8;j++)ring(-.12+j*.034,0,.12,.092,.05,.028,j%2?steel:iron)
+  })
+ },
+ slewRing:()=>{
+  ring(0,0,.03,.23,.17,.05,iron);ring(0,0,.085,.21,.15,.045,steel)
+  for(let j=0;j<16;j++){const a=j*Math.PI/8;C(.19*Math.cos(a),.19*Math.sin(a),.115,.011,.02,dark)}
+ },
+ legDrive:()=>{motor(false);ring(0,0,.15,.13,.09,.03,steel)},
+ legActuator:()=>{
+  C(0,0,.13,.042,.26,iron);C(0,0,.36,.021,.22,alu)
+  ring(0,0,.46,.036,.018,.03,steel);ring(0,0,.01,.05,.03,.03,steel)
+ },
+ magnetron:()=>{
+  B(0,0,.13,.34,.26,.24,steel,.012);B(0,-.15,.13,.24,.05,.15,alu,.005)
+  for(let j=0;j<6;j++)B(-.1+j*.04,0,.27,.012,.2,.05,alu)
+  C(.12,.05,.3,.03,.08,ceramic)
+ },
+ cableReel:()=>{
+  for(const s of both)ring(0,0,.05+s*.045+.04,.23,.05,.014,steel)
+  for(let j=0;j<4;j++)ring(0,0,.055+j*.017,.18,.07,.016,dark)
+ },
  earthArray:()=>hangingPanel(true),
  earthFeet:()=>{
   B(0,0,.01,.42,.42,.02,steel)

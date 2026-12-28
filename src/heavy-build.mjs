@@ -16,11 +16,19 @@ import {surveyed} from './lola.mjs'
 import {shopKit,shopCommand,shopInlet,shopOutlet,SHOP,initializeShop,shopReceive} from './heavy-shop.mjs'
 import {distance,initializeChassis} from './heavy.mjs'
 import {heavyContact} from './heavy-space.mjs'
+import {plot} from './heavy-spec.mjs'
+import {initializeCrane} from './crane-work.mjs'
+import {initializeCarrier} from './carrier-work.mjs'
+import {initializePaver} from './paver-work.mjs'
+import {palletContact} from './pallet-space.mjs'
 
 const common={heavyControl:1,heavySeals:1}
 const bills={
  shop:{base:{beam:300,plate:6000},earth:{earthLiner:2,earthRectifier:1,earthRoll:2,earthWelder:1,earthPumps:1,...common}},
- excavator:{base:{beam:280,plate:4000,rod:1600},earth:{hubDrive:4,pack:84,drumDrive:2,heavyActuator:4,drumBits:1,...common}}
+ excavator:{base:{beam:280,plate:4000,rod:1600},earth:{hubDrive:4,pack:84,drumDrive:2,heavyActuator:4,drumBits:1,...common}},
+ crane:{base:{beam:560,plate:2800,rod:2000},earth:{hubDrive:8,pack:40,heavyWinch:2,slewRing:1,heavyActuator:2,...common}},
+ carrier:{base:{beam:140,plate:700,rod:500},earth:{legDrive:6,pack:40,legActuator:18,...common}},
+ paver:{base:{beam:420,plate:4800,rod:1600},earth:{magnetron:7,hubDrive:6,pack:20,heavyActuator:4,cableReel:2,...common}}
 }
 const section=k=>k.startsWith('unit_')?k.slice(5):''
 const labels={beam:['Box girder','箱桁'],plate:['Sheet','板'],wheel:['Wheel segments','車輪の部材'],
@@ -60,10 +68,10 @@ export function heavyImports(w,plan){
  }
  return Object.keys(rows).length?{ordered,rows}:null
 }
-const post=t=>t.kind==='shop'?shopOutlet(t):{x:t.x,y:t.y+2.25}
+const post=t=>t.kind==='shop'?shopOutlet(t):{x:t.x,y:t.y+plot(t.kind)[1]}
 const stand=p=>({x:p.x,y:p.y+2})
 function location(w,t){
- const {x,y}=t,shop=t.kind==='shop',dx=shop?9:5,dy=shop?6:2.25
+ const {x,y}=t,shop=t.kind==='shop',[dx,dy]=plot(t.kind)
  if(![x,y].every(Number.isFinite)||!surveyed(x+dx,y+dy)||!surveyed(x-dx,y-dy)||
   shop&&distance(post(t),dock)>100)return 'range'
  const near=(p,r)=>p&&Math.abs(p.x-x)<dx+r&&Math.abs(p.y-y)<dy+r
@@ -72,11 +80,11 @@ function location(w,t){
   standing(w).some(c=>near(c,.7))||w.rovers.some(r=>near(r,.7))||
   near(w.fission,1.5)||w.winter?.towers.some(r=>near(r,2))||
   w.park?.units.some(r=>near(r,5.1))||w.port?.ready&&near(w.port,3.1)||
-  w.heavy?.some(a=>a!==t&&!a.ready&&Math.abs(x-a.x)<dx+(a.kind==='shop'?9:5)&&
-   Math.abs(y-a.y)<dy+(a.kind==='shop'?6:2.25)))return 'site'
+  w.heavy?.some(a=>a!==t&&!a.ready&&Math.abs(x-a.x)<dx+plot(a.kind)[0]&&
+   Math.abs(y-a.y)<dy+plot(a.kind)[1]))return 'site'
  for(let u=-dx+1;u<dx;u+=2)for(let v=-dy+1;v<dy;v+=2){
   const a=x+u,b=y+v
-  if(townOccupied(w,{x:a,y:b},1.42)||parkFootprint(w,a,b,1.42)||heavyContact(w,a,b,1.42,t))return 'site'
+  if(townOccupied(w,{x:a,y:b},1.42)||parkFootprint(w,a,b,1.42)||heavyContact(w,a,b,1.42,t)||palletContact(w,a,b,1.42))return 'site'
  }
  return ''
 }
@@ -231,7 +239,12 @@ export function acceptHeavy(w,j,b){
   if(last){
    t.ready=true;t.phase='ready';t.commissioned=w.t
    if(t.kind==='shop')initializeShop(t)
-   else initializeChassis(t)
+   else{
+    initializeChassis(t)
+    if(t.kind==='crane')initializeCrane(t)
+    else if(t.kind==='carrier')initializeCarrier(w,t)
+    else if(t.kind==='paver')initializePaver(t)
+   }
   }
   w.rev++
  }

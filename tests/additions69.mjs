@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict'
+
+// Goods of the crane, the leg carrier and the paver. Older recordings
+// have neither these bins nor their prices.
+const standard={heavyWinch:165,slewRing:270,legDrive:70,legActuator:55,magnetron:450,cableReel:125}
+export function before69(world){
+ const w=JSON.parse(JSON.stringify(world))
+ assert.equal(w.pallets,undefined)
+ for(const [key,price] of Object.entries(standard)){
+  assert.equal(w.equipment[key],0,'equipment.'+key)
+  assert.equal(w.plan.items[key],0,'plan.items.'+key)
+  assert.equal(w.economy.prices[key],price*.95,'economy.prices.'+key)
+  delete w.equipment[key]
+  delete w.plan.items[key]
+  delete w.economy.prices[key]
+ }
+ return w
+}

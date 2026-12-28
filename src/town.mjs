@@ -1,5 +1,6 @@
 // One work order at a time on the same hoist, furnace and collector
 // as the line crew. Keep the staged, on-board and installed masses separate.
+import {craneShare} from './crane-help.mjs'
 import {capacity,vehicle} from './rover.mjs'
 import {lead,others} from './site-lead.mjs'
 import {loadTrain} from './driver-load.mjs'
@@ -301,7 +302,8 @@ export function townArm(w,r,seconds,send,event){
   j.phase='assemble'
  }
  if(j.phase==='assemble'){
-  if(!arm(b.seconds))return
+  // A crane that stands by holds the joints together for this crew.
+  if(!arm(b.seconds*(b.heavy?craneShare(w,p.id):1)))return
   if(j.gun)return beginSite(j,r,'weld')
   if(j.dig?.back)return beginSite(j,r,'backfill')
   j.phase='handover'
