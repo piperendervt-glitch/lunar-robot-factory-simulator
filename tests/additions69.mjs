@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 // have neither these bins nor their prices.
 const standard={heavyWinch:165,slewRing:270,legDrive:70,legActuator:55,magnetron:450,cableReel:125,
  cryoStack:900,cryoCold:1100,cryoTank:420,cryoLine:150,padLamp:18,portRadar:700,
- homeAir:900,homeFit:900,homePort:600,homeCool:540}
+ homeAir:900,homeFit:900,homePort:600,homeCool:540,cabGlass:600}
 export function before69(world){
  const w=JSON.parse(JSON.stringify(world))
  assert.equal(w.pallets,undefined)

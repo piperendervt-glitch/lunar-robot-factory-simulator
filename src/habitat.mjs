@@ -15,10 +15,12 @@ import {roomSpec,service,atmospheres,shells,HAB_DAY,MIN_COVER,TEST_SECONDS,press
  membrane,gasLoss,replenish,humidity,saturation,roomHeat,roomWatts,heatRejection,mixShare} from './habitat-physics.mjs'
 
 import {homeTrial} from './home.mjs'
+// Rooms of the control tower and its way. Nobody lives there.
+const annex=h=>['gate','shaft','cab','passage'].includes(h.room)
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const overlap=(a,b,r)=>Math.abs(a.x-b.x)<r&&Math.abs(a.y-b.y)<r
 const facing=(a,b)=>a.kind==='pod'||(a.rot%2?a.x===b.x:a.y===b.y)
-const mates=(a,b)=>distance(a,b)===2&&facing(a,b)&&facing(b,a)
+const mates=(a,b)=>!a.home&&!b.home&&distance(a,b)===2&&facing(a,b)&&facing(b,a)
 const lookup=(w,id)=>w.habitats.find(h=>h.id===id)
 const cornerHeights=(w,x,y)=>corners.map(([dx,dy])=>ground(x+dx,y+dy,w))
 const failure=w=>w.realism.scatter?.03:w.realism.structure?.01:0
@@ -177,7 +179,7 @@ function environment(w,h,minute,skySample){
   // The roof of a buried room has no direct solar input. Its surface
   // radiator still sees the local terrain temperature below.
   const light=h.method?0:terrainLight(sun,h.x,h.y,h.z+1.5,w)
-  const solar=SOLAR*light*(roomSpec(h).area*.02+(h.window?.07:0))*(cover?.thermal??1)
+  const solar=SOLAR*light*(roomSpec(h).area*.02+(h.window?.07:0)+(roomSpec(h).glass||0))*(cover?.thermal??1)
   const terrain=groundTemperature(sun,h.x,h.y,w)
   a={minute,rev:w.rev,terrain:w.terrain,ground:w.terrain.rev,
    q:{solar,terrain:h.method?rockK(terrain,h.depth,h.meanK):cover?.buried?145:terrain,skin:terrain,sand:cover?.sand||0,meteor:cover?.meteor??1}}
@@ -214,7 +216,7 @@ export function habitatInterval(w,s,until){
     method:h.method,cooling:h.cooling,depth:h.depth,dose:h.dose,seam:h.seam,volume:h.volume,
     o:h.o,n:h.n,co2:h.co2,vapour:h.vapour,leaked:h.leaked,nUsed:h.nUsed,oUsed:h.oUsed,
     waterUsed:h.waterUsed,condensate:h.condensate,scrubbed:h.scrubbed,wear:h.wear,pressure:h.pressure,
-    sample:h.sample,shell:h.shell,insulated:h.insulated,mm:h.mm,kind:h.kind,home:h.home,room:h.room,repair:h.repair,
+    sample:h.sample,shell:h.shell,insulated:h.insulated,mm:h.mm,kind:h.kind,home:h.home,room:h.room,length:h.length,repair:h.repair,
     inflate:h.inflate,damage:h.damage}
   return {...h,solar:q.solar,terrain:q.terrain,skin:q.skin,sand:q.sand,meteor:q.meteor,
    doseRate:dose,demand:kW(w,h,count),count}
@@ -563,21 +565,24 @@ export function readiness(w,plan){
  const groups=components(buildings,false)
  const entry=buildings.find(h=>h.kind==='lock'&&(!plan?.lock||plan.lock===h.id))
  const cluster=entry&&new Set(groups.find(group=>group.includes(entry)))
- const rooms=entry?buildings.filter(h=>cluster.has(h)):plan?.lock?[]:buildings
+ // A tower that is switched off stays behind its closed hatch. While it is
+ // in use its air must be as good as that of the rest.
+ const joined=entry?buildings.filter(h=>cluster.has(h)):plan?.lock?[]:buildings
+ const rooms=joined.some(annex)?joined.filter(h=>!annex(h)||h.on):joined,lived=rooms.filter(h=>!annex(h))
  const pods=rooms.filter(residential)
  const days=plan?.days??3,count=plan?.count??1
  const long=(duration??days)>LONG_DAYS
  const recovery=plan?.recycle||c?.recycle ? .9 : 0
  const tested=pods.some(h=>h.tested)
  const connected=!!entry||groups.length===1
- const homes=rooms.filter(h=>h.home)
- const town=connected&&(homes.length?pods.length>=2:pods.length>=3&&rooms.some(h=>h.kind==='tunnel'))&&rooms.every(h=>h.inflate===1&&!h.broken)
+ const homes=lived.filter(h=>h.home)
+ const town=connected&&(homes.length?pods.length>=2:pods.length>=3&&lived.some(h=>h.kind==='tunnel'))&&rooms.every(h=>h.inflate===1&&!h.broken)
  const steady=h=>climate(h)&&
   (plan?partials(h).co2<.5&&!(h.scrubber>=1)&&!h.fire:h.co2<.001)
  const {refuges,space}=accommodations(pods)
  const refuge=refuges.some(h=>sealed(h)&&h.volume>=1.75*count&&h.doors.every(d=>!d.open))
  const lock=rooms.some(h=>h.kind==='lock'&&sealed(h))
- const sand=rooms.length?Math.min(...rooms.map(h=>shelter(w,h)?.sand||0)):0
+ const sand=lived.length?Math.min(...lived.map(h=>shelter(w,h)?.sand||0)):0
  const cover=pods.map(h=>shelter(w,h)?.sand||0)
  const deep=pods.length>0&&pods.every((h,i)=>cover[i]>=LONG_COVER||h.depth>0&&['cut','adit'].includes(h.method))
  const annual=plan?Math.max(0,...pods.map((h,i)=>forecastDose(w,h,cover[i]))):0

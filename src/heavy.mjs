@@ -108,7 +108,7 @@ export function heavyCollision(w,t,x,y,a,pad=0){
    // A raised deck clears rovers, crates and the low works on the ground.
    const mast=parkContact(w,X,Y,r,undefined,pad)
    if(mast)return {u,park:mast}
-   const high=w.heavy.find(p=>p!==t&&p.ready&&p.kind!=='excavator'&&p.kind!=='paver'&&p.kind!=='cruiser'&&p.kind!=='lights'&&(['depot','home','shelter'].includes(p.kind)?heavyContact({heavy:[p]},X,Y,r):near(p,p.kind==='shop'?6:3)))
+   const high=w.heavy.find(p=>p!==t&&p.ready&&p.kind!=='excavator'&&p.kind!=='paver'&&p.kind!=='cruiser'&&p.kind!=='lights'&&(['depot','home','shelter','tower','passage'].includes(p.kind)?heavyContact({heavy:[p]},X,Y,r):near(p,p.kind==='shop'?6:3)))
    if(high)return {u,other:high}
    if(w.winter?.towers.some(p=>near(p,.85)))return {u,kind:'tower'}
    continue

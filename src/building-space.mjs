@@ -171,7 +171,15 @@ export function buildingBoxes(w){
    if(p>.557)boxes.push([x+3,y-1.6,z,x+6.2,y+1.6,z+4.5])
    if(p>.698)boxes.push([x-8.2,y-5.6,z,x+8.2,y-5.3,z+3])
    if(p>.829)boxes.push([x-5,y-2,z,x,y+1,z+3])
-  }else if(t.kind==='tower')boxes.push([x-1.6,y-1.6,z,x+1.6,y+1.6,z+21*p])
+  }else if(t.kind==='tower'){
+   // The cab is built low and rides up on the growing shaft.
+   const up=3.2+24.4*Math.min(1,Math.max(0,(p-.4)/.5))
+   boxes.push([x-2.5,y-2.5,z,x+2.5,y+2.5,z+3.1*Math.min(1,p*5)])
+   if(p>.4)boxes.push([x-1.3,y-1.3,z+3,x+1.3,y+1.3,z+up])
+   if(p>.2)boxes.push([x-3.4,y-3.4,z+up,x+3.4,y+3.4,z+up+3.3])
+  }else if(t.boxes){
+   if(p>.1)for(const [i,[u,v,a,b]] of t.boxes.entries())if(i<p*t.boxes.length)boxes.push([x+u-a,y+v-b,z,x+u+a,y+v+b,z+2.4])
+  }
   else if(t.kind==='depot'){
    for(const [u,v,r,h] of DEPOT_TANKS)if(p>.4)boxes.push([x+u-r,y+v-r,z,x+u+r,y+v+r,z+h])
   }else if(t.kind==='home'){

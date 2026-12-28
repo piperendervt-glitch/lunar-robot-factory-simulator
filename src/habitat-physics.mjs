@@ -17,11 +17,22 @@ const floor={mm:8,home:true,C:3.2e6,heater:2,fan:.35,gas:3,radiator:9}
 export const floors={
  floor1:{...floor,radius:2.2,volume:35,area:15,U:3.1},
  floor2:{...floor,radius:3.25,volume:77.5,area:17,U:5.2},
- floor3:{...floor,radius:3.25,volume:77.5,area:17,U:5.2}
+ floor3:{...floor,radius:3.25,volume:77.5,area:17,U:5.2},
+ // Control tower: ground floor, shaft with stair and lift, cab. The panes
+ // of the cab let a tenth of the sun through, 0.7 m² of clear opening.
+ gate:{...floor,radius:2.7,volume:52,area:8,U:5.2,C:2.4e6},
+ shaft:{...floor,radius:1.38,volume:118,area:35,U:12,C:6e6,heater:3},
+ cab:{...floor,radius:3.75,volume:108,area:30,U:17,C:3e6,heater:4,fan:.5,radiator:12,glass:.7}
+}
+// A closed way of any length, per metre.
+const tubes=new Map()
+function tube(n){
+ if(!tubes.has(n))tubes.set(n,{...floor,radius:1.04,volume:2.5*n,area:2*n,U:.4*n,C:2.2e5*n,heater:.1*n,fan:.1+.01*n,gas:Math.min(3,.1*n),radiator:.3*n})
+ return tubes.get(n)
 }
 const small={C:90000,U:1.2,heater:.4,fan:.07,gas:1}
-export const roomSpec=h=>floors[h.room]||shells[h.kind]
-export const service=h=>floors[h.room]||small
+export const roomSpec=h=>h.length?tube(h.length):floors[h.room]||shells[h.kind]
+export const service=h=>h.length?tube(h.length):floors[h.room]||small
 export const HAB_DAY=86400,REFERENCE_K=293,TEST_SECONDS=900,MIN_COVER=.125
 const R=8.314 // kPa m³/(kmol K)
 export function membrane(kpa,radius,mm){
@@ -46,8 +57,8 @@ export function operatingRisk({kpa,o2}){
 export const leakRate=(hole=false,vent=false)=>.002/HAB_DAY+(hole?.003:0)+(vent?.25:0)
 export const gasLoss=(kg,seconds,rate=leakRate())=>-kg*Math.expm1(-rate*seconds)
 export const replenish=(kg,target,stock,limit)=>Math.min(Math.max(0,target-kg),stock,limit)
-export function pressureCase(kind,mode,kelvin=REFERENCE_K){
- const c=atmospheres[mode],s=floors[kind]||shells[kind],mass=airMass(c.kpa,s.volume,kelvin,c.o2)
+export function pressureCase(kind,mode,kelvin=REFERENCE_K,length=0){
+ const c=atmospheres[mode],s=length?tube(length):floors[kind]||shells[kind],mass=airMass(c.kpa,s.volume,kelvin,c.o2)
  return {...s,...mass,...c,...membrane(c.kpa,s.radius,s.mm),...operatingRisk(c),
   daily:gasLoss(mass.o+mass.n,HAB_DAY)}
 }

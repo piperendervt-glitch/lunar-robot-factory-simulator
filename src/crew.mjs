@@ -253,10 +253,11 @@ function admit(w){
  c.flight=null
  record(w,'crewArrived',String(f.id),'',c.people.length)
 }
-function movingParty(w,kind,target){
+function movingParty(w,kind,target,only){
  const c=w.crew
  const destinations={}
  for(const p of c.people)if(p.health!=='dead'&&p.id!==c.eva?.person){
+  if(only&&p!==only)continue
   destinations[p.id]=target||p.home
   if(!hatchRoute(w,p.room,destinations[p.id]))return false
  }
@@ -381,6 +382,12 @@ export function crewCommand(w,action,value){
    if(!residential(room(w,value)))return 'invalid'
    if(!movingParty(w,'shelter',value))return 'blocked'
    c.refuge=value
+  }else if(action==='watch'){
+   // One person climbs the tower. 'resume' brings them down again.
+   const cab=w.habitats.find(h=>h.home===value&&h.room==='cab'),who=c.people.find(p=>onDuty(w,p)&&p.room)||c.people.find(p=>p.health==='well'&&p.room)
+   if(!cab||!who||c.sheltering)return 'state'
+   if([cab,...hatchRoute(w,who.room,cab.id)?.map(id=>room(w,id))||[]].some(h=>!h.tested||h.hole||h.pressure<30))return 'cold'
+   if(!movingParty(w,'watch',cab.id,who))return 'blocked'
   }else if(action==='resume'){
    if(!movingParty(w,'resume'))return 'blocked'
   }else if(action==='return'){

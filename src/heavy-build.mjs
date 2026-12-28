@@ -25,6 +25,7 @@ import {initializePaver} from './paver-work.mjs'
 import {palletContact} from './pallet-space.mjs'
 import {HEAD,HOME,initializeShelter} from './shelter.mjs'
 import {settleHome} from './home.mjs'
+import {towers,wayOf,wayPlan,wayBlocked,wayPost,settleTower,settleWay} from './tower.mjs'
 
 const common={heavyControl:1,heavySeals:1}
 const bills={
@@ -33,7 +34,9 @@ const bills={
  crane:{base:{beam:560,plate:2800,rod:2000},earth:{hubDrive:8,pack:40,heavyWinch:2,slewRing:1,heavyActuator:2,...common}},
  carrier:{base:{beam:140,plate:700,rod:500},earth:{legDrive:6,pack:40,legActuator:18,...common}},
  depot:{base:{beam:120,plate:3200,rod:400},earth:{cryoStack:3,cryoCold:2,cryoTank:4,cryoLine:3,...common}},
- tower:{base:{beam:240,plate:600,rod:300},earth:{portRadar:1,heavyControl:1}},
+ tower:{base:{beam:520,plate:19000,rod:1800},earth:{portRadar:1,cabGlass:8,homeAir:2,homeCool:2,earthDock:3,heavyWinch:1,heavyActuator:4,heavyControl:2,heavySeals:4}},
+ // Iron for each metre; hatches, air and pumps once.
+ passage:{base:{beam:6,plate:400,rod:20},once:{homeAir:1,homeCool:1,earthDock:2,heavyControl:1,heavySeals:1}},
  lights:{base:{beam:12,plate:60,rod:60},earth:{padLamp:12,heavyControl:1}},
  home:{base:{beam:430,plate:13000,rod:1000},earth:{homeAir:4,homeFit:6,homePort:2,homeCool:4,earthLock:1,earthDock:3,earthWindow:8,heavyControl:2,heavySeals:4}},
  // For one home. Door frames and lining of the way in, and the conveyor
@@ -80,7 +83,7 @@ export function heavyImports(w,plan){
  }
  return Object.keys(rows).length?{ordered,rows}:null
 }
-const post=t=>t.kind==='shop'?shopOutlet(t):{x:t.x,y:t.y+(t.kind==='home'?4.5:plot(t.kind)[1])}
+const post=t=>t.points?wayPost(null,t):t.kind==='shop'?shopOutlet(t):{x:t.x,y:t.y+(t.kind==='home'?4.5:plot(t.kind)[1])}
 // The lamps and the propellant line are put up where they belong, not at
 // the edge of one site. Each load has its own bay.
 const rim=t=>{
@@ -114,7 +117,13 @@ export function rowOf(w,x,y){
  return row
 }
 export function serving(w,p){
- if(p.kind==='home')return {...p,x:Math.round(p.x),y:Math.round(p.y)}
+ if(p.kind==='home'||p.kind==='tower')return {...p,x:Math.round(p.x),y:Math.round(p.y)}
+ if(p.kind==='passage'){
+  // From the nearest finished tower without one to the nearest free door.
+  const near=towers(w).filter(t=>t.ready).sort((a,b)=>!!wayOf(w,a)-!!wayOf(w,b)||distance(a,p)-distance(b,p))[0]
+  const q=near?wayPlan(w,near):{err:'tower'}
+  return {...p,...(near&&q.err?{x:near.x,y:near.y}:{}),...q,why:q.err}
+ }
  if(p.kind==='shelter'){
   // Drawn round the nearest row of homes, whatever point was pressed.
   const near=homes(w).filter(t=>distance(t,p)<30).sort((a,b)=>distance(a,p)-distance(b,p))[0]
@@ -136,6 +145,7 @@ const stand=p=>({x:p.x,y:p.y+2})
 function location(w,t){
  const {x,y}=t,shop=t.kind==='shop',[dx,dy]=plot(t.kind,t.units)
  if('pad' in t&&!t.pad)return 'pad'
+ if(t.kind==='passage')return t.why||wayBlocked(w,t,t)
  if(t.kind==='shelter'){
   // Whatever belongs to the homes underneath is meant to be there.
   if(!t.homes)return 'homes'
@@ -143,7 +153,7 @@ function location(w,t){
   if(!inside.every(a=>a?.ready))return 'homes'
   w={...w,heavy:w.heavy.filter(a=>!inside.includes(a)),habitats:w.habitats.filter(h=>!t.homes.includes(h.home))}
  }
- if(t.kind==='home'||t.kind==='shelter'){
+ if(t.kind==='home'||t.kind==='shelter'||t.kind==='tower'){
   // NASA allows 5 degrees under the building.
   const z=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>ground(x+a*dx,y+b*Math.min(dy,8),w))
   if(Math.max(...z)-Math.min(...z)>2*Math.hypot(dx,Math.min(dy,8))*Math.tan(5*Math.PI/180))return 'slope'
@@ -167,7 +177,7 @@ function location(w,t){
   standing(w).some(c=>near(c,.7))||w.rovers.some(r=>near(r,.7))||
   near(w.fission,1.5)||w.winter?.towers.some(r=>near(r,2))||
   w.park?.units.some(r=>near(r,5.1))||w.port?.ready&&near(w.port,3.1)||
-  w.heavy?.some(a=>a!==t&&!a.ready&&Math.abs(x-a.x)<dx+plot(a.kind,a.units)[0]&&
+  w.heavy?.some(a=>a!==t&&!a.ready&&!a.boxes&&Math.abs(x-a.x)<dx+plot(a.kind,a.units)[0]&&
    Math.abs(y-a.y)<dy+plot(a.kind,a.units)[1]))return 'site'
  for(let u=-dx+1;u<dx;u+=2)for(let v=-dy+1;v<dy;v+=2){
   const a=x+u,b=y+v
@@ -206,9 +216,9 @@ const fastening=kg=>4*Math.ceil(kg/SHOP.unit)
 export function heavyQuote(w,p){
  if(!p||!Object.hasOwn(bills,p.kind))return {err:'invalid'}
  if([p.x,p.y].every(Number.isFinite))p=serving(w,p)
- const {kind,source=0}=p,shop=shopAt(w,source),{base,earth}=bills[kind],times=p.units||1
+ const {kind,source=0}=p,shop=shopAt(w,source),{base,earth={},once={}}=bills[kind],times=p.units||p.metres||1
  const part=source?Object.fromEntries(Object.entries(shopKit(kind)).map(([k,n])=>['unit_'+k,n])):base
- const parts=Object.fromEntries(Object.entries({...part,...earth}).map(([k,n])=>[k,n*times])),rows={},missing=[]
+ const parts=Object.fromEntries(Object.entries({...part,...earth}).map(([k,n])=>[k,n*times]).concat(Object.entries(once))),rows={},missing=[]
  let imported=0,cr=0,kg=0
  for(const [k,n] of Object.entries(parts)){
   rows[k]=row(w,k,n,shop)
@@ -243,8 +253,8 @@ export function heavyBuildCommand(w,p,send){
  if(p.work==='build'){
   const q=heavyQuote(w,p)
   if(q.err)return q.err
-  const {kind,x,y,pad,ring,units,homes}=q.at,{source=0}=p
-  ;(w.heavy??=[]).push({id:w.uid++,kind,x,y,a:0,...(pad?{pad}:{}),...(ring?{ring}:{}),...(units?{units,homes}:{}),source,parts:q.parts,kg:q.kg,installed:{},
+  const {kind,x,y,pad,ring,units,homes,points,tower,to,boxes,width,depth,reach,floor,metres}=q.at,{source=0}=p
+  ;(w.heavy??=[]).push({id:w.uid++,kind,x,y,a:0,...(pad?{pad}:{}),...(ring?{ring}:{}),...(units?{units,homes}:{}),...(points?{points,tower,to,boxes,width,depth,reach,floor,metres}:{}),source,parts:q.parts,kg:q.kg,installed:{},
    installedKg:0,ready:false,phase:'queued',ordered:w.t,progress:0,wait:''})
  }else if(p.work==='head'){
   const t=w.heavy?.find(t=>t.kind==='crane'&&t.ready&&t.id===p.id)
@@ -337,6 +347,8 @@ export function acceptHeavy(w,j,b){
    else if(t.kind==='depot')initializeDepot(t)
    else if(t.kind==='home')settleHome(w,t)
    else if(t.kind==='shelter')initializeShelter(t)
+   else if(t.kind==='tower')settleTower(w,t)
+   else if(t.kind==='passage')settleWay(w,t)
    else if(fixed(t))t.lit=false
    else{
     initializeChassis(t)

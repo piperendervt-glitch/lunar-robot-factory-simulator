@@ -29,7 +29,8 @@ export const heavyCargo={
  homeAir:[300,.80,900,'Crewed base · air and water recycling','有人基地の空気と水の再生装置',4],
  homeFit:[300,.96,900,'Crewed base · cabins, galley, workshop and medical bay','有人基地の個室・食堂・作業台・医務の設備',4],
  homePort:[200,.50,600,'Crewed base · suitport and hatch','有人基地のスーツポートとハッチ',2],
- homeCool:[180,.40,540,'Crewed base · radiator, pumps and valves','有人基地の放熱板・ポンプ・弁',2]
+ homeCool:[180,.40,540,'Crewed base · radiator, pumps and valves','有人基地の放熱板・ポンプ・弁',2],
+ cabGlass:[150,.30,600,'Control tower · pressure pane, three layers','管制塔の耐圧の大窓（3枚重ね）',2]
 }
 export const townCargo={
  ...heavyCargo,

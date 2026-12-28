@@ -168,7 +168,7 @@ const invite={
  }
 }
 const refugeOf=w=>{
- const pods=dwelling(w)?.rooms.filter(h=>h.kind==='pod'&&!h.broken&&!['store','shop'].includes(h.use))||[]
+ const pods=dwelling(w)?.rooms.filter(h=>h.kind==='pod'&&!h.broken&&!['store','shop','work'].includes(h.use))||[]
  return pods.find(h=>h.use==='refuge')||pods.at(-1)
 }
 const refuge={

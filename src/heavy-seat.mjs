@@ -13,6 +13,7 @@ export function heavyEye(t,z=t.z||0){
 }
 export function heavySize(t){
  if(t.ring)return {width:2*t.ring+1,depth:2*t.ring+1,h:1.4}
+ if(t.boxes)return {width:t.width,depth:t.depth,h:2.6}
  const [width,depth,h]=(WORKS[t.kind]||machine(t)||EXCAVATOR).size
  return {width:width+(t.units>1?10*(t.units-1):0),depth,h}
 }

@@ -8,26 +8,31 @@ import {pressureCase} from './habitat-physics.mjs'
 import {HOME} from './shelter.mjs'
 
 const rooms=[['lock','lock'],['pod','work'],['pod','refuge'],['pod','home']]
-const join=(a,b)=>{a.doors.push({to:b.id,open:false});b.doors.push({to:a.id,open:false})}
+// A room that belongs to a heavy work instead of to a cell of the town.
+export function makeRoom(w,t,{room,use,kind,x,y,z,window,length}){
+ const feet=corners.map(([a,b])=>ground(x+a,y+b,w)),c=pressureCase(room,'base',undefined,length)
+ const h={id:w.uid++,home:t.id,room,use,kind,x,y,z,
+  bottom:Math.min(...feet),feet,groundRev:w.terrain.rev,rot:0,window,mode:'base',extended:false,patch:true,
+  doors:[],on:false,refill:false,outer:false,targetO:c.o,targetN:c.n,inflate:1,volume:c.volume,pressure:0,
+  kelvin:groundTemperature(w.sun,x,y,w),o:0,n:0,co2:0,vapour:0,condensate:0,scrubbed:0,leaked:0,waterUsed:0,oUsed:0,nUsed:0,
+  hole:false,repair:0,test:0,tested:false,checking:false,since:w.t,dose:0,energy:0,kw:0,solar:0,radiator:0}
+ if(length)h.length=length
+ ;(w.habitats??=[]).push(h)
+ return h
+}
+export const join=(a,b)=>{a.doors.push({to:b.id,open:false});b.doors.push({to:a.id,open:false})}
 export const roomsOf=(w,t)=>w.habitats.filter(h=>h.home===t.id)
 export function settleHome(w,t){
- const list=w.habitats??=[],made=rooms.map(([kind,use],level)=>{
-  const x=t.x,y=t.y-(level?0:HOME.lock),feet=corners.map(([a,b])=>ground(x+a,y+b,w))
+ const made=rooms.map(([kind,use],level)=>{
+  const x=t.x,y=t.y-(level?0:HOME.lock)
   const base=Math.max(...corners.map(([a,b])=>ground(t.x+2*a,t.y+2*b,w)))+.1
-  const name=level?'floor'+level:'lock',c=pressureCase(name,'base')
-  const h={id:w.uid++,home:t.id,room:name,use,kind,x,y,z:base+(level<2?0:HOME.lower.h+(level-2)*HOME.upper.h/2),
-   bottom:Math.min(...feet),feet,groundRev:w.terrain.rev,rot:0,window:level>1,mode:'base',extended:false,patch:true,
-   doors:[],on:false,refill:false,outer:false,targetO:c.o,targetN:c.n,inflate:1,volume:c.volume,pressure:0,
-   kelvin:groundTemperature(w.sun,x,y,w),o:0,n:0,co2:0,vapour:0,condensate:0,scrubbed:0,leaked:0,waterUsed:0,oUsed:0,nUsed:0,
-   hole:false,repair:0,test:0,tested:false,checking:false,since:w.t,dose:0,energy:0,kw:0,solar:0,radiator:0}
-  list.push(h)
-  return h
+  return makeRoom(w,t,{room:level?'floor'+level:'lock',use,kind,x,y,z:base+(level<2?0:HOME.lower.h+(level-2)*HOME.upper.h/2),window:level>1})
  })
  for(let i=1;i<made.length;i++)join(made[i-1],made[i])
  // Homes 10 m apart share a passage between their ground floors.
  for(const side of [-1,1]){
   const o=w.heavy.find(a=>a!==t&&a.kind==='home'&&a.ready&&a.y===t.y&&a.x===t.x+side*HOME.pitch)
-  const floor=o&&list.find(h=>h.home===o.id&&h.room==='floor1')
+  const floor=o&&w.habitats.find(h=>h.home===o.id&&h.room==='floor1')
   if(floor)join(made[1],floor)
  }
  t.a=0;t.ok=null;t.proved=null

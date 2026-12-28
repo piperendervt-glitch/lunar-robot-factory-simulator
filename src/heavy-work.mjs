@@ -12,6 +12,7 @@ import {delta,steer} from './heavy-drive.mjs'
 import {CRANE,shellSpan} from './heavy-spec.mjs'
 import {HEAP,shellBill} from './shelter.mjs'
 import {homeCommand} from './home.mjs'
+import {towerCommand} from './tower.mjs'
 import {habitatCommand} from './habitat.mjs'
 import {depotCommand} from './depot.mjs'
 import {craneCommand,craneOperate} from './crane-work.mjs'
@@ -61,6 +62,7 @@ export function heavyCommand(w,p){
  const t=find(w,p.id)
  if(t?.kind==='depot')return depotCommand(w,t,p)
  if(t?.kind==='home')return homeCommand(w,t,p,habitatCommand)
+ if(t?.ready&&(t.kind==='tower'||t.kind==='passage'))return towerCommand(w,t,p,habitatCommand)
  if(!t||!machine(t))return 'missing'
  if(t.phase==='crew'||t.refit&&p.work!=='stop')return 'busy'
  if(p.work==='stop'){halt(t);return ''}

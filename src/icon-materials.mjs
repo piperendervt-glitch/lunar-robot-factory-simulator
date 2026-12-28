@@ -285,6 +285,16 @@ const cargoDraw={
   for(const s of both)R([s*.2,-.1,.06],[s*.2,.1,.06],.016,steel)
   B(0,0,.02,.5,.24,.04,iron,.006);group([.14,-.16,0],0,valve)
  },
+ cabGlass:()=>{
+  // Tapered pane of the cab in its frame, packed upright.
+  group([0,0,0],0,()=>{
+   B(0,.03,.02,.5,.16,.04,iron,.006)
+   for(const s of both)B(s*.215,0,.26,.035,.05,.46,steel,.008)
+   for(const z of [.055,.475])B(0,0,z,.46,.05,.035,steel,.008)
+   B(0,.012,.265,.4,.012,.39,'1d3b46',.004);B(0,-.012,.265,.4,.008,.39,'2b5561',.004)
+   for(let i=0;i<5;i++)for(const z of [.055,.475])C((i-2)*.09,-.027,z,.006,.006,dark,8)
+  })
+ },
  portRadar:()=>{
   C(0,0,.06,.07,.12,alu,18);C(0,0,.13,.09,.03,dark,18)
   B(0,0,.22,.5,.02,.13,'dcdddb');for(const z of [.155,.285])B(0,-.012,z,.52,.03,.014,iron)

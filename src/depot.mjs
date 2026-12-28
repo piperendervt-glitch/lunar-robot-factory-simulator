@@ -11,7 +11,7 @@ import {launchCost} from './economy.mjs'
 // hydrogen of the small skid in 10 times the surface.
 export const DEPOT={kw:120,hydrogen:1300,oxygen:10500,lossH:.003,lossO:.0006,
  flow:2,pump:15,line:150,hose:6,reach:9.5,pipe:50}
-export const LIT=1.2,TOWER={kw:2,range:400}
+export const LIT=1.2,TOWER={kw:2,range:640}
 const unit=liquidEnergy(1).kwh
 export const depotUnit=unit
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -133,4 +133,7 @@ export function portWorksStep(w,s,dt,end,event){
 const working=(w,kind,site,range)=>!!w.heavy?.some(t=>t.kind===kind&&t.ready&&t.lit&&distance(t,site)<range)
 export const padLit=(w,site)=>working(w,'lights',site,8)
 // Two ships in the same minutes are told apart from the tower.
-export const towered=(w,site)=>working(w,'tower',site,TOWER.range)
+// People on watch in a warm, lit cab can do the same by eye and radio.
+const watched=(w,t)=>w.habitats?.some(h=>h.home===t.id&&h.room==='cab'&&h.kw>0&&w.crew?.people?.some(p=>p.room===h.id&&p.health==='well'))
+export const towered=(w,site)=>working(w,'tower',site,TOWER.range)||
+ !!w.heavy?.some(t=>t.kind==='tower'&&t.ready&&distance(t,site)<TOWER.range&&watched(w,t))
