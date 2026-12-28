@@ -7,6 +7,7 @@ import {recipes} from './metallurgy.mjs'
 import {predictSlide} from './slide-warning.mjs'
 import {switchCamera} from './lighting.mjs'
 import {missionText} from './save-text.mjs'
+import {live} from './challenge.mjs'
 import {travelRecorder,rememberTracks} from './wheel-marks.mjs'
 
 // Both the worker and synchronous QA stepping drain exactly the same events
@@ -24,6 +25,7 @@ export function simulate(w,{ticks,steer,speed,off,focusTime,helmet=false,expedit
  const free=received().free,paid=received().accounts.latest
  let revision=received().rev,reason,last,focus,select,suggest=false,cutting=false
  let reports=received().crew?.reports.length||0
+ const open=live(received())
  function interrupt(_,mechanics){
   if(mechanics||w.heavy?.length)sample?.()
   const d=station(),shown=received()
@@ -125,6 +127,8 @@ export function simulate(w,{ticks,steer,speed,off,focusTime,helmet=false,expedit
    else if(changes.contract&&off?.contract===false)reason=changes.contract
    if(reason)last=reason
   }
+  // The result of a challenge always stops the clock. There is no later.
+  if(open&&shown.challenge&&!live(shown))last=reason=shown.challenge.won?'challengeWon':'challengeLost'
   return !expedition&&speed===1000000&&w.trial?.done||reason||performance.now()>=deadline
  }
  const used=interrupt()?0:advanceTicks(w,ticks,steer,interrupt)

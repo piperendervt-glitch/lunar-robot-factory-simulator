@@ -65,6 +65,7 @@ import {lineInterval,lineStep} from './logistics.mjs'
 import {railClearance,position as railPosition} from './line-physics.mjs'
 import {lineCommand,collect} from './line-dispatch.mjs'
 import {gridInterval,gridStep,gridCommand} from './line-grid.mjs'
+import {live,deadline,judge} from './challenge.mjs'
 import {trialOrigin,trialTick,steerInput,recordInput,beginTrial} from './winter-trial.mjs'
 import {cycles,caseTemperature,pvAmbient,chargedTau,efficiency} from './reliability.mjs'
 import {roadFactor,ICE_BASIN,NEAR_ICE,iceGrade,paved,watchPressure} from './terrain.mjs'
@@ -2901,7 +2902,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
    }
   }
   if(w.trial)trialOrigin(w,s,tick)
-  const n=Math.min(ticks-used,s.end-tick,w.trial&&!w.trial.done?w.trial.end-tick:Infinity)
+  const n=Math.min(ticks-used,s.end-tick,w.trial&&!w.trial.done?w.trial.end-tick:Infinity,Math.max(1,deadline(w)-tick))
   used+=n;tick+=n
   const daylight=w.sun.vis>0
   if(w.health&&!w.tip)beginReliability(w,s)
@@ -2920,6 +2921,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
   if(w.ryugu)ryuguStep(w,s,event,tick)
   if(!w.tip)account(w,s,tick,daylight)
   if(w.trial)trialTick(w,s,tick)
+  if(live(w)&&(tick===s.end||tick>=deadline(w)))judge(w,s)
   s.at=tick;w.span=tick<s.end?s:null
   if(w.radio&&!w.tip)radioTick(w,s,tick,executeCommand)
   if(w.uplink?.length)while(w.uplink[0]?.due<=tick){
