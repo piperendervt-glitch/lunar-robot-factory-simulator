@@ -219,7 +219,7 @@ import {parkView} from './park-view.mjs'
 import {giantShips} from './giant-ship-view.mjs'
 import {heavyView,chassisPose} from './heavy-view.mjs'
 import {parkClimb,parkRack} from './park-pose.mjs'
-import {cabOf} from './heavy-seat.mjs'
+import {cabOf,cabTurn} from './heavy-seat.mjs'
 import {lineView} from './line-view.mjs'
 import {townView} from './town-view.mjs'
 import {openTrench} from './underground-view.mjs'
@@ -2184,7 +2184,7 @@ export function view(canvas){
      const pose=chassisPose(t,road,support)
      cabFrame=pose.level||pose.frame
      goal=V(...cabOf(t)).applyMatrix4(cabFrame)
-     a-=Math.PI/2
+     a+=cabTurn(t)-Math.PI/2
     }
    }
    sun.position.sub(sun.target.position).add(goal)

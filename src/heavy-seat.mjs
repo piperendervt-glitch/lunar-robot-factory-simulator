@@ -3,15 +3,20 @@
 import {machine,EXCAVATOR,CARRIER,WORKS} from './heavy-spec.mjs'
 const both=[-1,1]
 export const cabOrigin=EXCAVATOR.cab
+// The driver of the crane faces the jib, wherever it has slewed to.
+export const cabTurn=t=>t.kind==='crane'?t.slew||0:0
+const headed=new Set(['crane','carrier','paver'])
 export const cabOf=t=>{
- const [u,v,z]=(machine(t)||EXCAVATOR).cab
+ let [u,v,z]=(machine(t)||EXCAVATOR).cab
+ // These carry a camera head. The picture is taken just before its lenses.
+ if(headed.has(t.kind))u+=.12
  // The camera of the crane stands on the deck that slews.
  if(t.kind==='crane'&&t.slew){const c=Math.cos(t.slew),s=Math.sin(t.slew);return [u*c-v*s,u*s+v*c,z]}
  return [u,v,t.kind==='carrier'?z-8+(t.height??8):z]
 }
 export function heavyEye(t,z=t.z||0){
  const a=t.a||0,[u,v,h]=cabOf(t)
- return {x:t.x+u*Math.cos(a)-v*Math.sin(a),y:t.y+u*Math.sin(a)+v*Math.cos(a),z:z+h-(t.sink||0),az:a-Math.PI/2}
+ return {x:t.x+u*Math.cos(a)-v*Math.sin(a),y:t.y+u*Math.sin(a)+v*Math.cos(a),z:z+h-(t.sink||0),az:a+cabTurn(t)-Math.PI/2}
 }
 export function heavySize(t){
  if(t.ring)return {width:2*t.ring+1,depth:2*t.ring+1,h:1.4}

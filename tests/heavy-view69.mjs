@@ -6,9 +6,11 @@ import {initializeChassis} from '../src/heavy.mjs'
 import {initializeCrane,jibTop,boomPoint} from '../src/crane-work.mjs'
 import {initializeCarrier} from '../src/carrier-work.mjs'
 import {initializePaver} from '../src/paver-work.mjs'
-import {carrierFeet} from '../src/heavy-seat.mjs'
+import {carrierFeet,heavyEye} from '../src/heavy-seat.mjs'
 import {slabPlan,lane} from '../src/slabs.mjs'
 import {init} from '../src/sim.mjs'
+import {geometry} from '../src/mesh.mjs'
+import {head} from '../src/rig-parts.mjs'
 
 const V=(...p)=>new T.Vector3(...p),scene=new T.Scene(),metal=new T.MeshStandardMaterial({vertexColors:true})
 const draw=heavyView({scene,metal,looseSoil:new T.MeshStandardMaterial(),support:(x,y,z)=>z}),dust=new T.PointsMaterial()
@@ -59,6 +61,19 @@ for(const kind of ['crane','carrier','paver']){
  }
  t.hang=null
  assert.ok(carrierFeet({...t,walking:false}).some(f=>Math.abs(f.v)<4),'an empty half stands on a triangle')
+}
+{
+ // The driver of the crane turns with the jib, eye and gaze alike.
+ for(const slew of [0,1.1,-2.4]){
+  const e=heavyEye({kind:'crane',x:3,y:-2,z:0,a:.4,slew}),c=Math.cos(.4+slew),s=Math.sin(.4+slew)
+  near(-Math.sin(e.az),c,1e-9,'gaze');near(Math.cos(e.az),s,1e-9,'gaze')
+  near((e.x-3)*c+(e.y+2)*s,1.87,1e-9,'eye');near((e.y+2)*c-(e.x-3)*s,1.64,1e-9,'eye')
+ }
+}
+{
+ // Nothing of the camera head stands in its own picture.
+ const {position:p}=geometry(()=>head(2)).attributes
+ for(let i=0;i<p.count;i++)if(p.getX(i)>.12)assert.ok(Math.abs(p.getZ(i))>.1&&p.getX(i)<.14,'head '+[p.getX(i),p.getY(i),p.getZ(i)])
 }
 {
  // Every square metre that was fired is drawn once.
