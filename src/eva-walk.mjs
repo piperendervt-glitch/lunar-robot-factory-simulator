@@ -64,6 +64,7 @@ export function machinery(w,p,margin=0){
  return ''
 }
 export function stepSite(w,a,x,y){
+ if(w.foothold)return w.foothold(a,x,y)
  const b={x,y}
  if(a.unlimited&&(yardBlocked(w,x,y,.21)||driverFootprint(w,x,y,.21)))return null
  if(!surveyed(x,y)||x> -8.4&&x<.35&&Math.abs(y)<1.84||

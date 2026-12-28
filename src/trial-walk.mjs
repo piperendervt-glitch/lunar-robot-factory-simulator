@@ -2,7 +2,7 @@
 // expect a wearer inside a world. Give them the smallest one that is true
 // here: a suit, the ground of this scene and what stands on it.
 import {vrOptions} from './vr-options.mjs'
-import {sampleWalk,finishWalk,walkOrder} from './vr-walk.mjs'
+import {sampleWalk,finishWalk,walkOrder,directionOrder} from './vr-walk.mjs'
 import {setPace,pacedStep} from './eva-pace.mjs'
 import {stride} from './eva-physics.mjs'
 import {SUIT,gripForce,footLift} from './eva-physics.mjs'
@@ -20,7 +20,8 @@ export function moonWalk({support,solid,movers=()=>[]}){
   exertion:0,sample:0,part:null,suit:{damage:0,grit:.12,oxygen:SUIT.oxygen,kwh:SUIT.kwh,water:SUIT.water},
   fallen:false,task:null,auto:'',drop:null,ladder:false,visor:false}
  const w={t:0,sun:{vis:1},terrain:{pressure:{}},buildings:[],habitats:[],rovers:[],lines:[],teleop:{delay:0},
-  crew:{eva:e,people:[]},support:p=>support(p.x,p.y,p.z),partition,status}
+  crew:{eva:e,people:[]},support:p=>support(p.x,p.y,p.z),partition,status,
+  foothold(p,x,y){const z=support(x,y,p.z);return z==null||z-p.z>stepUp||p.z-z>.6||!free(x,y,z,.1)?null:{x,y,z}}}
  let pending=0,fraction=0
  // The wrist display. An eight hour suit, used at an even rate, for show:
  // nothing in this visit runs out.
@@ -86,18 +87,19 @@ export function moonWalk({support,solid,movers=()=>[]}){
  }
  function order(u,ticks,xr,keys){
   const v=u.helmet
-  let x=keys.x+(xr?v.across||0:0),y=keys.y+(xr?v.forward||0:0)
+  const way=directionOrder(u.az+(xr?v.yaw||0:0),keys.x,keys.y,xr?v:null)
+  v.stickWalking=false
   if(xr&&v.tracking){
-   const o=!x&&!y&&walkOrder(v,e,u.az,ticks,fraction)
+   const o=!way&&walkOrder(v,e,u.az,ticks,fraction)
    if(!o)v.tracking.metres=0
    v.tracking.follow=o?.[0]==='walk'
-   if(v.gait?.freeze){x=y=0}
-   else if(o){if(!setPace(e,...o))v.moving=o[0];return}
+   if(o&&!v.gait?.freeze){if(!setPace(e,...o))v.moving=o[0];return}
   }
-  if(!x&&!y){e.move={x:0,y:0};v.moving='';return}
-  const a=u.az+(xr?v.yaw||0:0),n=Math.max(1,Math.hypot(x,y)),c=Math.cos(a)/n,s=Math.sin(a)/n
-  e.move={x:x*c-y*s,y:x*s+y*c,blocked:e.move.blocked}
-  v.moving='stick'
+  if(!way||xr&&v.gait?.freeze){e.move={x:0,y:0};v.moving='';return}
+  // The speed set for the stick on the title, as in the mission.
+  if(way[0]==='pace')setPace(e,...way)
+  else e.move={...way[1],blocked:e.move.blocked}
+  v.moving='stick';v.stickWalking=xr&&!keys.x&&!keys.y
  }
  return {w,e,free,
   // Before the clock moves: the head and hands of this picture.

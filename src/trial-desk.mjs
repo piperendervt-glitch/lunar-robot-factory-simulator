@@ -9,7 +9,7 @@ import {trialMovers} from './trial-movers.mjs'
 import {trialSound} from './trial-sound.mjs'
 import {captions} from './trial-script.mjs'
 import {headsetPictures} from './vr-demo.mjs'
-import {walkOptions,walkGuide} from './vr-options.mjs'
+import {walkOptions,walkGuide,vrOptions} from './vr-options.mjs'
 import {preset} from './graphics.mjs'
 import {setSeen,seenUtc} from './future-date.mjs'
 import {dateBoard,dateCard,describe,drawSky,presets,shiftDate,fields,iso} from './trial-date.mjs'
@@ -18,11 +18,18 @@ import {doors,nearDoor} from './trial-doors.mjs'
 import {roomModel,roomScene} from './room-view.mjs'
 
 const smooth=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
-const guide=walkGuide({
+const spoken=walkGuide({
  ja:['左トリガーを引いている間　速く歩く','右スティック 左右　30 度ずつ向きを変える','光る手すりを握る・右トリガー・A　車に乗る、降りる','A　（車から離れている時）日よけの上げ下ろし','左 Y　眺める日（太陽、地球、星）を選ぶ','B を 2 回　終わる','右スティックを押す　案内を出す・消す'],
  en:['Hold left trigger: walk faster','Right stick, sideways: turn by 30 degrees','Grip the lit handrail, right trigger or A: board, get off','A, away from the car: sun visor','Left Y: choose the day to see','B twice: leave','Press the right stick: show or hide this']
 })
-export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,volume=()=>.65}={}){
+// With a trigger for each foot, a short tap of the right one is the hand.
+// The arrays keep their identity, or the visor would repaint each frame.
+const afoot={}
+const inWords=k=>vrOptions.mode!=='feet'?spoken[k]:afoot[k]??=[...spoken[k].slice(0,2),
+ ...(k==='ja'?['短押し　右トリガーで乗る、降りる、扉へ入る','左 Y　眺める日（太陽、地球、星）を選ぶ','右 A で日よけ　右 B を 2 回で終わる','右スティックで旋回・押すと案内']:
+  ['Tap the right trigger: board, get off, use a door','Left Y: choose the day to see','A for visor · B twice to leave','Right stick to turn, press for help'])]
+const guide={get ja(){return inWords('ja')},get en(){return inWords('en')}}
+export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,volume=()=>.65,footstep=()=>{}}={}){
  let active=false,entered=false,pending=false,vr=false,first=false,error=''
  let trial,walk,ground,movers,view,warm,u,note,noteText='',caption,drag,keys={},leaving=0,time=0
  const japanese=()=>D('en','ja')==='ja'
@@ -397,6 +404,18 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   }
   advance(dt,frame,now)
   draw(dt)
+  heel()
+ }
+ // A boot coming down is heard through the suit, air or none.
+ let paced=0
+ function heel(){
+  if(trial.stage!=='foot'||pass)return
+  const s=u.helmet.tracking
+  if(vr){if(vrOptions.mode==='feet'?s?.feet?.landing:walk.e.move.x||walk.e.move.y?s?.lastPose?.landings.length:0)footstep()}
+  else{
+   const n=Math.floor(walk.e.distance/.62)
+   if(n!==paced){paced=n;footstep()}
+  }
  }
  function advance(dt,frame,now){
   time+=dt
@@ -418,14 +437,15 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    }else{u.hands=null;f.eye=f.rear}
   }else{
    u.hands=null
-   const fast=!!(keys.ShiftLeft||keys.ShiftRight||v.tracking?.left?.buttons[0]?.pressed)
+   // Where the triggers move the feet, they do not hurry the stick.
+   const fast=!!(keys.ShiftLeft||keys.ShiftRight||vrOptions.mode==='stick'&&v.tracking?.left?.buttons[0]?.pressed)
    if(trial.busy||choosing||pass)keys={}
    if((choosing||pass)&&v.across!==undefined)v.across=v.forward=0
    walk.play(u,dt,{xr:vr,keys:input(),fast})
    if(vr)hands()
   }
   u.grips=!inside&&trial.stage==='foot'&&!trial.busy&&!f.moving
-  if(pass)f.fade=Math.max(f.fade,passing(dt))
+  if(pass)f.fade=passing(dt)
   if(breath)v.breath=breath.tick(dt,{eva:walk.e,volume:volume()})
   dayBoard(dt)
   say(choosing?'':prompt())
@@ -452,7 +472,11 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  }
  function draw(dt){
   if(inside?.scene)inside.scene.draw(u,dt)
-  else view.draw(u,dt)
+  else{
+   // Under the grow lamps the eye opens as it does in any lit room.
+   view.scene.userData.printBias=inside?.8:0
+   view.draw(u,dt)
+  }
  }
  function look(dx,dy){u.az-=dx;u.alt=Math.max(-1.51,Math.min(1.51,u.alt-dy))}
  function key(e){
@@ -477,10 +501,11 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  return {card,action:act,stop,tick,key,get active(){return active},get entered(){return entered},
   get trial(){return __QA__?trial:null},get walk(){return __QA__?walk:null},get view(){return __QA__?view:null},
   get u(){return __QA__?u:null},get ready(){return !!view&&!warm},
+  get pass(){return __QA__?pass:null},get inside(){return __QA__?inside:null},
   ...(__QA__?{sound,plan,movers:()=>movers(),futureGround,use,press:action,
    step(dt=1/60){advance(dt);draw(dt)},
    quiet(dt=1/60){advance(dt)},
-   get inside(){return inside},get place(){return inside?.scene},doors,go,
+   load,doors,go,
    async enterRoom(name){
     trial.skip('lock')
     const job=load(name);let q;while(!(q=job.next()).done)await next()

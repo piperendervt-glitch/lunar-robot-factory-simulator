@@ -48,6 +48,10 @@ add('quilt',[.62,.61,.57],.86,{grain:4,pitch:.3})
 add('leaf',[.075,.21,.032],.74,{two:1})
 add('leafLight',[.16,.32,.055],.74,{two:1})
 add('leafDark',[.035,.11,.024],.72,{two:1})
+add('lettuce',[.24,.42,.085],.7,{two:1})
+add('lettuceRed',[.17,.045,.05],.7,{two:1})
+add('wheat',[.21,.30,.075],.75,{two:1})
+add('straw',[.56,.41,.15],.8,{two:1})
 add('stem',[.13,.17,.06],.7)
 add('bark',[.16,.10,.06],.85,{scan:24,relief:.4})
 add('soil',[.055,.04,.028],.96,{scan:24})
@@ -70,8 +74,9 @@ add('panelBlue',[.045,.075,.135],.6)
 add('panelMoss',[.115,.155,.075],.6)
 add('panelRust',[.36,.125,.05],.6)
 add('panelOat',[.53,.475,.38],.6)
-add('carpet',[.12,.135,.155],.95,{grain:5,pitch:.005})
-add('acoustic',[.24,.245,.25],.95,{grain:3,pitch:.03})
+add('laminate',[.46,.465,.46],.42,{})
+add('carpet',[.17,.19,.215],.95,{grain:5,pitch:.005})
+add('acoustic',[.42,.42,.42],.95,{grain:3,pitch:.03})
 add('fire',[.42,.25,.15],.9,{scan:24,grain:6,pitch:.115})
 add('grating',[.17,.175,.18],.5,{metal:.8,grain:3,pitch:.034})
 add('floorWorks',[.21,.205,.195],.6,{scan:7,grain:1,pitch:1.2})
@@ -200,5 +205,19 @@ export function pipe(points,r,tint,n=14,bend=2){
 export const pictures=[]
 export function picture(name,x,y,z,w,h,yaw,{cd=0,tilt:t=0,tint=[.6,.8,1],mean=.25}={}){
  pictures.push({name,x,y,z,w,h,yaw,tilt:t,cd,tint,mean})
+}
+// The square pressure door of the terrace buildings and glasshouses, set in
+// a wall at y0 and seen from the room on its +y side.
+export function pressureDoor(y0,sign='WORKSIGN'){
+ const y=y0+.02
+ box(0,y,1.6,2.9,.10,3.2,M.enamelGrey);for(const s of both)box(s*1.22,y+.1,1.42,.34,.20,2.84,M.enamel,.03,.015);box(0,y+.1,2.72,2.78,.20,.3,M.enamel,.03,.015)
+ box(0,y+.11,1.28,2.06,.14,2.5,M.sand,.08,.03);for(const z of [.5,1.28,2.06])box(0,y+.2,z,1.86,.07,.10,M.sand,.01,.012)
+ for(const s of both)for(const z of [.5,2.06]){box(s*.96,y+.22,z,.22,.08,.12,M.steel,.02,.012)}
+ group([0,y+.21,1.66],0,()=>tilt([0,0,0],-TAU/4,()=>{cyl(0,0,.02,.2,.05,M.steelDark,32,.012);cyl(0,0,.05,.15,.012,M.dim,32)}))
+ group([0,y+.33,1.05],0,()=>tilt([0,0,0],TAU/4,()=>{let a;for(let i=0;i<=28;i++){const b=[.24*cos(i*TAU/28),.24*sin(i*TAU/28),0];if(a)rod(a,b,.016,M.orange,8);a=b}for(let i=0;i<3;i++)rod([0,0,0],[.24*cos(i*TAU/3+.5),.24*sin(i*TAU/3+.5),0],.011,M.steel,8);cyl(0,0,.05,.035,.14,M.steelDark,14)}))
+ for(const s of both){for(const z of [.95,1.45])box(s*1.22,y+.25,z,.05,.14,.05,M.steelDark,.01);rod([s*1.22,y+.33,.85],[s*1.22,y+.33,1.55],.018,M.steel,14)}
+ box(0,y+.5,.012,2.4,1.0,.02,M.rubber,.03,.006)
+ picture(sign,0,y+.205,2.72,1.5,.2,PI,{});box(0,y+.34,3.02,1.7,.16,.07,M.charcoal,.01);lamp(0,y+.34,2.98,1.6,.1,.02,1800,'neutral')
+ picture('AIR',1.75,y+.09,1.62,.24,.32,PI,{cd:95,mean:.25});box(1.75,y+.07,1.62,.28,.03,.36,M.black,.01)
 }
 export const stock=fn=>geometry(fn)

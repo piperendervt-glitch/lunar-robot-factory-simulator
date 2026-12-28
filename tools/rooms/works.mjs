@@ -1,6 +1,6 @@
 // The oxygen works. Four cells hold melted soil at 1600 °C. A current
 // splits it: oxygen leaves by the risers, iron is tapped into moulds.
-import {B,C,R,lathe,sheet,loft,group,tilt,along,M,lamp,glow,white,cushion,cloth,rnd,reseed,mug,bolts,ball,pipe,picture,both,TAU} from './kit.mjs'
+import {B,C,R,lathe,sheet,loft,group,tilt,along,M,lamp,glow,white,cushion,cloth,rnd,reseed,mug,bolts,ball,pipe,picture,pressureDoor,both,TAU} from './kit.mjs'
 const {sin,cos,PI,abs,sqrt,hypot,max}=Math
 const X=12,Y0=-7,Y1=7,H=9
 // Light of a hot surface: colour of a black body and its luminance.
@@ -139,24 +139,14 @@ function desk(){
  pipe([[11.3,4.9,.6],[11.3,4.9,5.9],[-8.6,4.9,5.9]],.19,'enamel',22,1.4);for(const [x] of cells)pipe([[x-.7,4.9,5.75],[x-.7,3.0,4.0],[x-.7,2.8,2.7]],.12,'enamel',18,2)
 }
 function door(){
- // The square pressure door of the terrace buildings.
- const y=Y0+.02
  for(const s of both)B(s*1.915,Y0+.03,2.25,.92,.06,4.46,M.ceramic,.012,.01);B(0,Y0+.03,3.86,2.88,.06,1.24,M.ceramic,.012,.01)
- B(0,y,1.6,2.9,.10,3.2,M.enamelGrey);for(const s of both)B(s*1.22,y+.1,1.42,.34,.20,2.84,M.enamel,.03,.015);B(0,y+.1,2.72,2.78,.20,.3,M.enamel,.03,.015)
- B(0,y+.11,1.28,2.06,.14,2.5,M.sand,.08,.03);for(const z of [.5,1.28,2.06])B(0,y+.2,z,1.86,.07,.10,M.sand,.01,.012)
- for(const s of both)for(const z of [.5,2.06]){B(s*.96,y+.22,z,.22,.08,.12,M.steel,.02,.012)}
- C;group([0,y+.21,1.66],0,()=>tilt([0,0,0],-TAU/4,()=>{C(0,0,.02,.2,.05,M.steelDark,32,.012);C(0,0,.05,.15,.012,M.dim,32)}))
- group([0,y+.33,1.05],0,()=>tilt([0,0,0],TAU/4,()=>{let a;for(let i=0;i<=28;i++){const b=[.24*cos(i*TAU/28),.24*sin(i*TAU/28),0];if(a)R(a,b,.016,M.orange,8);a=b}for(let i=0;i<3;i++)R([0,0,0],[.24*cos(i*TAU/3+.5),.24*sin(i*TAU/3+.5),0],.011,M.steel,8);C(0,0,.05,.035,.14,M.steelDark,14)}))
- for(const s of both){for(const z of [.95,1.45])B(s*1.22,y+.25,z,.05,.14,.05,M.steelDark,.01);R([s*1.22,y+.33,.85],[s*1.22,y+.33,1.55],.018,M.steel,14)}
- B(0,y+.5,.012,2.4,1.0,.02,M.rubber,.03,.006)
- picture('WORKSIGN',0,y+.205,2.72,1.5,.2,PI,{});B(0,y+.34,3.02,1.7,.16,.07,M.charcoal,.01);lamp(0,y+.34,2.98,1.6,.1,.02,1800,'neutral')
- picture('AIR',1.75,y+.09,1.62,.24,.32,PI,{cd:95,mean:.25});B(1.75,y+.07,1.62,.28,.03,.36,M.black,.01)
+ pressureDoor(Y0)
 }
 export const room={
  build(){shell();cells.forEach((_,i)=>cell(i));bars();walkway();casting();crane();desk();door()},
  bounds:[[-X,Y0,0],[X,Y1,H]],probes:[1.6,1.4,1.5],texel:.03,
  levels:[{z:0},{z:2.1,high:.12}],
- data:{door:{x:0,y:Y0+1.15,yaw:PI/2},grip:[1.22,Y0+.35,1.2],grit:.9,bias:.3,air:56,
+ data:{door:{x:0,y:Y0+1.15,yaw:PI/2},grip:[1.22,Y0+.35,1.2],grit:.9,bias:.8,air:56,
   ramp:{x0:9.45,x1:10.55,y0:-.95-.65-12*.29,y1:-.95-.65,z0:0,z1:2.1},
   envs:[{at:[0,-3.4,2.4],box:[[-X,Y0,0],[X,Y1,H]]}]}
 }

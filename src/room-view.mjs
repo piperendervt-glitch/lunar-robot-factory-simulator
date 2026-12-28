@@ -86,7 +86,7 @@ const fragment=`
    // Hot metal under a skin that cools in flakes.
    vec2 h=vP.xy*vec2(9.,5.)+float(id);
    float s=noise2(h)*.55+noise2(h*3.7)*.3+noise2(h*11.)*.15;
-   C.rgb*=mix(vec3(.16,.11,.08),vec3(1.12),smoothstep(.30,.56,s));
+   C.rgb*=mix(vec3(.34,.22,.15),vec3(1.1),smoothstep(.27,.60,s));
   }
   if(C.r+C.g+C.b>0.){gl_FragColor=vec4(C.rgb*(plain?1.:min(1.,900./C.g))*${LUX.toFixed(8)},1.);return;}
   vec3 n0=normalize(vN),V=normalize(cameraPosition-vP),albedo=A.rgb;
@@ -191,7 +191,7 @@ const fragment=`
    vec3 R=reflect(-V,n),t1=(mirrorHi-vP)/R,t2=(mirrorLo-vP)/R,t=max(t1,t2);
    float far=min(t.x,min(t.y,t.z));
    vec3 to=vP+R*max(far,0.)-mirrorAt;
-   float lod=log2(1.+rough*rough*140.);
+   float lod=log2(1.+rough*rough*140.)+float(FINER);
    vec3 image=textureLod(mirror,to,lod).rgb;
    float here=luma(E),so=clamp(here/(.35*mirrorLux),0.,1.);
    light+=F*image*mix(so,1.,.12)/${LUX.toFixed(8)};
@@ -207,8 +207,8 @@ const fragment=`
   gl_FragColor=vec4(light*${LUX.toFixed(8)},1.);
  }`
 // The tower's glass. The view is far enough away to be a picture by
-// direction alone. The glass passes 6 % and dims further where the ground
-// or the Sun behind it would dazzle, as such glazing does.
+// direction alone. The glass passes 60 % of a dim scene and darkens where
+// the ground or the Sun behind it would dazzle.
 const eastward=control.yaw,sightline=[control.x,control.y,control.z+control.window]
 const turned=(x,y)=>[Math.cos(eastward)*x-Math.sin(eastward)*y,Math.sin(eastward)*x+Math.cos(eastward)*y]
 const facing=[[0,-1],[1,0],[-1,0]]
@@ -232,10 +232,11 @@ function glazing(panes,mirror){
      else c=texture2D(left,.5+.5*vec2(d.y,d.z)/s).rgb;
     }
     float y=dot(c,vec3(.2126,.7152,.0722));
-    c*=.06/(1.+y*.012)*vec3(.93,1.,.97);
+    c*=.6/(1.+y*.10)*vec3(.95,1.,.98);
     vec3 r=reflect(d,n),a=(mirrorHi-vP)/r,b=(mirrorLo-vP)/r,t=max(a,b);
-    float F=.055+.8*pow(1.-abs(dot(n,d)),5.);
-    c+=F*textureLod(mirror,vP+r*max(0.,min(t.x,min(t.y,t.z)))-mirrorAt,0.).rgb;
+    float F=.014+.8*pow(1.-abs(dot(n,d)),5.);
+    // The strips sit behind louvres when seen from the side of the glass.
+    c+=F*min(vec3(${(700*LUX).toFixed(5)}),textureLod(mirror,vP+r*max(0.,min(t.x,min(t.y,t.z)))-mirrorAt,0.).rgb);
     gl_FragColor=vec4(c,1.);
    }`})
  return new T.Mesh(g,m)
@@ -265,7 +266,7 @@ export async function roomModel(name,renderer){
  const uniforms={table:{value:data},lightMap:{value:light},aimMap:{value:aim},mirror:{value:null},stockMaps:scans.map,stockReady:scans.ready,plain:{value:true},
   stockMean:stockMeans,stockSpec:stockLayout,top:{value:room.top},mirrorLux:{value:200},mirrorAt:{value:new T.Vector3(...box.at)},mirrorLo:{value:new T.Vector3(...box.box[0])},mirrorHi:{value:new T.Vector3(...box.box[1])},
   grit:{value:new T.Vector3(room.door.x,room.door.y-.6,room.grit??.8)},lo:{value:new T.Vector3(...room.lo)},size:{value:room.size},body:{value:Array.from({length:4},()=>new T.Vector4())}}
- const material=new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,defines:{STOCKS:substrates.length,FLOOR:room.finishes.findIndex(f=>f.name==='floor')},toneMapped:false})
+ const material=new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,defines:{FINER:room.panes?2:0,STOCKS:substrates.length,FLOOR:room.finishes.findIndex(f=>f.name==='floor')},toneMapped:false})
  const mesh=new T.Mesh(g,material);mesh.frustumCulled=false;mesh.name=name
  const root=new T.Group();root.name='room';root.add(mesh)
  // Light in the middle of the air, first order.
@@ -301,7 +302,7 @@ export async function roomModel(name,renderer){
  let shot
  function reflect(scene){
   // One look round from the middle of the room, mirrors still blank.
-  shot=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+  shot=new T.WebGLCubeRenderTarget(room.panes?1024:256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   const cube=new T.CubeCamera(.05,80,shot);cube.position.set(...box.at)
   uniforms.plain.value=true;uniforms.mirror.value=null
   const xr=renderer.xr.enabled;renderer.xr.enabled=false

@@ -712,7 +712,7 @@ export function sensor(renderer){
    function whiteLux(p){
     return Math.PI*136000*2**(meterRank(bins,p*bytes.length/4)/8-30)
    }
-   printTarget=printAim(printTarget,whiteLux(.5),whiteLux(.9))
+   printTarget=printAim(printTarget,whiteLux(.5),whiteLux(.9))+printBias
   }
  }
  let printBias=0

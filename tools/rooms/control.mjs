@@ -7,10 +7,10 @@ const wall=[]
 function shell(){
  B(0,0,-.1,2*W,K-F,.2,M.carpet)
  // Raised strip along the glass for walking behind the front desks.
- for(let i=0;i<13;i++)B(-7.2+1.2*i,K-.03,H/2,1.18,.06,H,M.enamelGrey,.01,.008)
+ for(let i=0;i<14;i++)B(-7.8+1.2*i,K-.03,H/2,1.18,.06,H,M.enamel,.01,.008)
  for(let i=0;i<13;i++)for(const v of both)C(-7.2+1.2*i+v*.52,K-.066,2.2,.01,.008,M.steel,8)
  B(0,K-.08,.05,2*W,.05,.1,M.black)
- for(const s of both)for(let i=0;i<4;i++)B(s*(W-.03),-.35+1.42*i,H/2,.06,1.4,H,M.enamelGrey,.01,.008)
+ for(const s of both)for(let i=0;i<5;i++)B(s*(W-.03),-.35+1.42*i,H/2,.06,1.4,H,M.enamel,.01,.008)
  // Below the windows: a deep sill with the air outlets in it.
  B(0,F+.16,sill/2,2*W,.32,sill,M.enamelGrey,.015,.01);B(0,F+.17,sill+.012,2*W,.38,.03,M.enamel,.012,.01)
  for(let i=0;i<10;i++)for(let k=0;k<4;k++)B(-6.9+1.533*i,F+.09+k*.045,sill+.029,1.1,.014,.006,M.black)
@@ -55,7 +55,7 @@ function seat(x,y,a,m='navy'){
 function desk(x,y,names,{tall=true}={}){
  // One place, 2.5 m wide. The operator faces -y.
  group([x,y,0],0,()=>{
-  B(0,0,.735,2.44,.86,.035,M.basalt,.02,.01);B(0,.435,.735,2.44,.03,.03,M.bamboo,.008,.006)
+  B(0,0,.735,2.44,.86,.035,M.laminate,.02,.01);B(0,.435,.735,2.44,.03,.03,M.bamboo,.008,.006)
   for(const s of both){B(s*1.16,-.08,.36,.05,.66,.72,M.charcoal,.01);B(s*.86,-.12,.36,.46,.55,.62,M.enamelGrey,.01,.008);for(const z of [.2,.42,.62])B(s*.86,.162,z,.44,.01,.19,M.enamel,.006,.004)}
   B(0,-.38,.40,2.3,.03,.62,M.charcoal)
   B(0,-.36,.80,2.3,.07,.09,M.charcoal,.01)
@@ -93,7 +93,7 @@ function desks(){
  group([-1.05,-2.86,.753],.5,()=>{for(const s of both){along([0,s*.032,.03],[.15,s*.034,.03],h=>lathe([[0,0],[0,.022],[.04,.026],[h-.03,.031],[h,.033],[h,0]],M.black,18))}B(.06,0,.032,.05,.05,.02,M.black,.01,.006)})
  for(const [x,y] of [[4.95,-2.83],[2.6,.82]])group([x,y,.76],.8,()=>{let a;for(let k=0;k<=16;k++){const t=PI*k/16,b=[.085*cos(t),0,.008+.09*sin(t)];if(a)R(a,b,.006,M.black,8);a=b}for(const s of both)group([s*.085,0,.012],0,()=>tilt([0,0,0],TAU/4,()=>lathe([[-.018,0],[-.018,.035],[.012,.038],[.018,.03],[.018,0]],M.charcoal,20)));pipe([[.085,0,.01],[.10,.06,.01],[.05,.10,.01]],.003,'black',6)})
  for(let i=0;i<3;i++)B(4.55+.01*i,-2.86,.757+.007*i,.21,.29,.006,M.paper,.004)
- for(let i=0;i<5;i++)B(-3.4+i*.09,-2.87,.7545,.075,.075,.002,M[['yellow','yellow','orange','yellow','green'][i]])
+ for(let i=0;i<5;i++)B(-5.45+i*.09,-2.80,.7545,.075,.075,.002,M[['yellow','yellow','orange','yellow','green'][i]])
  const t=potAt(6.5,-3.1,.0,.17,.34,'glaze');bush(6.5,-3.1,t,.75,.5,60,['leaf','leafDark'],.34,.09)
  const v=potAt(-6.6,-3.2,.0,.17,.34,'clay');bush(-6.6,-3.2,v,.6,.5,60,['leafDark','leaf'],.30,.10)
 }
@@ -128,7 +128,7 @@ export const room={
  build(){shell();desks();rear()},
  bounds:[[-W-out,F-out,0],[W+out,K,H]],probes:[1.3,1.2,1.1],texel:.022,
  levels:[{z:0}],
- data:{door:{x:0,y:K-1.35,yaw:-PI/2},grip:[1.10,K-.33,1.2],grit:.25,bias:.45,air:56,
+ data:{door:{x:0,y:K-1.35,yaw:-PI/2},grip:[1.10,K-.33,1.2],grit:.25,bias:1.2,air:56,
   envs:[{at:[0,-.6,1.7],box:[[-W,F,0],[W,K,3.4]]}],
   // Glass, seen from inside, by its lower and upper edge.
   panes:[[[-W,F,sill],[W,F,sill],[W+out,F-out,head],[-W-out,F-out,head]],

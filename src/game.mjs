@@ -679,7 +679,7 @@ try{
 }
 const tourDesk=excursionDesk(widget(),stage,H,dialog,home,()=>u.graphics)
 // The same scene on foot. Only one of the two is ever open.
-const visitDesk=trialDesk(widget(),stage,H,dialog,home,()=>u.graphics,{breath,volume:()=>sound.levels.effects})
+const visitDesk=trialDesk(widget(),stage,H,dialog,home,()=>u.graphics,{breath,volume:()=>sound.levels.effects,footstep:()=>sound.footstep()})
 const openDesk=()=>tourDesk.active?tourDesk:visitDesk.active?visitDesk:null
 const productImages=installIcons(H,stage.iconRenderer,stage.iconHeap),hideProduct=catalogInput(H)
 function graphicsReason(){
