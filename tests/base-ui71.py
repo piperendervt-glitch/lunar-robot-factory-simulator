@@ -32,7 +32,7 @@ with sync_playwright() as sw:
     modal = page.locator('#modal')
     click = lambda name: desk.locator(f'[data-heavy="{name}"]').first.click()
     entry = lambda name: desk.locator(f'[name="{name}"]')
-    seen = lambda text: page.wait_for_function("t=>document.querySelector('#heavyDesk').innerText.includes(t)", arg=text)
+    seen = lambda text: page.wait_for_function("t=>{lab.run(.1);return document.querySelector('#heavyDesk').innerText.includes(t)}", arg=text)
     def snap(name):
         if shots:
             shots.mkdir(parents=True, exist_ok=True)
@@ -72,11 +72,11 @@ with sync_playwright() as sw:
     click('list'); click('unit:950'); click('head')
     assert unit(950)['refit'] is True
     page.evaluate("()=>{const t=lab.w.heavy.find(t=>t.id===950);delete t.refit;t.head=2275;t.ballast=0;lab.w.rev++;lab.run(.1)}")
-    # The desk redraws a few times a second.
+    # The desk redraws only once in a while, on the clock of the wall.
     seen('クレーンが倒れます')
     snap('print-tips')
     page.evaluate("()=>{lab.w.heavy.find(t=>t.id===950).ballast=9000;lab.w.rev++;lab.run(.1)}")
-    page.wait_for_function("()=>!document.querySelector('#heavyDesk .heavyAlert')")
+    page.wait_for_function("()=>{lab.run(.1);return !document.querySelector('#heavyDesk .heavyAlert')}")
     text = desk.inner_text()
     assert '安定' in text and 'MWh' in text, text[:1600]
     snap('print'); click(f'print:{shelter}')
