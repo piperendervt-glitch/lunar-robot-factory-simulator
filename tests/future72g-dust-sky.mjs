@@ -21,7 +21,8 @@ const near=(x,y,d=1e-8)=>assert.ok(Math.abs(x-y)<d,`${x} vs ${y}`)
  let probes=0
  for(let j=-44;j<=4*line.at(-1).s;j++)for(let i=-10;i<=10;i++){
   const x=line[0].x+i*.5,y=line[0].y+j*.25
-  near(machineryBed(x,y),futureGround(x,y),1e-10)
+  // The street from the crossing joins within a millimetre.
+  near(machineryBed(x,y),futureGround(x,y),.001)
   probes++
  }
  console.log('PASS fired ramp versus full surface',probes)

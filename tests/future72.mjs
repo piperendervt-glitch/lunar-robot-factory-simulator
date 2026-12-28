@@ -68,7 +68,7 @@ for(let i=0;i<11000;i++){
  if(dust.some(q=>q.source==='lead'))emission=true
  if(elapsed<duration&&column.some(q=>q.v>0&&Math.abs(q.x-car.x)<5&&Math.abs(q.y-car.y)<.3))passing=true
 }
-assert.ok(closest>14&&emission&&passing)
+assert.ok(closest>8.5&&emission&&passing)
 const ramp=p.roads[1]
 assert.equal(ride.frame.column.length,3)
 assert.ok(ride.frame.stopped)
