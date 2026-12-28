@@ -30,7 +30,21 @@ export const heavyCargo={
  homeFit:[300,.96,900,'Crewed base · cabins, galley, workshop and medical bay','有人基地の個室・食堂・作業台・医務の設備',4],
  homePort:[200,.50,600,'Crewed base · suitport and hatch','有人基地のスーツポートとハッチ',2],
  homeCool:[180,.40,540,'Crewed base · radiator, pumps and valves','有人基地の放熱板・ポンプ・弁',2],
- cabGlass:[150,.30,600,'Control tower · pressure pane, three layers','管制塔の耐圧の大窓（3枚重ね）',2]
+ cabGlass:[150,.30,600,'Control tower · pressure pane, three layers','管制塔の耐圧の大窓（3枚重ね）',2],
+ nukeCore:[340,.48,600,'Reactor · quarter of a core with fuel and reflector','原子炉の炉心（燃料と反射材）',4],
+ nukeShield:[165,.12,60,'Reactor · shield segment, lithium hydride and tungsten','原子炉の遮蔽材',2],
+ nukeConvert:[100,.20,150,'Reactor · heat engine and generator module','原子炉の熱機関と発電機'],
+ nukePanel:[60,.20,60,'Reactor · radiator panel, 10 m²','原子炉の放熱板 10 m²'],
+ nukeControl:[120,.24,150,'Reactor · voltage converter and controls','原子炉の電圧変換器と制御器',2],
+ nukeCable:[195,.24,90,'Reactor · 3 kV cable, two of four strings, 1 km','原子炉の3 kV送電線 1 km（4組のうち2組）',2],
+ nukeBox:[207,.40,180,'Reactor · connection box at the base','原子炉の基地側の接続箱',3],
+ fusionCoil:[400,.60,900,'Fusion · superconducting magnet segment','核融合の超伝導磁石',4],
+ fusionVessel:[200,.44,350,'Fusion · plasma vessel section','核融合のプラズマ容器',2],
+ fusionRadio:[250,.60,400,'Fusion · radio-frequency heater, 100 kW','核融合の高周波加熱器 100 kW',3],
+ fusionBank:[250,.44,150,'Fusion · battery bank','核融合の起動用電池',3],
+ millOven:[400,.80,300,'Helium-3 · oven with heat pipes, 700 °C','ヘリウム3の加熱炉 700℃',4],
+ heliumBottle:[10,.03,3,'Helium-3 bottle, 100 g, with deuterium','ヘリウム3のボンベ 100 g（重水素つき）'],
+ nukeFrame:[120,.40,40,'Reactor · frame, legs and radiator lift','原子炉の台枠・脚・放熱板の昇降機',2]
 }
 export const townCargo={
  ...heavyCargo,

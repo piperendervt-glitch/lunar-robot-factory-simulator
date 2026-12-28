@@ -1,5 +1,6 @@
 import {DEPOT_TANKS} from './heavy-spec.mjs'
 import {ground} from './terrain.mjs'
+import {nuclearSpec,wingPlaces,wingTop} from './nuclear.mjs'
 import {shellOver,shellSand,shellHeight,shellWidth,place,stretch} from './shelter.mjs'
 
 // Compass order is shared by the drawing, the bearing seats and collisions.
@@ -177,6 +178,29 @@ export function buildingBoxes(w){
    boxes.push([x-2.5,y-2.5,z,x+2.5,y+2.5,z+3.1*Math.min(1,p*5)])
    if(p>.4)boxes.push([x-1.3,y-1.3,z+3,x+1.3,y+1.3,z+up])
    if(p>.2)boxes.push([x-3.4,y-3.4,z+up,x+3.4,y+3.4,z+up+3.3])
+  }else if(t.kind==='nuclear'){
+   const c=Math.cos(t.a),s=Math.sin(t.a),q=nuclearSpec(t)
+   // Upright boxes round each turned part. Long parts are cut in cubes.
+   const solid=(u,v,hx,hy,lo,hi)=>{
+    const n=Math.max(1,Math.round(hx/hy)),k=hx/n,e=Math.abs(k*c)+Math.abs(hy*s),g=Math.abs(k*s)+Math.abs(hy*c)
+    for(let i=0;i<n;i++){const U=u-hx+k*(2*i+1),X=x+U*c-v*s,Y=y+U*s+v*c;boxes.push([X-e,Y-g,z+lo,X+e,Y+g,z+hi])}
+   }
+   solid(0,0,6,1.1,0,p>.42?3.1:1.1)
+   if(p>.86||t.ready)for(const [u,v] of wingPlaces(q.wings))solid(u,.62*v,1.3,.3,3,wingTop(q))
+   if(t.box&&p>.5)solid(...t.box,1.5,.9,0,1.7)
+  }else if(t.kind==='fusionPlant'){
+   const top=z+6.6*Math.min(1,p*1.4)
+   boxes.push([x-20.6,y-6.6,z,x-3.4,y+6.6,top],[x-21.9,y-1,z,x-20.6,y+1,z+3])
+   if(p>.3)boxes.push([x-.6,y-.8,z,x+13.4,y+.8,z+4.4],[x-.6,y-3.1,z,x+9.4,y-1.9,z+2.3],[x+14.2,y-1.2,z,x+20.4,y+1.2,z+2.4])
+   if(p>.86||t.ready)for(const s of [-1,1])boxes.push([x-3,y+4.9*s-.4,z+1.8,x+21.8,y+4.9*s+.4,z+18.2])
+   if(t.box&&p>.5)boxes.push([x+t.box[0]-1.5,y+t.box[1]-.9,z,x+t.box[0]+1.5,y+t.box[1]+.9,z+1.7])
+  }else if(t.kind==='fusionLab'){
+   boxes.push([x-3.4,y-.9,z,x+3.4,y+.9,z+2.4*Math.min(1,p*2)])
+   if(p>.4)boxes.push([x-3.6,y-3,z,x+2.6,y-1.9,z+2.2])
+   if(p>.7)boxes.push([x-2,y+2.7,z,x+2,y+3.1,z+4.6])
+  }else if(t.kind==='heliumMill'){
+   boxes.push([x+4.4,y-1.6,z,x+7.9,y+1.6,z+2],[x-6,y-1.2,z,x+1.6,y+1.2,z+4.2*Math.min(1,p*2)])
+   if(p>.4)boxes.push([x-.6,y-1.2,z,x+2.4,y+1.2,z+7.6],[x-5.6,y-4.2,z,x+1,y-2.2,z+3])
   }else if(t.boxes){
    if(p>.1)for(const [i,[u,v,a,b]] of t.boxes.entries())if(i<p*t.boxes.length)boxes.push([x+u-a,y+v-b,z,x+u+a,y+v+b,z+2.4])
   }

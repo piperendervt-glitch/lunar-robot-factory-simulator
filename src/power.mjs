@@ -22,6 +22,8 @@ import {parkCut} from './park-parts.mjs'
 import {shopLoads} from './heavy-shop.mjs'
 import {heavyLoads} from './heavy.mjs'
 import {portWorksLoads} from './depot.mjs'
+import {nuclearRates,nuclearLoads} from './nuclear.mjs'
+import {fusionPower,fusionLoads} from './fusion.mjs'
 import {leadId} from './site-lead.mjs'
 import {lineLoads} from './logistics.mjs'
 import {gridRates,yardFlow} from './line-grid.mjs'
@@ -421,14 +423,20 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   lunar+=tie.delta-(tie.imported||0);earthPark+=tie.imported||0
   lineLoads(w,load)
  }
+ // Plants on the outdoor ground come over their own 3 kV cables.
+ const nuclear=w.heavy?.length?nuclearRates(w,sun,temp):null
+ if(nuclear?.length)nuclearLoads(nuclear,load)
+ const fusion=w.heavy?.length?fusionPower(w):null
  let gen=w.lunarOnly?lunar:(1-(w.damage||0))*(service+(fission?.net||0)+
   (remote||w.onboardOff?0:(n.reactor||0)*-specs.reactor.kw)+panels*specs.solar.area*P.panel({vis:1})+film)+lunar+earthPark
+ if(nuclear&&!w.lunarOnly)for(const q of [...nuclear,...fusion])gen+=q.kw
  const industry=industryLoads(w,sun,load,base)
  const metal=metalLoad(w,load,base)
  if(w.heavy?.length){
   shopLoads(w,load)
   heavyLoads(w,load)
   portWorksLoads(w,load)
+  fusionLoads(w,load)
  }
  const factories=w.factories?.length?factoryLoads(w,load,base,temp):null
  const board=w.metal,coil=board?.interlock&&relayLoad(board,load)
@@ -585,6 +593,8 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   for(const c of w.cells)if(c.k==='pv')sources.push({kind:'pv',id:c.id,kw:pv[c.id].net})
   for(const t of w.winter?.towers||[])if(t.ready)sources.push({kind:'tower',id:t.id,kw:pv[t.id].net})
   for(const t of w.park?.units||[])if(t.ready)sources.push({kind:'park',id:t.id,kw:pv[t.id].net})
+  for(const q of nuclear||[])sources.push({kind:'nuclear',id:q.id,kw:w.lunarOnly?0:q.kw})
+  for(const q of fusion||[])sources.push({kind:'fusion',id:q.id,kw:w.lunarOnly?0:q.kw})
   if(e.rfc)sources.push({kind:'rfc',kw:winter?.output||0})
  }
  // Subtracting recovered heat and adding fuel power can leave a one-ulp
@@ -673,7 +683,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  const skid=regulated?.target==='motor'?{...metal,l:{...branch,kw:metal.jacket+metal.power}}:metal
  const parallel=factories?.map(factoryRates)
  if(parallel)for(const line of parallel)mill+=line.sieve
- return {...(parallel?{factories:parallel}:{}),...(coil?{coil}:{}),...(regulated?{regulated}:{}),hot,rejection:capacity,serviceKW:service*net,gen,cap,ready,fission,sieve:(sieve||0)*efficiency(w,'sieve')+(mill||0),
+ return {...(parallel?{factories:parallel}:{}),...(coil?{coil}:{}),...(regulated?{regulated}:{}),hot,rejection:capacity,serviceKW:service*net,gen,cap,ready,fission,...(fusion?.length?{fusion}:{}),...(nuclear?.length?{nuclear}:{}),sieve:(sieve||0)*efficiency(w,'sieve')+(mill||0),
   ...outputRates,metal:metalRates(w,skid,base),rackDraw:rack||0,lineKw:procedures?lineKw*cores:0,cool,draw,grid:powerShare,loads,
   ...(habitat?{habitat:output(habitat)}:{}),
   lights,camera:online?lights.rovers[w.camera]?.supply||0:0,

@@ -17,8 +17,10 @@ import {surveyed} from './lola.mjs'
 import {shopKit,shopCommand,shopInlet,shopOutlet,SHOP,initializeShop,shopReceive} from './heavy-shop.mjs'
 import {distance,initializeChassis} from './heavy.mjs'
 import {heavyContact} from './heavy-space.mjs'
-import {plot,fixed,lampAt,LAMPS} from './heavy-spec.mjs'
+import {plot,fixed,cabled,lampAt,LAMPS} from './heavy-spec.mjs'
 import {DEPOT,initializeDepot} from './depot.mjs'
+import {NUCLEAR,nuclearSpec,nuclearParts,headingTo,initializeNuclear} from './nuclear.mjs'
+import {fusionKinds,PLANT,LAB,MILL,assumed,initializeFusion} from './fusion.mjs'
 import {initializeCrane} from './crane-work.mjs'
 import {initializeCarrier} from './carrier-work.mjs'
 import {initializePaver} from './paver-work.mjs'
@@ -34,6 +36,14 @@ const bills={
  crane:{base:{beam:560,plate:2800,rod:2000},earth:{hubDrive:8,pack:40,heavyWinch:2,slewRing:1,heavyActuator:2,...common}},
  carrier:{base:{beam:140,plate:700,rod:500},earth:{legDrive:6,pack:40,legActuator:18,...common}},
  depot:{base:{beam:120,plate:3200,rod:400},earth:{cryoStack:3,cryoCold:2,cryoTank:4,cryoLine:3,...common}},
+ // A levelled frame on tiles. Everything that holds fuel, heat or voltage
+ // comes from Earth, in the masses of NASA's study.
+ nuclear:{base:{beam:40,plate:560,rod:40},earth:nuclearParts},
+ fusionLab:{base:{beam:40,plate:560,rod:40},earth:{fusionCoil:2,fusionVessel:1,fusionRadio:3,fusionBank:1,cryoCold:1,nukeControl:1,...common}},
+ heliumMill:{base:{beam:180,plate:2400,rod:300},earth:{millOven:3,feeder:6,cryoCold:2,nukePanel:2,...common}},
+ // 25 kg/kW for the engines would alone be 35 t. The study gives no mass:
+ // this one is an assumption between 20 and 45 t.
+ fusionPlant:{base:{beam:600,plate:6100,rod:400},earth:{fusionCoil:8,fusionVessel:4,fusionRadio:9,fusionBank:4,cryoCold:2,nukeConvert:170,nukePanel:143,nukeControl:8,nukeCable:6,nukeBox:2,feeder:2,heliumBottle:2}},
  tower:{base:{beam:520,plate:19000,rod:1800},earth:{portRadar:1,cabGlass:8,homeAir:2,homeCool:2,earthDock:3,heavyWinch:1,heavyActuator:4,heavyControl:2,heavySeals:4}},
  // Iron for each metre; hatches, air and pumps once.
  passage:{base:{beam:6,plate:400,rod:20},once:{homeAir:1,homeCool:1,earthDock:2,heavyControl:1,heavySeals:1}},
@@ -91,13 +101,36 @@ const rim=t=>{
  return {x:t.pad.x+(t.x-t.pad.x)*k,y:t.pad.y+(t.y-t.pad.y)*k}
 }
 export function lineOf(t){
+ if(cabled(t)){
+  const [u,v]=t.box,c=Math.cos(t.a),s=Math.sin(t.a)
+  if(t.kind==='fusionPlant')return [{x:t.x+16,y:t.y+7*(v<0?-1:1)},{x:t.x+u,y:t.y+v}]
+  return [{x:t.x+6*c,y:t.y+6*s},{x:t.x+u*c-v*s,y:t.y+u*s+v*c}]
+ }
  const end=rim(t),d=Math.max(1,distance(t,end)),k=Math.min(1,14/d)
  return [{x:t.x+(end.x-t.x)*k,y:t.y+(end.y-t.y)*k},end]
 }
-function bay(t,load,i,n,last){
+// The nearest place to p with room for a rover beside it.
+function clearOf(w,p,steps){
+ for(const [dx,dy] of steps){
+  const q={x:p.x+dx,y:p.y+dy}
+  if(townStand(w,q))return {...q,access:null}
+ }
+ return p
+}
+const around=[1,0,2,3].map(i=>i*Math.PI/2)
+function bay(w,t,load,i,n,last){
  if(t.kind==='lights'){
   const [u,v]=lampAt(t,Math.floor(i*LAMPS/n))
   return {x:t.x+u,y:t.y+v+.45}
+ }
+ if(cabled(t)&&(load.parts?.nukeBox||load.parts?.nukeCable)&&!last){
+  // The four strings are paid out along the way, the box goes to its end.
+  // By then the box is in the way itself: work from its edge.
+  const [a,b]=lineOf(t),d=distance(a,b)||1,u=(b.x-a.x)/d,v=(b.y-a.y)/d
+  const site={...w,heavy:w.heavy.map(q=>q===t?{...t,installedKg:1}:q)}
+  if(load.parts.nukeBox)return clearOf(site,b,around.map(q=>[1.8*Math.cos(q),1.8*Math.sin(q)]))
+  const f=.2+.6*(i%4)/3
+  return clearOf(site,{x:a.x+u*d*f,y:a.y+v*d*f},[0,4,-4,8,-8,14,-14,20,-20].map(k=>[u*k,v*k]))
  }
  if(t.kind==='depot'&&load.parts?.cryoLine&&!last){
   const [a,b]=lineOf(t),f=(i+.5)/n
@@ -116,8 +149,25 @@ export function rowOf(w,x,y){
  for(;at(a)&&row.length<4;a+=HOME.pitch)row.push(at(a))
  return row
 }
+// Heading in degrees from east, the side the shield covers. Without one it
+// looks at the base. The box takes the first free ground from the base out.
+export function plantAt(w,p){
+ const fusion=p.kind==='fusionPlant',{kw,cycle}=nuclearSpec(p),a=fusion?0:Number.isFinite(p.angle)?p.angle*Math.PI/180:p.a??headingTo(p)
+ const d=Math.max(1,distance(p,dock)),u=(p.x-dock.x)/d,v=(p.y-dock.y)/d,c=Math.cos(a),s=Math.sin(a)
+ let box=p.box||null
+ for(let r=8;!box&&r<Math.min(60,d-10);r+=2)for(const k of [0,4,-4,8,-8]){
+  const x=dock.x+u*r-v*k,y=dock.y+v*r+u*k
+  if(surveyed(x,y)&&!townOccupied(w,{x,y},2.6)&&!parkFootprint(w,x,y,2.6)&&!heavyContact(w,x,y,2.6)&&!palletContact(w,x,y,2.6)&&
+   !standing(w).some(q=>distance(q,{x,y})<3.4)&&![...w.landers,w.order,...bigPads(w).map(e=>({x:e.x,y:e.y,r:e.width/2}))].some(l=>l&&distance(l,{x,y})<(l.r??footprint(l.tier))+3)&&
+   !(Math.abs(x+4.5)<9&&Math.abs(y)<6)&&!w.rovers.some(q=>distance(q,{x,y})<3)&&townStand(w,{x,y,access:2})){
+   const X=x-p.x,Y=y-p.y;box=[X*c+Y*s,Y*c-X*s];break
+  }
+ }
+ return {...p,...(fusion?{}:{kw,cycle}),a,box}
+}
 export function serving(w,p){
  if(p.kind==='home'||p.kind==='tower')return {...p,x:Math.round(p.x),y:Math.round(p.y)}
+ if(cabled(p))return plantAt(w,p)
  if(p.kind==='passage'){
   // From the nearest finished tower without one to the nearest free door.
   const near=towers(w).filter(t=>t.ready).sort((a,b)=>!!wayOf(w,a)-!!wayOf(w,b)||distance(a,p)-distance(b,p))[0]
@@ -145,6 +195,12 @@ const stand=p=>({x:p.x,y:p.y+2})
 function location(w,t){
  const {x,y}=t,shop=t.kind==='shop',[dx,dy]=plot(t.kind,t.units)
  if('pad' in t&&!t.pad)return 'pad'
+ if(t.kind==='fusionPlant'&&!t.phase&&!assumed(w))return 'assume'
+ if((t.kind==='fusionLab'||t.kind==='heliumMill')&&distance(post(t),dock)>LAB.range)return 'range'
+ if(cabled(t)){
+  if(distance(t,dock)*NUCLEAR.slack>NUCLEAR.cable)return 'cable'
+  if(!t.box)return 'box'
+ }
  if(t.kind==='passage')return t.why||wayBlocked(w,t,t)
  if(t.kind==='shelter'){
   // Whatever belongs to the homes underneath is meant to be there.
@@ -153,7 +209,7 @@ function location(w,t){
   if(!inside.every(a=>a?.ready))return 'homes'
   w={...w,heavy:w.heavy.filter(a=>!inside.includes(a)),habitats:w.habitats.filter(h=>!t.homes.includes(h.home))}
  }
- if(t.kind==='home'||t.kind==='shelter'||t.kind==='tower'){
+ if(t.kind==='home'||t.kind==='shelter'||t.kind==='tower'||t.kind==='nuclear'||fusionKinds.includes(t.kind)){
   // NASA allows 5 degrees under the building.
   const z=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>ground(x+a*dx,y+b*Math.min(dy,8),w))
   if(Math.max(...z)-Math.min(...z)>2*Math.hypot(dx,Math.min(dy,8))*Math.tan(5*Math.PI/180))return 'slope'
@@ -217,8 +273,9 @@ export function heavyQuote(w,p){
  if(!p||!Object.hasOwn(bills,p.kind))return {err:'invalid'}
  if([p.x,p.y].every(Number.isFinite))p=serving(w,p)
  const {kind,source=0}=p,shop=shopAt(w,source),{base,earth={},once={}}=bills[kind],times=p.units||p.metres||1
+ const goods=typeof earth==='function'?earth(p):earth
  const part=source?Object.fromEntries(Object.entries(shopKit(kind)).map(([k,n])=>['unit_'+k,n])):base
- const parts=Object.fromEntries(Object.entries({...part,...earth}).map(([k,n])=>[k,n*times]).concat(Object.entries(once))),rows={},missing=[]
+ const parts=Object.fromEntries(Object.entries({...part,...goods}).map(([k,n])=>[k,n*times]).concat(Object.entries(once))),rows={},missing=[]
  let imported=0,cr=0,kg=0
  for(const [k,n] of Object.entries(parts)){
   rows[k]=row(w,k,n,shop)
@@ -253,8 +310,8 @@ export function heavyBuildCommand(w,p,send){
  if(p.work==='build'){
   const q=heavyQuote(w,p)
   if(q.err)return q.err
-  const {kind,x,y,pad,ring,units,homes,points,tower,to,boxes,width,depth,reach,floor,metres}=q.at,{source=0}=p
-  ;(w.heavy??=[]).push({id:w.uid++,kind,x,y,a:0,...(pad?{pad}:{}),...(ring?{ring}:{}),...(units?{units,homes}:{}),...(points?{points,tower,to,boxes,width,depth,reach,floor,metres}:{}),source,parts:q.parts,kg:q.kg,installed:{},
+  const {kind,x,y,pad,ring,units,homes,points,tower,to,boxes,width,depth,reach,floor,metres,a=0,kw,cycle,box}=q.at,{source=0}=p
+  ;(w.heavy??=[]).push({id:w.uid++,kind,x,y,a,...(kind==='nuclear'?{kw,cycle,box}:box?{box}:{}),...(pad?{pad}:{}),...(ring?{ring}:{}),...(units?{units,homes}:{}),...(points?{points,tower,to,boxes,width,depth,reach,floor,metres}:{}),source,parts:q.parts,kg:q.kg,installed:{},
    installedKg:0,ready:false,phase:'queued',ordered:w.t,progress:0,wait:''})
  }else if(p.work==='head'){
   const t=w.heavy?.find(t=>t.kind==='crane'&&t.ready&&t.id===p.id)
@@ -262,6 +319,13 @@ export function heavyBuildCommand(w,p,send){
   if(t.refit||t.v||t.hang)return 'busy'
   if(Object.entries(HEAD.parts).some(([k,n])=>w.equipment[k]<n))return 'stock'
   t.refit=true
+ }else if(p.work==='refit'&&w.heavy?.some(t=>t.id===p.id&&t.kind==='fusionPlant')){
+  // One bottle, from the store or straight from a mill that has filled it.
+  const t=w.heavy.find(t=>t.id===p.id),mill=p.mill&&w.heavy.find(a=>a.id===p.mill&&a.kind==='heliumMill'&&a.ready)
+  if(!t.ready||p.mill&&!mill)return 'missing'
+  if(t.refit)return 'busy'
+  if(mill?mill.helium<MILL.bottle-1e-6:!w.equipment.heliumBottle)return 'stock'
+  t.refit=true;t.mill=mill?mill.id:0
  }else{
   const t=shopAt(w,p.id)
   if(!t)return 'missing'
@@ -288,21 +352,24 @@ function assign(w,t,send){
  const work=t.ready?t.refit?'refit':'feed':'build'
  const source=work==='build'?shopAt(w,t.source):null
  if(work==='build'&&t.source&&!source)return 'missing'
- const bin=work==='build'?t.parts:work==='refit'?t.kind==='crane'?HEAD.parts:{earthLiner:2}:{[t.material]:t.feedOrder}
- for(const [k,n] of Object.entries(bin))if((k==='tailings'?w.tailings:k==='feed'?w.feed-w.packedFeed:row(w,k,n,source).stock)<n)return 'stock'
+ const bin=work==='build'?t.parts:work==='refit'?t.kind==='fusionPlant'?{heliumBottle:1}:t.kind==='crane'?HEAD.parts:{earthLiner:2}:{[t.material]:t.feedOrder}
+ const mill=work==='refit'&&t.mill?w.heavy.find(a=>a.id===t.mill&&a.ready):null
+ if(work==='refit'&&t.mill&&!(mill?.helium>=MILL.bottle-1e-6))return 'stock'
+ if(!mill)for(const [k,n] of Object.entries(bin))if((k==='tailings'?w.tailings:k==='feed'?w.feed-w.packedFeed:row(w,k,n,source).stock)<n)return 'stock'
  if(!collectorFree(w))return 'rover'
  const {room,who,builderKg}=crew(w)
  if(!w.equipment.rails||who==null||room<1)return 'builder'
- const parts=Object.fromEntries(Object.entries(bin).filter(([k])=>!section(k)))
+ const parts=Object.fromEntries(Object.entries(bin).filter(([k])=>!section(k)&&!mill))
  const feed=work==='feed',point=feed?shopInlet(t):post(t)
  const count=feed?Math.ceil(t.feedOrder/room):0
  const loads=feed?Array.from({length:count},(_,i)=>{
   const kg=Math.min(room,t.feedOrder-i*room)
   return {kg,volume:kg/SOIL.rho,earth:0}
  }):crates(bin,room)
+ if(mill)for(const l of loads)l.shop=true
  if(loads.some(l=>l.kg>room||l.volume>.25+1e-9))return 'builder'
- const bays=loads.map((l,i)=>({...feed?point:bay(t,l,i,loads.length,i===loads.length-1),heavy:true,access:feed?1:2,kg:l.kg,loads:[l],parts:l.parts,
-  ...(l.shop?{source:stand(shopOutlet(source))}:{}),seconds:feed?1:fastening(l.kg)}))
+ const bays=loads.map((l,i)=>({access:feed?1:2,...feed?point:bay(w,t,l,i,loads.length,i===loads.length-1),heavy:true,kg:l.kg,loads:[l],parts:l.parts,
+  ...(l.shop?{source:stand(source?shopOutlet(source):post(mill))}:{}),seconds:feed?1:fastening(l.kg)}))
  if(work==='build'&&location(w,t))return 'site'
  if(!townStand(w,bays[0]))return 'route'
  const q={bays,who,builderKg,kg:loads.reduce((s,l)=>s+l.kg,0),parts,trips:bays.length,joules:0}
@@ -323,6 +390,12 @@ export function dispatchHeavy(w,send){
 // collector has actually stopped below the travelling crane.
 export function takeSections(w,j,b){
  const t=w.heavy.find(a=>a.id===j.plan.id)
+ if(t.ready&&t.mill){
+  const mill=w.heavy.find(a=>a.id===t.mill&&a.ready)
+  if(!mill||mill.helium<MILL.bottle-1e-6)return false
+  mill.helium=Math.max(0,mill.helium-MILL.bottle)
+  return true
+ }
  const from=shopAt(w,t.source)
  if(!from||from.broken||Object.entries(b.parts).some(([k,n])=>from.stock[section(k)]<n))return false
  for(const [k,n] of Object.entries(b.parts))from.stock[section(k)]-=n
@@ -336,7 +409,8 @@ export function acceptHeavy(w,j,b){
   t.feedOrder=last?0:t.feedOrder-b.kg
  }else if(j.plan.work==='refit'){
   t.spares=(t.spares||0)+b.kg
-  if(last&&t.kind==='crane'){t.head=t.spares;t.spares=0;t.refit=false;w.rev++}
+  if(last&&t.kind==='fusionPlant'){t.helium+=MILL.bottle;if(!t.mill)t.deuterium+=MILL.deuterium;t.spares=0;t.refit=false;t.mill=0}
+  else if(last&&t.kind==='crane'){t.head=t.spares;t.spares=0;t.refit=false;w.rev++}
   else if(last){t.spent+=t.spares;t.spares=0;t.anode=1;t.refit=false}
  }else{
   for(const [k,n] of Object.entries(b.parts))t.installed[k]=(t.installed[k]||0)+n
@@ -345,6 +419,8 @@ export function acceptHeavy(w,j,b){
    t.ready=true;t.phase='ready';t.commissioned=w.t
    if(t.kind==='shop')initializeShop(t)
    else if(t.kind==='depot')initializeDepot(t)
+   else if(t.kind==='nuclear')initializeNuclear(t)
+   else if(fusionKinds.includes(t.kind))initializeFusion(t)
    else if(t.kind==='home')settleHome(w,t)
    else if(t.kind==='shelter')initializeShelter(t)
    else if(t.kind==='tower')settleTower(w,t)

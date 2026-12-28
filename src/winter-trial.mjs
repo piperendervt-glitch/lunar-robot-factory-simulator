@@ -4,11 +4,13 @@ import {parksAndTowers} from './park-space.mjs'
 import {MOON} from './physics.mjs'
 import {origin} from './contracts.mjs'
 import {fuelKwh} from './winter-plant.mjs'
+import {nuclearRunning} from './nuclear.mjs'
+import {fusionPower} from './fusion.mjs'
 
 export const YEAR_TICKS=MOON.year*30
 const DAY=86400*30
-export const nuclear=w=>w.realism.remote?!!w.fission?.running:
- !w.onboardOff&&!!(w.equipment.reactor||w.cells.some(c=>c.k==='reactor'))
+export const nuclear=w=>nuclearRunning(w)||fusionPower(w).some(q=>q.kw)||(w.realism.remote?!!w.fission?.running:
+ !w.onboardOff&&!!(w.equipment.reactor||w.cells.some(c=>c.k==='reactor')))
 const assets=w=>w.cells.length+w.rovers.length+parksAndTowers(w).filter(t=>t.ready).length
 const live=w=>w.trial&&!w.trial.done
 export function inventory(w){

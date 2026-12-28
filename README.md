@@ -35,6 +35,8 @@ The 3D view needs WebGL 2 with HDR. Without them the game explains why and shows
 - Fire a 54 m pad and book [landers that bring 20 t each](docs/heavy70.md). Build a propellant plant, pad lamps and a control tower. On bare soil the exhaust throws 1.4 t of grit at your base.
 - Let robots build [homes of NASA’s reference size](docs/heavy71.md), then print a 3 m shell of fired soil over them. Thirty days of good air come first, then a pressurised rover fetches the crew.
 - Choose a [wider mass driver](docs/driver72.md). A 2.8 m bore throws 10 t to escape speed in one shell. Too few supports and the rail really breaks.
+- Order a [fission plant of 20, 40 or 100 kW](docs/nuclear80.md) that runs through the night. Its shield covers one sector only, so point it at your base.
+- Try [fusion](docs/fusion81.md) as it stands today: a laboratory that only uses power. A power plant is there as a hypothesis, off until you choose it, with a mill that bakes helium-3 out of soil.
 - See how [low sunlight reveals lunar soil, tracks and stones](docs/photo71.md) in the ground rendering comparison.
 - [Moon dust, footprints and glare](docs/photo74.md) compares ground detail, film response and rendering times across quality settings.
 - [Thermal blankets and exterior panels](docs/photo75.md) compares lander and building materials, visibility in shadow and rendering costs.

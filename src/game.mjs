@@ -576,6 +576,7 @@ const txt=k=>({
  portReady:D('Paving tiles ready','舗装板が完成。着陸場から敷設を指示できます。'),
  hosted:D('Client landed','客の着陸機が到着しました'),
  connected:D('Umbilical connected','ケーブルを接続しました'),
+ reactorOn:D('Reactor at full power','原子炉が全出力に達しました'),
  fuelled:D('Refuelling complete','推進剤の補給が完了しました'),
  departed:D('Client departing','客の着陸機が出発しました'),
  unplugged:D('Cable stowed','ケーブルを回収しました'),
@@ -3153,7 +3154,7 @@ function driveButtons(cmd,value,key){
   const shop=fixed(t)
   if(cmd==='heavyView'){
    dialog('');mode('base',true)
-   Object.assign(u,{heavyFocus:t.id,dist:{shop:33,crane:44,carrier:24,paver:21,depot:40,tower:64,passage:12+(t.width||0)+(t.depth||0),lights:90,home:26,shelter:40+10*((t.units||1)-1),cruiser:16}[t.kind]||17,az:.77+(t.a||0),alt:.32,snap:true})
+   Object.assign(u,{heavyFocus:t.id,dist:{shop:33,crane:44,carrier:24,paver:21,depot:40,tower:64,passage:12+(t.width||0)+(t.depth||0),lights:90,home:26,nuclear:34,fusionLab:20,heliumMill:30,fusionPlant:62,shelter:40+10*((t.units||1)-1),cruiser:16}[t.kind]||17,az:.77+(t.a||0),alt:.32,snap:true})
   }else{
    if(!t.ready||shop||world.teleop.active||u.heavyCab)return finish('busy')
    const restore={az:u.az,alt:u.alt,dist:u.dist,fov:u.fov,pan:u.pan,inspectFocus:u.inspectFocus,heavyFocus:u.heavyFocus}

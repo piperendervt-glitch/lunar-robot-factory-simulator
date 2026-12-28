@@ -9,12 +9,14 @@ import {checkPark} from './park.mjs'
 import {shopReceive} from './heavy-shop.mjs'
 import {mixOre,cutOre} from './geology.mjs'
 import {delta,steer} from './heavy-drive.mjs'
-import {CRANE,shellSpan} from './heavy-spec.mjs'
+import {CRANE,WORKS,shellSpan} from './heavy-spec.mjs'
 import {HEAP,shellBill} from './shelter.mjs'
 import {homeCommand} from './home.mjs'
 import {towerCommand} from './tower.mjs'
 import {habitatCommand} from './habitat.mjs'
 import {depotCommand} from './depot.mjs'
+import {nuclearCommand} from './nuclear.mjs'
+import {fusionKinds,fusionCommand,soilRoom,takeSoil,MILL} from './fusion.mjs'
 import {craneCommand,craneOperate} from './crane-work.mjs'
 import {carrierCommand,carrierOperate} from './carrier-work.mjs'
 import {paverCommand,paverOperate,slabTraffic} from './paver-work.mjs'
@@ -27,6 +29,7 @@ const rate=spec.cut*1000/spec.work
 const inside=e=>inField(Math.abs(e.x)+e.width/2,Math.abs(e.y)+e.height/2)
 const box=(w,id)=>w.heavy?.find(t=>t.id===id&&t.ready&&t.kind==='crane'&&!t.fault)
 const shell=(w,id)=>w.heavy?.find(t=>t.id===id&&t.ready&&t.kind==='shelter'&&!t.closed)
+const pile=(w,id)=>w.heavy?.find(t=>t.id===id&&t.ready&&(t.kind==='heliumMill'||t.kind==='fusionPlant'))
 const find=(w,id)=>w.heavy?.find(t=>t.id===id&&t.ready)
 const bin=(w,id)=>w.park?.units.find(t=>t.id===id&&t.ready&&!t.fallen)
 const complete=e=>e.at>=e.steps*e.lanes||e.total-e.kg<1e-7
@@ -35,13 +38,13 @@ export function heavyEstimate(w,p){
  if(!['rect','ramp','circle'].includes(p?.shape))return {err:'invalid'}
  const cut=earthwork(p,false,w)
  if(!cut||!d||!cut.total)return {err:'invalid'}
- const park=d.park&&bin(w,d.park),shop=d.shop&&find(w,d.shop),crane=d.crane&&box(w,d.crane),cover=d.shelter&&shell(w,d.shelter)
- if(d.park&&!park||d.shop&&shop?.kind!=='shop'||d.crane&&!crane||d.shelter&&!cover)return {err:'missing'}
- const fill=!shop&&!park&&!crane&&!cover&&['rect','berm'].includes(d.shape)?earthwork(d,true,w):null
- if(!park&&!shop&&!crane&&!cover&&!fill)return {err:'invalid'}
+ const park=d.park&&bin(w,d.park),shop=d.shop&&find(w,d.shop),crane=d.crane&&box(w,d.crane),cover=d.shelter&&shell(w,d.shelter),heap=d.pile&&pile(w,d.pile)
+ if(d.park&&!park||d.shop&&shop?.kind!=='shop'||d.crane&&!crane||d.shelter&&!cover||d.pile&&!heap)return {err:'missing'}
+ const fill=!shop&&!park&&!crane&&!cover&&!heap&&['rect','berm'].includes(d.shape)?earthwork(d,true,w):null
+ if(!park&&!shop&&!crane&&!cover&&!heap&&!fill)return {err:'invalid'}
  if(!inside(cut)||fill&&!inside(fill))return {err:'range'}
- const capacity=park?parkBoxCapacity-park.soil:shop?Infinity:crane?CRANE.ballast-crane.ballast:cover?shellBill(cover.units).soil-cover.printed-cover.filled-cover.soil:fill.total
- const kg=cut.total,trips=Math.ceil(kg/spec.limit),metres=distance(cut,fill||shop||park||crane||cover)
+ const capacity=park?parkBoxCapacity-park.soil:shop?Infinity:crane?CRANE.ballast-crane.ballast:heap?soilRoom(heap):cover?shellBill(cover.units).soil-cover.printed-cover.filled-cover.soil:fill.total
+ const kg=cut.total,trips=Math.ceil(kg/spec.limit),metres=distance(cut,fill||shop||park||crane||cover||heap)
  const seconds=kg/rate+kg/spec.discharge+trips*2*metres/spec.speed
  const resistance=rolling(spec.mass).resistance+rolling(spec.mass+spec.limit).resistance
  const kwh=(kg*(spec.work+120)+resistance*metres*trips/.8+seconds*160)/3.6e6
@@ -61,6 +64,8 @@ export function heavyCommand(w,p){
  if(!p)return 'invalid'
  const t=find(w,p.id)
  if(t?.kind==='depot')return depotCommand(w,t,p)
+ if(p.work==='assume'||t&&fusionKinds.includes(t.kind))return fusionCommand(w,t,p)
+ if(t?.kind==='nuclear')return nuclearCommand(w,t,p)
  if(t?.kind==='home')return homeCommand(w,t,p,habitatCommand)
  if(t?.ready&&(t.kind==='tower'||t.kind==='passage'))return towerCommand(w,t,p,habitatCommand)
  if(!t||!machine(t))return 'missing'
@@ -98,7 +103,7 @@ export function heavyCommand(w,p){
   const works=w.terrain.works??=[]
   halt(t)
   const dock=chargePoint(w,t)?{x:t.x,y:t.y}:{...heavyDock}
-  t.job={dock,cut:works.push(q.cut)-1,fill:q.fill?works.push(q.fill)-1:null,shop:p.dump.shop??null,...(p.dump.crane?{crane:p.dump.crane}:{}),...(p.dump.shelter?{shelter:p.dump.shelter}:{}),
+  t.job={dock,cut:works.push(q.cut)-1,fill:q.fill?works.push(q.fill)-1:null,shop:p.dump.shop??null,...(p.dump.crane?{crane:p.dump.crane}:{}),...(p.dump.shelter?{shelter:p.dump.shelter}:{}),...(p.dump.pile?{pile:p.dump.pile}:{}),
    park:p.dump.park??null,recharge:!!p.recharge,trips:0,start:w.t}
   t.phase=t.load?'haul':'approach'
  }else if(p.work==='resume'){
@@ -119,6 +124,11 @@ export function destination(w,j){
  if(j.shop){
   const t=find(w,j.shop)
   return t&&{x:t.x+14.65,y:t.y,a:Math.PI}
+ }
+ if(j.pile){
+  // Nose to the hopper of the mill, or to the heap over the vault.
+  const t=pile(w,j.pile),s=t?.kind==='heliumMill'?1:-1
+  return t&&{x:t.x+s*(WORKS[t.kind].size[0]/2+5.65),y:t.y,a:s>0?Math.PI:0}
  }
  if(j.shelter){
   // Nose to the heap at the east end of the row.
@@ -150,9 +160,11 @@ function mix(w,t,e,kg,f){
 function unload(w,t,j,dt,available){
  const target=destination(w,j)
  if(!target||distance(t,target)>.1){halt(t,'missing');return 0}
- const park=bin(w,j.park),crane=j.crane&&box(w,j.crane),cover=j.shelter&&shell(w,j.shelter)
+ const park=bin(w,j.park),crane=j.crane&&box(w,j.crane),cover=j.shelter&&shell(w,j.shelter),heap=j.pile&&pile(w,j.pile)
  // The heap is as big as the ground there allows. Wait beside it.
  if(cover&&cover.soil>=HEAP-1e-6){t.phase='queue';t.v=0;return 0}
+ // A full hopper takes the rest as the oven eats its way down.
+ if(heap?.kind==='heliumMill'&&heap.soil>=MILL.buffer-1e-6)return 0
  let kg=Math.min(t.load,spec.discharge*dt,available*dt/.12)
  if(park){
   kg=Math.min(kg,Math.max(0,parkBoxCapacity-park.soil))
@@ -164,7 +176,8 @@ function unload(w,t,j,dt,available){
  }else if(cover){
   kg=Math.min(kg,HEAP-cover.soil)
   cover.soil+=kg
- }else shopReceive(find(w,j.shop),kg,t.fe)
+ }else if(heap)kg=takeSoil(heap,kg)
+ else shopReceive(find(w,j.shop),kg,t.fe)
  if(!kg)halt(t,'full')
  return handle(t,true,kg)/dt
 }
