@@ -80,8 +80,14 @@ def exercise(page):
     page.evaluate('run(10,.4)')
     picture('guide-shift')
     # A real object in the rendered eyes. Triangulate the sideways step
-    # from the shift of the left end of the guide's amber top stripe.
-    check_pixels()
+    # from the shift of the wall beside the wearer. The display on the
+    # visor moves with the head and cannot show it.
+    # That wall is the far left corner of the 2 m cell centred at (9, -17).
+    depth = page.evaluate("""([x,y])=>{const {u,w}=lab,e=u.helmet.tracking.eye
+      if(!w.buildings.some(b=>b.kind==='wall'&&b.x===x+1&&b.y===y-1))return 0
+      return Math.cos(u.az)*(y-e.y)-Math.sin(u.az)*(x-e.x)}""", [8, -16])
+    assert depth, 'wall moved'
+    check_pixels(depth)
     page.evaluate('run(24,1.1);run(5)')
     dist = math.dist(start['eye'][:2], state()['eye'][:2])
     assert abs(dist-1.5) < 1e-7 and math.dist(state()['body'][:2], state()['eye'][:2]) <= .031, state()
@@ -160,21 +166,21 @@ def exercise(page):
     print('PASS walk86 - room, arms, left stick, obstruction, bounded-floor and turn')
 
 
-def check_pixels():
-    def stripe(name):
-        image = np.asarray(Image.open(out / f'{name}-R.png')).astype(float)
-        red, green, blue = image[:, :, :3].transpose(2, 0, 1)
-        mask = (red > 150) & (green > blue*1.5) & (red > green*1.15) & (green > red*.5)
-        below = (red < 60) & (blue > red*1.45) & (green > red*1.35)
-        x, = np.where((mask & np.roll(below,-7,axis=0)).any(axis=0))
-        stripe = max(np.split(x,np.where(np.diff(x)>4)[0]+1),key=len)
-        assert len(stripe)>300, 'guide stripe missing'
-        return int(stripe[0]), image.shape[1]
-    x, width = stripe('guide')
-    moved, _ = stripe('guide-shift')
-    depth = 1.7*math.cos(.32)+.6*math.sin(.32)
+def check_pixels(depth):
+    def wall(name):
+        """Left edge of the wall at the right, against the sky."""
+        image = np.asarray(Image.open(out / f'{name}-R.png')).astype(int)[:, :, :3]
+        edges = []
+        for row in range(440, 501, 10):
+            dark = np.where(image[row, :1000].max(axis=1) < 6)[0]
+            assert len(dark) and image[row, 1000, 0] > 60, 'wall missing'
+            edges.append(int(dark[-1]) + 1)
+        assert max(edges)-min(edges) <= 2, edges
+        return float(np.median(edges)), image.shape[1]
+    x, width = wall('guide')
+    moved, _ = wall('guide-shift')
     step = (x-moved)*2.22/width*depth
-    print('Right eye, guide edge', x, moved, 'measured', step, 'm', flush=True)
+    print('Right eye, wall edge', x, moved, 'depth', depth, 'measured', step, 'm', flush=True)
     assert abs(step-.4) < .04
 
 

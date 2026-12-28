@@ -73,7 +73,20 @@ function press(s,i,hand,time){
  s.push[i]={base,last:base,time,peak:0,x:0,y:0,fx:0,fy:0,h:hand.y,ox:0,oy:0,
   ref:hand.y+(deep?.01+.05*deep:0),yaw:base.yaw,far:0,peakX:0,peakY:0,
   room:0,bx:0,by:0,stroke:null,want:null,past:[]}
- s.locks[name]={hand:base,previous:s.locks[name],weight:1}
+ const level=s.locks[name]?.level??0
+ s.locks[name]={time,from:level,level,weight:smooth(level)}
+}
+// A hand that drives a boot is no longer the hand in view. That arm hangs
+// and swings with the walk (weight 1), and returns to the real hand on
+// release. A short tap for a tool never lets go of the real hand.
+export function armEase(lock,time){
+ if(lock.release==null)lock.level=clamp(lock.from+max(0,time-lock.time-.25)/.4,0,1)
+ else{
+  lock.last??=lock.level
+  lock.level=max(0,lock.last-(time-lock.release)/.35)
+ }
+ lock.weight=smooth(lock.level)
+ return lock.release==null||lock.level>0
 }
 function track(p,hand,{az=0},time,dt){
  const dx=hand.x-p.last.x,df=p.last.z-hand.z
@@ -479,10 +492,7 @@ export function feetStep(s,input){
   }else if(down&&!s.down[i]&&!blocked)press(s,i,h,time)
   s.down[i]=down
   const lock=s.locks[name]
-  if(lock?.release!=null){
-   lock.weight=1-smooth(clamp((time-lock.release)/.25,0,1))
-   if(!lock.weight)delete s.locks[name]
-  }
+  if(lock&&!armEase(lock,time))delete s.locks[name]
  }
  if(blocked&&s.move&&!s.move.quiet)release(s,s.move.i,time,true)
  if(s.move&&!s.move.drop)raise(s,out,input,step)

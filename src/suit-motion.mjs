@@ -6,6 +6,7 @@ import {supportBelow} from './eva-walk.mjs'
 import {bootArchive} from './track-surface.mjs'
 import {suitFit} from './suit-model.mjs'
 import {suitGait} from './suit-gait.mjs'
+import {hangingPalm} from './suit-rig.mjs'
 
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 const toolActions=['inspect','calibrate','replace']
@@ -21,22 +22,10 @@ export function handTargets(s,eye,az,pose){
   const at=g=>new T.Vector3(eye.x+c*(g.x-p.x)-d*(p.z-g.z),eye.y+d*(g.x-p.x)+c*(p.z-g.z),eye.z+g.y-p.y)
   const actual=g&&at(g),lock=s.feet?.locks[side]??s.releasing?.[side]
   if(!lock||!pose){hands[side]=actual||null;continue}
-  // Store the displayed target relative to the moving jacket, so that
-  // lowering the hips, leaning the head or turning cannot pump the arm.
-  const a=Math.cos(pose.yaw),b=Math.sin(pose.yaw),r=pose.sway||0
-  const origin=new T.Vector3(pose.x+a*r,pose.y+b*r,pose.z+pose.hip)
-  const held=l=>{
-   if(!l.relative){
-    const q=at(l.hand)
-    if(l.previous)q.lerp(held(l.previous),l.previous.weight)
-    q.sub(origin)
-    l.relative={x:a*q.x+b*q.y,y:a*q.y-b*q.x,z:q.z}
-    delete l.previous
-   }
-   const {x,y,z}=l.relative
-   return new T.Vector3(a*x-b*y,b*x+a*y,z).add(origin)
-  }
-  hands[side]=actual?actual.lerp(held(lock),lock.weight):held(lock)
+  // The hand is busy as a boot. Its arm hangs at the side of the suit.
+  const held=hangingPalm(side==='left'?-1:1,pose)
+  hands[side]=actual?actual.lerp(held,lock.weight):held
+  hands[side].hang=actual?lock.weight:1
  }
  return hands
 }
@@ -86,6 +75,9 @@ export function suitMotion(){
   const pose=suitGait(state,{...p,time,yaw,fallen,ladder,ground,reset,triple:e.speed===3,
    manual:g&&s.feet,parallel:s?.input?.mode==='feet',
    gait:g?.armSpeed&&e.move.kind==='pace'?g:null},suitFit)
+  // Without a jump between boots led by the hands and the automatic gait.
+  const swing=pose.swing*T.MathUtils.smoothstep(pose.weight,0,1)
+  pose.arms=state.arms=reset?swing:T.MathUtils.lerp(state.arms??swing,swing,1-Math.exp(-dt/.12))
   if(s){
    s.lastPose=pose;s.stepping=!!(state.moving||state.stopping)
    // Follow the displayed boots, including partial ticks. A speed change
