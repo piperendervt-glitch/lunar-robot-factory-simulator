@@ -478,7 +478,8 @@ export function mapView(canvas){
    rect('equipment','solar'+i,p,i?1.7:1,.83)
   }
   circle(dock.x,dock.y,.47,'#275d65',ice)
-  for(const e of w.terrain?.slabs||[]){
+  // A received report lists the paving next to its terrain survey.
+  for(const e of (report?report.slabs:w.terrain?.slabs)||[]){
    g.save();g.translate(e.x,e.y);g.rotate(e.a)
    const hue=e.stage==='done'?'#6d675f':'#5a4a3c'
    if(e.shape==='circle')circle(0,0,e.width/2,hue,null)
