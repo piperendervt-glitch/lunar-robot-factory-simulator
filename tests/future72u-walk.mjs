@@ -5,7 +5,7 @@ import * as T from 'three'
 import {crew,crewAt} from '../src/future-crew.mjs'
 import {rockFoot,casePeriod,delivery,dutyPeriod,balance} from '../src/future-walk.mjs'
 import {plan,futureGround} from '../src/future-plan.mjs'
-import {rideDuration} from '../src/future-ride.mjs'
+import {yardZero} from '../src/future-ride.mjs'
 import {suitFit} from '../src/suit-model.mjs'
 import {pack} from '../src/assemblies.mjs'
 
@@ -76,7 +76,7 @@ assert.ok(frames>54000&&down<=1.624&&up<=2&&maxDelta<.021)
 
 const rig=crew(plan,{mesh:fn=>new T.Mesh(pack(fn))}),eye=new T.Vector3().copy(plan.stop)
 function pose(t,density=1,at=eye){
- rig.update(at,{elapsed:rideDuration()+t},{density})
+ rig.update(at,{elapsed:yardZero+t},{density})
  rig.root.updateMatrixWorld(true)
 }
 pose(43,3)

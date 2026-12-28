@@ -61,7 +61,7 @@ for(const [x,y,z,c] of [[0,0,0,2],[4,-3,2,1],[1,0,6,154]]){
 const gain=x=>lit(4,x,0,0,2)-lit(0,x,0,0,2)
 // With 84 cells on the back bulkhead the open-door return now
 // strengthens towards the dry end. Four aperture and room integrals.
-for(const [x,E] of [[7,697.64],[4,1090.86],[0,2410.46],[-6,5829.25]])near(gain(x),E,.01)
+for(const [x,E] of [[7,710.84],[4,1094.57],[0,2411.79],[-6,5829.65]])near(gain(x),E,.01)
 assert.ok(gain(7)<gain(4)&&gain(4)<gain(0)&&gain(0)<gain(-6))
 grid.dispose()
 console.log('PASS lock aperture, projected flux, penumbra and bounced light',apron)

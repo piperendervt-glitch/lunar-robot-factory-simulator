@@ -238,7 +238,7 @@ assert.ok(required.diggers<=p.excavators.length&&required.carriers<=p.carriers.l
 assert.equal(required.trains,1)
 assert.ok(required.trips<=haul.trips)
 assert.ok(run.complete)
-assert.equal(last.t,160)
+assert.equal(last.t,161)
 assert.equal(Math.round(last.t/12),13)
 assert.equal(last.home*8,96)
 assert.equal(last.farm,8)

@@ -15,7 +15,7 @@ import {earthHeight} from './earthworks.mjs'
 import {natural,distanceFromTrail,gradedApron} from './future-relief.mjs'
 import {trail} from './future-trail.mjs'
 import {survey} from './future-drive.mjs'
-import {growthSites,growthYard,platforms,lookout,lookoutHill} from './future-growth.mjs'
+import {growthSites,growthYard,platforms,lookout,lookoutHill,courierLanes} from './future-growth.mjs'
 import {clamp,SUPPLY} from './physics.mjs'
 import {PARK,seatPark} from './park.mjs'
 import {nextArc,arcPoint} from './driver-profile.mjs'
@@ -540,7 +540,23 @@ for(const t of towers){
  t.baseZ=.12+max(t.z,...t.feet.map(a=>a.z+(a.x-t.x)*t.tiltX+(a.y-t.y)*t.tiltY))
 }
 const cars=[rideAt(0),rideAt(125),shuttle,point(669,-2256,stop.z)]
+// Whole stones are picked off the railway and the lanes of the couriers.
+// Half-metre cells within a given distance of each line.
+const picked=new Set(),cell=(x,y)=>Math.floor(2*x)+8192*Math.floor(2*y)
+function pick(line,r){
+ for(let i=0;i<line.length;i++){
+  const a=line[i],b=line[min(i+1,line.length-1)],n=Math.ceil(2*hypot(b.x-a.x,b.y-a.y))||1
+  for(let k=0;k<=n;k++){
+   const x=a.x+(b.x-a.x)*k/n,y=a.y+(b.y-a.y)*k/n
+   for(let u=-r;u<=r;u+=.5)for(let v=-r;v<=r;v+=.5)if(hypot(u,v)<=r)picked.add(cell(x+u,y+v))
+  }
+ }
+}
+pick(rail.points,1.5)
+pick([{x:192,y:-1549},{x:192,y:-1552}],3)
+for(const lane of courierLanes)pick(lane.map(([x,y])=>({x,y})),2)
 export function cleared(x,y,loose=false,fragment){
+ if(!loose&&picked.has(cell(x,y)))return true
  if(abs(x-store.x)<store.width/2+.26&&abs(y-store.y)<store.length/2+.27)return true
  if(linksBed(x,y)||service.bed(x,y)||controlAccess.bed(x,y))return true
  const graded=abs(x-gradedApron.x)<gradedApron.halfWidth&&abs(y-gradedApron.y)<gradedApron.halfLength

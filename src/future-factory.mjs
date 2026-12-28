@@ -14,7 +14,7 @@ import * as dig from './excavator-shapes.mjs'
 import {access} from './future-vehicle-visibility.mjs'
 import {firedFloor} from './future-floor.mjs'
 import {lineServices,shopServices,shopStock} from './future-foundry.mjs'
-import {partsRack,frameLine,driveLine,wheelLine,blockYard,paverBay,stageHandling} from './future-stages.mjs'
+import {partsRack,frameLine,driveLine,wheelLine,blockYard,paverBay,stageHandling,plotOffsets} from './future-stages.mjs'
 import {moduleRows,solarBox,parkedAssembly} from './future-batches.mjs'
 import {jigs as assembly,bayRows,eaves,arcOutput,weldPoint,dispatchYaw,glass,shutter,visor,
  auxiliary,workBeam,trolleyX,bridgeY,runwayRate,traverseRate} from './future-room-light.mjs'
@@ -1093,8 +1093,7 @@ export function factories(plan,kit){
  const root=new T.Group(),sky=lunarSky(seenUtc())
  const stations=plan.stages.map(s=>base(root,s,'stage'+s.stage))
  const suns=plan.stages.map(s=>({...sky,yaw:s.yaw}))
- // The contents of a plot may sit off its centre, clear of the arrays.
- const plots=[[.95,1.4],[-1.3,2],[-2,0],[0,0],[0,0],[0,0]].map(([x,y],i)=>{
+ const plots=plotOffsets.map(([x,y],i)=>{
   const o=add(stations[i],new T.Group(),x,y)
   o.name='plot'+(i+1)
   return o

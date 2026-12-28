@@ -6,7 +6,7 @@ import {workingSurface} from '../src/earth-surface.mjs'
 import {terrainState} from '../src/terrain.mjs'
 import {plan} from '../src/future-plan.mjs'
 import {updateTracks} from '../src/future-tracks.mjs'
-import {rideState,speed} from '../src/future-ride.mjs'
+import {rideState,reach} from '../src/future-ride.mjs'
 import {tourShadowMaterials} from '../src/future-shadow.mjs'
 import {solarMaps,solarShader} from '../src/shadows.mjs'
 
@@ -28,7 +28,7 @@ function surface(){
 const early=surface(),late=surface()
 let previous=0,initial
 for(const s of [0,3.26,8.40,8.56,9.01,12.08]){
- const t=7.5+(s<2*speed?Math.sqrt(s*8/speed):2+s/speed)
+ const t=7.5+reach(s)
  const frame=ride.advance(t-previous)
  previous=t
  assert.ok(Math.abs(frame.car.s-s)<1e-6)

@@ -4,8 +4,8 @@ import {rideState,rideDuration,rideCar} from '../src/future-ride.mjs'
 
 // Evaluate all four people, including the handoff between clocks and
 // braking at both ends. Radians, seconds and metres in vehicle axes.
-const bounds={yaw:[1.31,2.6,17],pitch:[.52,1.8,11],twist:[.32,.65,3],
- roll:[.08,.14,1],lean:[.08,.19,1.1],stickSide:[.27,.36,1],stickForward:[.11,.34,1.8]}
+const bounds={yaw:[1.31,2.6,19],pitch:[.52,1.8,11],twist:[.32,.65,3],
+ roll:[.08,.14,1.2],lean:[.08,.19,1.1],stickSide:[.27,.42,2.6],stickForward:[.11,.58,3.3]}
 const stats=Object.fromEntries(Object.keys(bounds).map(key=>[key,[0,0,0]]))
 function trip(){
  const r=rideState(plan.car)

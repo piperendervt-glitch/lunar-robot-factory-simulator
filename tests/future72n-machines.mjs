@@ -13,13 +13,12 @@ import {plan} from '../src/future-plan.mjs'
 const near=(x,y,eps=1e-5)=>assert.ok(Math.abs(x-y)<eps,x+' vs '+y)
 const scene=new T.Group(),metal=new T.MeshStandardMaterial()
 const draw=heavyView({scene,metal,looseSoil:metal.clone(),support:(x,y,z)=>z,fieldFinish:plantFinish})
-// Directly query the 64-degree field of view at the outdoor assembly
-// mark. At 22 m an 89 mm tooth spans about 3.5 native image pixels.
+// Directly query the 64-degree field of view across the convoy. At 22 m an 89 mm tooth spans about 3.5 native image pixels.
 const f=rideState(plan.car,3).advance(12),{x,y,yaw:a}=f.heavy
 const m=initializeChassis({kind:'excavator',id:1,x,y,a})
 const before=JSON.stringify(m)
 const frame={heavy:[m],sun:{vis:1}}
-const camera=new T.Vector3(...f.rear)
+const camera=new T.Vector3(x+18*Math.cos(a+.9),y+18*Math.sin(a+.9),f.heavy.z+2.2)
 const terrain=()=>f.heavy.z
 draw(frame,camera,terrain,2,0,null,[],Math.tan(32*Math.PI/180)*Math.sqrt(3))
 const part=s=>scene.getObjectByName('heavy-1-'+s+'2').geometry

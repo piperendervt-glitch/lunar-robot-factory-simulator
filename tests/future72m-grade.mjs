@@ -27,11 +27,12 @@ for(const [x,y] of [[635.35,-2178.46],[643.29,-2174.19],[660.50,-2173.07]]){
  for(let i=1;i<=800;i++)assert.ok(rise(x,y,i/10)<lower)
 }
 
-// At station 50 the haul road has dropped 0.52 * 16 / 40 = 208 mm.
-// A half-width down its 5 m west shoulder the initial apron is flat
-// at station 42, so the 104 mm drop there becomes exactly 52 mm.
-near(floor(647,-2230),-201.908)
-near(floor(644.5,-2238),-201.752)
+// On the haul road the shoulder keeps the height of the centre line. A
+// half-width down its 5 m west shoulder the apron is still flat, so half
+// of the drop of the centre remains there.
+const ramp=s=>plan.roads[1].reduce((a,b)=>Math.abs(b.s-s)<Math.abs(a.s-s)?b:a).z
+near(floor(647,-2230),ramp(50))
+near(floor(644.5,-2238),(plan.stop.z+ramp(42))/2)
 let lip=0
 for(let y=-2246;y<=-2214;y+=.25){
  for(const side of [-1,1]){
@@ -42,5 +43,5 @@ for(let y=-2246;y<=-2214;y+=.25){
   else assert.ok(step<=.3*.02+1e-7)
  }
 }
-assert.ok(lip<.002)
+assert.ok(lip<.003)
 console.log('PASS graded shoulders and approach, terrain below solar limb',{steepest,lower,lip})

@@ -13,7 +13,7 @@ import {footpathAt} from '../src/future-footpath.mjs'
 import {suitFit} from '../src/suit-model.mjs'
 import {plan,futureGround,cleared} from '../src/future-plan.mjs'
 import {lunarSky} from '../src/future-sky.mjs'
-import {rideDuration} from '../src/future-ride.mjs'
+import {yardZero} from '../src/future-ride.mjs'
 import {railway} from '../src/future-rail.mjs'
 import {pack} from '../src/assemblies.mjs'
 import {surveySchedule} from '../src/winter-relief.mjs'
@@ -311,7 +311,7 @@ const limits=[Infinity,-Infinity],lamp=plan.lamps[0]
 const planted=new Map()
 let slip=0,contacts=0
 function checkFeet(t,density,lod){
- walkers.update(eye,{elapsed:rideDuration()+t},{density},lod)
+ walkers.update(eye,{elapsed:yardZero+t},{density},lod)
  walkers.root.updateMatrixWorld(true)
  for(const [i,p] of crewAt(plan,t).entries()){
   const mesh=walkers.root.children[i]
@@ -361,7 +361,7 @@ console.log('PASS planted boots and lamp rays, ground offsets (m)',limits,{conta
 
 // The two walkers borrow the full passenger cut on the platform.
 // They share one indexed template but walk on separate skeletons.
-const frames={elapsed:rideDuration()+43}
+const frames={elapsed:yardZero+43}
 // A crossing flood on the opposite shoulder used to fill the solar
 // shadow entirely. Both shadows should leave the tread together.
 assert.ok(lamp.x-1.04>plan.roads[1][0].x+plan.road.width/2)
@@ -417,7 +417,7 @@ function checkVisor(mesh,visible){
 }
 const crossingEye=new Vector3(plan.pairs[0].x,plan.pairs[0].y,eye.z+1.6)
 for(const t of [37,43,53]){
- walkers.update(crossingEye,{elapsed:rideDuration()+t},{density:3},1)
+ walkers.update(crossingEye,{elapsed:yardZero+t},{density:3},1)
  walkers.root.updateMatrixWorld(true)
  for(const person of [left,right])checkVisor(person,true)
 }

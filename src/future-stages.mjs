@@ -8,6 +8,7 @@ import {columns} from './heavy-shop-view.mjs'
 import {roverBody,tire} from './hardware.mjs'
 import {scoopAt} from './assemblies.mjs'
 import {futureGround} from './future-plan.mjs'
+import {courierLanes} from './future-growth.mjs'
 import {sinterHead,paver} from './future-machines.mjs'
 import {incandescence} from './metal-view.mjs'
 import {SENSOR} from './exposure.mjs'
@@ -277,13 +278,13 @@ export function blockYard(){
  })
  for(const s of both)for(const t of both)R([s*1.5,y+t*1.2,3.15],[s*1.5,y+t*1.2,3.95+t*.5],.05,steel,6)
  // Belt from under the bin to the end of the trays.
- beam([0,y+.2,1.02],[0,blocks.first-.95,1.18],.86,.12,dark)
- beam([0,y+.2,1.1],[0,blocks.first-.95,1.26],.62,.05,'69665f')
- for(const s of both)beam([s*.47,y+.2,1.08],[s*.47,blocks.first-.95,1.24],.05,.22,yellow)
- for(const v of [y+.6,blocks.first-1.2])for(const s of both)R([s*.44,v,0],[s*.44,v,1.05],.045,steel,6)
+ beam([0,y+.2,1.02],[0,blocks.first-1.3,1.18],.86,.12,dark)
+ beam([0,y+.2,1.1],[0,blocks.first-1.3,1.26],.62,.05,'69665f')
+ for(const s of both)beam([s*.47,y+.2,1.08],[s*.47,blocks.first-1.3,1.24],.05,.22,yellow)
+ for(const v of [y+.6,blocks.first-1.5])for(const s of both)R([s*.44,v,0],[s*.44,v,1.05],.045,steel,6)
  // Two heaps: rejected lumps and screened fines waiting for the bin.
- mound(-4.9,-7.2,1.95,1.02,1,true)
- mound(4.95,-7.6,1.8,.9,4)
+ mound(-5.05,-8.15,1.95,1.02,1,true)
+ mound(5.1,-8.35,1.8,.9,4)
  // Switchgear, and the line that hangs along the east rail.
  B(-6.2,-3.4,.74,.86,1.7,1.3,'777f82',.05,.03)
  for(let i=0;i<4;i++)B(-5.76,-4+i*.4,.86,.02,.3,.7,edge)
@@ -375,7 +376,7 @@ export function paverBay(){
  for(let i=0;i<4;i++)group([6.9,10.5,.4],i*half,()=>beam([.62,0,0],[.2,0,1.1],.08,.3,orange))
 }
 const jib={x:6.9,y:10.5,z:5.1,arm:4.6}
-export const jibYaw=t=>2.62+.74*Math.sin(.085*t)
+export const jibYaw=t=>2.12+.36*Math.sin(.085*t)
 function jibCrane(){
  C(0,0,.18,.4,.42,dark,16)
  beam([-1.3,0,.5],[jib.arm+.5,0,.5],.26,.36,orange)
@@ -396,10 +397,10 @@ function jibCrane(){
 // distance and pause, so their spacing never repeats.
 const cruise=.5,pivotRate=.42
 export const errands=[
- {path:[[431.5,-2112.2],[411.5,-2112.2]],load:14,unload:19,offset:21},
- {path:[[403.5,-2112.2],[380,-2112.2]],load:23,unload:11,offset:58},
- {path:[[366.5,-2112.2],[356.8,-2112.2],[354.3,-2109.4],[354.3,-2071]],load:17,unload:26,offset:9},
- {path:[[355.3,-2034.5]],yaw:1.9,load:1,unload:1,offset:0}
+ {path:courierLanes[0],load:14,unload:19,offset:21},
+ {path:courierLanes[1],load:23,unload:11,offset:58},
+ {path:courierLanes[2],load:17,unload:26,offset:9},
+ {path:courierLanes[3],yaw:1.9,load:1,unload:1,offset:0}
 ]
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 const programmes=errands.map(({path,load,unload,yaw=0})=>{
@@ -444,6 +445,8 @@ function seat(x,y,yaw,u,v){
  const bank=Math.atan((h(0,v)-h(0,-v))/(2*v)*Math.cos(pitch))
  return {x,y,z,yaw,pitch,bank}
 }
+// The contents of a plot may sit off its centre, clear of the arrays.
+export const plotOffsets=[[.95,1.4],[-1.3,2],[-2,0],[0,0],[0,0],[0,0]]
 export const transferX=t=>1.5*Math.cos(.196*t)
 const omega=.141
 export const wheelY=t=>9.85+2.89*Math.sin(omega*t)

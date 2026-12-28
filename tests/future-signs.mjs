@@ -45,7 +45,7 @@ for(const [k,t] of art){
  else if(!/^[GH]-/.test(k))assert.doesNotMatch(text,/住居|温室|宇宙港|RESIDENCE|GREENHOUSE|SPACEPORT/i)
 }
 assert.equal(art.get('road70').lines[1][0],'0.4 km')
-assert.equal(art.get('road690').lines[1][0],'300 m')
+assert.equal(art.get('road230').lines[1][0],'200 m')
 for(const b of boards){
  for(const foot of b.feet||[]){
   near(futureGround(foot.x,foot.y),foot.z)

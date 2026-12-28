@@ -6,7 +6,8 @@ import {chainAt,convoyStart,leadPosition,speed,travel,yardZero} from './future-r
 import {EXCAVATOR} from './heavy.mjs'
 import {clamp} from './physics.mjs'
 
-const {atan2,sin,tanh}=Math
+const {atan2,cos,sin,tanh}=Math
+const wrap=a=>atan2(sin(a),cos(a))
 const ease=x=>{const t=clamp(x);return t*t*(3-2*t)}
 // Metres still upstream, peak fraction of shoulder height, seconds
 // to raise the arm, hold, lower. The two stations acknowledge in turn.
@@ -47,7 +48,7 @@ export function spotter({x,y,yaw,side},t){
   const q=plan.excavators[j],south=y-q.y-v*(t+yardZero-convoyStart-.5)
   const weight=ease((29-south)/4)*ease((south+5)/6)
   if(!weight)continue
-  aim+=(atan2(-Math.max(0,south),q.x-x)-yaw-aim)*weight
+  aim+=wrap(atan2(-Math.max(0,south),q.x-x)-yaw-aim)*weight
   attention+=(1-attention)*weight
   acknowledge(ramp[2*j+i],south,v)
  }
@@ -57,11 +58,12 @@ export function spotter({x,y,yaw,side},t){
  const front=leadPosition(elapsed),back=travel(elapsed)
  const lead=rideAt(front),rear=rideAt(back)
  const a=here-front,b=here-back
- const focus=ease((55-a)/22)*ease((b+28)/13)
+ const focus=ease((55-a)/22)*ease((b+33)/18)
  if(focus){
   const next=ease((3-a)/12)
   const bearing=atan2(lead.y-y+next*(rear.y-lead.y),lead.x-x+next*(rear.x-lead.x))
-  aim+=(bearing-yaw-aim)*focus
+  // Nobody turns further than this without moving the feet.
+  aim+=(clamp(wrap(bearing-yaw),-1.2,1.2)-aim)*focus
   attention+=(1-attention)*focus
   acknowledge(shuttles[i],a,speed)
   acknowledge(shuttles[2+i],b,speed)

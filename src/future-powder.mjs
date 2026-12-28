@@ -39,7 +39,7 @@ function octaveTile(step,seed){
 // their mapped ages, and the curvature across 12 and 36 m profiles.
 // Positive curvature traps fines, exposed convex shoulders shed them.
 function exposure(){
- const X=plan.track.map(p=>p.x),Y=plan.track.map(p=>p.y)
+ const X=plan.route.map(p=>p.x),Y=plan.route.map(p=>p.y)
  const x0=floor(min(...X))-82,y0=floor(min(...Y))-82
  const w=floor(max(...X))-x0+83,h=floor(max(...Y))-y0+83
  const rim=new Float32Array(w*h),floorCover=new Float32Array(w*h)

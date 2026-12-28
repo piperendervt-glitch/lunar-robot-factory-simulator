@@ -131,11 +131,9 @@ for(let i=0;i<32;i++){
  else far=d
 }
 assert.ok(Math.abs(strip.x-638.91)<.5&&Math.abs(strip.y+2184.74)<1.5,strip.toArray().join())
-// The works is an open lattice, 110 m away. The Sun is 0.533 degrees
-// wide, so its half shadow there is 110 * 0.0093 = 1.02 m wide and a
-// 0.1 m post hides a tenth of it. One ray at the solar centre says
-// little. Sample the whole disc over a patch of the apron. The far stock
-// carries its real posts now: the mean is 0.24, with coarse stock 0.36.
+// No works stands between the crossing and the low Sun any more. Sample
+// the whole disc over a patch of the apron all the same: a post of the
+// crossing itself must not take more than a part of the light away.
 const across=new T.Vector3(sun.y,-sun.x,0).normalize()
 const upright=across.clone().cross(sun).normalize()
 const disc=Array.from({length:19},(_,i)=>{
@@ -148,5 +146,5 @@ for(const [i,j] of [[0,0],[-1,-1],[1,-1],[-1,1],[1,1]]){
  for(const d of disc)open+=!new T.Raycaster(p,d,.03).intersectObjects(blockers,false).length
 }
 open/=5*disc.length
-assert.ok(open>.18&&open<.6,'sun reaching the crossing '+open)
-console.log('PASS sun reaching the crossing through the works',open.toFixed(3))
+assert.ok(open>.6,'sun reaching the crossing '+open)
+console.log('PASS sun reaching the crossing ',open.toFixed(3))

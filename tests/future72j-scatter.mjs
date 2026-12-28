@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import {grainFlight} from '../src/future-grain-flight.mjs'
-import {rideCar,traffic,speed,rideDuration} from '../src/future-ride.mjs'
+import {rideCar,traffic,speed,rideDuration,reach} from '../src/future-ride.mjs'
 
 const near=(a,b,d=1e-8)=>assert.ok(Math.abs(a-b)<d,a+' vs '+b)
-for(const s of [242,279,395,495,613,780]){
- const t=2+.24*s
- near(rideCar(t).s,s)
- near(traffic(t).lead.s-s,18)
- near(traffic(t-4.32).lead.s,s)
+for(const s of [60,161,242,395,495,613,780,1010])near(rideCar(reach(s)).s,s,1e-6)
+// The escort draws ahead on a straight and closes up before a bend.
+for(const s of [100,470,620]){
+ const {lead}=traffic(reach(s))
+ assert.ok(lead.s-s>12&&lead.s-s<27,s+' '+(lead.s-s))
 }
 near(18/speed,4.32)
-assert.ok(rideDuration()<245)
+assert.ok(rideDuration()>300&&rideDuration()<312)
 // On the highest arc a backward kick can cross the following axle
 // before touchdown, even though the ejection site is 4.32 s ahead.
 for(const up of [.24,.6,1.04,1.85,2.45]){

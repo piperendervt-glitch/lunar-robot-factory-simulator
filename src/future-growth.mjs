@@ -62,6 +62,14 @@ export function lookoutHill(x,y,z){
  const tongue=.8*sin(9*angle+1.3*sin(5*angle))+.45*sin(23*angle+.11*d)+.3*sin(.41*x+.29*y)
  return heap(z,lookout.top,max(0,d-smooth(d/9)*tongue),.6)
 }
+// Lanes of the three couriers which carry parts between the sites, and
+// the place of the inspector at the gate of the largest.
+export const courierLanes=[
+ [[431.5,-2112.2],[411.5,-2112.2]],
+ [[403.5,-2112.2],[384.6,-2112.2]],
+ [[354.3,-2107.6],[354.3,-2066]],
+ [[355.3,-2034.5]]
+]
 // Finished platforms. Outside each one the bank meets the yard at the
 // angle of repose, and the four neighbours never overlap.
 export function platforms(stages){
