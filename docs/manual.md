@@ -140,7 +140,7 @@ For a first freight run, start at the dock. In **Fleet**, survey soil or ice nea
 
 **Separate frames.** Under **Build → Separate frame**, start a frame away from the lander. Rovers bring the parts and a builder and assemble one frame at a time. For a level frame, grade the ground and lay footings first. Add solar panels or batteries, then connect it to the base with a feeder.
 
-**Mass driver.** Cargo goes into a fired shell, and a builder loads it onto the buried conveyor. A test shot brings the cargo back with the cart. For a real shot, first send the net and its robot to the landing point. The robot on site puts up the net and hauls each arrival to the depot.
+**Mass driver.** Cargo goes into a fired shell, and a builder loads it onto the buried conveyor. A test shot brings the cargo back with the cart. For a real shot, first send the net and its robot to the landing point. The robot on site puts up the net and hauls each arrival to the depot. Choose the rail size with the first section. A [wider rail](driver72.md) (Japanese) can send 10 t in one shot.
 
 [Who does what, step by step](ground61.md) (Japanese) · [Assumptions](../MODEL.md#ground61)
 

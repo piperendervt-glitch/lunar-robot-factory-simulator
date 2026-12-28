@@ -2,7 +2,7 @@
 // escape speed, the work of laying it, and the rail that breaks when its
 // supports are too few.
 import assert from 'node:assert/strict'
-import {init,executeCommand,advanceTicks,ground} from '../src/sim.mjs'
+import {init,executeCommand,advanceTicks,restorePower,ground} from '../src/sim.mjs'
 import {driverScene} from './driver-scenes.mjs'
 import {driverPlan,segmentBill,driverMass} from '../src/driver-work.mjs'
 import {shotPlan,driverRate,driverInterval,driverStep,charger} from '../src/driver.mjs'
@@ -117,5 +117,17 @@ const design={x:17,y:-14,z0:ground(17,-14),follow:true,rc:2100,levelAt:2900,pitc
  const old=driverScene(3200,38,{...design,y:-12,z0:ground(17,-12),bore:undefined,bucket:300,banks:30,supports:20})
  old.feed=1100
  assert.ok(shotPlan(old,{target:'escape',kg:1000,g:99.25}).structure.first)
+}
+{
+ // Saved while charging, the wide line goes on exactly as it would have.
+ const w=driverScene(300,38,{x:17,y:-14,z0:ground(17,-14),bore:2,bucket:200,supports:12,banks:60,feeds:2,fillHeight:800})
+ w.free=true;w.feed=1000;w.driver.casks=[cask(1000)]
+ assert.equal(issue(w,'fire',{target:'test',kg:1000,g:30,speed:60}),'')
+ advanceTicks(w,30*600)
+ assert.equal(w.driver.shot.phase,'charge')
+ const copy=()=>JSON.parse(JSON.stringify(w)),a=copy(),b=restorePower(copy())
+ for(const v of [a,b])advanceTicks(v,30*1500)
+ assert.ok(!a.driver.shot&&a.driver.shots===1&&b.driver.bore===2)
+ assert.deepEqual(JSON.stringify(b.driver),JSON.stringify(a.driver))
 }
 console.log('PASS 72 larger mass driver: 10 t to escape speed, laying, loading and breaking')
