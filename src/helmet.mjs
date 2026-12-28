@@ -15,6 +15,7 @@ import {helmetAirView} from './helmet-air-view.mjs'
 import {walkGuide} from './vr-options.mjs'
 import {suitMotion,handTargets,usingTool} from './suit-motion.mjs'
 import {suitButtons} from './vr-buttons.mjs'
+import {visorHud} from './visor-hud.mjs'
 
 const white='f2f0e6',metal='bdc4c8',seal='242d38',trim='586574'
 const radians=Math.PI/180
@@ -137,7 +138,8 @@ function wrist(scene){
  tracked.receiveShadow=true
  tracked.userData.debugGuide=true
  box.add(tracked)
- // A low reserve stays visible even if the instrument is by the hip.
+ // A low reserve stays visible even if the instrument is by the hip. In a
+ // headset the line on the visor tells it.
  const warning=new T.Mesh(screen.geometry,screen.material)
  warning.userData.debugGuide=true
  scene.add(warning)
@@ -174,7 +176,7 @@ function wrist(scene){
    box.visible&&=tracked.visible
    if(tracked.visible)body.display.decompose(box.position,box.quaternion,box.scale)
    if(!e.unlimited&&(q.remaining-q.back<600||['oxygen','kwh','water'].some(k=>s[k]<.2*SUIT[k]))){
-    warning.visible=true
+    warning.visible=!v.tracking
     warning.position.copy(eye)
     warning.rotation.set(Math.PI/2,0,u.az+v.yaw,'ZXY')
     warning.quaternion.multiply(new T.Quaternion().setFromEuler(new T.Euler(body.headPitch,0,0)))
@@ -213,8 +215,8 @@ function wrist(scene){
   texture.needsUpdate=true
  }
 }
-// The buttons, on a board to the right of the first view in VR. It stays
-// where it was put, and goes when they walk off or press the right stick.
+// The buttons, for the list on the visor. Developer mode keeps them on a
+// board to the right of the first view, which stays where it was put.
 const lines=walkGuide({
  ja:['右スティック 左右　30 度ずつ向きを変える','右 A　日よけを上げる・下ろす','左 X　転んだ時に起き上がる','右 B　エアロックへ歩いて帰る','右スティックを押す　この案内を出す・消す'],
  en:['Right stick, sideways: turn by 30 degrees','Right A: raise or lower the sun visor','Left X: get up after a fall','Right B: walk back to the airlock','Press the right stick: show or hide this']
@@ -231,7 +233,7 @@ function guideBoard(scene){
  let shown
  return (eye,u,xr)=>{
   const v=u.helmet
-  if(!xr||!v?.guide){board.visible=false;return}
+  if(!xr||!v?.guide||!v.debug){board.visible=false;return}
   if(!v.guide.at){
    const a=u.az+(v.yaw||0)-.32
    v.guide.at=eye.clone()
@@ -255,7 +257,7 @@ function guideBoard(scene){
  }
 }
 export function helmetView(scene,renderer){
- const cues=walkOverlay()
+ const cues=walkOverlay(),menus=visorHud(lines,hhmm)
  const motion=suitMotion()
  let body
  let hud,board,air,last={},stepped
@@ -297,10 +299,12 @@ export function helmetView(scene,renderer){
  function update(w,u,cam,dt=0,light){
   if(u.helmet)hud??=wrist(scene)
   // Seated in a vehicle the arms belong to the seated body.
-  hud?.(w,cam.position,u,u.helmet&&w.crew.eva.phase!=='seat'?w.status?.()??evaStatus(w):null,xr.isPresenting,body,dt)
-  if(u.helmet?.guide)board??=guideBoard(scene)
+  const seated=w.crew.eva?.phase==='seat',state=u.helmet&&!seated?w.status?.()??evaStatus(w):null
+  hud?.(w,cam.position,u,state,xr.isPresenting,body,dt)
+  if(u.helmet?.guide&&u.helmet.debug)board??=guideBoard(scene)
   board?.(cam.position,u,xr.isPresenting)
   if(!u.helmet){stepped=null;air?.hide();return}
+  menus.tell({suit:w.crew.eva.suit,endless:w.crew.eva.unlimited&&!w.status,state,seated})
   if(u.helmet.off){air?.hide();return}
   air??=helmetAirView(scene)
   const e=w.crew.eva,{flow=0,active=true}=u.helmet.breath||{}
@@ -381,6 +385,7 @@ export function helmetView(scene,renderer){
     camera.near=m[14]/(m[10]-1);camera.far=m[14]/(m[10]+1)
     render(camera,{x,y,width,height,target,eye:i})
     if(v.tracking){
+     menus.draw(renderer,camera,v,rig,pose,{first:!i,fade:u.frame?.fade||0,eye:cam.position})
      const start=typeof __QA__!=='undefined'&&__QA__&&performance.now()
      cues(renderer,camera,v,rig,pose)
      if(start)v.tracking.cpu+=performance.now()-start

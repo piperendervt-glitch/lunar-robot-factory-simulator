@@ -96,7 +96,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   pass?.job?.return();inside?.scene.leave?.();pass=inside=null
   // The tour opens the same scene with the eye of the film.
   if(view)view.scene.userData.room=null
-  if(board)board.mesh.visible=false
+  if(u)u.helmet.panel=null
   view?.display?.clear()
   warm?.return();warm=null
   wait?.dispose();wait=null
@@ -173,7 +173,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    // Recorded breath also fogs the visor. It is not played back, and no
    // other breath is, or the microphone would hear that one too.
    breath?.set(log.stream?'mic':'auto',log.stream)
-   // The controls, on a board beside the visitor until the first steps.
+   // The controls, on the visor until the first steps.
    if(vr)u.helmet.guide={}
    sound.say('lock-start',japanese()?'ja':'en')
   }catch(e){
@@ -202,7 +202,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  }
  function closeDay(){
   choosing=false
-  if(board)board.mesh.visible=false
+  u.helmet.panel=null
   if(!vr){dialog('');hud.hidden=true}
  }
  function goDay(){
@@ -236,8 +236,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   else return
   sketch()
  })
- // The board hangs a little below the eyes, where the wearer looked when
- // it was opened. The left stick edits it and does not walk meanwhile.
+ // The card opens on the visor. The left stick edits it and does not walk
+ // meanwhile.
  function dayBoard(dt){
   if(!choosing||!vr)return
   const s=u.helmet.tracking,x=s?.left?.axes.at(-2)||0,y=s?.left?.axes.at(-1)||0
@@ -252,15 +252,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    }
   }
   board??=dateBoard()
-  const {mesh}=board
-  if(mesh.parent!==view.scene||!mesh.visible){
-   view.scene.add(mesh)
-   const eye=u.frame.eye||u.frame.rear,a=u.az+(u.helmet.yaw||0)
-   mesh.position.set(eye[0]-1.15*Math.sin(a),eye[1]+1.15*Math.cos(a),eye[2]-.16)
-   mesh.rotation.set(Math.PI/2,0,a,'ZXY')
-   mesh.visible=true
-  }
   board.paint(day,field,japanese())
+  u.helmet.panel=board
  }
  function changing(dt){
   change.t+=dt
@@ -426,7 +419,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   flash=null
   const f=trial.frame
   if(trial.busy||pass)return ''
-  // The board of controls stands where the notice would hang.
+  // The list of controls hangs where the notice would.
   if(vr&&u.helmet.guide&&trial.stage==='lock')return ''
   if(trial.stage==='lock')return f.pressure>=1?D('Cargo airlock · suits sealed, doors closed','貨物用エアロック　宇宙服の気密よし、扉は閉鎖中'):
    f.pressure>0?D('Letting the air out · ','減圧中　')+(56*f.pressure).toFixed(f.pressure<.1?1:0)+' kPa':D('Vacuum · doors opening','真空　扉が開きます')

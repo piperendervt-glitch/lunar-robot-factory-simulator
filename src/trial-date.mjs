@@ -1,7 +1,6 @@
 // Photo mode of the visit: choose the date the sky is seen at. A dialog on
-// the screen, a board in the room for a headset. View only.
-import * as T from 'three'
-import {SENSOR} from './exposure.mjs'
+// the screen, a card on the visor for a headset. View only.
+import {pane} from './visor-hud.mjs'
 import {plan} from './future-plan.mjs'
 import {forecast,range,seenUtc} from './future-date.mjs'
 
@@ -63,33 +62,31 @@ export function drawSky(ctx,x,y,w,h,f){
 }
 export function dateBoard(){
  const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=720
- const ctx=canvas.getContext('2d'),texture=new T.CanvasTexture(canvas)
- texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4
- const mesh=new T.Mesh(new T.PlaneGeometry(1.2,.72),new T.MeshBasicMaterial({map:texture,color:new T.Color().setScalar(SENSOR/5)}))
- mesh.userData.debugGuide=mesh.userData.worn=true;mesh.visible=false
+ const ctx=canvas.getContext('2d')
  let last=''
- return {mesh,paint(t,field,ja){
+ return {canvas,stamp:0,paint(t,field,ja){
   const key=[t,field,ja].join()
   if(key===last)return
   last=key
   const d=new Date(t),q=describe(iso(t),ja)
-  ctx.fillStyle='#07131a';ctx.fillRect(0,0,1200,720);ctx.fillStyle='#ffc374';ctx.fillRect(0,0,1200,10)
+  this.stamp=key
+  pane(ctx,1200,720)
+  ctx.textAlign='left';ctx.fillStyle='#ffc97e'
   ctx.font='bold 50px sans-serif';ctx.fillText(ja?'眺める日を選ぶ':'Choose the day to see',50,80)
   const words=[d.getUTCFullYear(),pad(d.getUTCMonth()+1),pad(d.getUTCDate()),pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())]
   const at=[50,320,500,690],wide=[230,140,140,250]
   words.forEach((w,i)=>{
-   ctx.fillStyle=i===field?'#ffc374':'#1a323d';ctx.fillRect(at[i],115,wide[i],110)
-   ctx.fillStyle=i===field?'#07131a':'#edf3ec';ctx.font='bold 78px Consolas,monospace';ctx.textAlign='center'
+   ctx.fillStyle=i===field?'rgba(255,201,126,.92)':'rgba(38,74,88,.6)';ctx.fillRect(at[i],115,wide[i],110)
+   ctx.shadowBlur=i===field?0:9;ctx.fillStyle=i===field?'#07131a':'#edf3ec';ctx.font='bold 78px Consolas,monospace';ctx.textAlign='center'
    ctx.fillText(w,at[i]+wide[i]/2,198)
   })
-  ctx.textAlign='left';ctx.fillStyle='#b3cdcf';ctx.font='34px sans-serif';ctx.fillText('UTC',965,198)
+  ctx.shadowBlur=9;ctx.textAlign='left';ctx.fillStyle='#b3cdcf';ctx.font='34px sans-serif';ctx.fillText('UTC',965,198)
   ctx.fillStyle='#edf3ec';ctx.font='38px sans-serif'
   q.lines.forEach((l,i)=>ctx.fillText(l,50,290+54*i,1100))
-  drawSky(ctx,50,375,1100,200,q)
+  ctx.save();ctx.shadowBlur=0;ctx.globalAlpha=.86;drawSky(ctx,50,375,1100,200,q);ctx.restore();ctx.textAlign='left'
   ctx.fillStyle='#ffc374';ctx.font='34px sans-serif'
   for(const [i,l] of (ja?['左スティック　左右で項目、上下で増減　　左 X　おすすめの日へ','A　この日にする　　B　やめる　　（景色の見え方だけが変わります）']:
    ['Left stick: sideways picks, up and down changes   Left X: a suggested day','A: go to this day   B: cancel   (Only the view changes)']).entries())ctx.fillText(l,50,628+50*i,1100)
-  texture.needsUpdate=true
  }}
 }
 export function dateCard({D,button,ja},t){

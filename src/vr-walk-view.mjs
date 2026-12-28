@@ -34,12 +34,12 @@ export function walkOverlay(){
   scene.add(rim,sign)
  }
  function paint(text,turn){
-  ctx.clearRect(0,0,1024,160)
+  ctx.clearRect(0,0,1024,160);ctx.shadowBlur=0
   ctx.font='600 51px "Yu Gothic UI",sans-serif'
   const width=Math.min(1000,Math.ceil(ctx.measureText(text).width)+(turn?174:106))
   const x=512-width/2
   ctx.beginPath();ctx.roundRect(x,15,width,130,32)
-  ctx.fillStyle='rgba(7,20,30,.93)';ctx.fill()
+  ctx.fillStyle='rgba(5,16,24,.6)';ctx.fill()
   ctx.strokeStyle=turn?'#ffc67a':'#73dfd3';ctx.lineWidth=3;ctx.stroke()
   if(turn){
    ctx.lineWidth=7;ctx.lineCap='round';ctx.lineJoin='round'
@@ -47,6 +47,7 @@ export function walkOverlay(){
    ctx.arc(x+71,76,26,Math.PI,2*Math.PI)
    ctx.lineTo(x+97,104);ctx.lineTo(x+81,87);ctx.moveTo(x+97,104);ctx.lineTo(x+113,87);ctx.stroke()
   }
+  ctx.shadowColor='rgba(0,8,14,.95)';ctx.shadowBlur=8
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#eff9fa'
   ctx.fillText(text,turn?558:512,80,turn?835:900)
   sign.material.map.needsUpdate=true
@@ -64,7 +65,7 @@ export function walkOverlay(){
    if(last!==text){paint(text,turn);last=text}
    world.fromArray(pose.transform.matrix).premultiply(rig).decompose(sign.position,sign.quaternion,scale)
    if(turn)sign.rotation.set(Math.PI/2,0,s.bearing,'ZXY')
-   sign.translateZ(-1.55);sign.translateY(turn?-.16:-.31)
+   sign.translateZ(-1.55);sign.translateY(turn?-.16:-.31-.13*(v.hudOpen||0))
    sign.material.opacity=turn?1:Math.min(1,(s.until-s.time)*5)
   }
   const clear=renderer.autoClear
