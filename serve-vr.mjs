@@ -2,6 +2,8 @@
 //   node serve-vr.mjs [port]        the game, by default at port 8080
 //   node serve-vr.mjs 8088 --walk   open the spacewalk trial in Chrome at once
 //   node serve-vr.mjs 8087 --visit  open the visit to the projected base in Chrome
+//   node serve-vr.mjs 8087 --visit --record  the same, and keep movements and
+//                                   microphone of a visit in recordings/
 //   node serve-vr.mjs 8089 --debug  enable local reports and open developer mode
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
@@ -9,21 +11,25 @@ import {spawn} from 'node:child_process'
 
 const debug=process.argv.includes('--debug')
 const reports=debug&&(await import('./tools/debug-http.mjs')).debugRequest
-const qa=debug&&process.argv.includes('--qa')
+const recording=process.argv.includes('--record')
+const records=recording&&(await import('./tools/play-http.mjs')).recordRequest
+const qa=(debug||recording)&&process.argv.includes('--qa')
 const page=readFileSync(new URL(qa?'./play/qa.html':'./play/LunarRobotFactorySimulator.html',import.meta.url))
 const walk=process.argv.includes('--walk'),visit=process.argv.includes('--visit')
 const port=Number(process.argv.slice(2).find(a=>/^\d+$/.test(a))||8080)
-const launch=debug?!process.argv.includes('--no-open'):walk||visit
+const quiet=process.argv.includes('--no-open')
+const launch=!quiet&&(debug||walk||visit)
 const server=createServer((req,res)=>{
  const here=server.address().port
  const local=['127.0.0.1:'+here,'localhost:'+here].includes(req.headers.host)
- if(debug&&local&&req.url==='/favicon.ico'&&req.method==='GET')return res.writeHead(204).end()
+ if((debug||recording)&&local&&req.url==='/favicon.ico'&&req.method==='GET')return res.writeHead(204).end()
  if(reports&&local&&req.url.startsWith('/debug/'))return reports(req,res)
+ if(records&&local&&req.url.startsWith('/record/'))return records(req,res)
  if(!local||!['GET','HEAD'].includes(req.method)||req.url!=='/'){
   res.writeHead(404).end()
   return
  }
- if(debug)res.setHeader('X-Frame-Options','DENY')
+ if(debug||recording)res.setHeader('X-Frame-Options','DENY')
  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
   'Content-Length':page.length,'X-Content-Type-Options':'nosniff'})
  res.end(req.method==='GET'?page:undefined)
@@ -36,9 +42,14 @@ function open(){
  spawn('cmd',['/c','start','','chrome','--new-window',address],{stdio:'ignore',windowsHide:true})
   .on('exit',code=>{if(code)console.log('Open the address above in Chrome.')})
 }
-// Started twice: the first window still serves the page.
-server.on('error',error=>{
+// Started twice: the first window still serves the page. One that was started
+// without recording would lose the visit, so say so and do not open it.
+server.on('error',async error=>{
  if(error.code!=='EADDRINUSE'||!launch)throw error
+ if(recording&&!await fetch('http://127.0.0.1:'+port+'/record/').then(r=>r.ok,()=>false)){
+  console.error('Close the other black window of the game first, then start this again.\n先に開いているゲームの黒い窓を閉じてから、もう一度開いてください。')
+  process.exit(1)
+ }
  open()
 })
 server.listen(port,'127.0.0.1',open)

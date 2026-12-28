@@ -16,3 +16,6 @@ debug-reports/
 tools/terrain/raw/
 
 __pycache__/
+
+# recorded visits: a voice belongs to nobody else
+recordings/
