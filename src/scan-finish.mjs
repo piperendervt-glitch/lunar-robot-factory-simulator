@@ -7,6 +7,7 @@ const records=substrates.flatMap(name=>{
 })
 const layout={value:new Float32Array(records)}
 const means={value:new Float32Array(substrates.map(k=>scanStock[k]?.roughness||0))}
+export {layout as stockLayout,means as stockMeans}
 const vertex='varying vec3 stockPoint;\n'
 const header=vertex+`
  uniform highp sampler2DArray stockMaps;

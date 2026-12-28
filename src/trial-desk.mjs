@@ -14,6 +14,8 @@ import {preset} from './graphics.mjs'
 import {setSeen,seenUtc} from './future-date.mjs'
 import {dateBoard,dateCard,describe,drawSky,presets,shiftDate,fields,iso} from './trial-date.mjs'
 import {feel} from './trial-touch.mjs'
+import {doors,nearDoor} from './trial-doors.mjs'
+import {roomModel,roomScene} from './room-view.mjs'
 
 const smooth=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
 const guide=walkGuide({
@@ -29,6 +31,9 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
 
  // Day under choice, and the way through the dark to it.
  let day=0,field=2,choosing=false,move=null,change=null,board,stickHeld=0
+ // The room the visitor is in, {door, scene}, and the way through a lock.
+ let inside=null,pass=null
+ const rooms=new Map(),greeted=new Set()
  function card(){
   if(entered)return dateCard({D,button,ja:japanese()},day)
   return [D('VR trial · a day at the base 13 years on','VR 体験版：約 13 年後の基地を歩く'),'<div class="vrCard"><p>'+
@@ -44,7 +49,9 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  function reset(){
   ground??=trialGround()
   movers=trialMovers(()=>trial.frame)
-  walk=moonWalk({...ground,movers})
+  inside=pass=null;greeted.clear()
+  const floor=()=>inside?.scene?.ground||ground
+  walk=moonWalk({support:(...a)=>floor().support(...a),solid:(...a)=>floor().solid(...a),movers:()=>inside?[]:movers()})
   trial=trialState({free:(x,y,z)=>walk.free(x,y,z)})
   leaving=time=0;first=choosing=false;change=null
   u={frame:trial.frame,graphics:smooth(),renderScale:100,alt:-.04,az:-Math.PI/2,walker:walk,grips:false,
@@ -54,6 +61,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  function stop(){
   active=entered=pending=vr=choosing=false
   change?.job?.return();change=null
+  pass?.job?.return();pass=inside=null
   if(board)board.mesh.visible=false
   view?.display?.clear()
   warm?.return();warm=null
@@ -115,7 +123,6 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    entered=true
    document.body.classList.add('visiting')
    if(!vr)u.helmet.lowered=1
-   if(!vr)u.helmet.lowered=1
    dialog('');hud.hidden=true
    breath?.set('auto')
    sound.say('lock-start',japanese()?'ja':'en')
@@ -137,7 +144,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   stage.retire()
  }
  function openDay(){
-  if(change||trial.busy||warm)return
+  if(change||pass||trial.busy||warm)return
+  if(inside){flash=[D('The day can be changed outdoors.','日付は、外にいる時に変えられます。'),time+3];return}
   day=Date.parse(seenUtc());field=2;choosing=true;keys={}
   if(vr){board=null;return}
   drag=null;hud.hidden=false;dialog('trial');sketch()
@@ -236,17 +244,82 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(!caption){caption=document.createElement('output');caption.className='rideHelp trialCaption';document.body.append(caption)}
   if(caption.textContent!==text)caption.textContent=text
  }
- const near=()=>trial.near(walk.e.x,walk.e.y)<reach
- const boardable=()=>trial.stage==='foot'&&!trial.busy&&near()
+ const boardable=()=>!inside&&!pass&&trial.stage==='foot'&&!trial.busy&&trial.near(walk.e.x,walk.e.y)<reach
+ // Door within reach, from outside or from the room behind it.
+ function doorway(){
+  if(pass||trial.stage!=='foot'||trial.busy)return null
+  const {x,y,z}=walk.e
+  if(!inside)return nearDoor(x,y,z)
+  return rails(inside.door,true).some(p=>Math.hypot(p[0]-x,p[1]-y)<1.7)?inside.door:null
+ }
+ const rails=(d,from)=>!from?d.rails:d.back||[inside.scene.room.grip]
+ // Through a lock. The room is read, drawn once for its mirrors and its
+ // programs linked, all behind the black visor and with the boots still.
+ function* load(name){
+  if(rooms.has(name)){const s=rooms.get(name);yield* s.outlook(u);return s}
+  let model,failed
+  roomModel(name,view.renderer).then(m=>{model=m},e=>{failed=e})
+  while(!model){if(failed)throw failed;yield}
+  const s=roomScene(model,()=>({...view.host,capture:view.capture}))
+  yield* s.prepare(u)
+  yield* s.outlook(u)
+  rooms.set(name,s)
+  return s
+ }
+ const hold=3.1
+ function go(door){
+  if(!door||pass)return false
+  sound.event({type:'grab'})
+  pass={t:0,door,out:!!inside,job:door.room==='dome'||inside?null:load(door.room)}
+  return true
+ }
+ function arrive(scene){
+  const {door,out}=pass
+  if(out){inside=null;walk.put(u,door.out)}
+  else{inside={door,scene};walk.put(u,scene?scene.room.door:door.in);scene?.enter()}
+  walk.w.room=!!inside
+  u.alt=-.03
+  if(inside&&!greeted.has(door.room)){greeted.add(door.room);pass.line='in-'+door.room}
+ }
+ function passing(dt){
+  const was=pass.t
+  if(was<.4){pass.t=Math.min(.4,was+dt);if(pass.t<.4)return Math.min(1,pass.t/.36)
+   sound.event({type:'hatch'});sound.event({type:pass.out?'vent':'fill'})}
+  if(pass.job&&!pass.scene){
+   const until=performance.now()+(vr?6:20)
+   try{do{const q=pass.job.next();if(q.done){pass.scene=q.value;break}}while(performance.now()<until)}
+   catch(e){console.warn(e);flash=[D('This door will not open today.','この扉は、いま開きません。'),time+4];pass.job=null;pass.failed=true}
+  }
+  pass.t+=dt
+  const loaded=!pass.job||pass.scene
+  if(!pass.moved){
+   pass.t=Math.min(pass.t,.4+hold)
+   if(pass.t>=.4+hold-.4&&loaded){pass.moved=true;if(!pass.failed)arrive(pass.scene);sound.event({type:'hatch',air:!pass.out})}
+   return 1
+  }
+  const f=1-(pass.t-.4-hold)/.62
+  if(f<=0){if(pass.line)sound.say(pass.line,japanese()?'ja':'en');pass=null;return 0}
+  return Math.min(1,f)
+ }
+ // Air round the helmet, 0 to 1.
+ function air(){
+  if(!pass)return inside?1:trial.frame.pressure
+  const f=Math.max(0,Math.min(1,(pass.t-.4)/(hold-.5)))
+  return pass.out?Math.max(0,1-f*1.15):f
+ }
  function use(){
+  if(pass)return false
   if(boardable())return trial.board()
+  const door=doorway()
+  if(door)return go(door)
   if(trial.canLeave())return trial.leave()
   return false
  }
  // A glove within a hand's breadth of either lit grip.
  function held(side){
   const h=u.helmet.tracking?.grips?.[side]&&u.handWorld?.[side]
-  return !!h&&trial.frame.handles.some(p=>Math.hypot(p[0]-h[0],p[1]-h[1],Math.max(0,Math.abs(p[2]-h[2])-.25))<.30)
+  const door=doorway(),list=boardable()?trial.frame.handles:door?rails(door,!!inside):[]
+  return !!h&&list.some(p=>Math.hypot(p[0]-h[0],p[1]-h[1],Math.max(0,Math.abs(p[2]-h[2])-.25))<.30)
  }
  function action(k){
   if(!entered)return
@@ -264,7 +337,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(k==='inspect'){use();return}
   if(k==='visor'){if(!use())u.helmet.visor=walk.e.visor=!walk.e.visor;return}
   if(k==='part'||k==='patch'){
-   if(trial.stage==='foot'?boardable()&&held(k==='part'?'right':'left'):true)use()
+   if(trial.stage==='foot'?(boardable()||doorway())&&held(k==='part'?'right':'left'):true)use()
    return
   }
   if(k==='return'){
@@ -277,10 +350,16 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(flash&&time<flash[1])return flash[0]
   flash=null
   const f=trial.frame
-  if(trial.busy)return ''
+  if(trial.busy||pass)return ''
   if(trial.stage==='lock')return f.pressure>=1?D('Cargo airlock · suits sealed, doors closed','貨物用エアロック　宇宙服の気密よし、扉は閉鎖中'):
    f.pressure>0?D('Letting the air out · ','減圧中　')+(56*f.pressure).toFixed(f.pressure<.1?1:0)+' kPa':D('Vacuum · doors opening','真空　扉が開きます')
   if(boardable())return vr?D('Grip the lit handrail, or press A, to board','光る手すりを握るか、A を押すと乗れます'):D('E: board','E で車に乗る')
+  const door=doorway()
+  if(door){
+   const name=door.name[japanese()?1:0]
+   return inside?vr?D('Grip the lit handrail, or press A, to go out','光る手すりを握るか、A を押すと外へ出ます'):D('E: go outside','E で外へ出る'):
+    name+D(' · ','　')+(vr?D('grip the lit handrail, or press A, to go in','光る手すりを握るか、A を押すと中へ入れます'):D('E: go in','E で中へ入る'))
+  }
   if(trial.canLeave())return vr?D('A or grip: get off','A か、握るボタンで降ります'):D('E: get off','E で降りる')
   return ''
  }
@@ -340,16 +419,17 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   }else{
    u.hands=null
    const fast=!!(keys.ShiftLeft||keys.ShiftRight||v.tracking?.left?.buttons[0]?.pressed)
-   if(trial.busy||choosing)keys={}
-   if(choosing&&v.across!==undefined)v.across=v.forward=0
+   if(trial.busy||choosing||pass)keys={}
+   if((choosing||pass)&&v.across!==undefined)v.across=v.forward=0
    walk.play(u,dt,{xr:vr,keys:input(),fast})
    if(vr)hands()
   }
-  u.grips=trial.stage==='foot'&&!trial.busy&&!f.moving
+  u.grips=!inside&&trial.stage==='foot'&&!trial.busy&&!f.moving
+  if(pass)f.fade=Math.max(f.fade,passing(dt))
   if(breath)v.breath=breath.tick(dt,{eva:walk.e,volume:volume()})
   dayBoard(dt)
   say(choosing?'':prompt())
-  sound.update({dt,frame:f,stage:trial.stage,volume:volume(),room:'lock',pressure:f.pressure})
+  sound.update({dt,frame:f,stage:trial.stage,volume:volume(),room:pass?.door.room||inside?.door.room||'lock',pressure:air()})
   const line=sound.line
   subtitle(line?captions[line][japanese()?1:0]:'')
  }
@@ -371,7 +451,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(e.type==='arrive')sound.say(['ride-end','tour-pad-end','tour-stop-end'][e.leg],japanese()?'ja':'en')
  }
  function draw(dt){
-  view.draw(u,dt)
+  if(inside?.scene)inside.scene.draw(u,dt)
+  else view.draw(u,dt)
  }
  function look(dx,dy){u.az-=dx;u.alt=Math.max(-1.51,Math.min(1.51,u.alt-dy))}
  function key(e){
@@ -399,6 +480,12 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   ...(__QA__?{sound,plan,movers:()=>movers(),futureGround,use,press:action,
    step(dt=1/60){advance(dt);draw(dt)},
    quiet(dt=1/60){advance(dt)},
+   get inside(){return inside},get place(){return inside?.scene},doors,go,
+   async enterRoom(name){
+    trial.skip('lock')
+    const job=load(name);let q;while(!(q=job.next()).done)await next()
+    pass={door:doors.find(d=>d.room===name),out:false};arrive(q.value);pass=null
+   },
    async photo(level,n=6){
     u.manual=u.freeze=true
     u.graphics=level==='smooth'?smooth():{...preset(level),filmTone:true};u.renderScale=100

@@ -29,7 +29,7 @@ export function moonWalk({support,solid,movers=()=>[]}){
   const left=Math.max(3600,shift-w.t),f=left/shift
   Object.assign(e.suit,{oxygen:SUIT.oxygen*f,kwh:SUIT.kwh*f,water:SUIT.water*f})
   return {pressure:SUIT.pressure,minutes:w.t/60,left,speed:gait.speed,grip:gripForce(),suit:e.suit,remaining:left,
-   back:Math.hypot(e.x-plan.airlock.x,e.y-plan.airlock.y)/gait.speed,entrance:plan.airlock,depot:0,target:'EVA',
+   back:w.room?0:Math.hypot(e.x-plan.airlock.x,e.y-plan.airlock.y)/gait.speed,entrance:plan.airlock,depot:0,target:'EVA',
    bob:e.move.x||e.move.y?footLift(e.distance,gait):0}
  }
  const inBox=(b,x,y,z,r)=>{

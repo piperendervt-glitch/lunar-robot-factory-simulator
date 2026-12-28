@@ -5,6 +5,7 @@ import {boarder} from './future-boarder.mjs'
 import {tourDisplay} from './tour-display.mjs'
 import {boarding,boardSeconds} from './future-board.mjs'
 import {terrainState} from './terrain.mjs'
+import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {bounceField} from './future-bounce.mjs'
 import {SENSOR} from './exposure.mjs'
 import {surfaceSky} from './planets.mjs'
@@ -19,6 +20,7 @@ import {prepareView} from './prepare-view.mjs'
 import {helmetView} from './helmet.mjs'
 import {wearerMap} from './wearer-shadow.mjs'
 import {ownSuit,litGrips} from './trial-suit.mjs'
+import {litDoors} from './trial-doors.mjs'
 import {pack} from './assemblies.mjs'
 import {withDetail} from './mesh.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
@@ -411,18 +413,19 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  }
  function hostGuest(){
   if(guest)return
-  guest={...ownSuit(),grips:litGrips(),known:new Set(scene.children)}
-  scene.add(guest.root)
+  guest={...ownSuit(),grips:litGrips(),doors:litDoors(),known:new Set(scene.children)}
+  scene.add(guest.root,guest.doors.root)
   auto.root.add(guest.grips.root)
   adopt()
  }
  function walk(u,dt){
-  if(!u.walker){worn=null;guest?.wear(null);if(guest)guest.grips.root.visible=false;return}
+  if(!u.walker){worn=null;guest?.wear(null);if(guest)guest.grips.root.visible=guest.doors.root.visible=false;return}
   hostGuest()
   worn=helmet.step(u.walker.w,u,dt)
   if(worn)u.frame.eye=helmet.position(u.walker.w,u).toArray()
   guest.wear(worn)
   site.crew=u.walker.w.crew
+  guest.doors.update(u.frame.elapsed,true)
   guest.grips.update(u.frame.time,u.grips,Math.abs(auto.root.position.x-start.x)<10,dt)
  }
  function instruments(u,dt){
@@ -522,7 +525,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   docks.update(eye,frame,g)
   if(flat)camera.lookAt(...flat.target)
   else camera.rotation.set(Math.PI/2+u.alt,0,u.az,'ZXY')
-  camera.aspect=innerWidth/innerHeight
+  camera.aspect=u.snapshot?.aspect||innerWidth/innerHeight
   camera.updateProjectionMatrix()
   equipment.update(eye,frame,g,lod,g.tourVR?null:camera)
   // Use one eye's native height and vertical projection for both eyes,
@@ -710,7 +713,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    for(const _ of fieldLight.prepare()){}
   }
   scene.userData.meterEntry=dt===0
-  const light=detector.configure(scene,renderer.xr.isPresenting?null:u.graphics)
+  const light=detector.configure(scene,renderer.xr.isPresenting||u.snapshot?.headset?null:u.graphics)
   // A distant XR shadow texel spans 23 cm. The truck travels 5.8 cm
   // per refresh. Interleave the two depth passes when stationary, and
   // keep the near map at the headset rate when travelling. A seek,
@@ -758,7 +761,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
     if(u.graphics.tourVR)scene.matrixWorldAutoUpdate=false
    }
    // Shade a smaller HDR buffer before resolving the two native eye rectangles.
-   if(viewport&&u.graphics.tourVR)viewport.sceneScale=.72
+   if(viewport&&u.graphics.tourVR&&!u.snapshot)viewport.sceneScale=.72
    try{expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport,light)}
    finally{shadow.autoUpdate=auto;scene.matrixWorldAutoUpdate=matrices}
   }
@@ -786,7 +789,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
     else{
      if(u.walker)helmet.draw({...u,helmet:{...u.helmet,stereo:false}},camera,()=>{})
      if(sealed(u))cabinOnly(()=>render(camera))
-     else render(camera)
+     else render(camera,u.snapshot)
     }
    }
    if(worn)withWearer(worn,direction,sun.castShadow,u.graphics,show)
@@ -812,7 +815,26 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   })
   scene.clear()
  }
- return {prepare,draw,screenPrograms,dispose,utc,scene,prepareLighting:fieldLight.prepare,
+ // One picture of the base for a window or a screen indoors: the linear
+ // light, or the finished picture. The headset's own frame is untouched.
+ let copy
+ function capture(u,{eye,target:to,fov,width,height,linear}){
+  copy??=new FullScreenQuad(new T.ShaderMaterial({uniforms:{map:{value:null}},depthTest:false,depthWrite:false,toneMapped:false,
+   vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=vec4(position.xy,0.,1.);}',
+   fragmentShader:'uniform sampler2D map;varying vec2 q;void main(){gl_FragColor=vec4(min(texture2D(map,q).rgb,vec3(3e4)),1.);}'}))
+  const out=new T.WebGLRenderTarget(width,height,{type:T.HalfFloatType,depthBuffer:false}),xr=renderer.xr,{enabled,isPresenting}=xr
+  const old=renderer.getRenderTarget(),fade=u.frame.fade
+  out.texture.anisotropy=4
+  xr.enabled=xr.isPresenting=false;u.frame.fade=0
+  try{
+   const scene=linear?new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false}):out
+   draw({...u,walker:null,hands:null,camera:{eye,target:to,fov},graphics:{...u.graphics,aa:4},helmet:null,
+    snapshot:{x:0,y:0,width,height,aspect:width/height,target:scene,headset:isPresenting}},0)
+   if(linear){copy.material.uniforms.map.value=detector.hdr.texture;renderer.setRenderTarget(out);copy.render(renderer);scene.dispose()}
+  }finally{xr.enabled=enabled;xr.isPresenting=isPresenting;u.frame.fade=fade;renderer.setRenderTarget(old)}
+  return out
+ }
+ return {prepare,draw,capture,screenPrograms,dispose,utc,scene,host:{renderer,expose,viewport,detector},prepareLighting:fieldLight.prepare,
   display:tourDisplay(renderer.getContext()),
   preload:g=>{if(scanLevel(g))return Promise.all([scans.prepare(true),prepareRocks(renderer)])},
   ...(__QA__?{fieldLight,scene,camera,models,ground,faces,renderer,frameCount:()=>frames}:{})}

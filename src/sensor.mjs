@@ -682,7 +682,8 @@ export function sensor(renderer){
  const size=new T.Vector2()
  let ev,target=0,pending=false,age=0,printEV,printTarget,meterRun=0,highlightEV
  const read=()=>{
-  target=exposureTarget(histogram(bytes),bytes[1]/255)
+  // A lived-in room is printed as light as the eye takes it.
+  target=exposureTarget(histogram(bytes),bytes[1]/255)+printBias
   if(!uniforms.emulsion.value)return
   // Spot meter the lit foreground, excluding sky, black shadows and
   // specular glints. In darkness fall back to the whole-frame meter.
@@ -714,9 +715,11 @@ export function sensor(renderer){
    printTarget=printAim(printTarget,whiteLux(.5),whiteLux(.9))
   }
  }
+ let printBias=0
  function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet,filmSample},manual=false,viewport,lighting,warm){
   const shot=__QA__&&world.userData.lensHood&&!viewport&&!renderer.xr.isPresenting&&!warm&&filmSample
   const hold=shot?.hold&&ev!=null
+  printBias=world.userData.printBias||0
   uniforms.visor.value=helmet?(helmet.visor?2:1):0
   uniforms.bracketed.value=!!camera.userData.bracketed
   uniforms.surfaceView.value=world.userData.lunarGround===true
