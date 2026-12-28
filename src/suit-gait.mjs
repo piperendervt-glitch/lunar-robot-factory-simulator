@@ -86,8 +86,11 @@ function manualPose(s,p,manual){
    return abs(rise)>.08?0:rise/.14
   }
   const height=planted?0:max(0,z-(ground?.(x,y)??p.z))
-  const behind=smooth(((x-p.x)*sn-(y-p.y)*c)/.24)
-  const pitch=atan(grade(-b,a))-(level?0:min(.42,1.5*height)*(1+.5*behind))
+  // The heel leads up behind the body, and the toe in front of it, so that
+  // the boot comes down heel first. A flat or hanging shoe tiptoes.
+  const back=(x-p.x)*sn-(y-p.y)*c,behind=smooth(back/.24+.35),front=smooth(-back/.24)
+  const tip=min(.44,5*height)*behind*(1-front)-min(.24,4*height)*front
+  const pitch=atan(grade(-b,a))-(level?0:tip)
   const roll=-atan(grade(a,b)*cos(pitch))
   return boot(fit,side,x,y,z,yaw,pitch,roll,planted)
  })
