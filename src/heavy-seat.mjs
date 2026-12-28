@@ -17,6 +17,8 @@ export function heavySize(t){
  const [width,depth,h]=(WORKS[t.kind]||machine(t)||EXCAVATOR).size
  return {width:width+(t.units>1?10*(t.units-1):0),depth,h}
 }
+// Rectangles a work covers on a map. A closed way bends round corners.
+export const heavyAreas=t=>t.boxes?t.boxes.map(([u,v,a,b])=>({x:t.x+u,y:t.y+v,width:2*a,depth:2*b,h:2.6})):[{x:t.x,y:t.y,...heavySize(t)}]
 // Where the wheels of any machine stand, in its own frame. The carrier
 // moves its feet. `lift` is the height of a foot in the air.
 export function carrierFeet(t){

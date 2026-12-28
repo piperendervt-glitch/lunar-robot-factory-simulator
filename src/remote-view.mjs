@@ -18,7 +18,7 @@ import {townView} from './town-view.mjs'
 import {yardCells} from './yards.mjs'
 import {routeAt} from './line-chart.mjs'
 import {landedGuest,tileCentre,SERVICE} from './services.mjs'
-import {heavyEye,heavySize} from './heavy-seat.mjs'
+import {heavyEye,heavyAreas} from './heavy-seat.mjs'
 
 const V=(...p)=>new T.Vector3(...p)
 const cyan=0x5efdeb,gold=0xffbe4f
@@ -171,8 +171,7 @@ export function reportSymbols(w){
    }
    continue
   }
-  const size=heavySize(t)
-  result.push({type:'heavy',id,x,y,z,a,...size,h:t.ready?size.h:size.h*t.progress})
+  for(const e of heavyAreas(t))result.push({type:'heavy',id,z,a,...e,h:t.ready?e.h:e.h*t.progress})
  }
  w.rovers.forEach(({x,y,z,a},id)=>{
   if(id)result.push({type:'rover',id,x,y,z,a,h:1.125})

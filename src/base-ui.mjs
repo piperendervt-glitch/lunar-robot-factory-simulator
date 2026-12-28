@@ -6,6 +6,8 @@ import {HEAD,HEAP,HOME,SHELL,shellBill,shellDone,shellHeight,shellSand,printing,
 import {roomsOf,trialDays} from './home.mjs'
 import {homes} from './heavy-build.mjs'
 import {CRUISER} from './heavy-spec.mjs'
+import {towers,wayOf} from './tower.mjs'
+import {TOWER} from './depot.mjs'
 import {kwhPerMetre} from './cruiser.mjs'
 
 const number=(n,d=0)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:d}):'—'
@@ -26,7 +28,8 @@ export const baseIssues={
 export const basePhases={
  print:['Printing the shell','殻を焼いています'],queue:['Waiting beside a full heap','砂の山が満杯で待っています'],crew:['Carrying the crew','人を乗せています']
 }
-const names={lock:['Airlock','エアロック'],floor1:['Ground floor · work','1階・仕事場'],floor2:['Second floor · water, exercise, refuge','2階・水まわり、運動、避難'],floor3:['Third floor · cabins, table, medical','3階・個室、食卓、医療']}
+const names={gate:['Ground floor','1階・入口'],shaft:['Stair and lift','階段とリフト'],cab:['Control room','管制室'],passage:['Closed way','通路'],lock:['Airlock','エアロック'],floor1:['Ground floor · work','1階・仕事場'],floor2:['Second floor · water, exercise, refuge','2階・水まわり、運動、避難'],floor3:['Third floor · cabins, table, medical','3階・個室、食卓、医療']}
+const roomLines=(rooms,D,line)=>rooms.map(h=>line(roomTitle(h,D),number(h.pressure,1)+' kPa · '+number(h.kelvin-273.15,0)+' °C · '+number(h.kw,1)+' kW',h.on&&h.tested&&h.pressure<60?'red':'')).join('')
 export const roomTitle=(h,D)=>D(...names[h.room])
 export const shelters=w=>(w.heavy||[]).filter(t=>t.kind==='shelter'&&t.ready)
 
@@ -39,8 +42,27 @@ export function homeWork(w,t,{D,button},{btn,line,tile}){
   (t.proved!=null?'<p class="aqua">'+D('Thirty days without a fault. People can move in.','30日間、故障なく動きました。人が住めます。')+'</p>':
    '<p>'+D('Air, warmth and pressure must hold for 30 days before people move in. The count restarts if a room fails.',
     '空気と暖かさと気圧が30日続けば、人が住めます。どこかの部屋で異常が出ると、数え直します。')+'</p>')+
-  rooms.map(h=>line(roomTitle(h,D),number(h.pressure,1)+' kPa · '+number(h.kelvin-273.15,0)+' °C · '+number(h.kw,1)+' kW',h.on&&h.tested&&h.pressure<60?'red':'')).join('')+
+  roomLines(rooms,D,line)+
   line(D('Roof over it','覆い'),cover?D('3 m of fired and loose soil','焼いた砂とゆるい砂 3 m'):D('none yet · radiation comes through','まだありません・放射線が通ります'),cover?'aqua':'')
+}
+// Desk of the control tower and of the closed way to it.
+export function towerWork(w,t,{D,button},{btn,line,tile}){
+ const way=t.kind==='passage'?t:wayOf(w,t),tower=t.kind==='passage'?w.heavy.find(o=>o.id===t.tower):t
+ const rooms=(w.habitats||[]).filter(h=>h.home&&(h.home===tower?.id||h.home===way?.id)),on=rooms.some(h=>h.on)
+ const air=btn(on?'lifeOff':'lifeOn',on?D('Stop air and heating','空気と暖房を止める'):D('Start air and heating','空気と暖房を入れる'),on?'':'hot')
+ if(t===way)return line(D('Length','長さ'),number(t.metres)+' m')+line(D('Leads to','つなぐ部屋'),D('Room #','部屋 #')+t.to+' ↔ '+D('Tower #','管制塔 #')+t.tower)+roomLines(rooms.filter(h=>h.home===t.id),D,line)+
+  '<p>'+D('Its air switch is on the page of the tower.','空気の入り切りは、管制塔の画面でまとめて行います。')+'</p>'+btn('unit:'+t.tower,D('Open the tower','管制塔の画面へ'))
+ const cab=rooms.find(h=>h.room==='cab'),up=(w.crew?.people||[]).filter(p=>p.room===cab?.id&&p.health!=='dead'),warm=rooms.length&&rooms.every(h=>h.tested&&h.pressure>=60)
+ return '<div class="parkMetrics">'+tile(D('Radar','レーダー'),t.lit?D('Working','稼働中'):D('No power','電力なし'))+tile(D('Range','届く範囲'),TOWER.range+' m')+'</div>'+
+  line(D('Power of the radar','レーダーの電力'),TOWER.kw+' kW')+
+  line(D('On watch','見張りの人'),up.length?up.map(p=>p.name||'#'+p.id).join('、'):D('nobody','いません'),up.length?'aqua':'')+
+  (way?line(D('Way to the base','基地への通路'),way.ready?number(way.metres)+' m · '+D('open','完成'):D('Under construction','組み立て中'),way.ready?'aqua':''):
+   '<p>'+D('Join it to the base so that people can walk over without a suit.','基地と通路でつなぐと、宇宙服を着ずに歩いて行けます。')+'</p>')+
+  roomLines(rooms,D,line)+
+  '<div class="flex wrap parkSubmit">'+(way?'':btn('link:'+t.id,D('Plan a way to the base','基地への通路を計画'),on?'hot':''))+air+
+  (up.length?button('residents:resume',D('Call the watch back','見張りを部屋に戻す')):button('residents:watch:'+t.id,D('Send a person on watch','見張りを1人上げる'),'',!warm||!way?.ready||!w.crew?.people.length))+'</div>'+
+  '<small>'+D('The radar works without people. With a person in a warm control room, ships are guided by eye and radio even when the radar has no power.',
+   'レーダーは無人で働きます。暖かい管制室に人がいれば、レーダーが止まっても目視と無線で船を誘導できます。')+'</small>'
 }
 export function shelterWork(w,t,{D},{btn,line,tile}){
  const bill=shellBill(t.units),done=shellDone(t),cranes=w.heavy.filter(c=>c.kind==='crane'&&c.print?.shelter===t.id),kw=cranes.filter(printing).reduce((s,c)=>s+(c.feedKW||c.kw||0),0)
@@ -93,6 +115,10 @@ export function cruiserWork(w,t,{D,button},{btn,line,tile}){
 // Ready places beside a home, or over a row.
 export function basePlaces(w,build,{D},{btn}){
  const list=homes(w)
+ if(build.kind==='passage'){
+  const free=towers(w).filter(t=>t.ready&&!wayOf(w,t))
+  return free.length?'<div class="flex wrap parkSubmit">'+free.map(t=>btn('link:'+t.id,D('From tower ','管制塔から ')+'#'+t.id)).join('')+'</div>':''
+ }
  if(build.kind==='home'){
   const free=list.flatMap(t=>[-1,1].filter(s=>!list.some(o=>o.y===t.y&&o.x===t.x+s*HOME.pitch)).map(s=>btn('beside:'+t.id+':'+s,(s<0?D('West of ','西隣・家 '):D('East of ','東隣・家 '))+'#'+t.id)))
   return free.length?'<div class="flex wrap parkSubmit">'+free.join('')+'</div>':''
@@ -102,7 +128,7 @@ export function basePlaces(w,build,{D},{btn}){
  return ready.length?'<div class="flex wrap parkSubmit">'+ready.map(t=>btn('over:'+t.id,D('Over home ','家を覆う ')+'#'+t.id)).join('')+'</div>':''
 }
 export function placeAt(w,token){
- const [k,id,s]=token.split(':'),t=homes(w).find(t=>t.id===+id)
+ const [k,id,s]=token.split(':'),t=k==='link'?w.heavy.find(t=>t.id===+id):homes(w).find(t=>t.id===+id)
  return t&&(k==='beside'?{x:t.x+s*HOME.pitch,y:t.y}:{x:t.x,y:t.y})
 }
 export function baseCommand(token,t){

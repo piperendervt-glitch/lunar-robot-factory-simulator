@@ -5,7 +5,7 @@ import {SUPPLY} from './physics.mjs'
 import {pose} from './sim.mjs'
 import {bigPads,cargoSpot} from './supply.mjs'
 import {DEPOT,TOWER,LIT,giantPlan,depotProduct,ships,depotUnit,returning} from './depot.mjs'
-import {homeWork,shelterWork} from './base-ui.mjs'
+import {homeWork,shelterWork,towerWork} from './base-ui.mjs'
 import {scour,slabHolds,plumeForecast,GIANT} from './deposition.mjs'
 import {FIRED} from './slabs.mjs'
 
@@ -15,14 +15,21 @@ const near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 export const portNotes=D=>({
  depot:D('Splits ice from the base with 120 kW, cools it to liquid and fills an empty giant lander for the trip back. Within 100 m of the base and 150 m of a finished pad.',
   '基地の氷を120 kWで水素と酸素に分けて液体にし、空になった超大型の着陸船に帰りの燃料を入れます。基地から100 m以内、完成した着陸場から150 m以内に建てます。'),
- tower:D('21 m tall. Radar and radio keep ships apart within 400 m, so close landing times stop adding risk.',
-  '高さ21 m。400 m以内の船をレーダーと無線で誘導し、着陸の時刻が重なっても危険が増えません。'),
+ tower:D('35 m tall and airtight from the ground to the control room at 28 m. Radar and radio keep ships apart within 640 m, so close landing times stop adding risk. Build the closed way next, and people go up without a suit.',
+  '高さ35 m。地上の入口から高さ28 mの管制室まで気密です。640 m以内の船をレーダーと無線で誘導し、着陸の時刻が重なっても危険が増えません。続けて通路を作ると、宇宙服なしで上がれます。'),
+ passage:D('A pressurised tube 2.1 m across from a finished control tower to the nearest free door of the base, up to 80 m long. It finds its own way, with square turns round what stands there.',
+  '完成した管制塔と、基地の部屋の空いている扉を結ぶ、直径2.1 mの気密の通路です。長さは80 mまで。間にある物をよけて、道筋は自動で決まります。'),
  lights:D('Twelve lamps around a finished round pad. With power they halve the chance of losing a ship at landing.',
   '完成した円い着陸場の縁に12基立てます。電力があれば、着陸で船を失う確率が半分になります。')
 })
 export const portIssues={
  pad:['Finish a round pad of 20 m or more here with the paving machine first.','先に、近くに直径20 m以上の円い着陸場を舗装機で完成させてください。'],
  ship:['No empty giant lander stands on the pad of this plant.','この工場がつながる着陸場に、空の超大型着陸船がいません。'],
+ tower:['Finish a control tower first.','先に、管制塔を完成させてください。'],
+ linked:['This tower already has its way to the base.','この管制塔には、もう通路があります。'],
+ base:['The base has no finished room with a free door. Build and inflate a room first.','空いた扉のある部屋が基地にありません。先に部屋を建てて膨らませてください。'],
+ far:['No free door of the base within 80 m along square turns.','80 m以内に、直角に曲がってつなげる扉がありません。'],
+ grade:['The ground is too steep or too uneven for the floor of the way.','地面の傾きか凹凸が大きく、通路の床を通せません。'],
  lox:['The tanks do not hold a full charge yet.','まだ1隻分の燃料がたまっていません。']
 }
 export function portWork(w,t,ui,{btn,line,tile}){
@@ -30,7 +37,7 @@ export function portWork(w,t,ui,{btn,line,tile}){
  if(t.kind==='home')return homeWork(w,t,ui,{btn,line,tile})
  if(t.kind==='shelter')return shelterWork(w,t,ui,{btn,line,tile})
  if(t.kind==='lights')return line(D('Lamps','着陸灯'),(t.lit?D('On','点灯中'):D('Off until a ship is due','船が来るまで消灯')))+line(D('Power','電力'),number(LIT,1)+' kW')
- if(t.kind==='tower')return line(D('Radar','レーダー'),t.lit?D('Working','稼働中'):D('No power','電力なし'))+line(D('Range / power','届く範囲 / 電力'),TOWER.range+' m / '+TOWER.kw+' kW')
+ if(t.kind==='tower'||t.kind==='passage')return towerWork(w,t,ui,{btn,line,tile})
  const need=giantPlan(0,w.economy).up,have=depotProduct(t),hours=(need-have)*depotUnit/DEPOT.kw,empty=ships(w,t).length
  return '<div class="parkMetrics">'+tile(D('One ship load','1隻分の燃料'),number(Math.min(100,have/need*100))+'%')+tile(D('Power · kW','消費電力・kW'),number(t.kw,1)+' / '+DEPOT.kw)+'</div>'+
   line(D('Hydrogen / oxygen','液体水素 / 液体酸素'),number(t.hydrogen)+' / '+number(t.oxygen)+' kg')+

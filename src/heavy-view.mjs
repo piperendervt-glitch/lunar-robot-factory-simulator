@@ -341,7 +341,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
  lodged.onBeforeCompile=looseSoil.onBeforeCompile
  lodged.color.setRGB(.166,.165,.163)
  // Fired soil keeps its grain, with a harder and slightly smoother skin.
- let kiln,pane
+ let kiln,pane,open,room
  const fused=()=>{
   if(!kiln){
    kiln=looseSoil.clone()
@@ -363,6 +363,17 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
    pane.forceSinglePass=true
   }
   return pane
+ }
+ // Clear laminate of the control cab. The room behind it is lit by its own
+ // lamps, dimmed for people who look out: white is a strip lamp of
+ // 400 cd/m², a coloured surface a screen, the rest a wall.
+ const clear=()=>open??=Object.assign(new T.MeshStandardMaterial({color:0x8fa3a8,roughness:.05,metalness:1,transparent:true,opacity:.24,depthWrite:false}),{onBeforeCompile:sh=>solarShader(sh)})
+ const lit=()=>{
+  if(!room){
+   room=new T.MeshStandardMaterial({vertexColors:true,roughness:.8,emissive:0xffffff,emissiveIntensity:400/136000*SENSOR})
+   room.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','$&\n totalEmissiveRadiance*=(.014+.986*max(step(.99,vColor.g),step(.012,max(vColor.b,vColor.g)-vColor.r)))*vColor.rgb;')}
+  }
+  return room
  }
  const shapeOf=(material,draw,s)=>s==='heap'?smooth(soilGeometry(draw)):material===looseSoil||material===clods||material===lodged?soilGeometry(draw,s==='mouth'):material===kiln?fusedGeometry(draw):pack(draw)
  const bath=new T.MeshStandardMaterial({color:0x2a1c17,roughness:.53})
@@ -628,8 +639,8 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
  return {draw(w,t,cam,road,density,share,dust,rovers,lod=1){
   const plant=t.kind==='shop',station=stations[t.kind],p=t.ready||t.pallet?1:t.progress
   const wide=t.kind==='shelter'?1.5:station?2:giants[t.kind]?1.35:1
-  const flat=t.kind==='shelter'?Math.max(0,Math.hypot(Math.max(0,Math.abs(t.x-cam.x)-shellSpan(t)),t.y-cam.y)-7):Math.hypot(t.x-cam.x,t.y-cam.y)
-  const d=Math.hypot(t.ring?Math.max(0,flat-t.ring):flat,cam.z-road(t.x,t.y)-(t.kind==='tower'?clamp(cam.z-road(t.x,t.y),0,19):t.kind==='shelter'||t.kind==='home'?clamp(cam.z-road(t.x,t.y),0,t.kind==='home'?8:13):plant?3.7:1.7))
+  const flat=t.boxes?Math.min(...t.boxes.map(([u,v,a,b])=>Math.hypot(Math.max(0,Math.abs(cam.x-t.x-u)-a),Math.max(0,Math.abs(cam.y-t.y-v)-b)))):t.kind==='shelter'?Math.max(0,Math.hypot(Math.max(0,Math.abs(t.x-cam.x)-shellSpan(t)),t.y-cam.y)-7):Math.hypot(t.x-cam.x,t.y-cam.y)
+  const d=Math.hypot(t.ring?Math.max(0,flat-t.ring):flat,cam.z-road(t.x,t.y)-(t.kind==='tower'?clamp(cam.z-road(t.x,t.y),0,31):t.kind==='shelter'||t.kind==='home'?clamp(cam.z-road(t.x,t.y),0,t.kind==='home'?8:13):plant?3.7:1.7))
   // A 48 mm tooth still spans 1.4 pixels at 32 m in a 1080p, 60°
   // view. Match the other machines' close range during the excursion.
   l=density>=2&&d*lod<wide*(plant?29:fieldFinish?32:18)+(prior===2?3:0)?2:d*lod<wide*(density?88:38)+(prior?7:0)?1:0
@@ -642,7 +653,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
    -.73*clamp((t.metres||0)/800)-.54*clamp((t.hours||0)/8)))
   const giant=giants[t.kind]
   if(station){
-   if(p>0)station({piece,cam,l,road,support,metal,soil:looseSoil,fused:fused(),lamps,glow:halo,
+   if(p>0)station({piece,cam,l,road,support,metal,soil:looseSoil,fused:fused(),lamps,glow:halo,clear,lit,
     lamp:(r,g,b,k)=>lamps.emissive.setRGB(r,g,b).multiplyScalar(k*SENSOR),
     supply:(a,b)=>wire(a,b,road,w.terrain.rev)},w,t,p)
   }else if(t.pallet||giant){
@@ -676,7 +687,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
   }
  },dispose(){
   if(gleam){scene.remove(gleam);gleam.geometry.dispose();gleam.material.dispose()}
-  kiln?.dispose();pane?.dispose();air?.dispose();bath.dispose();lamps.dispose();clods.dispose();lodged.dispose()
+  kiln?.dispose();pane?.dispose();open?.dispose();room?.dispose();air?.dispose();bath.dispose();lamps.dispose();clods.dispose();lodged.dispose()
   for(const {o} of cache.values()){
    scene.remove(o);o.geometry.dispose()
    if(o.isInstancedMesh)o.dispose()

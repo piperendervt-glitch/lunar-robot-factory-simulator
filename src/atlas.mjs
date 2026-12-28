@@ -11,7 +11,7 @@ import {location} from './apron.mjs'
 import {podOnGround} from './town-space.mjs'
 import {standing} from './yards.mjs'
 import {sweepOnMap} from './heavy-clearance.mjs'
-import {heavySize} from './heavy-seat.mjs'
+import {heavyAreas} from './heavy-seat.mjs'
 import {sweepOf,fixed} from './heavy-spec.mjs'
 import {machineName} from './heavy-names.mjs'
 
@@ -250,11 +250,13 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
    g.strokeStyle=white;g.lineWidth=1;g.beginPath();g.arc(...px(t),t.ring*z,0,Math.PI*2);g.stroke()
    continue
   }
-  const {width,depth}=heavySize(t)
-  g.save();g.translate(...px(t));g.rotate(angle-(t.a||0))
-  g.fillStyle='#071520aa';g.fillRect(-width*z/2,-depth*z/2,width*z,depth*z)
-  g.strokeStyle=white;g.lineWidth=1;g.strokeRect(-width*z/2,-depth*z/2,width*z,depth*z)
-  g.restore()
+  for(const e of heavyAreas(t)){
+   const {width,depth}=e
+   g.save();g.translate(...px(e));g.rotate(angle-(t.a||0))
+   g.fillStyle='#071520aa';g.fillRect(-width*z/2,-depth*z/2,width*z,depth*z)
+   g.strokeStyle=white;g.lineWidth=1;g.strokeRect(-width*z/2,-depth*z/2,width*z,depth*z)
+   g.restore()
+  }
   if(t.ready&&t.kind==='excavator')sweepOnMap(g,f,t)
  }
  if(r?.goal){

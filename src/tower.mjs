@@ -138,8 +138,10 @@ export function wayPost(w,t){
  const side=s=>flat?{x:p.x,y:p.y+s*1.9}:{x:p.x+s*1.9,y:p.y}
  return [1,-1].map(side).find(q=>!w||!townOccupied({...w,heavy:w.heavy.filter(o=>o!==t)},q,1.2))||side(1)
 }
+// The floor clears the highest ground under the footing.
+export const towerBase=(w,t,road=(x,y)=>ground(x,y,w))=>max(...[-2,-1,0,1,2].flatMap(i=>[-2,-1,0,1,2].map(j=>road(t.x+2.1*i,t.y+2.1*j))))+.12
 export function settleTower(w,t){
- const base=max(...[-1,0,1].flatMap(i=>[-1,0,1].map(j=>ground(t.x+2.7*i,t.y+2.7*j,w))))+.12
+ const base=towerBase(w,t)
  const made=[['gate',0],['shaft',HIGH.gate.h],['cab',HIGH.cab.z]].map(([room,z])=>makeRoom(w,t,{room,kind:'pod',use:'work',x:t.x,y:t.y,z:base+z,window:false}))
  join(made[0],made[1]);join(made[1],made[2])
  t.lit=false

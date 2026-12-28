@@ -2601,7 +2601,7 @@ function remotePacket(){
 function drawFrame(dt,prepare=false){
  if(u.heavyFocus!=null){
   const t=w.heavy?.find(t=>t.id===u.heavyFocus)
-  if(t)u.inspectFocus={x:t.x,y:t.y,z:(t.z??ground(t.x,t.y,w))+({shop:3.5,crane:9,carrier:3.5,paver:2,depot:3,tower:10,lights:1,home:4,shelter:5,cruiser:2.2}[t.kind]||1.5)}
+  if(t)u.inspectFocus={x:t.x,y:t.y,z:(t.z??ground(t.x,t.y,w))+({shop:3.5,crane:9,carrier:3.5,paver:2,depot:3,tower:16,passage:1.4,lights:1,home:4,shelter:5,cruiser:2.2}[t.kind]||1.5)}
  }
  if(u.observe?.startsWith('ryugu')){
   const r=w.ryuguReport,m=r?.mission
@@ -3153,7 +3153,7 @@ function driveButtons(cmd,value,key){
   const shop=fixed(t)
   if(cmd==='heavyView'){
    dialog('');mode('base',true)
-   Object.assign(u,{heavyFocus:t.id,dist:{shop:33,crane:44,carrier:24,paver:21,depot:40,tower:42,lights:90,home:26,shelter:40+10*((t.units||1)-1),cruiser:16}[t.kind]||17,az:.77+(t.a||0),alt:.32,snap:true})
+   Object.assign(u,{heavyFocus:t.id,dist:{shop:33,crane:44,carrier:24,paver:21,depot:40,tower:64,passage:12+(t.width||0)+(t.depth||0),lights:90,home:26,shelter:40+10*((t.units||1)-1),cruiser:16}[t.kind]||17,az:.77+(t.a||0),alt:.32,snap:true})
   }else{
    if(!t.ready||shop||world.teleop.active||u.heavyCab)return finish('busy')
    const restore={az:u.az,alt:u.alt,dist:u.dist,fov:u.fov,pan:u.pan,inspectFocus:u.inspectFocus,heavyFocus:u.heavyFocus}

@@ -26,7 +26,7 @@ const names=(D,key)=>({
  exit:D('Exiting','退出中'),outside:D('On EVA','船外'),enter:D('Entering','入室中'),pressurize:D('Repressurizing','再加圧'),
  home:D('To quarters','居室へ移動'),return:D('Return','帰還'),inspect:D('Inspect','点検'),sample:D('Sample','採取'),
  pickup:D('Collect part','部品を受領'),replace:D('Replace','交換'),patch:D('Patch','補修'),rise:D('Stand','起き上がる'),
- calibrate:D('Calibrate','較正'),shelter:D('Shelter','退避'),resume:D('Return to quarters','居室に戻る')
+ calibrate:D('Calibrate','較正'),shelter:D('Shelter','退避'),resume:D('Return to quarters','居室に戻る'),watch:D('Up to the tower','管制塔へ移動')
 })[key]||key
 
 export function settingsHTML(w,{D,button},brief){

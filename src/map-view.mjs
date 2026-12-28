@@ -18,7 +18,7 @@ import {installed} from './driver-chart.mjs'
 import {dangerRadius} from './driver.mjs'
 import {podRadius,podOnGround} from './town-space.mjs'
 import {yardPose} from './yards.mjs'
-import {heavySize} from './heavy-seat.mjs'
+import {heavySize,heavyAreas} from './heavy-seat.mjs'
 import {sweepRadius} from './heavy.mjs'
 import {sweepOf,fixed} from './heavy-spec.mjs'
 import {palletSize} from './pallet-space.mjs'
@@ -493,6 +493,13 @@ export function mapView(canvas){
   for(const t of w.heavy||[]){
    if(t.ring){
     circle(t.x,t.y,t.ring,null,t.lit?gold:ice)
+    continue
+   }
+   if(t.boxes){
+    for(const e of heavyAreas(t)){
+     g.save();g.translate(e.x,e.y);box(0,0,e.width,e.depth,t.ready?ink:null,t.ready?white:ice);g.restore()
+     rect('heavy',t.id,e,e.width,e.depth,a)
+    }
     continue
    }
    const {width,depth}=heavySize(t),hue=t.ready?white:ice

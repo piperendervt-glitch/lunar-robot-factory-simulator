@@ -49,7 +49,7 @@ with sync_playwright() as sw:
     cmd('fleet')
     page.locator('#modal [data-key="heavy"]').first.click()
     click('build')
-    for kind, x, y, kg in (('depot', -70, -40, '2,910 kg'), ('tower', -70, -100, '270 kg'), ('lights', 5, -135, '258 kg')):
+    for kind, x, y, kg in (('depot', -70, -40, '2,910 kg'), ('tower', -70, -100, '3,114 kg'), ('lights', 5, -135, '258 kg')):
         entry('kind').select_option(kind); at(x, y)
         text = desk.inner_text()
         assert kg in text, (kind, text[:900])

@@ -13,47 +13,14 @@ import {dock} from './realism.mjs'
 import {clamp} from './physics.mjs'
 import {home} from './home-view.mjs'
 import {shelter} from './shell-view.mjs'
+import {tower,passage} from './tower-view.mjs'
+import {cable,seat,plinth,bolts} from './works-shapes.mjs'
 
 const {PI,cos,sin,hypot,atan2,max,min,ceil,floor}=Math
 const V=(...a)=>new T.Vector3(...a),M=()=>new T.Matrix4()
 const shift=(m,...a)=>m.clone().multiply(M().makeTranslation(...a))
 const yaw=a=>M().makeRotationZ(a)
 const stone='878682',pale='c2c4c2',panel='1a242e'
-// Pipes and cables turn on a radius of four diameters. Every corner is cut
-// back by the same length on both sides and closed with a short curve.
-function cable(points,r,k=seal){
- const out=[points[0]]
- for(let i=1;i<points.length-1;i++){
-  const [a,b,c]=[points[i-1],points[i],points[i+1]]
-  const u=b.map((v,j)=>a[j]-v),w=b.map((v,j)=>c[j]-v),p=hypot(...u),q=hypot(...w)
-  const d=min(8*r,.45*p,.45*q),turn=(u[0]*w[0]+u[1]*w[1]+u[2]*w[2])/(p*q||1)
-  if(turn<-.985||d<.01){out.push(b);continue}
-  for(const t of [0,.25,.5,.75,1])out.push(b.map((v,j)=>v+(1-t)**2*d*u[j]/p+t*t*d*w[j]/q))
- }
- out.push(points.at(-1))
- straight(out,r,k)
-}
-// Highest ground under a rectangle, and the lowest, for its foundation.
-function seat(road,x,y,w,d){
- let top=-Infinity,low=Infinity
- for(let i=0;i<=6;i++)for(let j=0;j<=6;j++){
-  const z=road(x+w*(i/6-.5),y+d*(j/6-.5))
-  top=max(top,z);low=min(low,z)
- }
- return {top,low}
-}
-// Fired tiles on a bed of the same material. The bed reaches the ground.
-function plinth(w,d,depth,nx,ny,l){
- B(0,0,-.06-depth/2,w,d,depth,'6f6d68',l?.12:0,l?.08:0)
- const a=(w-.3)/nx,b=(d-.3)/ny
- if(!l){B(0,0,-.03,w-.3,d-.3,.06,stone);return}
- for(let i=0;i<nx;i++)for(let j=0;j<ny;j++)
-  B((i-(nx-1)/2)*a,(j-(ny-1)/2)*b,-.04,a-.02,b-.02,.08,(i*5+j*3)%7<2?'7d7b77':(i+2*j)%5?stone:'908e89',.03,.015)
-}
-function bolts(x,y,z,n,r,size=.022){
- for(let i=0;i<n;i++)C(x+r*cos(i*2*PI/n),y+r*sin(i*2*PI/n),z,size,.03,rim,6)
-}
-
 // ---- propellant plant ---------------------------------------------------
 const LANE=-.35
 function stand([x,y,r,top],i,l){
@@ -318,92 +285,6 @@ function depot(api,w,t,p){
  },metal,1,[c.x,c.y,q[0]].join())
 }
 
-// ---- control tower ------------------------------------------------------
-function mast(l){
- const H=16.2,a=1.5,n=9
- B(0,0,-.35,6.6,6.6,.9,'6f6d68',l?.12:0);
- for(const s of both)for(const q of both)B(s*2.1,q*2.1,.14,2,2,.1,stone,l?.05:0)
- const corner=k=>[[-1,-1],[1,-1],[1,1],[-1,1]][k%4]
- for(let k=0;k<4;k++){
-  const [u,v]=corner(k),[U,V0]=corner(k+1)
-  B(u*a,v*a,.24,.6,.6,.12,steel,l?.04:0)
-  R([u*a,v*a,.1],[u*a,v*a,H],l?.1:.13,white,l?16:6)
-  // Outriggers to the corners of the footing.
-  beam([u*2.9,v*2.9,.2],[u*a,v*a,3.6],.13,.13,edge)
-  if(l){B(u*2.9,v*2.9,.2,.5,.5,.14,steel,.04);bolts(u*2.9,v*2.9,.29,4,.17,.03);bolts(u*a,v*a,.32,6,.22,.03)}
-  for(let i=0;i<n;i++){
-   const z=.3+i*H/n*.98,Z=z+H/n*.98
-   if(l||i%2===0)R([u*a,v*a,Z],[U*a,V0*a,Z],.055,edge,l?10:5)
-   R(i%2?[u*a,v*a,z]:[U*a,V0*a,z],i%2?[U*a,V0*a,Z]:[u*a,v*a,Z],l?.045:.07,alloy,l?10:5)
-   if(l===2)B(u*a,v*a,Z,.27,.27,.22,edge,.03)
-  }
- }
- if(!l)return
- // Ladder with safety hoops on the south face, and the cable tray.
- for(const s of both)R([s*.23,-a-.2,.2],[s*.23,-a-.2,H+.9],.026,safety,8)
- for(let z=.5;z<H+.8;z+=.32)R([-.23,-a-.2,z],[.23,-a-.2,z],.016,alloy,6)
- for(let z=2.6;z<H;z+=1.2){
-  const pts=Array.from({length:9},(_,i)=>[.42*cos(PI+i*PI/8),-a-.2+.62*sin(PI+i*PI/8),z])
-  cable(pts,.014,safety)
- }
- for(let i=0;i<6;i++)R([a-.2-.07*i,a+.08,.3],[a-.2-.07*i,a+.08,H],.02,i%2?seal:foil,6)
- for(let z=1;z<H;z+=1.8)B(a-.38,a+.05,z,.56,.05,.06,steel)
-}
-function head(l){
- const H=16.2
- // Deck with grating, rail and the closed equipment room.
- B(0,0,H+.1,5,5,.2,edge,l?.35:0,l?.04:0)
- B(0,0,H+1.5,3.3,3.3,2.5,white,l?.4:0,l?.08:0)
- B(0,0,H+2.86,3.7,3.7,.22,edge,l?.45:0,l?.05:0)
- // The band of camera ports looks at the pads. Nobody works up here.
- B(0,0,H+2.06,3.36,3.36,.62,'172440',l?.42:0)
- if(!l)return
- for(let k=0;k<4;k++)group([0,0,0],k*PI/2,()=>{
-  for(let i=0;i<=3;i++)B(1.69,(i-1.5)*.86,H+2.06,.06,.08,.66,white,.01)
-  for(const z of [.72,1.25])R([2.4,-2.1,H+z],[2.4,2.1,H+z],.025,safety,10)
-  for(let i=0;i<=5;i++)R([2.4,-2.1+i*.84,H+.18],[2.4,-2.1+i*.84,H+1.25],.024,safety,8)
-  R([2.4,2.1,H+1.25],[2.1,2.4,H+1.25],.025,safety,8)
-  B(2.4,0,H+.28,.02,4.2,.14,edge)
-  for(const s of both)beam([1.5,s*1.5,H-1.5],[2.35,s*1.5,H],.08,.08,edge)
-  // Radiator of the electronics and two sector antennas on each side.
-  B(1.7,0,H+.95,.05,1.8,.9,panel);for(let j=-4;j<=4;j++)B(1.74,j*.2,H+.95,.02,.02,.86,'41505e')
-  B(1.9,1.35,H+3.35,.1,.3,1,'e6e7e6',.03);R([1.75,1.35,H+2.95],[1.75,1.35,H+3.8],.03,steel,8)
- })
- // Dish to the Earth and the whip antennas.
- group([-1.05,1.05,H+2.97],.6,()=>{
-  C(0,0,.3,.09,.6,alloy,16)
-  tilt([0,0,.75],-1.25,()=>{
-   lathe([[.02,0],[.05,.3],[.16,.6],[.27,.78],[.3,.78],[.18,.6],[.02,.3],[-.02,0]],'dcdcd8',40)
-   for(let j=0;j<3;j++)group([0,0,0],j*2*PI/3,()=>R([.62,0,.17],[.03,0,.7],.012,alloy,6))
-   C(0,0,.7,.06,.12,dark,14)
-  })
- })
- for(const [x,y] of [[1.2,1.3],[-1.4,-1.2],[1.35,-1.35]])R([x,y,H+2.95],[x,y,H+4.6],.018,rim,8)
-}
-function radar(l){
- C(0,0,.35,.26,.7,alloy,l?24:8,.03);C(0,0,.78,.34,.2,dark,l?24:8,.03)
- // Slotted bar with a curved reflector.
- const row=(z,r)=>Array.from({length:l?19:7},(_,i)=>{const u=i/(l?18:6)*2-1;return [u*1.75,r-.42*(1-u*u)*.4,z]})
- for(let i=0;i<5;i++)cable(row(1.02+.17*i,.2-.02*(i-2)**2),.02,white)
- for(let i=0;i<=6;i++){const u=i/3-1;R([u*1.7,.2-.168*(1-u*u)-.05,1],[u*1.7,.2-.168*(1-u*u)-.05,1.72],.022,edge,6)}
- B(0,.04,1.36,3.3,.02,.66,'cfd2d3');B(0,-.52,1.3,.5,.16,.14,dark,.03)
- for(const s of both)R([s*.2,-.5,1.28],[s*.5,.05,1.1],.024,alloy,8)
- B(0,-.1,.95,.5,.7,.14,edge,.03)
-}
-function tower(api,w,t,p){
- const {piece,l,road,metal}=api,{top}=seat(road,t.x,t.y,6.4,6.4),f=M().makeTranslation(t.x,t.y,top+.08)
- piece('mast',f,()=>mast(l))
- if(p<.6)return
- piece('head',f,()=>head(l))
- if(p>.85)piece('radar',shift(f,.35,-.35,19.17).multiply(yaw(t.lit?w.t*1.1%(2*PI):.7)),()=>radar(l))
- if(t.lit&&l){
-  // Two red obstruction lamps and the status lamp over the door.
-  api.lamp(1,.09,.03,.35)
-  piece('beacon',f,()=>{for(const s of both)C(s*1.62,s*1.62,19.36,.1,.2,'f0f0e8',16,.03)},api.lamps)
- }
- api.supply(V(1.5,1.7,.3).applyMatrix4(f),V(dock.x,dock.y,road(dock.x,dock.y)+.23))
-}
-
 // ---- pad lamps ----------------------------------------------------------
 function post(l){
  // Local +X looks at the pad. The shield keeps the light off the approach.
@@ -453,4 +334,4 @@ function lights(api,w,t,p){
  },metal,1,w.terrain?.rev)
  if(p>=1)api.glow(t,t.lit,pool,()=>new T.CircleGeometry(t.ring-1.5,72),m=>{m.uniforms.ring.value=t.ring})
 }
-export const works={depot,tower,lights,home,shelter}
+export const works={depot,tower,passage,lights,home,shelter}

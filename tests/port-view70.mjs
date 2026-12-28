@@ -7,6 +7,7 @@ import {giantShips,footing} from '../src/giant-ship-view.mjs'
 import {initializeDepot,coupling} from '../src/depot.mjs'
 import {FEET} from '../src/cargo-lander.mjs'
 import {slabPlan} from '../src/slabs.mjs'
+import {wayFloor} from '../src/tower.mjs'
 import {ground} from '../src/terrain.mjs'
 import {init} from '../src/sim.mjs'
 
@@ -19,6 +20,8 @@ w.terrain.slabs=[e];w.terrain.rev=9;w.terrain.workRev=9
 const pad={x:0,y:-110,r:27,id:5}
 const depot=initializeDepot({id:90,kind:'depot',x:-44,y:-62,a:0,ready:true,phase:'ready',pad})
 const tower={id:91,kind:'tower',x:36,y:-66,a:0,ready:true,phase:'ready',lit:true}
+const way={id:93,kind:'passage',tower:91,to:1,x:28,y:-55,a:0,ready:true,phase:'ready',points:[[20,-48],[36,-48],[36,-61.7]],boxes:[[0,7,8,1.15],[8,.15,1.15,6.85]],width:18.3,depth:16,reach:12.2}
+way.floor=wayFloor(w,way.points,road(20,-48)+.5,road(36,-61.7)+.4).z
 const lights={id:92,kind:'lights',x:0,y:-110,a:0,ring:28.5,pad,ready:true,phase:'ready',lit:true}
 function render(t,d){
  w.heavy=[t]
@@ -31,7 +34,7 @@ function render(t,d){
 const count=o=>o.isInstancedMesh?o.count:1
 const triangles=list=>list.reduce((s,o)=>s+count(o)*(o.geometry.index||o.geometry.attributes.position).count/3,0)
 const finite=o=>{for(const k of ['position','normal'])if(o.geometry.attributes[k])assert.ok(o.geometry.attributes[k].array.every(Number.isFinite),o.name+' '+k)}
-for(const [t,limits] of [[depot,[[10,260000],[90,90000],[400,30000]]],[tower,[[10,90000],[90,50000],[400,16000]]],[lights,[[10,60000],[90,40000],[400,16000]]]]){
+for(const [t,limits] of [[depot,[[10,260000],[90,90000],[400,30000]]],[tower,[[10,330000],[90,190000],[400,40000]]],[way,[[10,260000],[90,110000],[400,30000]]],[lights,[[10,60000],[90,40000],[400,16000]]]]){
  let last=Infinity
  for(const [d,max] of limits){
   const list=render(t,d),n=triangles(list)

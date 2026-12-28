@@ -409,7 +409,11 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
    giant.preset(token,w,t,draft)
    find('#heavyPanel').replaceChildren()
    return refresh(w)
-  }else if(k==='beside'||k==='over'){
+  }else if(k==='link'&&mode!=='build'){
+   Object.assign(build,placeAt(w,token),{kind:'passage'});Object.assign(view,{x:build.x,y:build.y})
+   find('#heavyPanel').replaceChildren()
+   return setMode('build')
+  }else if(k==='beside'||k==='over'||k==='link'){
    Object.assign(build,placeAt(w,token));Object.assign(view,{x:build.x,y:build.y})
    find('#heavyPanel').replaceChildren()
    return refresh(w)

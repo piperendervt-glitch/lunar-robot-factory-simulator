@@ -1,7 +1,7 @@
 // Use the same survey, north indicator, shadow layer, scale and gestures as
 // the solar park. Geometry drawn here is a draft. It never stamps the ground.
 import {parkMap} from './park-map.mjs'
-import {heavySize} from './heavy-seat.mjs'
+import {heavySize,heavyAreas} from './heavy-seat.mjs'
 import {sweepOnMap} from './heavy-clearance.mjs'
 import {CRANE,fixed} from './heavy-spec.mjs'
 import {lineOf} from './heavy-build.mjs'
@@ -16,6 +16,7 @@ export function heavyMap(canvas,view,{D,cursor,task,pick}){
   pick(p,park){
    const hit=units.find(t=>{
     if(t.ring)return Math.abs(near(p,t)-t.ring)<3
+    if(t.boxes)return heavyAreas(t).some(e=>Math.abs(p.x-e.x)<=e.width/2&&Math.abs(p.y-e.y)<=e.depth/2)
     const x=p.x-t.x,y=p.y-t.y,c=Math.cos(t.a||0),s=Math.sin(t.a||0)
     const {width,depth}=heavySize(t)
     return Math.abs(x*c+y*s)<=width/2&&Math.abs(y*c-x*s)<=depth/2
@@ -57,7 +58,8 @@ export function heavyMap(canvas,view,{D,cursor,task,pick}){
    const d=plan?.dump
    if(located(plan)&&located(d))line([F.pixel(plan),F.pixel(d)],amber,1.5,[5,4])
    if(located(plan)){
-    if(plan.work==='build')area({...plan,...heavySize(plan),...(plan.ring?{shape:'circle'}:{})},ice,D('Site','組み立て'))
+    if(plan.work==='build'&&plan.boxes)for(const [i,e] of heavyAreas(plan).entries())area(e,ice,i?'':D('Site','組み立て'))
+    else if(plan.work==='build')area({...plan,...heavySize(plan),...(plan.ring?{shape:'circle'}:{})},ice,D('Site','組み立て'))
     else if(plan.work==='pave')area({...plan,width:plan.shape==='circle'?plan.width:plan.length,height:plan.width},ice,D('Pave','舗装'),plan.a)
     else if(plan.work==='go'||plan.work==='lift'||plan.work==='carry'){
      const [x,y]=F.pixel(plan)
@@ -75,7 +77,8 @@ export function heavyMap(canvas,view,{D,cursor,task,pick}){
     if(t.pad&&t.kind==='depot'){
      const [a,b]=lineOf(t);line([F.pixel(a),F.pixel(b)],hue,1.6)
     }
-    area({...t,...heavySize(t)},hue,'#'+t.id,t.a||0)
+    if(t.boxes)for(const [i,e] of heavyAreas(t).entries())area(e,hue,i?'':'#'+t.id)
+    else area({...t,...heavySize(t)},hue,'#'+t.id,t.a||0)
    }
    const site=plan?.work==='build'?plan:active
    if(site&&!fixed(site)&&located(site)){

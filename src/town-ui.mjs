@@ -112,7 +112,7 @@ export function townEditor(w,p,ui){
  const {D,ja,button,duration}=ui,k=p.kind,hab=habKinds.includes(k),blue=k==='blueprint'
  const head=t=>'<div class="spread"><h2>'+(k==='rooms'||k==='retrieve'||k==='stow'||k==='resupplyPatch'||k==='deliverSeals'?'':townIcon(w,p,t))+t+'</h2>'+button('m:base',D('Close','閉じる'))+'</div>'
  const rooms=row(button('rooms:0',D('Checklist','点検表'),p.room===0?'sel':'')+w.habitats.map(h=>
-  button('rooms:'+h.id,townIcon(w,h,title(h.kind,D))+(h.home?D('Home ','家 ')+'#'+h.home+' · '+roomTitle(h,D):title(h.kind,D)+' #'+h.id),h.id===p.room?'sel':'',false,title(h.kind,D)+' · '+h.x+', '+h.y+' m')).join(''))
+  button('rooms:'+h.id,townIcon(w,h,title(h.kind,D))+(h.home?(w.heavy?.some(t=>t.id===h.home&&t.kind!=='home')?D('Tower ','管制塔 '):D('Home ','家 '))+'#'+h.home+' · '+roomTitle(h,D):title(h.kind,D)+' #'+h.id),h.id===p.room?'sel':'',false,title(h.kind,D)+' · '+h.x+', '+h.y+' m')).join(''))
  if(k==='rooms'){
   const h=w.habitats.find(t=>t.id===p.room)
   const actions=button('category:living',D('Build','建設一覧'))+(h?(h.home?button('heavyView:'+h.home,D('View','位置を見る')):button('walk:'+h.id,D('Walk in','内部見学'),'',h.inflate<1))+

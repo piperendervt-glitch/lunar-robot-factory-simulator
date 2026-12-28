@@ -8,7 +8,7 @@ import {both,beam,cable,ring,steel,rim,alloy,dark,seal,foil,safety,white,edge} f
 import {HOME} from './shelter.mjs'
 import {corners} from './building-space.mjs'
 
-const {PI,cos,sin,max,min}=Math,tau=2*PI
+const {PI,abs,cos,sin,max,min}=Math,tau=2*PI
 const M=()=>new T.Matrix4(),paint=[white,'d4d6d6','e0dfdb'],glass='112333'
 const around=(n,fn,a=0)=>{for(let i=0;i<n;i++)group([0,0,0],a+tau*i/n,()=>fn(i))}
 const r=HOME.lower.r,q=HOME.upper.r,deck=HOME.lower.h,roof=deck+HOME.upper.h
@@ -183,7 +183,8 @@ export function home(api,w,t,p){
  if(p>.34)piece('upper',f,()=>upper(l))
  if(p<.9)return
  for(const s of both){
-  const joined=t.ready&&w.heavy.some(o=>o.kind==='home'&&o.ready&&o.y===t.y&&o.x===t.x+s*HOME.pitch)
+  const joined=t.ready&&w.heavy.some(o=>o.ready&&(o.kind==='home'&&o.y===t.y&&o.x===t.x+s*HOME.pitch||
+   o.kind==='passage'&&abs(o.points[0][1]-t.y)<.1&&abs(o.points[0][0]-t.x-s*(HOME.lower.r+.34))<.1))
   piece(joined?'passage':'port',s>0?f:f.clone().multiply(M().makeRotationZ(PI)),port(joined,l),metal,2)
  }
  // The vessel is level. Its saddles take up what the ground falls away.
