@@ -100,7 +100,7 @@ export function expeditionPlan(w,o){
  }else if(mass>SUPPLY.small.cargo-(ascent.dry-SUPPLY.small.dry))err='mass'
  const dv=injection+trim+out.arrival
  const upper=upperBudget(mass,dv,match)
- const tier=Object.keys(SUPPLY).find(k=>SUPPLY[k].tli>=upper.tli)
+ const tier=['small','medium','large'].find(k=>SUPPLY[k].tli>=upper.tli)
  const fee=tier?launchCost(SUPPLY[tier],w.economy)+(65+.018*(upper.fuel+upper.positioning))*w.economy.multipliers.price:0
  const start=(out.start*30-Math.ceil(lead*30))/30
  if(!tier||upper.fuel+upper.positioning>upperTank)err||='stage'

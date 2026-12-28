@@ -108,7 +108,7 @@ export function survey(){
     if(Math.abs(x)+Math.abs(y)<48&&w.equipment&&!w.tip){
      group([0,0,-(w.sink||0)],0,()=>{ship();garage()})
     }
-    for(const b of (w.habitats||[]))if(near(b))drawHabitat(b,[],false)
+    for(const b of (w.habitats||[]))if(!b.home&&near(b))drawHabitat(b,[],false)
     for(const b of (w.buildings||[]))if(near(b))drawMember(b,false)
    })
    yield

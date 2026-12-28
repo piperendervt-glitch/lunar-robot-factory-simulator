@@ -15,6 +15,7 @@ import {ground,excavate} from './terrain.mjs'
 import {bladeDust} from './deposition.mjs'
 import {pose} from './deck-pose.mjs'
 import {parkState,parkQuote,seatPark,checkPark} from './park.mjs'
+import {craneFor,craneStroke,craneTop} from './crane-help.mjs'
 import {parkStages,partsMass,addParts,parkLoads,parkCut,liftTime} from './park-parts.mjs'
 import {parkFootprint} from './park-space.mjs'
 
@@ -25,7 +26,13 @@ const absent=(w,parts)=>Object.keys(parts).filter(k=>!(bin(w,k)[k]>=parts[k]))
 const blank=()=>({parts:{},kg:0,volume:0})
 const count=t=>t.cell==='earth'?20:16
 const indices=t=>t.phase==='mast'?t.stages:t.phase==='panel'?t.panels:0
-const armWork=(w,t)=>liftTime(w,t,t.phase,indices(t))
+// Mast members go up three at a time while a crane holds them. Above its
+// reach the tower's own winch takes over again.
+function armWork(w,t){
+ const i=indices(t),own=liftTime(w,t,t.phase,i)
+ if(t.phase!=='mast'||t.cell==='earth'||2*(i+1)>craneTop||!craneFor(w,'park',t.id))return own
+ return Math.min(own,craneStroke(2*(i+1),armTime(w)))
+}
 const phase=(t,p)=>{t.phase=p;t.progress=0}
 const cableEnd=t=>({x:t.x,y:t.y+1.06})
 function queue(f,t,work){

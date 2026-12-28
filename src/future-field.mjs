@@ -13,7 +13,8 @@ import {solarSkin,arrayBraces} from './future-solar.mjs'
 import {tower,chassis} from './park-geometry.mjs'
 import {guideway,loadingBay} from './driver-view.mjs'
 import {driverAxis} from './driver-profile.mjs'
-import {cargoLander,unloading,ENGINES} from './cargo-lander.mjs'
+import {cargoLander,unloading} from './cargo-lander.mjs'
+import {exhaust} from './lander-exhaust.mjs'
 export {cargoLander}
 import {lunarSky} from './future-sky.mjs'
 import {seenUtc} from './future-date.mjs'
@@ -361,43 +362,7 @@ function landingField(parent,plan,kit){
  const spray=rimDust(apron,p,kit.grains)
  const approach=add(apron,'approach')
  const ship=add(approach,'approach-ship',cargoLander(origin,kit,false,true))
- const engines=add(approach,'engines')
- const glow=new T.MeshBasicMaterial({color:new T.Color(1,.945,.86).multiplyScalar(.47*SENSOR)})
- const spots=add(engines,'throats',kit.mesh(()=>{
-  for(const [x,y,z] of ENGINES)C(x,y,z+.05,.67,.09,'f2f0e6')
- },false))
- spots.material=glow
- spots.castShadow=false
- const jet=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-  vertexShader:`varying vec3 nozzle,sight;
-   void main(){
-    vec4 p=modelViewMatrix*vec4(position,1.);
-    nozzle=position;
-    sight=-p.xyz*mat3(modelViewMatrix);
-    gl_Position=projectionMatrix*p;
-   }`,
-  fragmentShader:`varying vec3 nozzle,sight;
-   void main(){
-    // The cone only bounds the volume. Use the closest point of the
-    // sight line to the exhaust axis, in metres from the throat.
-    vec3 v=normalize(sight);
-    vec3 q=nozzle-v*dot(nozzle.xy,v.xy)/max(.0001,dot(v.xy,v.xy));
-    float h=max(0.,-q.z),d2=dot(q.xy,q.xy);
-    // A narrow luminous core and a much fainter expanding skirt.
-    // Cooling and dilution suppress the light far down the axis.
-    float r=.33+.086*h,s=.84+.38*h;
-    float core=.036*exp(-d2/(r*r)-.206*h)/(r*r);
-    float skirt=.0038*exp(-d2/(s*s)-.255*h)/(s*s);
-    float tail=(1.-smoothstep(14.,23.,h))*(1.-smoothstep(0.,.37,q.z));
-    gl_FragColor=vec4(vec3(1.,.971,.926)*${SENSOR.toFixed(1)},(core+skirt)*tail);
-   }`})
- // A closed volume with front faces only evaluates each line of sight
- // once, even when the observer sees the nozzle nearly end-on.
- const plume=new T.CylinderGeometry(1.1,16,24,32).rotateX(PI/2).translate(0,0,-12)
- for(const nozzle of ENGINES){
-  const stream=add(engines,'exhaust',new T.Mesh(plume,jet))
-  stream.position.fromArray(nozzle)
- }
+ const engines=exhaust(approach,(...a)=>kit.mesh(...a))
  let detailed,nearShip
  return (eye,g,focus,time)=>{
   for(const a of list){

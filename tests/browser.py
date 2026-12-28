@@ -391,7 +391,7 @@ with sync_playwright() as sw:
     click('ops')
     assert '3日' in page.locator('#modal').inner_text()
     open_supply()
-    assert page.locator('#tiers button').count() == 3
+    assert page.locator('#tiers button').count() == 4
     assert button('order').is_disabled()
     click('tier:large')
     expand_section('cargo')

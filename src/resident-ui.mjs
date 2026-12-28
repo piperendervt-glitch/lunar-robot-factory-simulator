@@ -26,7 +26,7 @@ const names=(D,key)=>({
  exit:D('Exiting','退出中'),outside:D('On EVA','船外'),enter:D('Entering','入室中'),pressurize:D('Repressurizing','再加圧'),
  home:D('To quarters','居室へ移動'),return:D('Return','帰還'),inspect:D('Inspect','点検'),sample:D('Sample','採取'),
  pickup:D('Collect part','部品を受領'),replace:D('Replace','交換'),patch:D('Patch','補修'),rise:D('Stand','起き上がる'),
- calibrate:D('Calibrate','較正'),shelter:D('Shelter','退避'),resume:D('Return to quarters','居室に戻る')
+ calibrate:D('Calibrate','較正'),shelter:D('Shelter','退避'),resume:D('Return to quarters','居室に戻る'),watch:D('Up to the tower','管制塔へ移動')
 })[key]||key
 
 export function settingsHTML(w,{D,button},brief){
@@ -46,7 +46,7 @@ export function crewSummary(w,{D,button}){
 }
 function checklist(w,plan,{D,button}){
  const q=crewQuote(w,plan),a=readiness(w,{...plan,...q}),here=readiness(w,{...plan,recycle:false})
- const labels={town:D('Connected habitat','連結'),pressure:D('Pressure','気密'),climate:D('Climate','空調'),
+ const labels={trial:D('30 days unattended','無人で30日'),town:D('Connected habitat','連結'),pressure:D('Pressure','気密'),climate:D('Climate','空調'),
   shield:a.long?D('2 m or underground','砂 2 m 級か地下'):D('Cover ≥ 12.5 cm','遮蔽 12.5 cm 以上'),
   space:D('Quarters','寝台容積'),dose:a.long?D('Annual dose','年間線量'):D('Stay dose','滞在線量'),
   proof:D('Proof tests','加圧試験'),cooling:D('Cooling circuit','放熱経路'),rock:D('Ground support forecast','地山・支保の予測下限'),

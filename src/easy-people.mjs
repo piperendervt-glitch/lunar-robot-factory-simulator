@@ -127,6 +127,7 @@ const rooms={
 }
 const plan={count:2,days:14,shift:8,backup:true,recycle:true}
 const missing={
+ trial:['30 days of good order in the new home','新しい家の無人運転 30日'],
  town:['connected rooms','つながった部屋'],pressure:['airtight rooms','気密の確認'],climate:['heating and air','暖房と空気の状態'],
  shield:['a soil cover of 12.5 cm','砂の覆い 12.5 cm'],air:['oxygen for the stay','滞在分の酸素'],water:['water for the stay','滞在分の水'],
  escape:['a refuge','退避できる部屋'],radio:['a radio link','地球との通信'],proof:['the shell tests','壁の加圧試験'],cooling:['room cooling','部屋の冷却'],
@@ -167,7 +168,7 @@ const invite={
  }
 }
 const refugeOf=w=>{
- const pods=dwelling(w)?.rooms.filter(h=>h.kind==='pod'&&!h.broken&&!['store','shop'].includes(h.use))||[]
+ const pods=dwelling(w)?.rooms.filter(h=>h.kind==='pod'&&!h.broken&&!['store','shop','work'].includes(h.use))||[]
  return pods.find(h=>h.use==='refuge')||pods.at(-1)
 }
 const refuge={

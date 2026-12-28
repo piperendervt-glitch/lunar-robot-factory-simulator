@@ -16,10 +16,13 @@ import {inkFor,laidRoute,routeAt} from './line-chart.mjs'
 import {driverPoint} from './driver-physics.mjs'
 import {installed} from './driver-chart.mjs'
 import {dangerRadius} from './driver.mjs'
+import {bore} from './driver-profile.mjs'
 import {podRadius,podOnGround} from './town-space.mjs'
 import {yardPose} from './yards.mjs'
-import {heavySize} from './heavy-seat.mjs'
+import {heavySize,heavyAreas} from './heavy-seat.mjs'
 import {sweepRadius} from './heavy.mjs'
+import {sweepOf,fixed} from './heavy-spec.mjs'
+import {palletSize} from './pallet-space.mjs'
 
 const {sin,cos,PI}=Math
 const ice='#8ff2ee',gold='#ffbf63',white='#ecf6ff',ink='#101d2a',edge='#879eaa'
@@ -268,7 +271,7 @@ export function mapView(canvas){
    g.restore()
   }
   for(const p of w.buildings||[])planSymbol(p)
-  for(const h of w.habitats||[])planSymbol(h)
+  for(const h of w.habitats||[])if(!h.home)planSymbol(h)
   if(!u.clean&&u.buildPreview){
    const q=u.buildPreview
    if(q.yard?.cells)for(const c of q.yard.cells)frameSymbol(q.yard.x+c.x,q.yard.y+c.y)
@@ -304,9 +307,10 @@ export function mapView(canvas){
   if(n){
    const end=driverPoint(w,d,n)
    g.save()
-   g.lineWidth=Math.max(4/pixels,1.4)
+   const size=bore(d)
+   g.lineWidth=Math.max(4/pixels,1.4*size)
    cable([d,end],'driver',gold,'driver')
-   g.lineWidth=Math.max(1.5/pixels,.6)
+   g.lineWidth=Math.max(1.5/pixels,.6*size)
    line([d,end],ink)
    if(d.job){
     const p=driverPoint(w,d,d.job.s)
@@ -340,7 +344,7 @@ export function mapView(canvas){
    dot('samplePod',p.id,p,podRadius)
   }
   for(const order of [w.order,w.port.extra])if(order){
-   const radius=1.6*SUPPLY[order.tier].scale
+   const radius=SUPPLY[order.tier].foot
    circle(order.x,order.y,radius,null,gold)
    if(order===w.order)dot('lander',w.landers.length,order,radius)
    else dot('port','supply',order,radius)
@@ -476,7 +480,30 @@ export function mapView(canvas){
    rect('equipment','solar'+i,p,i?1.7:1,.83)
   }
   circle(dock.x,dock.y,.47,'#275d65',ice)
+  // A received report lists the paving next to its terrain survey.
+  for(const e of (report?report.slabs:w.terrain?.slabs)||[]){
+   g.save();g.translate(e.x,e.y);g.rotate(e.a)
+   const hue=e.stage==='done'?'#6d675f':'#5a4a3c'
+   if(e.shape==='circle')circle(0,0,e.width/2,hue,null)
+   else box(0,0,e.length,e.width,hue,null)
+   g.restore()
+  }
+  for(const p of w.pallets||[]){
+   const [a,b]=palletSize(p)
+   g.save();g.translate(p.x,p.y);g.rotate(p.a||0);box(0,0,a,b,'#3b4650',gold);g.restore()
+  }
   for(const t of w.heavy||[]){
+   if(t.ring){
+    circle(t.x,t.y,t.ring,null,t.lit?gold:ice)
+    continue
+   }
+   if(t.boxes){
+    for(const e of heavyAreas(t)){
+     g.save();g.translate(e.x,e.y);box(0,0,e.width,e.depth,t.ready?ink:null,t.ready?white:ice);g.restore()
+     rect('heavy',t.id,e,e.width,e.depth,a)
+    }
+    continue
+   }
    const {width,depth}=heavySize(t),hue=t.ready?white:ice
    g.save();g.translate(t.x,t.y);g.rotate(t.a||0)
    box(0,0,width,depth,t.ready?ink:null,hue)
@@ -484,6 +511,9 @@ export function mapView(canvas){
     if(!u.clean){g.setLineDash([.4,.25]);circle(0,0,sweepRadius,null,gold);g.setLineDash([])}
     for(const side of [-1,1])box(4.1*side,0,1.8,3.5,t.load?gold:edge,white)
     line([{x:0,y:0},{x:3,y:0}],ice)
+   }else if(t.ready&&!fixed(t)){
+    if(!u.clean){g.setLineDash([.4,.25]);circle(0,0,sweepOf(t),null,gold);g.setLineDash([])}
+    line([{x:0,y:0},t.kind==='crane'?{x:t.reach*Math.cos(t.slew),y:t.reach*Math.sin(t.slew)}:{x:3,y:0}],ice)
    }
    g.restore()
    rect('heavy',t.id,t,width,depth,a-(t.a||0))

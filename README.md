@@ -31,6 +31,10 @@ The 3D view needs WebGL 2 with HDR. Without them the game explains why and shows
 - Select the sieve and switch it on. It separates the fine grains that the kiln sinters into parts.
 - Later, open **Power → Solar park** to compare shadows and build [rows of 34 m tracking arrays](docs/park67.md).
 - Open **Heavy equipment** to [build a 200 kW workshop, assemble an excavator and move soil](docs/heavy68.md). Check forward and rear clearance and the turning circle before moving.
+- The same desk builds a [25 m crane, a six-legged carrier and a paving machine](docs/heavy69.md). The crane really tips over when its soil box is too light for the load.
+- Fire a 54 m pad and book [landers that bring 20 t each](docs/heavy70.md). Build a propellant plant, pad lamps and a control tower. On bare soil the exhaust throws 1.4 t of grit at your base.
+- Let robots build [homes of NASA’s reference size](docs/heavy71.md), then print a 3 m shell of fired soil over them. Thirty days of good air come first, then a pressurised rover fetches the crew.
+- Choose a [wider mass driver](docs/driver72.md). A 2.8 m bore throws 10 t to escape speed in one shell. Too few supports and the rail really breaks.
 - See how [low sunlight reveals lunar soil, tracks and stones](docs/photo71.md) in the ground rendering comparison.
 - [Moon dust, footprints and glare](docs/photo74.md) compares ground detail, film response and rendering times across quality settings.
 - [Thermal blankets and exterior panels](docs/photo75.md) compares lander and building materials, visibility in shadow and rendering costs.

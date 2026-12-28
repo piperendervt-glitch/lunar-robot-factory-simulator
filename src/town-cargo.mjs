@@ -13,7 +13,24 @@ export const heavyCargo={
  hubDrive:[80,.10,120,'Heavy equipment · wheel drive','重機の車輪駆動部'],
  drumDrive:[120,.16,180,'Excavator · drum drive','大型掘削機のドラム駆動部',2],
  heavyActuator:[40,.08,60,'Heavy equipment · linear actuator','重機の直動機'],
- drumBits:[60,.04,90,'Excavator · cutting teeth and wear plates','大型掘削機の刃と摩耗板']
+ drumBits:[60,.04,90,'Excavator · cutting teeth and wear plates','大型掘削機の刃と摩耗板'],
+ heavyWinch:[110,.16,165,'Crane · winch, brake and rope','クレーンの巻き上げ機・ブレーキ・ロープ',2],
+ slewRing:[180,.20,270,'Crane · slewing bearing and drive','クレーンの旋回軸受けと駆動部',2],
+ legDrive:[45,.06,70,'Leg carrier · wheel drive','六脚の運搬機の車輪駆動部'],
+ legActuator:[35,.07,55,'Leg carrier · joint drive','六脚の運搬機の関節の駆動部'],
+ magnetron:[300,.40,450,'Paver · microwave source and power supply','舗装機のマイクロ波発生器と電源',4],
+ cryoStack:[300,.40,900,'Propellant plant · 40 kW electrolyser','推進剤工場の水電解装置 40 kW',4],
+ cryoCold:[300,.40,1100,'Propellant plant · hydrogen liquefier','推進剤工場の水素液化機',4],
+ cryoTank:[240,.40,420,'Propellant plant · tank lining, valves and pumps','推進剤工場のタンク内張り・弁・ポンプ',4],
+ cryoLine:[100,.24,150,'Propellant plant · 50 m insulated line','推進剤工場の断熱配管 50 m',2],
+ padLamp:[14,.04,18,'Landing lamp for a large pad','大きな着陸場の着陸灯'],
+ portRadar:[180,.24,700,'Control tower · radar, radio and cameras','管制塔のレーダー・無線・カメラ',2],
+ cableReel:[175,.24,125,'Paver · 250 m power lead and reel','舗装機の電線 250 m とリール',2],
+ homeAir:[300,.80,900,'Crewed base · air and water recycling','有人基地の空気と水の再生装置',4],
+ homeFit:[300,.96,900,'Crewed base · cabins, galley, workshop and medical bay','有人基地の個室・食堂・作業台・医務の設備',4],
+ homePort:[200,.50,600,'Crewed base · suitport and hatch','有人基地のスーツポートとハッチ',2],
+ homeCool:[180,.40,540,'Crewed base · radiator, pumps and valves','有人基地の放熱板・ポンプ・弁',2],
+ cabGlass:[150,.30,600,'Control tower · pressure pane, three layers','管制塔の耐圧の大窓（3枚重ね）',2]
 }
 export const townCargo={
  ...heavyCargo,

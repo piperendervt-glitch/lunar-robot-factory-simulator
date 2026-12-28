@@ -2,6 +2,7 @@ import {parkObstacles} from './park-space.mjs'
 import {E_SINTER,SOIL} from './physics.mjs'
 import {podOnGround} from './town-space.mjs'
 import {loadTrain,feederModules,feederBends} from './driver-load.mjs'
+import {bore,headKg,headUnits,frameKg} from './driver-profile.mjs'
 import {driverSurvey,driverShot} from './driver-physics.mjs'
 import {driverStructure} from './driver-structure.mjs'
 import {townQuote,townStock,startTown} from './town.mjs'
@@ -21,16 +22,16 @@ export const driverMass=k=>metalMass[k]||townCargo[k][0]
 // A cassette includes both guides. The lunar variant uses rolled strip,
 // Al pairs and fired insulators, not unprocessed ore in lieu of wire.
 export function segmentBill(seg,line,first,local=false,head=first){
- const {banks,storage,switching}=line
- const parts=local?{plate:600,cable:90,glass:3,fiber:12}:{coilKit:10}
- if(first)parts.driverHead=1
+ const {banks,storage,switching}=line,area=bore(line)**2
+ const parts=local?{plate:600*area,cable:90*area,glass:3*area,fiber:12*area}:{coilKit:10*area}
+ if(first)parts.driverHead=headUnits(line)
  if(line.feeds>1){
-  parts.cable=(parts.cable||0)+line.feeds-1
-  if(head)parts.inverter=line.feeds-1
+  parts.cable=(parts.cable||0)+(line.feeds-1)*area
+  if(head)parts.inverter=(line.feeds-1)*area
  }
  addBanks(parts,banks,storage,switching)
  const supports=line.supports??1
- return bill({...seg,banks,supports,feeds:line.feeds??1},parts,3000+seg.pier*100+300*(supports-1),first)
+ return bill({...seg,banks,supports,feeds:line.feeds??1},parts,(3000+seg.pier*100+300*(supports-1))*area,first,line)
 }
 function addBanks(parts,n,storage,switching){
  if(!n)return
@@ -39,7 +40,7 @@ function addBanks(parts,n,storage,switching){
  if(storage==='flywheel')parts.rotorBank=n
  else parts.capBank=4*n
 }
-function bill(seg,parts,base,first=false){
+function bill(seg,parts,base,first=false,line){
  const excavated=seg.cut*SOIL.rho,fill=seg.fill*SOIL.rho
  const consumed=base+fill
  const borrow=Math.max(0,consumed-excavated),spoil=Math.max(0,excavated-consumed)
@@ -49,7 +50,7 @@ function bill(seg,parts,base,first=false){
  const inputs=Object.entries(parts)
  const kg=inputs.reduce((m,[k,n])=>m+n*driverMass(k),0)
  const lunar=inputs.reduce((m,[k,n])=>m+n*(metalMass[k]?metalMass[k]-(elementEarth[k]||0):0),0)
- const trips=Math.ceil((kg-(first?130:0))/100)
+ const trips=Math.ceil((kg-(first?headKg(line):0))/(100*headUnits(line)))
  return {...seg,parts,kg,lunar,base,fillKg:fill,borrow,spoil,earthwork,firing,trips,
   work:earthwork+firing+kg*.02}
 }
@@ -93,16 +94,19 @@ export function driverPlan(w,p={}){
  const from=extend?d?.length||0:cart?0:p.at
  const old=d?.sections[from/100]
  if(!extend&&(!old||!Number.isInteger(from)||from%100||!cart&&repair!==!!old.broken))return bad
- const {x,y,az,pitch,switching,storage,gap,follow=false}=d||{...pilot,...p}
+ const {x,y,az,pitch,switching,storage,gap,follow=false,bore:size=1}=d||{...pilot,...p}
+ if(!Number.isSafeInteger(size)||size<1)return bad
  const feeds=p.feeds??old?.feeds??d?.feeds??1
  const banks=p.banks??old?.banks??d?.banks??1,supports=p.supports??old?.supports??d?.supports??1
  const fillHeight=p.fillHeight??old?.fillHeight??d?.fillHeight??1
  const {levelAt=0,rc=9000}=d||p
  const line={x,y,az,pitch,feeds,banks,switching,storage,gap,follow,supports,fillHeight,levelAt,rc}
+ if(size>1)line.bore=size
+ const area=size**2,frame=frameKg(line)
  if(!Number.isFinite(rc)||rc<1000||!Number.isSafeInteger(levelAt)||levelAt<0||levelAt%100)return {...bad,err:'model'}
- if(![feeds,banks,supports].every(Number.isSafeInteger)||![banks*4,feeds*10,supports*300].every(Number.isSafeInteger))
+ if(![feeds,banks,supports].every(Number.isSafeInteger)||![banks*4,feeds*10*area,supports*300*area,headKg(line)].every(Number.isSafeInteger))
   return {...bad,err:'model'}
- if(feeds<1||![x,y].every(Number.isInteger)||y> -5||dist(line,dock)>30||!Number.isFinite(az)||
+ if(feeds<1||![x,y].every(Number.isInteger)||y> -4-size||dist(line,dock)>30||!Number.isFinite(az)||
   !Number.isFinite(pitch)||pitch< -5||pitch>45||banks<1||supports<1||typeof follow!=='boolean'||
   !Number.isFinite(fillHeight)||fillHeight<0||
   !['silicon','local'].includes(switching)||!['capacitor','flywheel'].includes(storage)||
@@ -115,25 +119,25 @@ export function driverPlan(w,p={}){
  const plan={x,y,kind:'driver'}
  let seg,result
  if(cart){
-  if(!Number.isSafeInteger(p.bucket)||p.bucket<10||p.bucket===(d.bucket??10))return bad
-  // Keep the 10 kg running gear if it survived. A replacement head
+  if(!Number.isSafeInteger(p.bucket)||p.bucket<frame||p.bucket===(d.bucket??frame))return bad
+  // Keep the running gear if it survived. A replacement head
   // supplies it after a crash. Removed plates remain at the loading bay.
   const parts={}
-  if(!d.bucket&&d.bucket!==undefined)parts.driverHead=1
-  if(p.bucket>10)parts.plate=p.bucket-10
-  if(!Object.keys(parts).length)parts.driverHead=1
-  seg=bill({...blank,bucket:p.bucket},parts,0)
+  if(!d.bucket&&d.bucket!==undefined)parts.driverHead=headUnits(line)
+  if(p.bucket>frame)parts.plate=p.bucket-frame
+  if(!Object.keys(parts).length)parts.driverHead=headUnits(line)
+  seg=bill({...blank,bucket:p.bucket},parts,0,false,line)
  }else if(work==='upgrade'){
   const add=banks-(old.banks??d.banks),anchors=supports-(old.supports??1)
   const extra=feeds-(old.feeds??d.feeds??1)
   if(add<0||anchors<0||extra<0||!add&&!anchors&&!extra)return bad
-  const parts=anchors?{plate:anchors}:{}
+  const parts=anchors?{plate:anchors*area}:{}
   if(extra){
-   parts.cable=extra
-   if(!from)parts.inverter=extra
+   parts.cable=extra*area
+   if(!from)parts.inverter=extra*area
   }
   addBanks(parts,add,storage,switching)
-  seg=bill({...blank,banks,supports,feeds},parts,anchors*300)
+  seg=bill({...blank,banks,supports,feeds},parts,anchors*300*area,false,line)
   result=reinforced(old,seg)
  }else{
   const shape=survey.segments.at(-1)
@@ -146,7 +150,7 @@ export function driverPlan(w,p={}){
   result=seg
   if(repair){
    result={...seg,cut:old.cut,fill:seg.fill+old.fill,fillKg:seg.fillKg+old.fillKg}
-   if(!from){result.kg+=130;result.parts={...seg.parts,driverHead:1}}
+   if(!from){result.kg+=headKg(line);result.parts={...seg.parts,driverHead:headUnits(line)}}
   }
  }
  const blocked=[...w.landers,...(w.ryuguLog?.landings?.filter(podOnGround)||[]),...w.buildings,...w.habitats,...standing(w),w.fission,...w.winter.towers,...parkObstacles(w),w.order,w.port.extra,
@@ -163,8 +167,8 @@ export function driverPlan(w,p={}){
  const q=missing.length&&seg.kg>1e6?{err:'stock',missing,parts,trips:seg.trips,eta:0}:
   townQuote(w,plan,{err:'',parts,track:seg.parts,run:run?.bays,seconds:12,who:p.who})
  const points=survey.points.filter(a=>a.s>=from)
- if((extend||repair)&&points.some(a=>blocked.some(b=>dist(a,b)<(b.tier?3:2.1)+a.shoulder)||pads.some(b=>dist(a,b)<4+a.shoulder)||
-   w.lines.some(l=>!l.options?.buried&&l.points.some(b=>dist(a,b)<1.6+a.shoulder))))q.err='site'
+ if((extend||repair)&&points.some(a=>blocked.some(b=>dist(a,b)<(b.tier?2:1.1)+size+a.shoulder)||pads.some(b=>dist(a,b)<3+size+a.shoulder)||
+   w.lines.some(l=>!l.options?.buried&&l.points.some(b=>dist(a,b)<.6+size+a.shoulder))))q.err='site'
  if(run&&!bends)q.err='site'
  if(d?.sections.some((s,i)=>s.broken&&i*100<from))q.err='broken'
  if(d?.job||d?.shot)q.err='busy'
@@ -193,7 +197,7 @@ export function buildSegment(w,p,send){
  if(q.err)return q.err
  const problem=startTown(w,q.plan,send,q)
  if(problem)return problem
- const d=w.driver??={...q.line,bucket:10,length:0,sections:[],local:0,energy:0,loss:0,heat:0,hot:0,shots:0,
+ const d=w.driver??={...q.line,bucket:frameKg(q.line),length:0,sections:[],local:0,energy:0,loss:0,heat:0,hot:0,shots:0,
   shipments:[],cargo:{},customers:{},received:0,lost:0,fees:0,casks:[]}
  if(q.feeders)Object.assign(d,{feeder:0,feeders:q.feeders.length})
  d.job={seg:q.seg,work:q.work,at:q.at,phase:'deliver',trip:0,trips:q.seg.trips,stored:0,s:0,installed:0,elapsed:0}
@@ -204,7 +208,7 @@ export function breakSection(w,d,f,shot){
  const why={at:f.at,phase:f.phase,mode:f.mode,stress:f.stress,t:w.t}
  const a=d.sections[f.at/100]
  a.broken=why
- d.local=Math.max(0,d.local-intact(a)-(shot?Math.max(0,shot.bucket-10):0))
+ d.local=Math.max(0,d.local-intact(a)-(shot?Math.max(0,shot.bucket-frameKg(d)):0))
  connectedPower(d)
  ;(d.failures??=[]).push(why)
  Object.assign(record(w,'broken','driver',f.mode,f.stress),why)
@@ -237,8 +241,9 @@ export function workStep(w,d,s,dt,end,event){
   delete d.forecast
   if(work==='bucket'){
    const head=j.seg.parts.driverHead
-   d.spares=(d.spares||0)+(d.bucket??10)+(head?120:-10)
-   d.local=Math.max(0,d.local-Math.max(0,(d.bucket??10)-10))+j.seg.lunar
+   const frame=frameKg(d)
+   d.spares=(d.spares||0)+(d.bucket??frame)+(head?headKg(d)-frame:-frame)
+   d.local=Math.max(0,d.local-Math.max(0,(d.bucket??frame)-frame))+j.seg.lunar
    d.bucket=j.seg.bucket
    event(w,'driverReady')
    return
@@ -252,7 +257,7 @@ export function workStep(w,d,s,dt,end,event){
   d.sections[i]={...a,commissioned:w.t,reference:work==='upgrade'?old.reference:w.temp}
   connectedPower(d)
   d.local+=intact(a)-(old&&!old.broken?intact(old):0)
-  if(old&&work==='repair')d.scrap=(d.scrap||0)+old.kg-(at?0:130)+old.base
+  if(old&&work==='repair')d.scrap=(d.scrap||0)+old.kg-(at?0:headKg(d))+old.base
   // Remove temporary shoring only after the train has withdrawn. A
   // failed proof load leaves wreckage at the station, never usable rail.
   const f=driverStructure(w,d,[d.sections[i]],null,at)?.first

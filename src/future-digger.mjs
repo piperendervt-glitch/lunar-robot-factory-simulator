@@ -1,44 +1,11 @@
 // Fixed assembly stations. The complete machines leaving the building
 // use heavy-view with these same stocks and animated joint transforms.
-import {box as B,cyl as C,rod as R,group,tilt,along,stock} from './mesh.mjs'
+import {box as B,cyl as C,rod as R,group,tilt,along} from './mesh.mjs'
 import {EXCAVATOR} from './heavy.mjs'
-import {both,chassis,upper,wheel,arm,drum,screw,trunnion,lug,eye,pivot,
- reach,drop,steel,alloy,dark,edge,safety} from './heavy-geometry.mjs'
+import {both,steel,alloy,dark,edge} from './heavy-geometry.mjs'
+import {chassis,upper,lampGlow,wheel,arm,drum,sleeve,plunger,trunnion,lug,eye,pivot,reach,drop} from './excavator-shapes.mjs'
 
-// Keep the excavators leaving the assembly benches in the same livery
-// as those in the hall. The moving lift arms are the warning colour.
-// Only this excursion's copies of the shop geometry pass through here.
-export function excavationFinish(g,part){
- const {color,position,finish,surf}=g.attributes
- for(let i=0;i<position.count;i++){
-  const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
-  const id=finish.getX(i)&31
-  const tyre=part==='wheel'||part==='built'&&Math.abs(Math.abs(y)-1.85)<.4&&
-   Math.hypot(Math.abs(x)-1.65,z-1.1)<1.105
-  if(tyre){
-   const r=part==='wheel'?Math.hypot(x,y):Math.hypot(Math.abs(x)-1.65,z-1.1)
-   if(r<.47)continue
-   color.setXYZ(i,.025,.024,.022)
-   surf.setXY(i,.6,.78)
-   finish.setX(i,(finish.getX(i)&~31)|16)
-   continue
-  }
-  if(id!==6)continue
-  const lifting=part==='arm'||part==='built'&&Math.abs(y)>1.68&&Math.abs(x)>2.45
-  if(lifting){
-   color.setXYZ(i,.68,.222,.027)
-   finish.setX(i,(finish.getX(i)&~31)|11)
-  }else color.setXYZ(i,.739,.655,.486)
- }
- // A spoke spans the hub and the tyre. Interpolate its colour and wear,
- // never its discrete stock number (steel to tread crossed white enamel).
- if(part==='wheel')for(let i=0;i<position.count;i+=3){
-  const a=finish.getX(i),b=finish.getX(i+1),c=finish.getX(i+2)
-  if(a===b&&b===c)continue
-  if((a&31)===16||(b&31)===16||(c&31)===16)
-   for(let j=i;j<i+3;j++)finish.setX(j,(finish.getX(j)&~31)|16)
- }
-}
+const safety='b86e08'
 
 function cradle(detail){
  // The underside of each 645 mm sill has a 43 mm flange. Rest the
@@ -92,23 +59,19 @@ export function digger(step,level=1){
  chassis(level)
  if(step<=2)crossmembers(level)
  if(step===1){cradle(level);return}
- // The fine tread adds 1.5 mm per side to the raw stock. Fit the
- // outer faces to the rolling diameter at the clocked rest position.
- const radius=level===2?1.066+.031+.009/2:D/2
- for(const x of both)for(const y of both)
-  tilt([x*axle,y*track,D/2],-y*Math.PI/2,()=>stock(D/(2*radius),1,()=>wheel(level)))
+ for(const x of both)for(const y of both)tilt([x*axle,y*track,D/2],-y*Math.PI/2,()=>wheel(level))
  if(step===2)return
- upper(level)
+ upper(level);lampGlow(level)
  for(const end of step===3?[1]:both)group([0,0,0],end<0?Math.PI:0,()=>{
   trunnion(level)
   group(pivot,0,()=>arm(level))
   for(const side of both){
    const a=[eye[0],eye[1]*side,eye[2]+pivot[2]]
    const b=[lug[0]+pivot[0],lug[1]*side,lug[2]+pivot[2]]
-   along(a,b,()=>screw(level,false))
-   along(b,a,()=>screw(level,true))
+   along(a,b,()=>sleeve(level))
+   along(b,a,()=>plunger(level))
   }
   if(step===4)tilt([pivot[0]+reach,0,pivot[2]-drop],-Math.PI/2,
-   ()=>group([0,0,0],level===2?.224:0,()=>drum(level)))
+   ()=>drum(level))
  })
 }

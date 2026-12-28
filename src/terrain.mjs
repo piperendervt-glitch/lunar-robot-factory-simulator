@@ -1,6 +1,7 @@
 import {SOIL,clamp,reloadFactor} from './physics.mjs'
 import {SITES,elevation} from './lola.mjs'
 import {worksDelta} from './earthworks.mjs'
+import {slabSurface,slabbed} from './slabs.mjs'
 
 export const crater=[[-6,-7,2.3,.63],[5,-6,1.72,.45],[6,3.8,1.95,.7],[1,6,2.3,.5],[-10,4,2.5,.54],[13,-3,3.5,1.2]]
 // The distant deposit is on a measured slope. The near one is a
@@ -104,6 +105,7 @@ export const pressureNodes=w=>nodes(w.terrain?.pressure)
 // The 1.6 m wide slab follows each surveyed leg. The end of a partly
 // laid leg is a hard cutoff, not a disc of finished road ahead of work.
 export function paved(w,x,y){
+ if(w.terrain?.slabs&&slabbed(w,x,y))return true
  if(!w.lines?.length)return false
  for(const l of w.lines){
   if(l.kind!=='road'||!l.built)continue
@@ -203,6 +205,13 @@ function earthworks(t,x,y){
  return x*SCALE<box.left||x*SCALE>box.right||y*SCALE<box.bottom||y*SCALE>box.top?0:numericSample(box.field,x,y)
 }
 export function terrainDelta(x,y,w){
+ const t=w?.terrain
+ if(!t?.slabs?.length)return rawDelta(x,y,w)
+ // A graded job sets the surface itself, whatever lay there before.
+ const [h,f]=slabSurface(t.slabs,x,y),old=f<1?rawDelta(x,y,w):0
+ return f?old+f*(h-ground(x,y)-old):old
+}
+function rawDelta(x,y,w){
  const t=w?.terrain
  const z=earthworks(t,x,y)+(t?.works?worksDelta(t.works,x,y):0)
  if(!t?.impacts)return z

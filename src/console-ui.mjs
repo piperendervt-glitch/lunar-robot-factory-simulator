@@ -1,3 +1,4 @@
+import {machineName} from './heavy-names.mjs'
 import {builderLabel} from './builder-berths.mjs'
 import {catalogStatus,isProduct,productCard} from './catalog-card.mjs'
 import {partIcon,recipePart} from './production-items.mjs'
@@ -401,7 +402,7 @@ export function searchIndex(w,{D,name,ja,stone}){
  for(const [k,n] of Object.entries(w.equipment))if(n&&items[k])add('inspect:equipment:'+k,itemName(k,ja),D('Deck','船上'),itemName(k,!ja))
  add('inspect:equipment:radio',D('Base radio','基地通信'),D('Earth','地球との窓口'))
  for(const t of w.park?.units||[])add('inspect:park:'+t.id,D('Solar park ','太陽光発電所 ')+t.id,D('Power','電力'))
- for(const t of w.heavy||[])add('inspect:heavy:'+t.id,(t.kind==='shop'?D('Heavy workshop','重工場'):D('Large excavator','大型掘削機'))+' #'+t.id,D('Heavy equipment','重機'))
+ for(const t of w.heavy||[])add('inspect:heavy:'+t.id,machineName(t,D),D('Heavy equipment','重機'))
  for(const [i] of w.landers.entries())add('inspect:lander:'+i,D('Lander ','着陸船 ')+(i+1),D('Logistics','物流'))
  for(const c of everyCell(w))add('inspect:cell:'+c.id,(c.k?name(c.k):stone.name(c.shape))+' #'+c.id,yardOf(w,c.id)?D('Separate frame','離れたフレーム'):D('Cell','セル'),c.k)
  for(const s of w.sites)if(s.m)add('inspect:site:'+s.id,D('Dig site','採掘点')+' #'+s.id,(s.ice?D('Ice ','氷 '):'')+Math.floor(s.m)+' kg')

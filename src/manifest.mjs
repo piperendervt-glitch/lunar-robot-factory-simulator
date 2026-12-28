@@ -47,7 +47,7 @@ const names={
 }
 export const itemName=(key,ja)=>names[key][ja?1:0]
 export const tierName=(key,ja)=>({
- small:['Small','小型'],medium:['Medium','中型'],large:['Large','大型'],heavy:['Heavy','特大型']
+ small:['Small','小型'],medium:['Medium','中型'],large:['Large','大型'],heavy:['Heavy','特大型'],giant:['Giant','超大型']
 })[key][ja?1:0]
 export const items=Object.fromEntries(Object.keys(names).map(k=>[k,freight[k]]))
 const standard={reactor:1,battery:1,...START_CARGO,sieve:1,furnace:1,rails:1,starter:1,builder:2,rover:1,parts:1,core:1}

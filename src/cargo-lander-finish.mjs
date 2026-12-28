@@ -5,14 +5,15 @@ import {cargoLighting} from './future-lighting.mjs'
 import {blanket,laminate,apron,panels,meridian} from './cargo-lander-weave.mjs'
 
 export const LABELS=['L27','LIFT','LOX','CH4','CAUTION','KEEP CLEAR','01','02']
-function stencil(){
+function stencil(hydrogen){
  const c=document.createElement('canvas')
  c.width=512;c.height=128*LABELS.length
  const ctx=c.getContext('2d')
  ctx.textAlign='center'
  ctx.fillStyle='#fff'
- LABELS.forEach((text,i)=>{
-  const y=128*i
+ LABELS.forEach((label,i)=>{
+  // The ships of the base refuel with lunar hydrogen instead of methane.
+  const y=128*i,text=hydrogen&&label==='CH4'?'LH2':label
   ctx.font='900 124px Arial'
   const width=Math.min(476,ctx.measureText(text).width)
   ctx.save()
@@ -69,7 +70,7 @@ export function finish(kit,load=''){
   t.anisotropy=4
   return {value:t}
  }
- entry.maps??={fabric:sheet(blanket),ink:{value:stencil()},foil:sheet(laminate),pleats:sheet(apron),
+ entry.maps??={fabric:sheet(blanket),ink:{value:stencil(kit.hydrogen)},foil:sheet(laminate),pleats:sheet(apron),
   courses:sheet(panels),closure:sheet(meridian)}
  m.customProgramCacheKey=()=>kit.landingPad?'L27-apron':'L27'
  m.onBeforeCompile=sh=>{

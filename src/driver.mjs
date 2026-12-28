@@ -1,5 +1,5 @@
 import {driverPrediction,driverShot,driverFlight,driverMiss,driverAim,driverCatch,driverExpansion,driverEnergy,driverMotion} from './driver-physics.mjs'
-import {legFor,charger,haul,loadingSeconds,liftCount,parallelFeeds,cask,netFor} from './driver-load.mjs'
+import {legFor,charger,loadedKg,loadingSeconds,liftCount,parallelFeeds,cask,netFor} from './driver-load.mjs'
 import {crewFree} from './line-build.mjs'
 import {kilnBusy,PLANT} from './power.mjs'
 import {available,efficiency,serviceTravel} from './reliability.mjs'
@@ -10,7 +10,7 @@ import {transfer} from './line-grid.mjs'
 import {dock} from './realism.mjs'
 import {ground} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
-import {driverAxis} from './driver-profile.mjs'
+import {driverAxis,bore} from './driver-profile.mjs'
 import {SUPPLY,E_SINTER} from './physics.mjs'
 import {draw,record,flightRisk} from './incidents.mjs'
 import {launchCost} from './economy.mjs'
@@ -74,7 +74,7 @@ export function driverRate(w,d,q,kw=w.gen){
  kw=Math.max(0,kw||0)
  const n=parallelFeeds(d)||1,run=distance(d,dock)+d.length
  const netKW=n*transfer(Math.min(kw,charger(d))/n,run,5000).net
- const loadKW=transfer(Math.min(kw,.5),run,5000).net
+ const area=bore(d)**2,loadKW=area*transfer(Math.min(kw,.5)/area,run,5000).net
  const charge=netKW?3600*q.energy/netKW:Infinity
  const load=loadKW ? .5*loadingSeconds(d,q.kg)/loadKW : Infinity
  // A captive test keeps its shell, so only shells that fly are fired anew.
@@ -201,7 +201,7 @@ export function driverInterval(w,s,until){
  if(leg){
   const l=s.rates?.loads.find(q=>q.id==='driver'),kw=l?l.kw*l.fraction:0
   const run=distance(d,dock)+(d.job?(d.job.at??d.length)+(d.job.work==='bucket'?0:100):d.length)
-  const parallel=a?.phase==='charge'?parallelFeeds(d)||1:1
+  const parallel=a?.phase==='charge'?parallelFeeds(d)||1:bore(d)**2
   const net=transfer(kw/parallel,run,5000).net*parallel
   const elapsed=(d.job||a).elapsed
   let rate=net/leg.kw
@@ -320,9 +320,7 @@ export function driverStep(w,s,dt,end,event){
    a.elapsed=Math.min(b.leg.seconds,b.elapsed+dt*b.rate)
    if(a.phase==='charge')for(const stage of a.stages||[])stage.charged=stage.energy*(a.elapsed/b.leg.seconds)
    if(a.phase==='load'){
-    const trip=80+haul(d)/.25
-    const count=Math.max(0,1+Math.floor((a.elapsed-trip)/(2*trip-80)))
-    a.onBucket=Math.min(a.kg,100*count)
+    a.onBucket=loadedKg(d,a.kg,a.elapsed)
    }
    if(end&&a.elapsed>=b.leg.seconds-1e-9){
     a.elapsed=0

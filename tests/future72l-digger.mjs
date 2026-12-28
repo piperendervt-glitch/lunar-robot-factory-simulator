@@ -1,40 +1,29 @@
 import assert from 'node:assert/strict'
 import {pack} from '../src/assemblies.mjs'
-import {excavationFinish} from '../src/future-digger.mjs'
-import {wheel} from '../src/heavy-geometry.mjs'
+import {plantFinish} from '../src/future-machine-finish.mjs'
+import * as stock from '../src/excavator-shapes.mjs'
 import {withDetail} from '../src/mesh.mjs'
 
-// At one quarter of the way from steel 3 to tread 16 the old GPU
-// interpolation selected stock 6 (white enamel) on an unpainted spoke.
+// The GPU interpolates a stock number across a triangle. At one quarter of
+// the way from steel 3 to tread 16 it once read stock 6, white enamel.
 const sample=(a,b,t)=>Math.floor(a*(1-t)+b*t+.5)&31
 assert.equal(sample(67,80,.25),6)
-for(const level of [0,1,2]){
- const g=withDetail(()=>pack(()=>wheel(level)))
+for(const part of ['wheel','drum','arm','chassis','upper'])for(const level of [0,1,2]){
+ const make=()=>pack(()=>stock[part](level)),g=level===2?withDetail(make):make()
  assert.equal(g.index,null)
- const {position:p,finish:f}=g.attributes
- for(let i=0;i<p.count;i++)f.setX(i,f.getX(i)|64)
- const ref=g.clone(),a=ref.attributes
- let crossed=0
- for(let i=0;i<p.count;i+=3){
-  let outer=0
-  for(let j=i;j<i+3;j++)if(Math.hypot(p.getX(j),p.getY(j))>=.47){
-   a.color.setXYZ(j,.025,.024,.022)
-   a.surf.setXY(j,.6,.78)
-   outer++
-  }
-  if(outer>0&&outer<3)crossed++
-  if(outer)for(let j=i;j<i+3;j++)a.finish.setX(j,64|16)
+ const {position,finish,color,surf}=g.attributes
+ const before={position:position.array.slice(),color:color.array.slice(),surf:surf.array.slice()},id=[]
+ for(let i=0;i<finish.count;i++)id.push(finish.getX(i)&31)
+ plantFinish(g,part,null,level)
+ // Soil lies on the paint. It never repaints a part or moves an edge.
+ for(const [name,a] of Object.entries(before))assert.deepEqual(g.attributes[name].array,a,part+' '+name)
+ const seen=new Set()
+ for(let i=0;i<finish.count;i+=3){
+  for(let j=i;j<i+3;j++)assert.equal(finish.getX(j),id[i]|96)
+  seen.add(id[i])
  }
- // Eight side triangles on each rectangular spoke or stiffener.
- assert.equal(crossed,[0,8*8,12*2*2*8][level])
- excavationFinish(g,'wheel')
- for(const [name,attr] of Object.entries(a))
-  assert.deepEqual(g.attributes[name].array,attr.array,name)
- for(let i=0;i<p.count;i+=3){
-  assert.equal(f.getX(i),f.getX(i+1))
-  assert.equal(f.getX(i),f.getX(i+2))
- }
- ref.dispose()
+ // Enamel on the plates, bare metal where it runs on soil.
+ if(level)assert.ok(seen.has(1)&&(part==='drum'||seen.has(17)),part)
  g.dispose()
 }
-console.log('PASS excavator spoke material IDs and continuous surface attributes')
+console.log('PASS excavator stock numbers, paint and shape under the soil')

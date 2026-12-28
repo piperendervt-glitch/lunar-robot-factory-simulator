@@ -210,6 +210,96 @@ const cargoDraw={
   B(0,0,0,.37,.08,.03,iron)
   for(let j=-2;j<=2;j++)B(j*.075,-.062,.022,.048,.12,.026,alu,.005)
  },
+ heavyWinch:()=>{
+  group([0,0,.02],0,()=>{
+   for(const s of both)B(s*.19,0,.11,.025,.24,.24,steel,.006)
+   motor(false)
+   for(let j=0;j<8;j++)ring(-.12+j*.034,0,.12,.092,.05,.028,j%2?steel:iron)
+  })
+ },
+ slewRing:()=>{
+  ring(0,0,.03,.23,.17,.05,iron);ring(0,0,.085,.21,.15,.045,steel)
+  for(let j=0;j<16;j++){const a=j*Math.PI/8;C(.19*Math.cos(a),.19*Math.sin(a),.115,.011,.02,dark)}
+ },
+ legDrive:()=>{motor(false);ring(0,0,.15,.13,.09,.03,steel)},
+ legActuator:()=>{
+  C(0,0,.13,.042,.26,iron);C(0,0,.36,.021,.22,alu)
+  ring(0,0,.46,.036,.018,.03,steel);ring(0,0,.01,.05,.03,.03,steel)
+ },
+ magnetron:()=>{
+  B(0,0,.13,.34,.26,.24,steel,.012);B(0,-.15,.13,.24,.05,.15,alu,.005)
+  for(let j=0;j<6;j++)B(-.1+j*.04,0,.27,.012,.2,.05,alu)
+  C(.12,.05,.3,.03,.08,ceramic)
+ },
+ cableReel:()=>{
+  for(const s of both)ring(0,0,.05+s*.045+.04,.23,.05,.014,steel)
+  for(let j=0;j<4;j++)ring(0,0,.055+j*.017,.18,.07,.016,dark)
+ },
+ cryoStack:()=>{
+  // Plates of the electrolyser between two bolted end frames.
+  for(let j=0;j<13;j++)B((j-6)*.026,0,.15,.02,.22,.22,j%2?steel:ceramic)
+  for(const s of both)B(s*.185,0,.15,.03,.28,.28,iron,.012)
+  for(const a of both)for(const b of both)R([-.22,a*.118,.15+b*.118],[.22,a*.118,.15+b*.118],.01,alu)
+ },
+ cryoCold:()=>{
+  C(0,0,.17,.12,.3,steel,20);ring(0,0,.06,.135,.12,.02,iron);ring(0,0,.29,.135,.12,.02,iron)
+  C(.03,0,.35,.026,.08,alu);C(-.05,.03,.35,.018,.1,copper)
+  group([.19,0,0],0,()=>motor(false))
+ },
+ cryoTank:()=>{
+  ring(0,0,.02,.17,.155,.3,ceramic);ring(0,0,.05,.178,.17,.02,steel);ring(0,0,.27,.178,.17,.02,steel)
+  group([.25,0,0],0,valve)
+ },
+ cryoLine:()=>{
+  for(const s of both)for(const z of [.04,.12]){R([-.24,s*.045,z],[.24,s*.045,z],.034,ceramic);R([-.26,s*.045,z],[.26,s*.045,z],.014,steel)}
+  for(const x of [-.14,.14])B(x,0,.08,.02,.2,.19,dark,.006)
+ },
+ padLamp:()=>{
+  B(0,0,.01,.18,.16,.02,steel,.01);B(0,0,.13,.035,.05,.24,alu)
+  B(0,0,.29,.1,.2,.11,dark,.014);B(.052,0,.29,.006,.17,.08,'f2f2ea',.004)
+  B(.01,0,.352,.15,.22,.014,iron)
+ },
+ homeAir:()=>{
+  // Rack with two sorbent beds, a water still and its fan.
+  B(0,0,.015,.44,.3,.03,iron);for(const s of both)B(s*.205,0,.21,.025,.28,.38,alu,.004)
+  B(0,0,.4,.44,.3,.02,iron)
+  for(const s of both)C(s*.09,.02,.13,.065,.18,ceramic,18);C(0,.02,.31,.075,.12,steel,18)
+  R([-.09,.02,.22],[0,.02,.27],.012,copper);R([.09,.02,.22],[0,.02,.27],.012,copper)
+  ring(.13,-.1,.31,.05,.03,.04,dark)
+ },
+ homeFit:()=>{
+  // Flat-packed bunk, table leaf and drawers.
+  B(0,0,.03,.5,.28,.05,'dcdcd8',.012);B(0,0,.085,.5,.28,.04,alu,.006)
+  for(let j=0;j<3;j++){B(-.12,0,.16+j*.085,.22,.27,.075,'dcdddb',.006);B(-.12,-.138,.16+j*.085,.08,.008,.012,dark)}
+  B(.14,0,.24,.18,.26,.25,'dcdcd8',.02);for(const z of [.18,.3])B(.14,0,z,.186,.266,.016,dark)
+ },
+ homePort:()=>{
+  // Oval hatch in its frame, with the bayonet ring of the suit.
+  B(0,.03,.25,.4,.05,.5,iron,.02);ring(0,0,.05,.12,.09,.03,steel)
+  B(0,-.005,.28,.27,.03,.38,'dcdddb',.09)
+  for(const s of both)for(const z of [.16,.4])B(s*.155,-.012,z,.05,.03,.04,steel,.006)
+  R([-.06,-.04,.27],[.06,-.04,.27],.01,dark)
+ },
+ homeCool:()=>{
+  for(let j=0;j<4;j++)B(0,(j-1.5)*.045,.22,.46,.012,.36,'dcdddb',.004)
+  for(const s of both)R([s*.2,-.1,.06],[s*.2,.1,.06],.016,steel)
+  B(0,0,.02,.5,.24,.04,iron,.006);group([.14,-.16,0],0,valve)
+ },
+ cabGlass:()=>{
+  // Tapered pane of the cab in its frame, packed upright.
+  group([0,0,0],0,()=>{
+   B(0,.03,.02,.5,.16,.04,iron,.006)
+   for(const s of both)B(s*.215,0,.26,.035,.05,.46,steel,.008)
+   for(const z of [.055,.475])B(0,0,z,.46,.05,.035,steel,.008)
+   B(0,.012,.265,.4,.012,.39,'1d3b46',.004);B(0,-.012,.265,.4,.008,.39,'2b5561',.004)
+   for(let i=0;i<5;i++)for(const z of [.055,.475])C((i-2)*.09,-.027,z,.006,.006,dark,8)
+  })
+ },
+ portRadar:()=>{
+  C(0,0,.06,.07,.12,alu,18);C(0,0,.13,.09,.03,dark,18)
+  B(0,0,.22,.5,.02,.13,'dcdddb');for(const z of [.155,.285])B(0,-.012,z,.52,.03,.014,iron)
+  R([0,-.14,.2],[0,0,.15],.01,steel);B(0,-.15,.21,.08,.03,.03,dark)
+ },
  earthArray:()=>hangingPanel(true),
  earthFeet:()=>{
   B(0,0,.01,.42,.42,.02,steel)

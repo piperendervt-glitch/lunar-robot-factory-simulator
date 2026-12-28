@@ -1,3 +1,4 @@
+import {roomTitle as homeRoom} from './base-ui.mjs'
 import {instruments} from './safety.mjs'
 import {habitatDose,habitatQuote,readiness} from './habitat.mjs'
 import {HAB_DAY,MIN_COVER,TEST_SECONDS,gasLoss,humidity,leakRate,membrane,pressureCase,shells} from './habitat-physics.mjs'
@@ -55,7 +56,7 @@ export function habitatPreview(w,plan,ja=true){
 function checklist(w,D){
  const r=readiness(w),h=w.habitats?.find(a=>a.id===r.entry)||w.habitats?.[0]
  const labels={
-  town:D('3 rooms & passage','3室と通路の連結'),pressure:D('Leak tests & pressure','気密試験と内圧'),
+  trial:D('30 days unattended','無人で30日'),town:D('3 rooms & passage','3室と通路の連結'),pressure:D('Leak tests & pressure','気密試験と内圧'),
   climate:D('Heat, RH & scrubber','温度・湿度・脱炭酸'),shield:D('Cover ≥ 12.5 cm','遮蔽砂 12.5 cm 以上'),
   proof:D('Iron proof tests','金属殻の加圧試験'),cooling:D('Radiator loop powered','地表への放熱経路に給電'),
   rock:D('Weakest forecast ground','地山・支保の予測下限で支持'),
@@ -117,12 +118,12 @@ function section(w,h,D){
 export function habitatHTML(w,id,ja=true){
  const D=tr(ja),h=w.habitats?.find(a=>a.id===id)
  if(!h)return checklist(w,D)
- const c=pressureCase(h.kind,h.mode),s=membrane(h.pressure,c.radius,h.mm??c.mm)
+ const c=pressureCase(h.room||h.kind,h.mode),s=membrane(h.pressure,c.radius,h.mm??c.mm)
  const leak=gasLoss(h.o+h.n,HAB_DAY,roomLeak(h))
  const phase=h.broken?D('Lost foundation','基礎崩壊'):h.hole?D('Puncture','貫通'):!h.on?D('Stopped','停止中'):!h.kw?D('No power','給電待ち'):
   h.inflate<1?D('Inflating','展開中'):h.tested?D('Test passed','気密試験 合格'):
   h.checking?D('Testing ','気密試験 ')+fmt(h.test,0)+' / '+TEST_SECONDS+' s':D('Conditioning','試験準備中')
- let html='<hr>'+title(D('Room ','部屋 ')+h.id+' · '+(h.shell?roomTitle(h,D):label(ja,h.kind)))+
+ let html='<hr>'+title(D('Room ','部屋 ')+h.id+' · '+(h.home?homeRoom(h,D):h.shell?roomTitle(h,D):label(ja,h.kind)))+
   row(phase,D('Deployed ','展開 ')+fmt(h.inflate*100,0)+'% · '+D('Power ','消費 ')+fmt(h.kw,2)+' kW')+
   row(D('Pressure / dry target','内圧 / 乾燥目標'),fmt(h.pressure,2)+' / '+fmt(c.kpa,2)+' kPa')+
   group(button(h,h.on?'stop':'start',null,h.on?D('Stop','停止'):D('Start & test','展開・気密試験を開始'),h.on?'':'hot')+

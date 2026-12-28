@@ -4,7 +4,7 @@ import {G0,MOON,SOIL,clamp} from './physics.mjs'
 import {ground} from './terrain.mjs'
 import {SITES,surveyed as mapped,surveyLimit} from './lola.mjs'
 import {railJoint} from './line-physics.mjs'
-import {driverAxis,driverDrop,arcPoint,nextArc} from './driver-profile.mjs'
+import {driverAxis,driverDrop,arcPoint,nextArc,bore,frameKg} from './driver-profile.mjs'
 
 const rad=Math.PI/180,R=MOON.radius,mu=MOON.mu,ref=R+SITES[0].height
 export {driverDrop}
@@ -17,7 +17,7 @@ export const driverSpeed={test:120,orbit:1680,l1:2345,escape:2380,asteroid:2600}
 const anchor=(w,l)=>l.z0??ground(l.x,l.y,w)
 function point(w,l,s,z0,dx,dy,p){
  const {d,h,beta,k}=p,x=l.x+d*dx,y=l.y+d*dy
- return {s,x,y,d,beta,k,z:z0+1+h,ground:ground(x,y,w)}
+ return {s,x,y,d,beta,k,z:z0+bore(l)+h,ground:ground(x,y,w)}
 }
 export function driverPoint(w,l,s){
  const a=l.az*rad
@@ -31,11 +31,11 @@ const amounts=()=>({cut:0,fill:0,pier:0,high:0,deep:0,column:0})
 // The existing 2 m bench retains the first metre. Higher embankments
 // need a shoulder on both sides at the soil friction angle.
 const slope=Math.tan(SOIL.phi)
-export const driverShoulder=(h,fillHeight=1)=>h>1+fillHeight?0:Math.max(0,h-2)/slope
-export function driverSection(h,ds,fillHeight=1){
- const deep=Math.max(0,1-h),high=Math.max(0,h-1)
- const fill=high<=fillHeight?ds*(2*high+Math.max(0,high-1)**2/slope):0
- return {cut:2*ds*deep,fill,pier:high>fillHeight?ds*high/10:0,high,deep}
+export const driverShoulder=(h,fillHeight=1,size=1)=>h>size+fillHeight?0:Math.max(0,h-2*size)/slope
+export function driverSection(h,ds,fillHeight=1,size=1){
+ const deep=Math.max(0,size-h),high=Math.max(0,h-size)
+ const fill=high<=fillHeight?ds*(2*size*high+Math.max(0,high-size)**2/slope):0
+ return {cut:2*size*ds*deep,fill,pier:high>fillHeight?ds*high/10:0,high,deep}
 }
 function add(a,b){
  a.cut+=b.cut;a.fill+=b.fill;a.pier+=b.pier
@@ -44,7 +44,7 @@ function add(a,b){
 }
 function survey(w,l,length,detailed){
  const q={...amounts(),length:0,points:[],segments:[],err:'range',ok:false}
- const fillHeight=l?.fillHeight??1,level=l?.levelAt??0,rc=l?.rc??9000
+ const fillHeight=l?.fillHeight??1,level=l?.levelAt??0,rc=l?.rc??9000,size=bore(l)
  if(!l||![l.x,l.y,l.az,l.pitch,length,fillHeight,level,rc].every(Number.isFinite)||Math.abs(l.pitch)>=90||
     length<=0||fillHeight<0||level<0||level%100||!mapped(l.x,l.y))return q
  if(l.follow&&(rc<1000||level&&Math.abs(l.pitch*rad)>level/rc))return {...q,err:'model'}
@@ -62,12 +62,12 @@ function survey(w,l,length,detailed){
    endPoint=seg.arc?arcPoint(seg.arc,stop-start):driverAxis(l,stop)
    const p=point(w,l,stop,z0,dx,dy,endPoint),h=p.z-p.ground,h0=prev.z-prev.ground
    if(!mapped(p.x,p.y)){q.err='survey';break}
-   if(Math.max(h,h0)>801||Math.min(h,h0)< -11){q.err='grade';break}
+   if(Math.max(h,h0)>800+size||Math.min(h,h0)<size-12){q.err='grade';break}
    if(detailed){
-    add(seg,driverSection((h+h0)/2,stop-s,seg.fillHeight))
-    seg.high=Math.max(seg.high,h-1,h0-1)
-    seg.deep=Math.max(seg.deep,1-h,1-h0)
-    p.shoulder=driverShoulder(h,seg.fillHeight)
+    add(seg,driverSection((h+h0)/2,stop-s,seg.fillHeight,size))
+    seg.high=Math.max(seg.high,h-size,h0-size)
+    seg.deep=Math.max(seg.deep,size-h,size-h0)
+    p.shoulder=driverShoulder(h,seg.fillHeight,size)
     q.points.push(p)
    }
    prev=p;s=stop
@@ -100,7 +100,7 @@ function returnDrive(distance){
 }
 // Integral kg of cradle, including a 10 kg running frame. The second
 // constraint is imposed by the clamps, the third by the thrust attachment.
-export const bucketMass=(kg,g)=>Math.ceil(Math.max(10,kg/15,kg*g/1200))
+export const bucketMass=(kg,g,frame=10)=>Math.ceil(Math.max(frame,kg/15,kg*g/1200))
 export function driverShot({target='test',kg=10,g=30,storage='capacitor',switching='silicon',
  seconds=3600,banks=1,built=0,speed=driverSpeed[target],pitch=0,line}={}){
  if(![speed,kg,g,seconds,built,banks,pitch].every(Number.isFinite)||kg<=0||g<=0||
@@ -119,7 +119,7 @@ export function driverShot({target='test',kg=10,g=30,storage='capacitor',switchi
   const v2=speed**2*Math.min(1,(i+1)*100/length,(total-100*i)/brake)
   payloadG=Math.max(payloadG,Math.hypot(g,v2*seg.arc.k/G0))
  }
- const requiredBucket=bucketMass(kg,payloadG),bucket=line?line.bucket??10:requiredBucket
+ const requiredBucket=bucketMass(kg,payloadG,frameKg(line)),bucket=line?line.bucket??frameKg(line):requiredBucket
  const returnKg=bucket+(trial?kg:0)
  const release=2*length/speed,stop=release+2*brake/speed,back=returnDrive(total),cycle=stop+back.duration
  const eta=(storage==='capacitor'?.9:.8)*(switching==='silicon'?.8:.55)
@@ -274,13 +274,13 @@ export function driverFlight(w,line,shot,dv=0,dAz=0,dPitch=0,survey=true){
  }
  // The guideway roof is open. A sagging projectile can hit the line
  // before it clears the last stage. A cut is clear only where built.
- const end=driverAxis(line,shot.built).d
+ const end=driverAxis(line,shot.built).d,size=bore(line)
  const margin=(d,p)=>{
   if(p.range<=end){
    const r=driverPoint(w,line,station(line,p.range,shot.built)),side=Math.abs(d*Math.sin(dAz*rad))
-   if(side<=1)return p.z-r.z+.45
+   if(side<=size)return p.z-r.z+.45*size
    const fill=line.sections?.[Math.floor(r.s/100)]?.fillHeight??line.fillHeight
-   if(side<=1+driverShoulder(r.z-r.ground,fill))return p.z-Math.max(ground(p.x,p.y,w),r.z-2-slope*(side-1))
+   if(side<=size+driverShoulder(r.z-r.ground,fill,size))return p.z-Math.max(ground(p.x,p.y,w),r.z-2*size-slope*(side-size))
   }
   return p.z-ground(p.x,p.y,w)
  }
@@ -390,9 +390,9 @@ export function driverFootprint(w,x,y,r,reserve=false){
  if(along< -r||along>driverAxis(d,end).d+r)return false
  const cross=Math.abs(dx*Math.cos(a)-dy*Math.sin(a))
  const p=driverPoint(w,d,station(d,along,end))
- const i=Math.floor(p.s/100),seg=d.sections?.[i]
+ const i=Math.floor(p.s/100),seg=d.sections?.[i],size=bore(d)
  const fill=(j?.at===i*100?j.seg.fillHeight:null)??seg?.fillHeight??d.fillHeight??1
- if(cross>1+r+driverShoulder(p.z-p.ground,fill))return false
+ if(cross>size+r+driverShoulder(p.z-p.ground,fill,size))return false
  // After collapse, fallen beams close the openings between pier seats.
- return !!seg?.broken||p.z-p.ground<2.5||p.z-p.ground<=1+fill||Math.abs(p.s-Math.round(p.s/10)*10)<r+.5
+ return !!seg?.broken||p.z-p.ground<1.5+size||p.z-p.ground<=size+fill||Math.abs(p.s-Math.round(p.s/10)*10)<r+.5*size
 }

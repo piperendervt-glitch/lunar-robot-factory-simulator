@@ -10,7 +10,7 @@ import {vehicle} from './rover.mjs'
 // 4 m of both ends of the lift and a collector at the intake. The same
 // packed lots, assembly steps and fractional crates as ordinary freight.
 const reaches=(a,b)=>dist(a,b)<=4
-const ramp=l=>({x:l.x,y:l.y+3.45*SUPPLY[l.tier].scale})
+const ramp=l=>({x:l.x,y:l.y+(l.tier==='giant'?14.2:3.45*SUPPLY[l.tier].scale)})
 const working=c=>c?.kind==='crane'&&!c.broken&&c.wear<1
 export function linkCranes(w,pad){
  const options=[]

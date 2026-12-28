@@ -106,6 +106,12 @@ export function lathe(profile,tint,n=24,start=0,sweep=TAU){
   a=b
  }
 }
+// Any right-handed frame, for plates that are cut flat and mounted upright.
+export function place(p,x,y,z,fn){push(p,x,y,z,fn)}
+// Flat polygons in local coordinates, wound towards the outside.
+export function facets(list,tint){for(const q of list)face(q.map(p=>point(...p)),tint)}
+// A round section carried along a path. All rings have the same count.
+export function swept(rings,tint){solid(rings.map(r=>r.map(p=>point(...p))),tint,true)}
 // Emit unlit world-space triangles for the perspective renderer, including back faces.
 export function geometry(fn,smoothBands,turnRanges,borrow=false){
  bands=smoothBands

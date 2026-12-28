@@ -670,18 +670,30 @@ function supplyVehicle(booster){
  return {booster,tli,trim,landed,dry,prop:tli-landed,cargo:landed-dry,
   volume:1.5*ratio,scale:Math.cbrt(ratio),flight:Math.ceil(touchdown*30)/30}
 }
-export const SUPPLY={small:supplyVehicle(70000),medium:supplyVehicle(150000),large:supplyVehicle(320000)}
+// Radius of the circle that the feet and the hull need.
+const pod=booster=>{
+ const f=supplyVehicle(booster)
+ return {...f,foot:1.6*f.scale}
+}
+export const SUPPLY={small:pod(70000),medium:pod(150000),large:pod(320000),
+ // A 4,000 t launcher sets a 38 t lander on the ground. It is a design of
+ // its own, not an enlarged pod: footpads 7.8 m out and a hoist on deck.
+ giant:{...supplyVehicle(4e6),foot:8}}
+// The classes that are the same pod at another scale.
+const pods=Object.fromEntries(['small','medium','large'].map(k=>[k,SUPPLY[k]]))
 
 // The first lander keeps its own tanks, engines and shell envelope.
 // Scale the launch stages as for supply flights. The original launcher
 // remains available for payloads above the large-class limit.
 const heavy={booster:first.dry+first.prop,tli:ROCKET.payload}
-export const FIRST_ROCKETS=Object.fromEntries(Object.entries({...SUPPLY,heavy}).map(([tier,{booster,tli}])=>{
+const rockets=Object.fromEntries(Object.entries({...pods,heavy,giant:SUPPLY.giant}).map(([tier,{booster,tli}])=>{
  const k=booster/heavy.booster
  const stage=s=>({dry:k*s.dry,prop:k*s.prop,thrust:k*s.thrust,isp:s.isp})
  return [tier,{booster,tli,first:stage(first),upper:stage(upper),area:k*ROCKET.area,
   fairing:k*ROCKET.fairing,scale:Math.cbrt(k)}]
 }))
+// The giant class flies supplies only; it is no choice for the first flight.
+export const FIRST_ROCKETS=Object.fromEntries([...Object.keys(pods),'heavy'].map(k=>[k,rockets[k]]))
 
 // Late targeting burn, 50 minutes before the lander's nominal insertion.
 // Keep the incoming radial velocity. Rotate the transverse velocity into
@@ -712,7 +724,7 @@ export function impactOrbit(tier,x,y){
  }
  // The reserve is measured before lander separation. Assume venting
  // proportional to tank area, 0.35% of the reference load per day.
- const {upper:stage,tli,scale}=FIRST_ROCKETS[tier],ve=G0*stage.isp
+ const {upper:stage,tli,scale}=rockets[tier],ve=G0*stage.isp
  const reserve=(stage.dry+tli)*Math.expm1(supplyDV.reserve/ve)
  const loss=.0035*upper.prop*scale**2*(t-tliEnd.t)/86400
  const available=Math.max(0,reserve-loss),wet=stage.dry+available

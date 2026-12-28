@@ -4,8 +4,11 @@ import {heavyCargo} from './town-cargo.mjs'
 import {chassisInterval,failHeavy,machine as heavySpec} from './heavy.mjs'
 import {heavyContact} from './heavy-space.mjs'
 import {heavyStep,heavyCommand} from './heavy-work.mjs'
+import {shelterInterval,shelterStep} from './shelter.mjs'
 import {shopInterval,shopStep} from './heavy-shop.mjs'
+import {freightDeck,receivingReach} from './pallets.mjs'
 import {dispatchHeavy,heavyBuildCommand} from './heavy-build.mjs'
+import {portWorksInterval,portWorksStep,returning,tendFuel} from './depot.mjs'
 import {vehicle,vehicleMass,roverSpec,roverModel,capacity} from './rover.mjs'
 import {estimatePath,roverSolar} from './rover-field.mjs'
 import {runField,orderField,clearOrders} from './field-orders.mjs'
@@ -54,7 +57,7 @@ import {habitatCommand,habitatInterval,habitatStep} from './habitat.mjs'
 import {winterState,winterInterval,winterStep,winterMass,winterCommand} from './winter-plant.mjs'
 import {startTower,towerArm,payTowerCable} from './ridge.mjs'
 import {startPark,dispatchPark,parkArm,parkCable,parkInterval,parkWorkStep} from './park-work.mjs'
-import {startLine,lineArm,lineFurnace,sinterLine,changeCrew} from './line-build.mjs'
+import {collectorFree,startLine,lineArm,lineFurnace,sinterLine,changeCrew} from './line-build.mjs'
 import {repairLine,stripLine} from './line-repair.mjs'
 import {lineInterval,lineStep} from './logistics.mjs'
 import {railClearance,position as railPosition} from './line-physics.mjs'
@@ -63,7 +66,7 @@ import {gridInterval,gridStep,gridCommand} from './line-grid.mjs'
 import {trialOrigin,trialTick,steerInput,recordInput,beginTrial} from './winter-trial.mjs'
 import {cycles,caseTemperature,pvAmbient,chargedTau,efficiency} from './reliability.mjs'
 import {roadFactor,ICE_BASIN,NEAR_ICE,iceGrade,paved,watchPressure} from './terrain.mjs'
-import {startPlume,advancePlumes} from './deposition.mjs'
+import {startPlume,advancePlumes,LIFTOFF} from './deposition.mjs'
 import * as P from './physics.mjs'
 import {shapes,memberMass,ceramicMass,TIE,JOINT,clearance,fitting} from './masonry.mjs'
 import {memberLoads,strengthFactor,skinTemperature} from './structure.mjs'
@@ -86,7 +89,7 @@ import {machineInterval,machineTick,roverActive,movingTool} from './machine-duty
 import {industryState,industryInterval,industryStep,tankInterval,storeGas} from './industry.mjs'
 import {landingDust,wheelDust,bladeDust,intakeDust,supplyDust,exposed,impactDust} from './deposition.mjs'
 import {EXPOSURE,observe,visibility} from './prospecting.mjs'
-import {flights,freight,fittings,shippingQuote,freightBatch,landingSite,pickup,footprint,tooClose,oldLot} from './supply.mjs'
+import {flights,freight,fittings,shippingQuote,freightBatch,landingSite,pickup,cargoSpot,footprint,tooClose,oldLot} from './supply.mjs'
 import {presets,firstQuote,canTrain} from './manifest.mjs'
 import {newAccounts,account,spareMass} from './contracts.mjs'
 export {flights,freight,shippingQuote,freightBatch}
@@ -890,8 +893,9 @@ export const selectSite=(w,tier)=>landingSite(w,tier,p=>plan(w,dock,p))
 export function order(w,tier,items,point=null,input){
  const q=shippingQuote(w,tier,items,point,input)
  if(q.err)return q.err
- const reused=q.discount&&reuseShip(w)
- const site=reused?{x:reused.x,y:reused.y,tier,departure:w.t,hydro:!!w.port.own?.hydro,exportCargo:w.port.own?.exportCargo||null}:selectSite(w,tier)
+ const back=tier==='giant'&&q.discount?returning(w):null
+ const reused=back||q.discount&&reuseShip(w)
+ const site=back?{x:back.x,y:back.y,tier,departure:w.t}:reused?{x:reused.x,y:reused.y,tier,departure:w.t,hydro:!!w.port.own?.hydro,exportCargo:w.port.own?.exportCargo||null}:selectSite(w,tier)
  if(!site)return 'site'
  if(reused){
   // This very vehicle departs empty and returns to its own reserved site.
@@ -900,7 +904,9 @@ export function order(w,tier,items,point=null,input){
   w.landers.splice(index,1)
   for(const r of w.rovers)for(const task of [r.ramp,r.loading,r.goal,r.stalled])
    if(task?.index>index)task.index--
-  w.port.own=null;w.port.reuse=false;w.port.saved+=q.discount
+  if(back)startPlume(w,{...back,thrust:LIFTOFF})
+  else{w.port.own=null;w.port.reuse=false}
+  w.port.saved+=q.discount
  }
  w.span=null;w.credits=q.remaining;w.accounts.freight+=q.total
  w.order={...site,...(items.rover?flightRovers(input):{}),items:{...items},left:flights[tier].flight}
@@ -1179,7 +1185,8 @@ function dispatchFreight(w){
    const spec=l.roverSpecs?.shift()??l.roverSpec
    l.items.rover--
    w.accounts.imported+=roverModel(spec).mass
-   w.rovers.push({...rover(w,l.x,l.y,0,spec),a:Math.PI/2,ramp:{index}})
+   const from=cargoSpot(l)
+   w.rovers.push({...rover(w,from.x,from.y,0,spec),a:Math.PI/2,ramp:{index}})
    if(w.fieldControl&&w.freightRoute.mode==='once')w.freightRoute.mode='hold'
    w.span=null
    continue
@@ -1343,6 +1350,42 @@ function returnFreight(w,r){
  go(w,r,{...dock,id:-1})
  if(!r.path)stalled(w,r)
 }
+// The arm of the base also reaches a deck or a net that has been set down
+// beside the dock. It takes one crate at a time and seats complete kits.
+function receiveDecks(w,dt){
+ for(const p of [...w.pallets]){
+  if(!freightDeck(w,p)||near(p,dock)>receivingReach||w.tip||w.grid<=0)continue
+  p.arm=(p.arm||0)+dt*Math.min(1,w.grid)
+  const each=(PLANT.place+PLANT.grip)*armTime(w)
+  while(p.arm>=each){
+   const {items,mass}=freightBatch(p.items,300)
+   if(!mass)break
+   p.arm-=each
+   for(const [k,n] of Object.entries(items))p.items[k]-=n
+   const crate={x:dock.x,y:dock.y,freight:items,load:mass,spec:w.rovers[0]?.spec}
+   emptyBin(w,crate,0)
+   for(const k of crate.installing||[])seatKit(w,k)
+  }
+  if(!freightDeck(w,p)){
+   delete p.arm;w.span=null
+   if(p.kind==='net')w.pallets.splice(w.pallets.indexOf(p),1)
+  }
+ }
+}
+function seatKit(w,k){
+ if(k==='builder'&&w.equipment.builder>=2){
+  const c=sidings(w).at(-1)
+  if(!c)return false
+  c.berth=w.equipment.builder
+ }
+ w.unpacked[k]--
+ w.equipment[k]++
+ receiveChip(w,k)
+ if(k==='parts')w.spares+=freight.parts.mass
+ if(k==='starter')w.cells.push(starter())
+ w.rev++;event(w,'installed')
+ return true
+}
 // The delivery vehicle's arm seats pre-built hardware in a deck socket.
 // It cannot operate while parked without power or away from the dock.
 function fitHardware(w,r,powerShare){
@@ -1350,18 +1393,8 @@ function fitHardware(w,r,powerShare){
  if(near(r,dock)>1.12)return
  r.fitTime+=powerShare*DT/armTime(w)
  if(r.fitTime<PLANT.place-1e-12)return
- if(r.installing[0]==='builder'&&w.equipment.builder>=2){
-  const c=sidings(w).at(-1)
-  if(!c)return
-  c.berth=w.equipment.builder
- }
- const k=r.installing.shift()
- w.unpacked[k]--
- w.equipment[k]++
- receiveChip(w,k)
- if(k==='parts')w.spares+=freight.parts.mass
- if(k==='starter')w.cells.push(starter())
- w.rev++;event(w,'installed')
+ if(!seatKit(w,r.installing[0]))return
+ r.installing.shift()
  if(r.installing.length)r.fitTime=0
  else{
   delete r.installing;delete r.fitTime;r.watts=60
@@ -1618,6 +1651,8 @@ function drive(w,r,i,keys,powerShare,bus){
   if(!r.goal&&!scheduled(w,'builder'+w.lineWork.who)){r.watts=60;return}
   if(!r.goal)return (w.lineWork.park?parkArm:w.lineWork.town?townArm:lineArm)(w,r,DT*powerShare,sendService,armEvent)
   if(w.lineWork.park)parkCable(w,r)
+ }else if(service==='filler'){
+  if(!r.goal){r.watts=60;return}
  }else if(service==='tower'){
   if(!r.goal)return towerArm(w,r,DT*powerShare,sendService,armEvent)
   if(payTowerCable(w,r)===false){r.v=r.w=r.pull=0;r.watts=60;return stalled(w,r)}
@@ -2603,6 +2638,8 @@ function interval(w,start,fast,forecast=false){
   if(w.heavy?.length){
    shopInterval(w,s,until)
    if(!forecast)chassisInterval(w,s,until)
+   if(!forecast)portWorksInterval(w,s,until)
+   if(!forecast)shelterInterval(w,s,until)
   }
   if(r.factories)factoryInterval(w,s,until)
   if(w.metal.regulator||w.metal.interlock||w.metal.thermostat)switchInterval(w,s,until)
@@ -2709,10 +2746,13 @@ function integrate(w,s,tick,keys){
  // ending one tick earlier must not activate the carriage.
  plant(w,s,dt,tick===s.end)
  serviceTick(w,s,dt,tick===s.end,event,pose)
+ if(s.depots||s.lamps)portWorksStep(w,s,dt,tick===s.end,event)
+ if(s.printers)shelterStep(w,s,dt,tick===s.end)
  habitatStep(w,s,dt,tick===s.end)
  reactorTick(w,s,dt)
  machineTick(w,s,dt,tick===s.end)
  if(s.chassis)heavyStep(w,s,dt,tick===s.end)
+ if(tick===s.end&&w.pallets?.length)receiveDecks(w,dt)
  for(const [i,r] of w.rovers.entries()){
   if(s.mobile&&workStep(w,r,i,s.mobile[i],dt,tick===s.end,keys))continue
   if(r.serviced)continue
@@ -2831,6 +2871,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
   if(!w.tip&&w.maintenance)dispatchMaintenance(w)
   if(!w.span&&!w.lineWork&&(w.park?.job||w.park?.queue?.length))dispatchPark(w,sendService)
   if(!w.span&&!w.lineWork&&w.heavy?.length)dispatchHeavy(w,sendService)
+  if(!w.tip&&!w.span&&w.heavy?.length)tendFuel(w,sendService,collectorFree,lead)
   if(w.fieldControl&&!w.tip)for(const [i,r] of w.rovers.entries())if(r.fieldTask||r.queue){
    const steering=(keys[2]||0)===i&&(keys[0]||keys[1])&&!r.service&&!r.serviced&&!r.retreat&&!r.remote&&!r.unloading&&!r.aligning&&!r.freight&&!r.quarry
    if(steering&&r.operation!=='cut')clearOrders(w,r)
@@ -3026,7 +3067,7 @@ export function executeCommand(w,{cmd,args,rover,field}){
   case 'tower':return startTower(w,a,sendService)
   case 'park':return startPark(w,a,plan,sendService)
   case 'heavy':{
-   if(['build','smelt','roll','feed','refit','pause'].includes(a?.work))return heavyBuildCommand(w,a,sendService)
+   if(['build','head','smelt','roll','feed','refit','pause'].includes(a?.work))return heavyBuildCommand(w,a,sendService)
    const err=heavyCommand(w,a)
    if(!err)w.span=null
    return err

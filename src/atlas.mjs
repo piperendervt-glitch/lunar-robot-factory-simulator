@@ -11,8 +11,9 @@ import {location} from './apron.mjs'
 import {podOnGround} from './town-space.mjs'
 import {standing} from './yards.mjs'
 import {sweepOnMap} from './heavy-clearance.mjs'
-import {heavySize} from './heavy-seat.mjs'
-import {sweepRadius} from './heavy.mjs'
+import {heavyAreas} from './heavy-seat.mjs'
+import {sweepOf,fixed} from './heavy-spec.mjs'
+import {machineName} from './heavy-names.mjs'
 
 const pi=Math.PI,ink='#071520',cyan='#7ff9e6',yellow='#ffd282',white='#eef6fc'
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -107,9 +108,9 @@ export function atlasSymbols(w,objects,D){
  for(const t of w.park?.units||[])add(t,'power',D('Solar park ','太陽光発電所 ')+t.id+
   (t.fallen?D(' · Fallen',' · 倒壊'):t.ready?'':D(' · Under construction',' · 工事中')),{kind:'park',id:t.id})
  for(const t of w.heavy||[])if(t.ready||t.installedKg){
-  const shop=t.kind==='shop'
-  const note=shop||!t.ready?'':' · '+D('Turning radius ','旋回半径 ')+sweepRadius.toFixed(2)+' m'
-  add(t,shop?'machine':'excavator',(shop?D('Heavy workshop','重工場'):D('Large excavator','大型掘削機'))+' #'+t.id+note,
+  const shop=fixed(t)
+  const note=shop||!t.ready?'':' · '+D('Turning radius ','旋回半径 ')+sweepOf(t).toFixed(2)+' m'
+  add(t,shop?'machine':'excavator',machineName(t,D)+note,
    {kind:'heavy',id:t.id},t.a||0)
  }
  for(const s of w.sites)if(s.m>0)add(s,'site',D('Survey point ','調査地点 ')+s.id+' · '+s.m.toFixed(1)+' kg',{kind:'site',id:s.id})
@@ -213,7 +214,7 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
   box(-8.35,-1.5,8.35,3,'#86a9b9')
   box(-1.8,-3.05,1.6,1.55,'#618294')
   for(const c of standing(w))box(c.x-.5,c.y-.5,1,1,c.k?'#9ebdcd':'#b1cbd3')
-  for(const c of [...(w.buildings||[]),...(w.habitats||[])])box(c.x-1,c.y-1,2,2,c.broken?'#ac7164':'#b1cbd3')
+  for(const c of [...(w.buildings||[]),...(w.habitats||[]).filter(h=>!h.home)])box(c.x-1,c.y-1,2,2,c.broken?'#ac7164':'#b1cbd3')
   for(const p of [w.port,...(w.aprons||[])])if(p.tiles)box(p.x-2,p.y-2,4,4,'#567583')
  }
  g.restore()
@@ -245,11 +246,17 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
  }
  for(const p of [w.fission,...(w.winter?.towers||[]),...(w.park?.units||[])])if(p?.line?.length)stroke(p.line.map(px),yellow,1.4)
  if(z>.5)for(const t of w.heavy||[])if(t.ready||t.installedKg){
-  const {width,depth}=heavySize(t)
-  g.save();g.translate(...px(t));g.rotate(angle-(t.a||0))
-  g.fillStyle='#071520aa';g.fillRect(-width*z/2,-depth*z/2,width*z,depth*z)
-  g.strokeStyle=white;g.lineWidth=1;g.strokeRect(-width*z/2,-depth*z/2,width*z,depth*z)
-  g.restore()
+  if(t.ring){
+   g.strokeStyle=white;g.lineWidth=1;g.beginPath();g.arc(...px(t),t.ring*z,0,Math.PI*2);g.stroke()
+   continue
+  }
+  for(const e of heavyAreas(t)){
+   const {width,depth}=e
+   g.save();g.translate(...px(e));g.rotate(angle-(t.a||0))
+   g.fillStyle='#071520aa';g.fillRect(-width*z/2,-depth*z/2,width*z,depth*z)
+   g.strokeStyle=white;g.lineWidth=1;g.strokeRect(-width*z/2,-depth*z/2,width*z,depth*z)
+   g.restore()
+  }
   if(t.ready&&t.kind==='excavator')sweepOnMap(g,f,t)
  }
  if(r?.goal){

@@ -5,8 +5,7 @@ import {car,tourCar} from './future-car.mjs'
 import {heavyView} from './heavy-view.mjs'
 import {initializeChassis} from './heavy.mjs'
 import {access} from './future-vehicle-visibility.mjs'
-import {excavationFinish} from './future-digger.mjs'
-import {shiftFinish} from './future-machine-finish.mjs'
+import {plantFinish} from './future-machine-finish.mjs'
 import {curtain} from './future-scatter.mjs'
 export {curtain}
 
@@ -97,12 +96,11 @@ export function convoy(scene,site,kit,place){
  const grouped=distantDiggers(dig,plan.excavators.length,child=>{
   const part=child.name.match(/^heavy-\d+-(chassis|upper|wheel|arm)\d$/)?.[1]
   if(!part)return
-  excavationFinish(child.geometry,part)
   if(part!=='arm')access(child.geometry,'excavator',part)
  })
  scene.add(dig)
  const work=heavyView({scene:dig,metal:kit.metal,support:(x,y,z)=>z,
-  fieldFinish:shiftFinish,
+  fieldFinish:plantFinish,
   // Each returning machine passes the shuttle. Keep the same drum,
   // wire mesh and tire profile throughout the approach and turn.
   minimumDetail:id=>plan.excavators[id-1].moving?2:0,

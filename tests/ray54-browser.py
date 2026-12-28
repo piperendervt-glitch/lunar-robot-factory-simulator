@@ -85,9 +85,17 @@ def settled(page, on):
     # A resting view averages frames that each look through another point of the
     # pixel, so a picture depends on how many frames came before it. Start the
     # average again, draw a fixed number, and repeat until late images are in.
+    # The folds, soil tiles and rock scans are made by workers and arrive late.
+    # A change of level asks for some of them again, so wait for a quiet spell
+    # and start the average with one frame of another antialiasing instead.
+    level(page, 'rover', on)
+    page.evaluate("()=>{window.asked=performance.now()}")
+    page.wait_for_function("""()=>{lab.adapt(0)
+     const marks=['folds ready','soil tiles ready','scan materials ready','rock scans ready'].map(name=>performance.getEntriesByName(name).at(-1))
+     return marks.every(Boolean)&&performance.now()-Math.max(asked,...marks.map(m=>m.startTime))>2500}""", polling=200)
     last = None
     for _ in range(6):
-        page.evaluate("()=>{lab.quality('high',{});lab.adapt(0)}")
+        page.evaluate("on=>{lab.quality('photoreal',{rayTracing:on,aa:4});lab.adapt(0)}", on)
         level(page, 'rover', on)
         page.evaluate('()=>{for(let i=0;i<4;i++)lab.adapt(40)}')
         now = page.evaluate(SHOT)

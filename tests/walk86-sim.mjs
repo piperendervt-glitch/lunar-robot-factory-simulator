@@ -8,6 +8,7 @@ import {walkSuit,stepSite} from '../src/eva-walk.mjs'
 import {packRates,strainAfter,stride} from '../src/eva-physics.mjs'
 import {ground,excavate} from '../src/terrain.mjs'
 import {missionText} from '../src/save-text.mjs'
+import {before69} from './additions69.mjs'
 
 const fresh=()=>startWorld('moonwalk')
 const near=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<=tol,a+' ≠ '+b)
@@ -31,7 +32,7 @@ assert.equal(SAVE_VERSION,40)
  ]){
   order(w,'move',{x,y})
   advanceTicks(w,ticks)
-  assert.equal(createHash('sha256').update(JSON.stringify(w)).digest('hex'),hash)
+  assert.equal(createHash('sha256').update(JSON.stringify(before69(w))).digest('hex'),hash)
  }
 }
 for(const [r,watts,kw] of [[0,100,.12],[.5,200,.15],[1,300,.18],[2,500,.24]]){

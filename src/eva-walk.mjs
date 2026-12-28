@@ -10,6 +10,7 @@ import {footprint} from './supply.mjs'
 import {landedGuest} from './services.mjs'
 import {clamp} from './physics.mjs'
 import {slopeLimit} from './eva-physics.mjs'
+import {outside} from './home.mjs'
 import {pacedStep,pacedTrail} from './eva-pace.mjs'
 
 export const metres=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -17,7 +18,7 @@ const overlaps=(a,b,r)=>Math.abs(a.x-b.x)<r&&Math.abs(a.y-b.y)<r
 export function outerLanding(w,h){
  const inner=w.habitats.find(a=>a.id===h?.doors[0]?.to)
  if(!inner)return null
- const x=h.x+.7*(h.x-inner.x),y=h.y+.7*(h.y-inner.y)
+ const {x,y}=outside(h,inner,.7)
  return {x,y,z:deckGround(x,y,w)}
 }
 

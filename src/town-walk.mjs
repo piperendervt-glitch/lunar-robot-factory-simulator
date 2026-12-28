@@ -5,7 +5,7 @@ import {ports} from './habitat-hardware.mjs'
 import {townView} from './town-view.mjs'
 import {shaft,outerFace,rise} from './underground-view.mjs'
 
-const live=h=>h.inflate>=1&&!h.broken
+const live=h=>h.inflate>=1&&!h.broken&&!h.home
 const floor=p=>!p.broken&&(p.kind==='floor'||p.kind==='base')
 const inside=(p,x,y)=>Math.max(Math.abs(p.x-x),Math.abs(p.y-y))<=1
 const cos=Math.cos,sin=Math.sin

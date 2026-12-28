@@ -47,7 +47,7 @@ export function towerQuote(w,p,plan){
  const r=lead(w),metres=100*(1+extra)
  const site=podBlocked(w,x,y,3)||parkFootprint(w,x,y,3)||w.winter.towers.some(a=>distance(t,a)<4)||w.fission&&distance(t,w.fission)<5||
   distance(w.port,t)<5||w.aprons?.some(a=>distance(t,a)<5)||w.rovers.some(a=>distance(t,a)<2)||
-  [...w.landers,w.order].some(a=>a&&distance(t,a)<3+1.6*SUPPLY[a.tier].scale)
+  [...w.landers,w.order].some(a=>a&&distance(t,a)<3+SUPPLY[a.tier].foot)
  const err=w.tip?'down':site?'site':grade>.2?'grade':required>metres?'length':!path?'route':
   !r||!vehicle(r).arm||vehicle(r).cap<kg||!available(w,leadId(w))||leadOnAuto(w)||r.remote||r.service||r.serviced||r.waitDock||r.load||r.hold||r.goal||r.installing||r.loading||
   r.ramp||r.unloading||r.recharging||r.dig||r.grade||Math.abs(r.v)>.04?'rover':

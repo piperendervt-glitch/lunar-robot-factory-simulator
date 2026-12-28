@@ -38,6 +38,12 @@ const e={phase:'outside',person:1,move:{x:0,y:1},x:38,y:-26,distance:0,route:[],
  trail:[{x:36,y:-26},{x:38,y:-26}],suit:{grit:.1}}
 const w={t:0,buildings:[],habitats:[],terrain:terrainState(),crew:{enabled:true,eva:e,people:[{id:1}]}}
 const height=(x,y)=>ground(x,y,w)
+// Someone is outside while the player watches the base, not through the visor.
+{
+ const world={...w,crew:{...w.crew,eva:{...e,z:height(e.x,e.y)}}},other=helmetView(new Scene(),{xr:{isPresenting:false}})
+ const body=other.step(world,{az:0},1/60)
+ assert.ok(body.pose&&!body.firstPerson&&!body.bare)
+}
 e.z=height(e.x,e.y)
 const old=bootSteps(w,e,9)
 assert.ok(old.length)

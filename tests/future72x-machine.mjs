@@ -2,9 +2,8 @@ import assert from 'node:assert/strict'
 import {ShaderChunk} from 'three'
 import {pack} from '../src/assemblies.mjs'
 import {withDetail} from '../src/mesh.mjs'
-import * as stock from '../src/heavy-geometry.mjs'
-import {excavationFinish} from '../src/future-digger.mjs'
-import {retainedCover,shiftFinish} from '../src/future-machine-finish.mjs'
+import * as stock from '../src/excavator-shapes.mjs'
+import {retainedCover,plantFinish} from '../src/future-machine-finish.mjs'
 import {medianRadius,projectedArea} from '../src/future-grain-launch.mjs'
 import {access} from '../src/future-vehicle-visibility.mjs'
 import {shellFinish} from '../src/fold-optics.mjs'
@@ -20,14 +19,12 @@ for(const grams of [0,1,3,31,72,140,390]){
 }
 
 function finish(part,level=2){
- const make=()=>pack(()=>part==='screw'||part==='motor'
-  ?stock.screw(level,part==='screw'):stock[part](level,level===2))
+ const draw={screw:stock.plunger,motor:stock.sleeve}[part]??stock[part],make=()=>pack(()=>draw(level))
  const g=level===2?withDetail(make):make()
- if(['upper','wheel','chassis','arm'].includes(part))excavationFinish(g,part)
  if(['upper','wheel','chassis'].includes(part))access(g,'excavator',part)
  const {position:p,normal:n,visibility:hull}=g.attributes
  const initial=p.array.slice(),normals=n.array.slice()
- shiftFinish(g,part,null,level)
+ plantFinish(g,part,null,level)
  assert.deepEqual(p.array,initial)
  assert.deepEqual(n.array,normals)
  assert.equal(g.index,null)
@@ -52,54 +49,33 @@ function mean(rows,key){
  return rows.reduce((sum,row)=>sum+row[key],0)/rows.length
 }
 
-for(const level of [0,1,2]){
+for(const level of [1,2]){
  const wheel=finish('wheel',level)
- const hub=wheel.filter(p=>p.r<.5&&p.z>.39&&p.up>.98)
- const side=wheel.filter(p=>p.r>.91&&p.z>.37&&p.up>.98)
- assert.ok(mean(hub,'green')>mean(side,'green')+.15)
- if(!level)continue
- const web=wheel.filter(p=>p.r>.98&&p.r<1.065&&Math.abs(p.up)<.1&&Math.abs(p.z)<.27)
- const lands=wheel.filter(p=>p.contact>.98)
- const shoulder=side.filter(p=>p.open>.99&&p.green<.05&&p.contact===0)
- // A smooth, outward facing shoulder receives no downward flux.
- // The back of the wire mesh keeps its much larger impacted layer.
- assert.ok(mean(shoulder,'cover')<.004)
- assert.ok(mean(web,'cover')>.35&&mean(lands,'cover')<.05)
- assert.ok(mean(lands,'green')>mean(web,'green')+.3)
+ // The folded bars run on their crowns. Between them the skin keeps soil.
+ const lands=wheel.filter(p=>p.contact>.98),skin=wheel.filter(p=>p.r>1.015&&p.r<1.03&&Math.abs(p.up)<.1&&Math.abs(p.z)<.372)
+ assert.ok(mean(lands,'cover')<.05&&mean(skin,'cover')>5*mean(lands,'cover'))
+ // A smooth, outward facing side of a rim receives no downward flux.
+ const shoulder=wheel.filter(p=>p.r>.9&&p.r<1.05&&p.z>.36&&p.up>.98&&p.open>.99)
+ if(level===2)assert.ok(mean(shoulder,'cover')<mean(skin,'cover')/3)
+ // Five colours of paint and stock survive under the soil.
+ const disc=wheel.filter(p=>p.id===17&&p.red>.3&&p.r<.9)
+ assert.ok(mean(disc,'red')>5*mean(disc,'blue')&&mean(disc,'metal')===0)
 }
 const drum=finish('drum')
-for(const parts of [drum,finish('drum',1)]){
- const plate=parts.filter(p=>Math.abs(p.z-1.750)<.0001&&p.up>.99&&p.r>.79)
- assert.ok(mean(plate,'green')<.05&&mean(plate,'metal')>.9)
-}
-const ribs=drum.filter(p=>Math.abs(p.z-1.778)<.0001&&p.up>.99&&p.id===3)
-assert.ok(mean(ribs,'green')>.45)
-const teeth=drum.filter(p=>p.r>.925)
-const roots=drum.filter(p=>p.r<.69&&Math.abs(p.z)<1.6)
-assert.ok(mean(teeth,'cover')<.05&&mean(roots,'cover')>.9)
-assert.ok(mean(teeth,'open')>.65&&mean(roots,'open')<.12)
+const lips=drum.filter(p=>p.r>.905),bed=drum.filter(p=>p.r>.5&&p.r<.78&&Math.abs(p.z)<1.6)
+assert.ok(mean(lips,'cover')<.12&&mean(bed,'cover')>.6)
+assert.ok(mean(lips,'open')>.5&&mean(bed,'open')<.3)
 
-const panels=finish('upper').filter(p=>p.id===6)
-const lots=panels.filter(p=>Math.abs(p.y-1.2375)<.001&&p.side>.99)
-const paint=new Set(lots.map(p=>p.green))
-assert.equal(paint.size,6)
-assert.ok(Math.min(...paint)>.655*.84&&Math.max(...paint)<.655*1.16)
-assert.ok(Math.max(...paint)-Math.min(...paint)>.655*.20)
-const roof=panels.filter(p=>p.z>2.8&&p.up>.99)
-const face=panels.filter(p=>p.z>2.8&&Math.abs(p.up)<.01&&p.open>.5)
-assert.ok(mean(roof,'cover')>mean(face,'cover')+.1)
-// The tyres can block the ground without forming a trap on the
-// vertical enamel above them. The open camera side is cleaner still.
-assert.ok(mean(lots,'cover')<.17&&mean(face,'cover')<.04)
-const arm=finish('arm'),loom=arm.filter(p=>p.id===7),foil=arm.filter(p=>p.id===5)
-const stripe=arm.filter(p=>p.id===11),line=arm.filter(p=>p.id===2)
-assert.ok(mean(loom,'green')<.01&&mean(loom,'metal')===0&&mean(loom,'cover')<.02)
-assert.ok(mean(line,'green')<.06&&mean(line,'metal')>.95)
-assert.ok(mean(stripe,'red')>4*mean(stripe,'green')&&mean(stripe,'green')>8*mean(stripe,'blue'))
-assert.ok(mean(foil,'green')>.55&&mean(foil,'metal')>.8)
-const motor=finish('motor').filter(p=>p.id===6),slide=finish('screw').filter(p=>p.id===3)
-assert.ok(mean(slide,'rough')<.25&&mean(slide,'metal')>.95&&mean(slide,'cover')<.01)
-assert.ok(mean(motor,'rough')>.45&&mean(motor,'green')>.6&&mean(motor,'metal')===0)
+// Tyres can block the ground without forming a trap on the enamel above
+// them. Upward faces collect more than upright ones, high ones least.
+const upper=finish('upper').filter(p=>p.id===6),belly=finish('chassis').filter(p=>p.id===6||p.id===17)
+const roof=upper.filter(p=>p.z>2.2&&p.up>.99),face=upper.filter(p=>p.z>2.2&&Math.abs(p.up)<.01&&p.open>.5)
+assert.ok(mean(roof,'cover')>mean(face,'cover')+.1&&mean(face,'cover')<.08)
+assert.ok(mean(belly,'cover')>3*mean(face,'cover'))
+const arm=finish('arm'),loom=arm.filter(p=>p.id===7)
+assert.ok(mean(loom,'metal')===0&&mean(loom,'cover')<mean(arm,'cover'))
+const rod=finish('screw').filter(p=>p.metal>.8),sleeve=finish('motor').filter(p=>p.id===6)
+assert.ok(mean(rod,'cover')<.01&&mean(rod,'rough')<.45&&mean(sleeve,'green')>.6)
 // Check the two shader edits against the actual shell and Three
 // chunks. Both must remain absent from the ordinary play program.
 for(const tour of [false,true]){

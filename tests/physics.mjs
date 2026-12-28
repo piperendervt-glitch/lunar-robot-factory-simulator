@@ -425,8 +425,9 @@ close(lunarDisk(0,.6,0),0,0,'no direct light on unlit grains')
  close(f.touchdown,265431,2,'reference polar trajectory through touchdown')
  for(const vehicle of Object.values(P.SUPPLY)){
   const k=vehicle.booster/446500
-  // 18820.76 k - 7000 k - payload ≈ 1970.76 k stays on the upper stage.
-  close(f.end.m*k-7000*k-vehicle.tli,1970.76*k,.004,'upper stage propellant reserve, kg')
+  // 18820.763 k - 7000 k - payload = 1970.763 k stays on the upper stage.
+  // The third decimal matters for the giant class, where k is 8.96.
+  close(f.end.m*k-7000*k-vehicle.tli,1970.763*k,.004,'upper stage propellant reserve, kg')
   // For the same acceleration curve, thrust scales with instantaneous
   // mass. The ratio to the 4200 kg flight is constant after trim.
   const ratio=vehicle.landed/4200

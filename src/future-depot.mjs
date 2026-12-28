@@ -105,7 +105,7 @@ function relay(utc,fine){
 const tanks=[inventory.water,inventory.oxidiser,inventory.fuel]
 const tankX=i=>3+(i-2)*6.25
 export const platform=5
-function vessel(h,r,fine){
+export function vessel(h,r,fine){
  const body=[[0,0],[.055,.49*r],[.18,.78*r],[.37,.953*r],[.6,r]]
  if(fine&&r>1)for(let z=.77;z<h+.58;z+=.18+.039*sin(19.27*z))body.push([z,r])
  body.push([h+.6,r],[h+.83,.953*r],[h+1.02,.78*r],[h+1.145,.49*r],[h+1.2,0])
@@ -128,7 +128,7 @@ function vessel(h,r,fine){
 }
 // Stencil each chemical formula along the curvature of the insulated
 // jacket. Numerals sit on the baseline below the full-height letters.
-function formula(text,z,tint){
+export function formula(text,z,tint){
  const letters={H:'bcefg',O:'abcdef',C:'adef',2:'abdeg',4:'bcfg'}
  const bars=[['a',0,1],['b',1,.5],['c',1,-.5],['d',0,-1],['e',-1,-.5],['f',-1,.5],['g',0,0]]
  for(const [i,ch] of [...text].entries()){

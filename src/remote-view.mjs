@@ -1,5 +1,6 @@
 // Earth-side range camera. The render graph is disjoint from the surface
 // scene, its raycaster, event history, lighting and terrain caches.
+import {LAMPS,lampAt} from './heavy-spec.mjs'
 import * as T from 'three'
 import {deckPoint} from './construction.mjs'
 import {cameraPose,defaultCamera,probe} from './predict.mjs'
@@ -17,7 +18,7 @@ import {townView} from './town-view.mjs'
 import {yardCells} from './yards.mjs'
 import {routeAt} from './line-chart.mjs'
 import {landedGuest,tileCentre,SERVICE} from './services.mjs'
-import {heavyEye,heavySize} from './heavy-seat.mjs'
+import {heavyEye,heavyAreas} from './heavy-seat.mjs'
 
 const V=(...p)=>new T.Vector3(...p)
 const cyan=0x5efdeb,gold=0xffbe4f
@@ -163,8 +164,14 @@ export function reportSymbols(w){
  for(const [id,{x,y}] of w.landers.entries())result.push({type:'lander',id,x,y,z:0,h:1.5})
  for(const t of w.heavy||[])if(t.ready||t.installedKg){
   const {id,x,y,z,a}=t
-  const size=heavySize(t)
-  result.push({type:'heavy',id,x,y,z,a,...size,h:t.ready?size.h:size.h*t.progress})
+  if(t.ring){
+   for(let i=0;i<LAMPS;i++){
+    const [u,v]=lampAt(t,i)
+    result.push({type:'heavy',id,x:x+u,y:y+v,z,width:.9,depth:.9,h:1.4})
+   }
+   continue
+  }
+  for(const e of heavyAreas(t))result.push({type:'heavy',id,z,a,...e,h:t.ready?e.h:e.h*t.progress})
  }
  w.rovers.forEach(({x,y,z,a},id)=>{
   if(id)result.push({type:'rover',id,x,y,z,a,h:1.125})
