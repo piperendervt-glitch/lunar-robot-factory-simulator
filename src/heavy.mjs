@@ -6,22 +6,20 @@ import {surveyLimit,surveyRadius} from './lola.mjs'
 import {townBlocked} from './town-space.mjs'
 import {parkContact} from './park-space.mjs'
 import {heavyContact} from './heavy-space.mjs'
+import {EXCAVATOR,machine,sweepOf} from './heavy-spec.mjs'
 import {position as railPosition} from './line-physics.mjs'
 import {doseRate,thickness,survival} from './reactor.mjs'
 import {record} from './incidents.mjs'
 
-export const EXCAVATOR={mass:10002,skin:16,heater:true,D:2.2,b:.8,n:4,axle:1.65,track:1.85,
- limit:12000,ballast:8000,pack:100.8,speed:.5,charge:60,reach:4.1,cut:60,work:2500,discharge:50}
-const chassis={excavator:EXCAVATOR}
-export const machine=t=>chassis[t.kind]
+export {EXCAVATOR,machine,sweepOf}
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
-export const heavyMass=t=>machine(t).mass+t.load+t.ballast
+export const heavyMass=t=>machine(t).mass+t.load+t.ballast+(t.hang?.kg||0)
 export function initializeChassis(t){
  const m=machine(t)
  if(!m)return t
  return Object.assign(t,{a:t.a||0,v:0,wheelAngle:0,drumAngle:0,lift:1,spin:0,slip:0,
   load:0,ballast:0,kwh:m.pack,used:0,charged:0,gridKwh:0,chargeKW:0,charging:false,kw:0,
-  hours:0,dust:0,dose:0,wear:0,inside:SETPOINT,sink:rolling(m.mass).z,metres:0,
+  hours:0,dust:0,dose:0,wear:0,inside:SETPOINT,sink:rolling(m.mass,0,.3,m).z,metres:0,
   fault:'',phase:'ready',ready:true,progress:1,cutKg:0,placedKg:0})
 }
 export function rolling(mass,grade=0,slip=.3,m=EXCAVATOR,soil=SOIL){
@@ -79,7 +77,7 @@ export function failHeavy(w,t,reason){
 function tread(w,t,m,c,s,pressure){
  const a=w.terrain,p=Math.round(pressure)
  if(paved(w,t.x,t.y))return
- for(const x of [-m.axle,m.axle])for(const b of [-m.track,m.track]){
+ for(const x of m.axles)for(const b of [-m.track,m.track]){
   for(let k=-4;k<=4;k++){
    const y=b+k*(m.b-.08)/8,i=Math.round((t.x+c*x-s*y)*SCALE),j=Math.round((t.y+s*x+c*y)*SCALE)
    const node=i+STRIDE*j
@@ -90,18 +88,26 @@ function tread(w,t,m,c,s,pressure){
   }
  }
 }
-const endOffset=3.3,endRadius=1.78
-export const sweepRadius=endOffset+endRadius
-export const sectionRadius=u=>Math.abs(u)>2?endRadius:2.3
+export const sweepRadius=sweepOf({kind:'excavator'})
+export const sectionRadius=u=>Math.abs(u)>2?1.78:2.3
 // The display can enlarge each section to rule out a whole interval
 // in one query. Motion always uses the unmodified contact surfaces.
 export function heavyCollision(w,t,x,y,a,pad=0){
  // Cover the frame with overlapping transverse sections. The two drums
  // have narrower end caps than the wheel arches.
  const c=Math.cos(a),s=Math.sin(a)
- for(const u of [0,-1.65,1.65,-endOffset,endOffset]){
-  const X=x+c*u,Y=y+s*u,r=sectionRadius(u)+pad
+ for(const {u,v,r:body,tall} of (machine(t)||EXCAVATOR).sections){
+  const X=x+c*u-s*v,Y=y+s*u+c*v,r=body+pad
   const near=(p,d)=>p&&Math.abs(X-p.x)<d+r&&Math.abs(Y-p.y)<d+r&&Math.hypot(X-p.x,Y-p.y)<d+r
+  if(tall){
+   // A raised deck clears rovers, crates and the low works on the ground.
+   const mast=parkContact(w,X,Y,r,undefined,pad)
+   if(mast)return {u,park:mast}
+   const high=w.heavy.find(p=>p!==t&&p.ready&&p.kind!=='excavator'&&p.kind!=='paver'&&near(p,p.kind==='shop'?6:3))
+   if(high)return {u,other:high}
+   if(w.winter?.towers.some(p=>near(p,.85)))return {u,kind:'tower'}
+   continue
+  }
   const rover=w.rovers.find(p=>near(p,.6))
   if(rover)return {u,rover}
   const other=heavyContact(w,X,Y,r,t)
@@ -129,8 +135,8 @@ export function travel(w,t,target,turn,dt){
  const max=rolling(mass,grade,1,m,soil),slope=m.n*max.W*grade
  // Motor torque and contact shear are separate limits. Braking the
  // heavier payload at the same motor torque takes longer. No regeneration.
- const drive= Math.min(m.n*max.H,24000*survival(t.dose)*(1-.3*t.dust))
- const brake=Math.min(m.n*max.H,4800)
+ const drive= Math.min(m.n*max.H,m.drive*survival(t.dose)*(1-.3*t.dust))
+ const brake=Math.min(m.n*max.H,m.brake)
  const drag=max.resistance*(1+.2*t.dust)
  const sign=Math.sign(t.v||target)
  const desired=(target-t.v)*mass/dt+slope+sign*drag
