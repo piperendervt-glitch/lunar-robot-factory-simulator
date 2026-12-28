@@ -3,9 +3,12 @@ import {vrOptions} from './vr-options.mjs'
 
 export function walkEye(v,q){
  const {x,y,z}=v.tracking.eye,g=v.gait
- const carried=g.armSpeed&&v.moving==='pace'
- const bob=carried?g.lift*(v.stable?.3:1):
-  !v.stable&&!v.step&&(vrOptions.mode==='stick'||v.moving&&v.moving!=='walk'&&v.moving!=='pace'&&!g.physicalSpeed)?q.bob:0
+ let bob=0
+ if(g.armSpeed&&v.moving==='pace')bob=g.lift*(v.stable?.3:1)
+ else if(!v.stable&&!v.step){
+  if(v.stickWalking||v.tracking.stickLift)bob=v.tracking.stickLift||0
+  else if(vrOptions.mode==='stick'||v.moving&&v.moving!=='walk'&&v.moving!=='pace'&&!g.physicalSpeed)bob=q.bob
+ }
  return new T.Vector3(x,y,z+bob)
 }
 

@@ -1,5 +1,6 @@
 import {volumeControls} from './sound.mjs'
 import {fold,actions} from './panel.mjs'
+import {stickSpeedOptions} from './vr-options.mjs'
 
 export const terrainNote=D=>D(
  'Heights near the base use the 20 m polar survey. Small bowls and stones are inferred detail, not measured obstacles. Contact uses the terrain mesh with local cuts and deposits.',
@@ -33,6 +34,7 @@ export function displaySettings(sound,size,{D,button,shortOpening}){
    button('shortOpening',D('Repeat launches · ','次回の映像 ・ ')+(shortOpening?D('Short','短縮版'):D('Full','完全版')),shortOpening?'sel':''))+
   fold('sound',D('Volume, subtitles & text size','音量・字幕と文字の大きさ'),volumeControls(sound,D)+
    '<div class="sizeSettings"><small>'+D('Text size','文字の大きさ')+'</small>'+[100,115,130].map(n=>button('textSize:'+n,n+'%',n===size?'sel':'')).join('')+'</div>')+
+  fold('advanced',D('Advanced','詳細設定'),stickSpeedOptions({D,button}))+
   fold('terrain',D('About terrain measurements','地形の測量範囲と仮定'),'<small>'+terrainNote(D)+'</small>')
 }
 

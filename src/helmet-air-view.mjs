@@ -147,7 +147,7 @@ export function helmetAirView(scene){
   last??={heading,yaw:headYaw,pitch:headPitch,spin:0,nod:0,turn:0}
   Object.assign(last,{nextHeading:heading,nextYaw:headYaw,nextPitch:headPitch})
  }
- function update(dt,{light,flow=0,active=true,eva,stride=1}={}){
+ function update(dt,{light,flow=0,active=true,eva,stride=1,landing}={}){
   box.visible=true
   if(light){
    shared.toSun.value.copy(light.sun)
@@ -165,7 +165,7 @@ export function helmetAirView(scene){
   if(eva){
    // Each landing of a stride, and a fall, shakes the neck ring.
    const n=Math.floor((eva.distance||0)/stride)
-   if(n!==strides&&Math.abs(n-strides)<4)motes.jolt(.42)
+   if(landing??(n!==strides&&Math.abs(n-strides)<4))motes.jolt(.42)
    strides=n
    if(eva.fallen&&!fallen)motes.jolt(1.2)
    fallen=!!eva.fallen

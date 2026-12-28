@@ -261,8 +261,9 @@ export function suitRig(root,{firstPerson=false}={}){
    if(glass){glass.position.set(0,0,0);glass.quaternion.identity();glass.scale.setScalar(1)}
    return {display:null}
   }
-  set('pelvis',vector(0,hipY,hip),bank(roll))
-  set('hut',rest.hut.point.clone().addScaledVector(Z,hip-hipHeight),pitch(-suitFit.lean*rad-lean))
+  const sway=gait.sway??0
+  set('pelvis',vector(sway,hipY,hip),bank(roll))
+  set('hut',rest.hut.point.clone().addScaledVector(X,sway).addScaledVector(Z,hip-hipHeight),pitch(-suitFit.lean*rad-lean))
   for(const k of ['console','hatch'])follow(k,hut)
   follow('plss',joints.hatch)
   const look=turn(clamp(headYaw,-.54,.54)).multiply(pitch(clamp(headPitch+lean*.68,-.36,.39)))
