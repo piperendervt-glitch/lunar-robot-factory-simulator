@@ -27,7 +27,7 @@ function occupied(w,p){
   !!w.fission&&near(w.fission,p)<5.1||
   parkFootprint(w,p.x,p.y,4.1)||w.winter?.towers.some(t=>near(t,p)<5.1)||
   standing(w).some(c=>near(c,p)<3.2)||w.jobs.some(j=>j.dest&&near(j.dest,p)<3.2)||
-  w.landers.some(l=>near(l,p)<3.1+1.6*SUPPLY[l.tier].scale)
+  w.landers.some(l=>near(l,p)<3.1+SUPPLY[l.tier].foot)
 }
 export function siteBlocked(w,p){
  return !inLandingField(p)||townOccupied(w,p,3)||occupied(w,p)||w.aprons?.some(a=>near(a,p)>0&&near(a,p)<5.1)

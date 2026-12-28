@@ -128,7 +128,7 @@ export function reactorQuote(w,kind,p=REACTOR){
  if(podBlocked(w,p.x,p.y,3)||[...standing(w),...w.jobs.map(j=>j.dest)].some(c=>c&&separation(c,p)<3.2)||
    parkFootprint(w,p.x,p.y,4)||w.winter?.towers.some(t=>separation(t,p)<5)||
    w.rovers.some(a=>separation(a,p)<1.5)||separation(p,w.port)<5||
-   [...w.landers,w.order].some(l=>l&&separation(p,l)<3+1.6*SUPPLY[l.tier].scale))return 'site'
+   [...w.landers,w.order].some(l=>l&&separation(p,l)<3+SUPPLY[l.tier].foot))return 'site'
  return ''
 }
 

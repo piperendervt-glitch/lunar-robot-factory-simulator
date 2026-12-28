@@ -165,7 +165,7 @@ export function freightBatch(stock,limit=ROVER.cap){
 // The giant lander lowers its two boxes to the ground beside it instead.
 export const cargoSpot=l=>({x:l.x,y:l.y+(l.tier==='giant'?10.4:0)})
 export const pickup=l=>({x:l.x,y:l.y+(l.tier==='giant'?14.2:3.45*flights[l.tier].scale)})
-export const footprint=tier=>1.6*flights[tier].scale
+export const footprint=tier=>flights[tier].foot
 // Only solid bodies exclude a site. The original 1% slow-dust contour
 // helps suggest a nearby Intro site but never limits a player's choice.
 const suggested=tier=>supplyRing(flights[tier].scale)+Math.sqrt(1/.01-1)

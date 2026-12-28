@@ -88,7 +88,7 @@ import {machineInterval,machineTick,roverActive,movingTool} from './machine-duty
 import {industryState,industryInterval,industryStep,tankInterval,storeGas} from './industry.mjs'
 import {landingDust,wheelDust,bladeDust,intakeDust,supplyDust,exposed,impactDust} from './deposition.mjs'
 import {EXPOSURE,observe,visibility} from './prospecting.mjs'
-import {flights,freight,fittings,shippingQuote,freightBatch,landingSite,pickup,footprint,tooClose,oldLot} from './supply.mjs'
+import {flights,freight,fittings,shippingQuote,freightBatch,landingSite,pickup,cargoSpot,footprint,tooClose,oldLot} from './supply.mjs'
 import {presets,firstQuote,canTrain} from './manifest.mjs'
 import {newAccounts,account,spareMass} from './contracts.mjs'
 export {flights,freight,shippingQuote,freightBatch}
@@ -1184,7 +1184,8 @@ function dispatchFreight(w){
    const spec=l.roverSpecs?.shift()??l.roverSpec
    l.items.rover--
    w.accounts.imported+=roverModel(spec).mass
-   w.rovers.push({...rover(w,l.x,l.y,0,spec),a:Math.PI/2,ramp:{index}})
+   const from=cargoSpot(l)
+   w.rovers.push({...rover(w,from.x,from.y,0,spec),a:Math.PI/2,ramp:{index}})
    if(w.fieldControl&&w.freightRoute.mode==='once')w.freightRoute.mode='hold'
    w.span=null
    continue

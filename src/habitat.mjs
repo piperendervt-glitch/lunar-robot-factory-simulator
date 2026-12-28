@@ -34,7 +34,7 @@ function clearance(w,p){
  if(p.x>-9&&p.x<2.4&&Math.abs(p.y)<3.9||[...standing(w),...w.jobs.map(j=>j.dest)].some(c=>c&&memberInterference({...p,sand:0},c))||
   w.rovers.some(r=>overlap(r,p,1.58))||w.fission&&distance(p,w.fission)<3||
   parkFootprint(w,p.x,p.y,2)||w.winter.towers.some(a=>distance(p,a)<3)||w.port.ready&&distance(p,w.port)<3.5||
-  [...w.landers,w.order].some(l=>l&&distance(p,l)<1.42+1.6*SUPPLY[l.tier].scale)||
+  [...w.landers,w.order].some(l=>l&&distance(p,l)<1.42+SUPPLY[l.tier].foot)||
   w.lines.some(l=>l.points.some(a=>overlap(a,p,1.25))))return 'site'
  if(!w.terrain.estimated){
   const feet=cornerHeights(w,p.x,p.y)

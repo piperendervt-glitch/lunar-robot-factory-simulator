@@ -122,7 +122,7 @@ export function heavyCollision(w,t,x,y,a,pad=0){
   if(X<.75+r&&X> -8.8-r&&Math.abs(Y)<2.04+r)return {u,kind:'base'}
   if(townBlocked(w,X,Y,r,false,t))return {u,kind:'site'}
   if(near(w.fission,1))return {u,kind:'reactor'}
-  if(w.landers.some(p=>near(p,1.6*SUPPLY[p.tier].scale)))return {u,kind:'lander'}
+  if(w.landers.some(p=>near(p,SUPPLY[p.tier].foot)))return {u,kind:'lander'}
   if(w.cells.some(p=>near(p,.71)))return {u,kind:'frame'}
   if(w.winter?.towers.some(p=>near(p,.85)))return {u,kind:'tower'}
   if(w.debris.some(p=>p.landed&&near(p,.71)))return {u,kind:'debris'}

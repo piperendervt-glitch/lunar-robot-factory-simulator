@@ -235,6 +235,35 @@ const cargoDraw={
   for(const s of both)ring(0,0,.05+s*.045+.04,.23,.05,.014,steel)
   for(let j=0;j<4;j++)ring(0,0,.055+j*.017,.18,.07,.016,dark)
  },
+ cryoStack:()=>{
+  // Plates of the electrolyser between two bolted end frames.
+  for(let j=0;j<13;j++)B((j-6)*.026,0,.15,.02,.22,.22,j%2?steel:ceramic)
+  for(const s of both)B(s*.185,0,.15,.03,.28,.28,iron,.012)
+  for(const a of both)for(const b of both)R([-.22,a*.118,.15+b*.118],[.22,a*.118,.15+b*.118],.01,alu)
+ },
+ cryoCold:()=>{
+  C(0,0,.17,.12,.3,steel,20);ring(0,0,.06,.135,.12,.02,iron);ring(0,0,.29,.135,.12,.02,iron)
+  C(.03,0,.35,.026,.08,alu);C(-.05,.03,.35,.018,.1,copper)
+  group([.19,0,0],0,()=>motor(false))
+ },
+ cryoTank:()=>{
+  ring(0,0,.02,.17,.155,.3,ceramic);ring(0,0,.05,.178,.17,.02,steel);ring(0,0,.27,.178,.17,.02,steel)
+  group([.25,0,0],0,valve)
+ },
+ cryoLine:()=>{
+  for(const s of both)for(const z of [.04,.12]){R([-.24,s*.045,z],[.24,s*.045,z],.034,ceramic);R([-.26,s*.045,z],[.26,s*.045,z],.014,steel)}
+  for(const x of [-.14,.14])B(x,0,.08,.02,.2,.19,dark,.006)
+ },
+ padLamp:()=>{
+  B(0,0,.01,.18,.16,.02,steel,.01);B(0,0,.13,.035,.05,.24,alu)
+  B(0,0,.29,.1,.2,.11,dark,.014);B(.052,0,.29,.006,.17,.08,'f2f2ea',.004)
+  B(.01,0,.352,.15,.22,.014,iron)
+ },
+ portRadar:()=>{
+  C(0,0,.06,.07,.12,alu,18);C(0,0,.13,.09,.03,dark,18)
+  B(0,0,.22,.5,.02,.13,'dcdddb');for(const z of [.155,.285])B(0,-.012,z,.52,.03,.014,iron)
+  R([0,-.14,.2],[0,0,.15],.01,steel);B(0,-.15,.21,.08,.03,.03,dark)
+ },
  earthArray:()=>hangingPanel(true),
  earthFeet:()=>{
   B(0,0,.01,.42,.42,.02,steel)

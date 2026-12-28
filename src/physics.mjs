@@ -670,10 +670,15 @@ function supplyVehicle(booster){
  return {booster,tli,trim,landed,dry,prop:tli-landed,cargo:landed-dry,
   volume:1.5*ratio,scale:Math.cbrt(ratio),flight:Math.ceil(touchdown*30)/30}
 }
-export const SUPPLY={small:supplyVehicle(70000),medium:supplyVehicle(150000),large:supplyVehicle(320000),
+// Radius of the circle that the feet and the hull need.
+const pod=booster=>{
+ const f=supplyVehicle(booster)
+ return {...f,foot:1.6*f.scale}
+}
+export const SUPPLY={small:pod(70000),medium:pod(150000),large:pod(320000),
  // A 4,000 t launcher sets a 38 t lander on the ground. It is a design of
  // its own, not an enlarged pod: footpads 7.8 m out and a hoist on deck.
- giant:{...supplyVehicle(4e6),scale:5}}
+ giant:{...supplyVehicle(4e6),foot:8}}
 // The classes that are the same pod at another scale.
 const pods=Object.fromEntries(['small','medium','large'].map(k=>[k,SUPPLY[k]]))
 

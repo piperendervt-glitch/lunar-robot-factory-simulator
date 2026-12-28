@@ -383,8 +383,14 @@ The two flight planners share unit masses and packing volumes in `src/supply.mjs
 | Crane slewing bearing and drive | 180 | 0.20 | 270 | 64 | 0 | 1 |
 | Leg carrier wheel drive | 45 | 0.06 | 70 | 64 | 0 | 1 |
 | Leg carrier joint drive | 35 | 0.07 | 55 | 64 | 0 | 1 |
-| Paver microwave source and supply | 300 | 0.40 | 450 | 64 | 0 | 1 |
-| Paver power lead and reel, 250 m | 175 | 0.24 | 125 | 64 | 0 | 1 |
+| Paver microwave source and supply | 300 | 0.40 | 450 | 64 | 0 | 4 |
+| Propellant plant electrolyser, 40 kW | 300 | 0.40 | 900 | 64 | 0 | 4 |
+| Propellant plant hydrogen liquefier | 300 | 0.40 | 1100 | 64 | 0 | 4 |
+| Propellant plant tank lining, valves and pumps | 240 | 0.40 | 420 | 64 | 0 | 4 |
+| Propellant plant insulated line, 50 m | 100 | 0.24 | 150 | 64 | 0 | 2 |
+| Landing lamp for a large pad | 14 | 0.04 | 18 | 64 | 0 | 1 |
+| Control tower radar, radio and cameras | 180 | 0.24 | 700 | 64 | 0 | 2 |
+| Paver power lead and reel, 250 m | 175 | 0.24 | 125 | 64 | 0 | 2 |
 | Solar park · outrigger and bin | 20 | 0.20 | 30 | 64 | 0 | 1 |
 | Solar park · turntable, winch and controls | 49 | 0.24 | 100 | 64 | 0 | 1 |
 | Solar park · nested mast section | 10 | 0.088 | 11 | 64 | 0 | 1 |

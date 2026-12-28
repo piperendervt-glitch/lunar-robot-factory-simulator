@@ -216,6 +216,7 @@ import {opaque} from './ray-scene.mjs'
 import {distantRelief,surveyNormals,terrainSurvey,surveySchedule} from './winter-relief.mjs'
 import {winterView} from './winter-view.mjs'
 import {parkView} from './park-view.mjs'
+import {giantShips} from './giant-ship-view.mjs'
 import {heavyView,chassisPose} from './heavy-view.mjs'
 import {parkClimb,parkRack} from './park-pose.mjs'
 import {cabOf} from './heavy-seat.mjs'
@@ -1192,6 +1193,7 @@ export function view(canvas){
  const powder=powderLight(sun,scene.children.find(o=>o.isDirectionalLight&&o!==sun&&o!==shine),flood)
  const drawHeavy=heavyView({scene,metal,looseSoil,support,powder})
  const drawLines=lineView(scene,metal,soil,base)
+ const giantFleet=giantShips({scene,metal})
  const portHardware=spaceportView(scene,metal,shipLevel)
  const drawDriver=driverView(scene,metal),drawReceivers=receiverView(scene,metal)
  const loadPort=tag(mesh(base,pack(loadHatch)),'driver'),parcel=tag(mesh(base,pack(capsule)),'driver')
@@ -1275,25 +1277,25 @@ export function view(canvas){
  burst.frustumCulled=false
  let lastBurst,front=0,plumeRays=[]
  function landingBurst(w,road){
-  const source=w.plumes?.at(-1),d=source&&(w.t-source.t)*EJECTA.speed
+  const source=w.plumes?.at(-1),v=source?.v||EJECTA.speed,d=source&&(w.t-source.t)*v
   burst.visible=!!source&&d>=0&&d<140
   if(!burst.visible)return
   if(source!==lastBurst||d<front){
    lastBurst=source;front=0
-   plumeRays=Array.from({length:Math.floor(256*source.kg/EJECTA.kg)},(_,i)=>{
+   plumeRays=Array.from({length:Math.min(burstPoints.count,Math.floor(256*source.kg/EJECTA.kg))},(_,i)=>{
     const a=i*Math.PI*(3-Math.sqrt(5))
-    return {x:Math.cos(a),y:Math.sin(a),s:EJECTA.slope*((i*73)%257)/257}
+    return {x:Math.cos(a),y:Math.sin(a),s:(source.a||EJECTA.slope)*((i*73)%257)/257+(source.a?(source.gx||0)*Math.cos(a)+(source.gy||0)*Math.sin(a):0)}
    })
   }
   let count=0
   for(const ray of plumeRays){
    if(ray.hit)continue
    for(let r=front;r<d;r+=r<12?.1:.5){
-    const z=source.z+ray.s*r-G*r*r/(2*EJECTA.speed**2)
+    const z=source.z+ray.s*r-G*r*r/(2*v*v)
     if(z<=road(source.x+ray.x*r,source.y+ray.y*r)){ray.hit=true;break}
    }
    if(!ray.hit)burstPoints.setXYZ(count++,source.x+ray.x*d,source.y+ray.y*d,
-    source.z+ray.s*d-G*d*d/(2*EJECTA.speed**2))
+    source.z+ray.s*d-G*d*d/(2*v*v))
   }
   front=d;burstGeometry.setDrawRange(0,count);burstPoints.needsUpdate=true
  }
@@ -1654,7 +1656,9 @@ export function view(canvas){
    // Fit one plane to all six contact patches, including the depression left
    // by the scoop. Preserve the axle coordinates in rover space.
    const hx=Math.cos(a),hy=Math.sin(a)
-   const ship=r.ramp&&w.landers[r.ramp.index]
+   const from=r.ramp&&w.landers[r.ramp.index]
+   // A giant ship sets the rover down on the ground in its box.
+   const ship=from?.tier==='giant'?null:from
    const scale=ship&&SUPPLY[ship.tier].scale
    const deck=ship&&shipLevel(ship,scale,road)+.6*scale
    const toe=ship&&road(ship.x,ship.y+2.75*scale)
@@ -2022,8 +2026,18 @@ export function view(canvas){
   while(landers.length<sites.length)landers.push(supplyRig())
   landers.forEach((rig,i)=>{
    const {o,pods,jacks,plume,ramp}=rig,ship=sites[i]
-   o.visible=!!ship
-   if(!ship)return
+   // The giant class is a design of its own, drawn below.
+   o.visible=!!ship&&ship.tier!=='giant'
+   if(!o.visible){
+    // Three engines 1.2 m over the ground drive a flat sheet, far wider
+    // than under a pod. On a fired pad almost nothing comes loose.
+    const h=ship?supplyHeight(ship.left||0):0
+    if(h>0&&h<24)for(let n=Math.floor(90*step*30*(1-h/24)*scour(w,ship)+rnd());n>0;n--){
+     const q=rnd()*pi*2,sp=9+rnd()*26,d=4+rnd()*8,x=ship.x+Math.cos(q)*d,y=ship.y+Math.sin(q)*d
+     throwDust(x,y,road(x,y)+.05,Math.cos(q)*sp,Math.sin(q)*sp,sp*(.01+rnd()*.05))
+    }
+    return
+   }
    if(ship===guest||ship===w.port.extra)tag(o,'port')
    else if(ship.receiver)tag(o,'driver')
    else tag(o,'lander',Math.min(i,w.landers.length))
@@ -2056,6 +2070,10 @@ export function view(canvas){
     throwDust(x+Math.cos(q)*d,y+Math.sin(q)*d,road(x,y)+.05,Math.cos(q)*sp,Math.sin(q)*sp,sp*(.05+rnd()*.2))
    }
   })
+  if(sites.some(s=>s.tier==='giant')||giantFleet.live){
+   giantFleet(sites,w,road,cam.position,density)
+   giantFleet.live=sites.some(s=>s.tier==='giant')
+  }
   landingBurst(w,road)
   if(burst.visible)burstGeometry.setDrawRange(0,Math.floor(burstGeometry.drawRange.count*particleShare))
   umbilical(w,land,road)
@@ -2127,7 +2145,7 @@ export function view(canvas){
   const pad=m==='base'&&(u.port?serviceSite:w.landers[u.supply]||(u.supply===w.landers.length&&w.order))
   if(pad){
    const k=SUPPLY[pad.tier].scale
-   goal=V(pad.x,pad.y+.75*k,road(pad.x,pad.y)+1.36*k)
+   goal=pad.tier==='giant'?V(pad.x,pad.y+2,road(pad.x,pad.y)+6):V(pad.x,pad.y+.75*k,road(pad.x,pad.y)+1.36*k)
   }
   if(m==='base'&&w.rovers[u.truck])goal=fleet[u.truck].o.localToWorld(V(0,0,.67))
   if(m==='base'&&u.service&&task){

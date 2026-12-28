@@ -16,6 +16,7 @@ import {SHOP} from './heavy-shop.mjs'
 import {machine} from './heavy-spec.mjs'
 import {ground} from './terrain.mjs'
 import {giants,drawPallet} from './giant-view.mjs'
+import {works as stations} from './port-works-view.mjs'
 import {slabView} from './slab-view.mjs'
 import * as mobile from './heavy-geometry.mjs'
 import * as shop from './heavy-shop-view.mjs'
@@ -378,6 +379,20 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
    }
   },metal,1,[a.x,a.y,a.z,b.x,b.y,b.z,rev].join())
  }
+ // Light on flat ground, added over the surface it falls on.
+ let gleam
+ function halo(t,on,material,shape,set){
+  if(!gleam){
+   if(!on)return
+   gleam=new T.Mesh(shape(),material())
+   gleam.name='heavy-glow-'+id
+   gleam.renderOrder=2
+   scene.add(gleam)
+  }
+  gleam.visible=on
+  gleam.position.set(t.x,t.y,drawRoad(t.x,t.y)+.012)
+  set(gleam.material)
+ }
  // The power lead of the paver. Its long fixed run is meshed once.
  function lead(name,a,b,key){
   const d=Math.hypot(a.x-b.x,a.y-b.y),n=Math.min(400,Math.ceil(d/(l===2?.9:2.4)))
@@ -557,9 +572,10 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
   piece('delivery',M().compose(at,turn,unit),()=>mobile.packageCase(l))
  }
  return {draw(w,t,cam,road,density,share,dust,rovers,lod=1){
-  const plant=t.kind==='shop',p=t.ready||t.pallet?1:t.progress
-  const wide=giants[t.kind]?1.35:1
-  const d=Math.hypot(t.x-cam.x,t.y-cam.y,cam.z-road(t.x,t.y)-(plant?3.7:1.7))
+  const plant=t.kind==='shop',station=stations[t.kind],p=t.ready||t.pallet?1:t.progress
+  const wide=station?2:giants[t.kind]?1.35:1
+  const flat=Math.hypot(t.x-cam.x,t.y-cam.y)
+  const d=Math.hypot(t.ring?Math.max(0,flat-t.ring):flat,cam.z-road(t.x,t.y)-(t.kind==='tower'?clamp(cam.z-road(t.x,t.y),0,19):plant?3.7:1.7))
   // A 48 mm tooth still spans 1.4 pixels at 32 m in a 1080p, 60°
   // view. Match the other machines' close range during the excursion.
   l=density>=2&&d*lod<wide*(plant?29:fieldFinish?32:18)+(prior===2?3:0)?2:d*lod<wide*(density?88:38)+(prior?7:0)?1:0
@@ -568,10 +584,14 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
   // ground. The game must continue to solve tyre and drum contacts.
   if(l===prior&&fixedDisplay?.(id))return
   prior=l;display=t;drawRoad=road
-  soil=plant?apronDust(w,t):clamp(1-Math.exp(-3.6*(t.dust||0)
+  soil=plant||station?apronDust(w,t):clamp(1-Math.exp(-3.6*(t.dust||0)
    -.73*clamp((t.metres||0)/800)-.54*clamp((t.hours||0)/8)))
   const giant=giants[t.kind]
-  if(t.pallet||giant){
+  if(station){
+   if(p>0)station({piece,cam,l,road,support,metal,soil:looseSoil,lamps,glow:halo,
+    lamp:(r,g,b,k)=>lamps.emissive.setRGB(r,g,b).multiplyScalar(k*SENSOR),
+    supply:(a,b)=>wire(a,b,road,w.terrain.rev)},w,t,p)
+  }else if(t.pallet||giant){
    const api={piece,cam,wire:lead,l,t,p,metal,soil:looseSoil,road,support,grit,level:(x,y)=>ground(x,y,w)}
    if(t.pallet)drawPallet(api,w,t.pallet)
    else if(p>0){
@@ -600,6 +620,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
    a.changed=false;a.count=0
   }
  },dispose(){
+  if(gleam){scene.remove(gleam);gleam.geometry.dispose();gleam.material.dispose()}
   air?.dispose();bath.dispose();lamps.dispose();clods.dispose();lodged.dispose()
   for(const {o} of cache.values()){
    scene.remove(o);o.geometry.dispose()

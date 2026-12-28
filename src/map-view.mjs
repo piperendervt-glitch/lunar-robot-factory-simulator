@@ -342,7 +342,7 @@ export function mapView(canvas){
    dot('samplePod',p.id,p,podRadius)
   }
   for(const order of [w.order,w.port.extra])if(order){
-   const radius=1.6*SUPPLY[order.tier].scale
+   const radius=SUPPLY[order.tier].foot
    circle(order.x,order.y,radius,null,gold)
    if(order===w.order)dot('lander',w.landers.length,order,radius)
    else dot('port','supply',order,radius)

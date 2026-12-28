@@ -30,7 +30,7 @@ export const machine=t=>Object.hasOwn(kinds,t.kind)?kinds[t.kind]:undefined
 // Works that stay where they were built. size is width, depth, height.
 export const WORKS={shop:{size:[18,12,8]},depot:{size:[24,14,6.4]},tower:{size:[7,7,21]},lights:{size:[3,3,1.4]}}
 // Tanks of the propellant plant: centre, radius and top of each.
-export const DEPOT_TANKS=[[-7.6,2.6,1.9,5.6],[-3.4,2.6,1.9,5.6],[1.2,2.6,1.5,4.6],[4.8,2.6,1.5,4.6]]
+export const DEPOT_TANKS=[[-9.2,2.6,1.5,4.9],[-5.8,2.6,1.5,4.9],[-2.9,2.6,1.15,4.1],[2.2,2.6,1.15,4.1]]
 export const fixed=t=>Object.hasOwn(WORKS,t.kind)
 // Twelve lamps stand around the rim of the pad they were ordered for.
 export const LAMPS=12

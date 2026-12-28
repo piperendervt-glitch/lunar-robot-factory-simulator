@@ -104,7 +104,7 @@ export function serviceQuote(w,kind){
   if(!w.equipment.furnace)return 'furnace'
   if(w.jobs.length)return 'busy'
   if(w.feed<SERVICE.paving)return 'feed'
-  if([...w.landers,...(w.order?[w.order]:[])].some(l=>near(p,l)<3.1+1.6*SUPPLY[l.tier].scale)||
+  if([...w.landers,...(w.order?[w.order]:[])].some(l=>near(p,l)<3.1+SUPPLY[l.tier].foot)||
      [...standing(w),...w.jobs.map(j=>j.dest)].some(c=>c&&near(p,c)<3.2))return 'site'
   return ''
  }

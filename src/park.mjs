@@ -140,7 +140,7 @@ function occupied(w,t,prior){
  return near({x:-4,y:0},10)||townOccupied(w,t,5.6)||parkFootprint(w,t.x,t.y,6.2)||
   prior.some(q=>near(q,12.25))||w.winter?.towers.some(q=>near(q,7.9))||near(w.fission,7)||
   portReserved(w)&&near(w.port,8)||w.aprons?.some(p=>near(p,8))||w.rovers.some(p=>near(p,6))||
-  [...w.landers,w.order].some(p=>p&&near(p,6+1.6*SUPPLY[p.tier].scale))||
+  [...w.landers,w.order].some(p=>p&&near(p,6+SUPPLY[p.tier].foot))||
   standing(w).some(c=>near(c,6.5))||w.lines?.some(l=>l.kind==='rail'&&l.points.some(p=>near(p,5.6)))
 }
 export function parkQuote(w,options,plan){
@@ -245,7 +245,7 @@ function sceneBoxes(w){
   boxes.push([t.x-1.5,t.y-1.5,z-1,t.x+1.5,t.y+1.5,z+1])
  }
  for(const p of w.landers){
-  const z=ground(p.x,p.y,w),r=1.6*SUPPLY[p.tier].scale
+  const z=ground(p.x,p.y,w),r=SUPPLY[p.tier].foot
   boxes.push([p.x-r,p.y-r,z,p.x+r,p.y+r,z+2*r])
  }
  return boxes
