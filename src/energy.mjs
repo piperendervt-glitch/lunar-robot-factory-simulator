@@ -66,6 +66,7 @@ const labels={
 export function loadLabel({id,kind},D){
  if(kind==='shop')return D('Heavy shop','重工場')+' #'+id.slice(4)
  if(kind==='heavyCharge')return D('Heavy equipment charger','重機の充電器')+' #'+id.slice(11)
+ if(kind==='paver')return D('Paving machine','舗装機')+' #'+id.slice(5)
  if(id==='parkBuild')return D('Solar park · builder and winch','太陽光発電所・結合ロボットと巻き上げ機')
  if(kind==='builder')return D('Builder ','結合ロボット ')+builderLabel(+id.slice(7))
  if(kind==='rover')return D('Mining rover ','採掘ローバー ')+String(1+Number(id.slice(5))).padStart(2,'0')

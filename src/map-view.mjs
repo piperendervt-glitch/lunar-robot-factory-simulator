@@ -20,6 +20,8 @@ import {podRadius,podOnGround} from './town-space.mjs'
 import {yardPose} from './yards.mjs'
 import {heavySize} from './heavy-seat.mjs'
 import {sweepRadius} from './heavy.mjs'
+import {sweepOf} from './heavy-spec.mjs'
+import {palletSize} from './pallet-space.mjs'
 
 const {sin,cos,PI}=Math
 const ice='#8ff2ee',gold='#ffbf63',white='#ecf6ff',ink='#101d2a',edge='#879eaa'
@@ -476,6 +478,17 @@ export function mapView(canvas){
    rect('equipment','solar'+i,p,i?1.7:1,.83)
   }
   circle(dock.x,dock.y,.47,'#275d65',ice)
+  for(const e of w.terrain?.slabs||[]){
+   g.save();g.translate(e.x,e.y);g.rotate(e.a)
+   const hue=e.stage==='done'?'#6d675f':'#5a4a3c'
+   if(e.shape==='circle')circle(0,0,e.width/2,hue,null)
+   else box(0,0,e.length,e.width,hue,null)
+   g.restore()
+  }
+  for(const p of w.pallets||[]){
+   const [a,b]=palletSize(p)
+   g.save();g.translate(p.x,p.y);g.rotate(p.a||0);box(0,0,a,b,'#3b4650',gold);g.restore()
+  }
   for(const t of w.heavy||[]){
    const {width,depth}=heavySize(t),hue=t.ready?white:ice
    g.save();g.translate(t.x,t.y);g.rotate(t.a||0)
@@ -484,6 +497,9 @@ export function mapView(canvas){
     if(!u.clean){g.setLineDash([.4,.25]);circle(0,0,sweepRadius,null,gold);g.setLineDash([])}
     for(const side of [-1,1])box(4.1*side,0,1.8,3.5,t.load?gold:edge,white)
     line([{x:0,y:0},{x:3,y:0}],ice)
+   }else if(t.ready&&t.kind!=='shop'){
+    if(!u.clean){g.setLineDash([.4,.25]);circle(0,0,sweepOf(t),null,gold);g.setLineDash([])}
+    line([{x:0,y:0},t.kind==='crane'?{x:t.reach*Math.cos(t.slew),y:t.reach*Math.sin(t.slew)}:{x:3,y:0}],ice)
    }
    g.restore()
    rect('heavy',t.id,t,width,depth,a-(t.a||0))

@@ -9,6 +9,9 @@ import {METAL,splitCharge,singleRate} from './metallurgy.mjs'
 import {heavyMap} from './heavy-map.mjs'
 import {refreshPage} from './windows.mjs'
 import {terrainState,inField} from './terrain.mjs'
+import {machine as specOf} from './heavy-spec.mjs'
+import {machineNames as kinds,machineName as machine} from './heavy-names.mjs'
+import {giantUI,giantPhases,giantIssues,giantNotes,giantTask,giantControls,isGiant} from './giant-ui.mjs'
 
 const number=(n,d=1)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:d}):'—'
 const kg=n=>number(n)+' kg',energy=n=>number(n)+' kWh',pct=n=>number(n*100)+'%'
@@ -17,9 +20,8 @@ const location=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)
 const btn=(k,title,cls='',off=false)=>'<button type="button" data-heavy="'+k+'" class="'+cls+'"'+(off?' disabled':'')+'>'+title+'</button>'
 const line=(k,v,cls='')=>'<div class="spread wrap heavyLine"><small>'+k+'</small><b class="'+cls+'">'+v+'</b></div>'
 const tile=(title,v)=>'<div><small>'+title+'</small><b>'+v+'</b></div>'
-const kinds=D=>({shop:D('Heavy workshop','重工場'),excavator:D('Large excavator','大型掘削機')})
-const machine=(t,D)=>kinds(D)[t.kind]+' #'+t.id
 const phases={
+ ...giantPhases,
  queued:['Waiting for assembly','組み立て待ち'],assemble:['Assembling','組み立て中'],ready:['Idle','待機中'],
  approach:['Approaching cut','掘る位置へ移動中'],cut:['Digging','掘削中'],haul:['Hauling soil','砂を運搬中'],
  dump:['Unloading','砂を降ろす'],return:['Returning','戻る'],charge:['Charging','充電中'],
@@ -27,6 +29,7 @@ const phases={
  smelt:['Electrolysis','電解中'],roll:['Forming parts','部材を加工中']
 }
 const issues={
+ ...giantIssues,
  cold:['The equipment is too cold.','機体が冷えすぎています。'],
  broken:['Inspect and repair the machine first.','機体を点検・修理してください。'],
  empty:['Battery depleted.','電池が切れました。'],
@@ -131,6 +134,7 @@ function service(w,t,d,room,{D,button}){
 function workForm(w,p,D){
  const d=p.dump,choices={berm:D('Berm','土手'),rect:D('Fill a rectangle','長方形に盛る')}
  for(const t of w.heavy||[])if(t.ready&&t.kind==='shop')choices['shop:'+t.id]=machine(t,D)
+ for(const t of w.heavy||[])if(t.ready&&t.kind==='crane'&&!t.fault)choices['crane:'+t.id]=machine(t,D)+D(' · soil box',' ・重しの箱')
  for(const t of w.park?.units||[])if(t.ready&&!t.fallen)choices['park:'+t.id]=D('Solar park bin ','発電所の箱 ')+t.id
  return '<div class="parkFields">'+choice('shape',D('Cut shape','掘る形'),p.shape,{circle:D('Circle','円'),rect:D('Rectangle','長方形'),ramp:D('Ramp · deeper north','斜路・北ほど深く')})+
   field('depth',D('Depth below surface (m)','地表からの深さ (m)'),p.depth,0,20)+xy(p,D)+
@@ -146,7 +150,7 @@ function workForm(w,p,D){
 }
 function proposal(p,id){
  const {shape,x,y,width,depth,recharge}=p,[kind,key]=p.destination.split(':')
- const dump=kind==='shop'?{shop:+key}:kind==='park'?{park:key}:{...p.dump,shape:kind}
+ const dump=kind==='shop'?{shop:+key}:kind==='crane'?{crane:+key}:kind==='park'?{park:key}:{...p.dump,shape:kind}
  return {work:'dig',id,shape,x,y,width,height:shape==='circle'?width:p.height,depth,dump,recharge}
 }
 function forecast(q,{D},t,cut){
@@ -171,6 +175,19 @@ function oreEstimate(kgMetal,source,D){
    '鉄を14%含む砂で、熱い炉1台を定格で使った場合です。部材の加工と運搬を除きます。')+'</small>'
 }
 
+// Care and travel are the same for every machine on this running gear.
+function giantCare(w,t,room,{D}){
+ const port=chargePoint(w,t),kw=specOf(t).charge
+ return line(D('Speed / sinkage','速度 / 車輪の沈み'),number(t.v,2)+' m/s / '+number(t.sink*1000)+' mm')+
+  line(D('Wear / temperature / dose','摩耗 / 温度 / 線量'),pct(t.wear)+' / '+number(t.inside)+' K / '+number(t.dose,3)+' Gy')+
+  line(D('Connection / power','接続先 / 充電電力'),(port==='base'?D('Base','基地'):port||'—')+' / '+number(t.chargeKW||0)+' kW')+
+  '<small>'+D('Up to '+kw+' kW within 15 m of the base or a solar park connection. To inspect or repair, park a free rover within 4 m. A fallen machine takes 12 kg of spares and 4 hours.',
+   '基地か発電所の接続箱から15 m以内で最大'+kw+' kW。点検と修理には、空いたローバーを4 m以内に止めます。倒れた機体を起こすには予備品12 kgと4時間が必要です。')+'</small>'+
+  routeWarning(w,t,room,heavyDock,D,D('Drive to base','基地へ移動'))+
+  '<div class="flex wrap parkSubmit">'+btn('inspect',t.fault?D('Repair','修理'):D('Inspect','点検'))+btn('charge',t.charging?D('Disconnect','接続を外す'):D('Connect here','ここで充電'))+
+  btn('goBase',D('Drive to base','基地へ移動'))+btn('go',D('Drive to map point','地図で行き先を選ぶ'))+'</div>'
+}
+
 export function mountHeavy(root,world,draft,ui,{issue,task}){
  const {D,button}=ui,find=s=>root.querySelector(s)
  const view=draft.view??={x:0,y:0,span:100}
@@ -179,6 +196,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
   dump:{width:40,height:14,rise:1.5,angle:35}}
  const go=draft.go??={work:'go'}
  const control=draft.control??={kg:1000,kit:'excavator',ballast:1000,material:'tailings'}
+ const giant=giantUI(ui,{btn,line,tile,choice,field,xy})
  const modes={build:D('Build','作る'),list:D('Fleet & workshop','一覧と操業'),dig:D('Earthworks','土工の指示')}
  let w,land,t,units,quote,quoteKey,mode=draft.mode||'build',select='cut'
  root.innerHTML='<div class="spread wrap parkNav"><div class="flex wrap">'+Object.entries(modes).map(([k,v])=>btn(k,v)).join('')+
@@ -213,6 +231,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
     if(hit){draft.selected=hit.id;refresh(w)}
     return
    }else if(mode==='go')Object.assign(go,p)
+   else if(mode==='task')giant.pick(draft,t,p)
    else if(select==='cut'){Object.assign(cut,p);select='edge'}
    else if(select==='edge'&&location(cut)){
     const dx=Math.abs(p.x-cut.x),dy=Math.abs(p.y-cut.y)
@@ -221,7 +240,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
     select='dump'
    }else if(select==='dump'){
     if(park?.ready&&!park.fallen)cut.destination='park:'+park.id
-    else if(hit?.ready&&hit.kind==='shop')cut.destination='shop:'+hit.id
+    else if(hit?.ready&&(hit.kind==='shop'||hit.kind==='crane'))cut.destination=hit.kind+':'+hit.id
     else{
      if(cut.destination.includes(':'))cut.destination='berm'
      Object.assign(cut.dump,p)
@@ -233,7 +252,8 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
   }
  })
  const active=()=>units.find(p=>p.id===draft.selected)
- const selectedKind=()=>mode==='dig'||mode==='go'?units.filter(t=>t.kind==='excavator'&&t.ready):units
+ const selectedKind=()=>mode==='dig'?units.filter(t=>t.kind==='excavator'&&t.ready):
+  mode==='go'?units.filter(t=>t.kind!=='shop'&&t.ready):mode==='task'?units.filter(t=>isGiant(t)&&t.ready):units
  function setMode(k){
   draft.mode=mode=k;select='cut';note()
   find('#heavyPanel').replaceChildren()
@@ -245,7 +265,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
   const choices=selectedKind()
   t=choices.find(p=>p.id===draft.selected)||choices[0]
   if(t)draft.selected=t.id
-  for(const k of Object.keys(modes))input(k).classList.toggle('sel',k===(mode==='go'?'list':mode))
+  for(const k of Object.keys(modes))input(k).classList.toggle('sel',k===(mode==='go'||mode==='task'?'list':mode))
   input('centre').disabled=!t
   find('#heavyCount').textContent=D('Ready ','完成 ')+units.filter(p=>p.ready).length+' / '+units.length
   const step=find('#heavyStep')
@@ -259,10 +279,10 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
    draft.parts=q.parts
    if(placed)layout=build
    panel='<div class="parkFields">'+choice('kind',D('Build one','作る物'),build.kind,kinds(D))+choice('source',D('Metal parts from','部材の出所'),build.source,sources)+xy(build,D)+'</div>'+
-    '<small>'+D(shop?'18 × 12 m floor, 8 m high. 200 kW furnace. Up to 100 m of cable from the base.':
+    '<small>'+(giantNotes(D)[build.kind]||D(shop?'18 × 12 m floor, 8 m high. 200 kW furnace. Up to 100 m of cable from the base.':
       '10 × 4.5 m. Two drums carry 12 t. A heavy workshop can make the parts faster.',
      shop?'床は東西18 m、南北12 m、高さ8 m。電解炉は200 kW、基地からの電線は100 mまでです。':
-      '長さ10 m、幅4.5 m。前後のドラムで12 t運びます。重工場があると部材を早く作れます。')+'</small>'
+      '長さ10 m、幅4.5 m。前後のドラムで12 t運びます。重工場があると部材を早く作れます。'))+'</small>'
    if(q.parts){
     panel+='<div class="parkMetrics">'+tile(D('From Earth','地球から'),kg(q.imported))+tile(D('Parts cost','輸入品の代金'),number(q.cr,2)+' Cr')+'</div>'+
      line(D('Lunar metal','月の金属'),kg(q.kg-q.imported))+
@@ -281,14 +301,14 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
   }else{
    step.textContent=D('Select a unit on the map or in the list.','地図か一覧で機体を選びます。')
    list=choices.map(a=>btn('unit:'+a.id,'<b>'+machine(a,D)+' · '+status(a,D)+'</b><small>'+point(a)+
-    (a.ready&&a.kind==='excavator'?' · '+energy(a.kwh)+' · '+kg(a.load):'')+'</small>',a===t?'sel':'')).join('')
+    (a.ready&&a.kind!=='shop'?' · '+energy(a.kwh)+(a.kind==='excavator'?' · '+kg(a.load):a.hang?' · '+kg(a.hang.kg):''):'')+'</small>',a===t?'sel':'')).join('')+(mode==='list'&&w.pallets?.length?'<h3>'+D('Decks and nets','荷台と網')+'</h3>'+giant.stock(w):'')
    if(!t){
     panel='<p>'+D(mode==='list'?'No orders yet.':'A completed excavator is needed to send orders.',
       mode==='list'?'まだ注文はありません。':'指示を送るには完成した大型掘削機が必要です。')+'</p>'+btn('build',D('Choose what to build','作る物を選ぶ'),'hot')
    }else{
     panel='<div class="spread wrap"><b>'+machine(t,D)+'</b>'+button('heavyView:'+t.id,D('View','位置を見る'))+'</div>'+
      line(status(t,D),point(t))+(t.wait?'<div class="red">'+message(t.wait,ui)+'</div>':'')
-    if(t.ready&&t.kind==='excavator'){
+    if(t.ready&&t.kind!=='shop'){
      room=heavyClearance(w,t)
      panel+=clearancePanel(w,t,room,D)
     }
@@ -302,7 +322,11 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
        const imports=heavyImports(w)
        if(imports)bill='<h3>'+D('Remaining imports · all orders','残りの輸入品・全件')+'</h3>'+materials(imports.rows,ui)
       }
-     }else panel+=t.kind==='shop'?production(w,t,control,ui):service(w,t,control,room,ui)
+     }else panel+=t.kind==='shop'?production(w,t,control,ui):isGiant(t)?giant.service(w,t,draft)+giantCare(w,t,room,ui):service(w,t,control,room,ui)
+    }else if(mode==='task'){
+     step.textContent=giantTask(t,D)
+     const f=giant.form(land,t,draft,code=>message(code,ui))
+     panel+=f.html;layout=f.plan
     }else if(mode==='go'){
      step.textContent=D('Click a destination.','地図で行き先を押します。')
      layout={...go,id:t.id}
@@ -338,7 +362,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
  root.oninput=e=>{
   const n=e.target
   if(!n.name)return
-  const obj=mode==='build'?build:mode==='go'?go:mode==='dig'?cut:control
+  const obj=mode==='build'?build:mode==='go'?go:mode==='dig'?cut:mode==='task'?draft.giant:n.name==='h'?draft.giantControl:control
   const [key,part]=n.name.split('.')
   const value=n.type==='checkbox'?n.checked:n.type==='number'?n.value===''?undefined:n.valueAsNumber:key==='source'?+n.value:n.value
   if(part)obj[key][part]=value
@@ -356,7 +380,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
   }
   if(k==='unit'){draft.selected=+v;note();refresh(w);return}
   if(k==='select'){select=v;refresh(w);return}
-  if(k in modes||k==='go')return setMode(k)
+  if(k in modes||k==='go'||k==='task')return setMode(k)
   const id=active()?.id
   let p
   if(k==='order')p={...build}
@@ -369,8 +393,9 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
   else if(k==='roll')p={work:k,id,kind:control.kit}
   else if(k==='charge')p={work:k,id,off:!!t.charging}
   else if(['stop','inspect','resume','pause','refit'].includes(k))p={work:k,id}
+  else if(t&&isGiant(t))p=giant.command(token,t,draft)
   if(!p)return
-  if(['order','start','move','add','remove','feed','smelt'].includes(k)){
+  if(['order','start','move','add','remove','feed','smelt','giant','height'].includes(k)){
    const bad=find('#heavyPanel input:invalid')
    if(bad)return bad.reportValidity()
   }
@@ -381,7 +406,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
    draft.parts=null;draft.selected=w.heavy?.at(-1)?.id
    delete build.x;delete build.y
   }
-  if(['start','move','order'].includes(k))setMode('list')
+  if(['start','move','order','giant'].includes(k))setMode('list')
   else refresh(w)
   note(D('Order sent.','指示を送りました。'))
  }
@@ -393,11 +418,11 @@ export function heavyDriving(w,t,cab,{D,button,key}){
  const action=(k,title,sel=false)=>button('heavyTool:'+k,title,sel?'sel':'')
  const spin=cab.spin,blink=cab.lift!==t.lift||spin!==t.spin
  return clearancePanel(w,t,heavyClearance(w,t),D)+
-  '<div class="heavyControls"><span class="mono">'+machine(t,D)+' · '+status(t,D)+' · '+number(t.v,2)+' m/s · '+energy(t.kwh)+' · '+kg(t.load)+
+  '<div class="heavyControls"><span class="mono">'+machine(t,D)+' · '+status(t,D)+' · '+number(t.v,2)+' m/s · '+energy(t.kwh)+(isGiant(t)?'':' · '+kg(t.load))+
   ' · '+['up','left','down','right'].map(key).join('')+D(' to drive','で運転')+
-  (spin>0&&cab.lift?D(' · Lower the drums to dig',' ・ 掘るにはドラムを下ろします'):blink?D(' · awaiting response',' ・ 応答待ち'):'')+'</span>'+
-  action('lift',cab.lift?D('Lower drums','ドラムを下ろす'):D('Raise drums','ドラムを上げる'))+
+  (isGiant(t)?'':spin>0&&cab.lift?D(' · Lower the drums to dig',' ・ 掘るにはドラムを下ろします'):blink?D(' · awaiting response',' ・ 応答待ち'):'')+'</span>'+
+  (isGiant(t)?giantControls(t,cab,{D,key,number},action):action('lift',cab.lift?D('Lower drums','ドラムを下ろす'):D('Raise drums','ドラムを上げる'))+
   action('dig',key('collect')+' '+D('Dig','掘る'),spin>0)+action('dump',key('unload')+' '+D('Unload','降ろす'),spin<0)+
-  action('idle',D('Stop drums','回転を止める'),!spin)+action('ahead',D('Look ahead','正面を見る'))+
+  action('idle',D('Stop drums','回転を止める'),!spin))+action('ahead',D('Look ahead','正面を見る'))+
   button('heavyExit',D('End drive','運転を終える'),'main')+'</div>'
 }

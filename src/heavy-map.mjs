@@ -3,12 +3,14 @@
 import {parkMap} from './park-map.mjs'
 import {heavySize} from './heavy-seat.mjs'
 import {sweepOnMap} from './heavy-clearance.mjs'
+import {CRANE} from './heavy-spec.mjs'
+import {palletSize} from './pallet-space.mjs'
 
 const ice='#83fff1',amber='#ffcd73',red='#ff907a'
 const located=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)
 const near=(p,t)=>Math.hypot(p.x-t.x,p.y-t.y)
 export function heavyMap(canvas,view,{D,cursor,task,pick}){
- let plan,units=[],active,scale,room
+ let world,plan,units=[],active,scale,room
  const map=parkMap(canvas,view,{D,cursor,task,
   pick(p,park){
    const hit=units.find(t=>{
@@ -36,11 +38,26 @@ export function heavyMap(canvas,view,{D,cursor,task,pick}){
     g.restore()
     label(caption,x,y-(p.shape==='circle'?w:h)/2-5,hue,'center')
    }
+   for(const e of world?.terrain?.slabs||[]){
+    // Fired ground, or only the outline while the blade still levels it.
+    area({...e,width:e.shape==='circle'?e.width:e.length,height:e.width},e.stage==='done'?'#8d8478':'#d89b62',e.stage==='done'?'':D('Paving','舗装中'),e.a)
+   }
+   for(const p of world?.pallets||[])if(p.on==null){
+    const [a,b]=palletSize(p)
+    area({x:p.x,y:p.y,width:a,height:b},'#ffe2a6',D(p.kind==='deck'?'Deck ':'Net ',p.kind==='deck'?'荷台 ':'網 ')+p.id,p.a||0)
+   }
+   if(active?.kind==='crane'&&located(active)&&plan?.work!=='build'){
+    const [x,y]=F.pixel(active)
+    g.strokeStyle=ice;g.lineWidth=1.2;g.setLineDash([6,4])
+    for(const r of [CRANE.minReach,CRANE.maxReach]){g.beginPath();g.arc(x,y,r*z,0,Math.PI*2);g.stroke()}
+    g.setLineDash([])
+   }
    const d=plan?.dump
    if(located(plan)&&located(d))line([F.pixel(plan),F.pixel(d)],amber,1.5,[5,4])
    if(located(plan)){
     if(plan.work==='build')area({...plan,...heavySize(plan)},ice,D('Site','組み立て'))
-    else if(plan.work==='go'){
+    else if(plan.work==='pave')area({...plan,width:plan.shape==='circle'?plan.width:plan.length,height:plan.width},ice,D('Pave','舗装'),plan.a)
+    else if(plan.work==='go'||plan.work==='lift'||plan.work==='carry'){
      const [x,y]=F.pixel(plan)
      if(active)line([F.pixel(active),[x,y]],ice,1.5,[5,4])
      line([[x-5,y],[x+5,y]],ice,2);line([[x,y-5],[x,y+5]],ice,2)
@@ -52,7 +69,7 @@ export function heavyMap(canvas,view,{D,cursor,task,pick}){
     area({...t,...heavySize(t)},hue,'#'+t.id,t.a||0)
    }
    const site=plan?.work==='build'?plan:active
-   if(site?.kind==='excavator'&&located(site)){
+   if(site&&site.kind!=='shop'&&located(site)){
     sweepOnMap(g,F,site,room)
     for(const rover of new Set([room?.left?.rover,room?.right?.rover]))if(rover){
      g.beginPath();g.arc(...F.pixel(rover),Math.max(3,z*.6),0,Math.PI*2)
@@ -63,9 +80,9 @@ export function heavyMap(canvas,view,{D,cursor,task,pick}){
   }
  })
  return {zoom:map.zoom,dispose:map.dispose,update(w,draft,t,space){
-  units=w.heavy||[];active=t;plan=draft;room=space
-  if(plan?.dump?.park||plan?.dump?.shop!=null){
-   const target=plan.dump.park?w.park?.units.find(p=>p.id===plan.dump.park):units.find(p=>p.id===plan.dump.shop)
+  world=w;units=w.heavy||[];active=t;plan=draft;room=space
+  if(plan?.dump?.park||plan?.dump?.shop!=null||plan?.dump?.crane!=null){
+   const target=plan.dump.park?w.park?.units.find(p=>p.id===plan.dump.park):units.find(p=>p.id===(plan.dump.shop??plan.dump.crane))
    if(target)plan={...plan,dump:{x:target.x,y:target.y}}
   }
   map.update(w,[],draft?.dump?.park)

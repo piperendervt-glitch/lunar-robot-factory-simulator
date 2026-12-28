@@ -140,6 +140,8 @@ import {planner} from './planner.mjs'
 import {mountWinter} from './winter-ui.mjs'
 import {mountPark,parkSchedule,parkImportNotes} from './park-ui.mjs'
 import {mountHeavy,heavyImportNotes,heavyDriving} from './heavy-ui.mjs'
+import {cabPacket} from './giant-ui.mjs'
+import {CARRIER} from './heavy-spec.mjs'
 import {parkApproach} from './park-parts.mjs'
 import {beginTrial,recordInput} from './winter-trial.mjs'
 import {siteLabel} from './winter-record.mjs'
@@ -2575,6 +2577,12 @@ function samplePilot(){
 // link as acceleration, so the displayed vehicle can still be moving.
 function sampleHeavy(x=0,y=0,cab=u.heavyCab){
  const packet={work:'drive',id:cab.id,throttle:clamp(y,-1,1),turn:clamp(-x,-1,1),lift:cab.lift,spin:cab.spin}
+ const unit=w.heavy?.find(t=>t.id===cab.id),boom=unit&&cabPacket(unit,cab,clamp(x,-1,1),clamp(y,-1,1))
+ if(boom)Object.assign(packet,{throttle:undefined,turn:undefined,lift:undefined,spin:undefined},boom)
+ // The legs of the carrier keep moving until told otherwise, so the drive
+ // sticks stay silent meanwhile.
+ if(unit?.kind==='carrier'&&cab.spin&&!x&&!y)return ''
+ if(unit?.kind==='carrier'&&(x||y))cab.spin=0
  const code=JSON.stringify(packet)
  if(cab.last===code)return ''
  cab.last=code
@@ -2593,7 +2601,7 @@ function remotePacket(){
 function drawFrame(dt,prepare=false){
  if(u.heavyFocus!=null){
   const t=w.heavy?.find(t=>t.id===u.heavyFocus)
-  if(t)u.inspectFocus={x:t.x,y:t.y,z:(t.z??ground(t.x,t.y,w))+(t.kind==='shop'?3.5:1.5)}
+  if(t)u.inspectFocus={x:t.x,y:t.y,z:(t.z??ground(t.x,t.y,w))+({shop:3.5,crane:9,carrier:3.5,paver:2}[t.kind]||1.5)}
  }
  if(u.observe?.startsWith('ryugu')){
   const r=w.ryuguReport,m=r?.mission
@@ -3145,7 +3153,7 @@ function driveButtons(cmd,value,key){
   const shop=t.kind==='shop'
   if(cmd==='heavyView'){
    dialog('');mode('base',true)
-   Object.assign(u,{heavyFocus:t.id,dist:shop?33:17,az:.77+(t.a||0),alt:.32,snap:true})
+   Object.assign(u,{heavyFocus:t.id,dist:{shop:33,crane:44,carrier:24,paver:21}[t.kind]||17,az:.77+(t.a||0),alt:.32,snap:true})
   }else{
    if(!t.ready||shop||world.teleop.active||u.heavyCab)return finish('busy')
    const restore={az:u.az,alt:u.alt,dist:u.dist,fov:u.fov,pan:u.pan,inspectFocus:u.inspectFocus,heavyFocus:u.heavyFocus}
@@ -3162,13 +3170,24 @@ function driveButtons(cmd,value,key){
   const cab=u.heavyCab
   if(value==='ahead')Object.assign(u,{az:0,alt:.32,fov:67})
   else{
-   if(value==='lift')cab.lift=1-cab.lift
+   const unit=w.heavy?.find(t=>t.id===cab.id)
+   if(value==='hitch'||value==='release'){
+    err=command(w,'heavy',[{work:value,id:cab.id}])
+    cab.last=null
+    if(!err)simulation.invalidate()
+   }else if(value==='mode'){cab.boom=!cab.boom;cab.spin=0}
+   else if(value==='lift')cab.lift=1-cab.lift
    else{
     const spin=value==='dig'?1:value==='dump'?-1:0
     cab.spin=spin===cab.spin?0:spin
+    if(unit?.kind==='carrier'){
+     err=command(w,'heavy',[cab.spin?{work:'height',id:cab.id,h:cab.spin>0?CARRIER.low:CARRIER.high}:{work:'stop',id:cab.id}])
+     cab.last=null
+     if(!err)simulation.invalidate()
+    }
    }
    const [x,y]=steeringAxes()
-   err=sampleHeavy(x,y)
+   err||=sampleHeavy(x,y)
    if(!err)save()
   }
  }

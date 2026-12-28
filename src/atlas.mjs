@@ -12,7 +12,8 @@ import {podOnGround} from './town-space.mjs'
 import {standing} from './yards.mjs'
 import {sweepOnMap} from './heavy-clearance.mjs'
 import {heavySize} from './heavy-seat.mjs'
-import {sweepRadius} from './heavy.mjs'
+import {sweepOf} from './heavy-spec.mjs'
+import {machineName} from './heavy-names.mjs'
 
 const pi=Math.PI,ink='#071520',cyan='#7ff9e6',yellow='#ffd282',white='#eef6fc'
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -108,8 +109,8 @@ export function atlasSymbols(w,objects,D){
   (t.fallen?D(' · Fallen',' · 倒壊'):t.ready?'':D(' · Under construction',' · 工事中')),{kind:'park',id:t.id})
  for(const t of w.heavy||[])if(t.ready||t.installedKg){
   const shop=t.kind==='shop'
-  const note=shop||!t.ready?'':' · '+D('Turning radius ','旋回半径 ')+sweepRadius.toFixed(2)+' m'
-  add(t,shop?'machine':'excavator',(shop?D('Heavy workshop','重工場'):D('Large excavator','大型掘削機'))+' #'+t.id+note,
+  const note=shop||!t.ready?'':' · '+D('Turning radius ','旋回半径 ')+sweepOf(t).toFixed(2)+' m'
+  add(t,shop?'machine':'excavator',machineName(t,D)+note,
    {kind:'heavy',id:t.id},t.a||0)
  }
  for(const s of w.sites)if(s.m>0)add(s,'site',D('Survey point ','調査地点 ')+s.id+' · '+s.m.toFixed(1)+' kg',{kind:'site',id:s.id})

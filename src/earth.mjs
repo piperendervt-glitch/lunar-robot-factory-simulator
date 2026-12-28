@@ -88,6 +88,11 @@ function stationPacket(w,previous){
   body.trial=q.done?q:{start:q.start,end:q.end,done:false,loss:q.loss,missing:q.missing,first:q.first}
  }
  body.terrain={...terrainState(),estimated:true}
+ // Progress of the paving is telemetry. The station redraws per lane.
+ if(w.terrain.slabs){
+  body.terrain.slabs=w.terrain.slabs.map(e=>({...e,log:[]}))
+  body.terrain.rev=1+w.terrain.slabs.reduce((n,e)=>n+1+e.lane+(e.stage==='grade'?0:e.lanes)+(e.stage==='done'?e.lanes:0),0)
+ }
  body.sites=w.sites.map(s=>({...s,z:quantize(ground(s.x,s.y,w),.01)}))
  body.events=[]
  body.rovers=[]
