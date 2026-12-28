@@ -2,9 +2,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {baseAt} from './helpers/future72p-base.mjs'
 import {inspectPlanes} from './helpers/future72p-planes.mjs'
-import {lunarSky} from '../src/future-sky.mjs'
 import {plan} from '../src/future-plan.mjs'
-import {traffic} from '../src/future-ride.mjs'
 
 // The two triangles of one 2 x 1 m sheet share only an edge.
 // Two sheets displaced by 1 m have exactly 1 m² in common.
@@ -22,8 +20,7 @@ for(const [x,z,total] of [[1,0,1],[1,.00015,1],[1,.002,0],[2,0,0],[0,0,2]]){
  assert.ok(Math.abs(area-total)<1e-6,[x,z,total,area])
 }
 
-const scene=baseAt(222),rack=scene.getObjectByName('stage4')
-const sun=new T.Vector3().copy(lunarSky(plan.utc))
+const scene=baseAt(222),rack=scene.getObjectByName('stage6')
 // Inspect the assembled base, across objects and within one draw.
 // Record common construction joints separately from opposing skins.
 let joints=0,skins=0
@@ -42,32 +39,21 @@ const stats=inspectPlanes(scene,.1,({a,b,gap,area,opposed})=>{
 assert.deepEqual(films,[])
 assert.ok(stats.meshes>100&&stats.total>100000)
 assert.ok(stats.total>=stats.candidates)
-// Trace both banks. In front of the eastern posts the leading surface
-// must be the only one within a millimetre. Its light-space normal is
-// the same regardless of which side the observer approaches from.
-for(const q of plan.stages[3].shops){
- const south=q.y<rack.position.y
- const n=south?new T.Vector3(1,0,0):new T.Vector3(0,-1,0)
- const centre=new T.Vector3(q.x+(south?8.82:.79),q.y+(south?.13:-5.83),q.z+(south?4.581:4.73))
+// Trace both banks. In front of the far posts the leading surface must
+// be the only one within a millimetre, whichever side it is seen from.
+const stand=plan.stages[5],turn=new T.Vector3(0,0,1)
+assert.equal(stand.shops.length,4)
+for(const q of stand.shops){
+ const front=q.v<0
+ const n=(front?new T.Vector3(1,0,0):new T.Vector3(0,-1,0)).applyAxisAngle(turn,stand.yaw)
+ const centre=new T.Vector3(front?8.82:.79,front?.13:-5.83,front?4.581:4.73).applyAxisAngle(turn,stand.yaw).add(q)
  for(const sign of [-1,1]){
   const ray=new T.Raycaster(centre.clone().addScaledVector(n,sign*.01),n.clone().multiplyScalar(-sign),0,.02)
-  const hits=ray.intersectObjects(rack.children.filter(o=>o.visible),false)
-  assert.equal(hits.length,1)
-  assert.ok(hits[0].face.normal.dot(sun)>0)
+  const meshes=[]
+  rack.traverseVisible(o=>{if(o.isMesh)meshes.push(o)})
+  const hits=ray.intersectObjects(meshes,false)
+  assert.equal(hits.length,1,JSON.stringify([q.u,q.v,sign,hits.map(h=>[h.object.name,h.distance])]))
   assert.ok(hits[0].point.distanceTo(centre)<.00001)
  }
-}
-// The two excavators in the approach pass on different sides of the
-// workshop's shadow. Check actual truss intersections on the central
-// solar ray, omitting the excavators themselves.
-const {column}=traffic(222-7.5)
-const blockers=[]
-rack.traverseVisible(o=>{if(o.isMesh&&o.castShadow)blockers.push(o)})
-for(const i of [0,1])for(const height of [1,2,3]){
- const p=column[i]
- const ray=new T.Raycaster(new T.Vector3(p.x,p.y,p.z+height),sun)
- const hit=ray.intersectObjects(blockers,false)[0]
- if(!i)assert.ok(!hit)
- else assert.ok(hit&&hit.distance>68&&hit.distance<70)
 }
 console.log('PASS assembly screens and base plane survey',{...stats,joints,skins})

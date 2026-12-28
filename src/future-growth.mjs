@@ -9,8 +9,8 @@ const smooth=t=>{t=clamp(t);return t*t*(3-2*t)}
 // The lander stands on the highest ground of its own plot. Every other
 // platform lies between the two ends of the street in front of it.
 export const growthSites=[
- [429,-2099,-205.3,18,20,PI],
- [409,-2099,-206.8,16,20,PI],
+ [428,-2099,-205.3,18,20,PI],
+ [408.5,-2099,-206.8,16,20,PI],
  [386.5,-2098,-208.1,23,22,PI,[[-2,0]]],
  [364.75,-2098.5,-209.9,14.5,21,PI],
  [376,-2073,-206.8,22,32,PI/2,[[0,2.8],[0,-9.7]]],

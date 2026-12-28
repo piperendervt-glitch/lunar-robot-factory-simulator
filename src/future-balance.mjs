@@ -10,7 +10,7 @@ function pit(x,y,width,height,depth,fill=false){
 const extra=1.07999640
 // The lookout is built from its own borrow, 290 m to the south and out
 // of sight behind the visitors who look over the base from the top.
-const hillBorrow=8.025585
+const hillBorrow=8.023198
 export const pits=[
  pit(500,-2330,160,180,4+extra),
  pit(228,-1890,180,180,3+extra),

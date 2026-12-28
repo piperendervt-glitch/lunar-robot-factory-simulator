@@ -154,9 +154,9 @@ const court=point(692,-2219,stop.z-.136,PI)
 const {line:track,dress}=trail(trailStations,airlock,court,last=>onward(last).line)
 const route=[...track,...onward(track.at(-1)).line.slice(1)]
 const length=route.at(-1).s
-const climb=path(point(factory.x,factory.y+90,factory.z,half)).draw(162).line
+const climb=path(point(factory.x,factory.y+90,factory.z,half)).draw(162,0,1).line
 // Level for the width of the street that joins from the crossing.
-level(climb,[[0,stop.z],[34,stop.z],[54,stop.z-.34],[68,stop.z-.34],[74,stop.z-.52],[83,stop.z-.136],[94,stop.z-.136],[108,-200.11],[115,-199.35],[150.9,-193.57],[155,-193.08],[162,-193.08]],2)
+level(climb,[[0,stop.z],[34,stop.z],[54,stop.z-.34],[68,stop.z-.34],[74,stop.z-.52],[83,stop.z-.136],[94,stop.z-.136],[108,-200.11],[115,-199.35],[150.9,-193.57],[154.5,-193.08],[162,-193.08]],2.5)
 const excavators=count(6,i=>({
  ...(i===0?point(factory.x,factory.y+86,factory.z,half):
     i<3?rideAt(i===1?12:90,climb):point(699+20*(i-3),-1986,-183,half)),
@@ -216,7 +216,7 @@ const rail=freightLine(stop,factory,rideAt)
 // the hall. The western landing still joins the northern haul road.
 const west=path({...climb.at(-1),yaw:PI}).draw(302,0,1).line
 level(west,[[652,-193.08],[633,-193.08],[616,-194.66],[598,-195.11],
- [595,-195.52],[585,-195.52],[569,-196.23],[557,-197.6],[545,-198.35],
+ [595,-195.52],[583,-195.52],[569,-196.23],[557,-197.6],[545,-198.35],
  [525,-199.63],[513,-200.03],[494,-200.6],[482,-201.28],[469,-202.13],
  [439,-205.35],[361,-211.5],[350,-211.5]].map(([x,z])=>[652-x,z]),2)
 roads.push(west)
@@ -233,7 +233,7 @@ const yardRoad=access({...west.at(-1),yaw:half},568,-131)
   const between=count(n-1,k=>Object.fromEntries(['x','y','z','yaw','s'].map(q=>[q,a[q]+(b[q]-a[q])*(k+1)/n])))
   yardRoad.splice(i,0,...between);i+=n-1
  }
- const rise=[[0,-211.5],[11,-211.5],[68,-205],[104,-202],[121,-202],[170,rideAt(170,yardRoad).z]]
+ const rise=[[0,-211.5],[11,-211.5],[68,-205],[101,-202],[122.5,-202],[170,rideAt(170,yardRoad).z]]
  const ease=level(yardRoad.map(({s})=>({s})),rise,4)
  for(const [i,p] of yardRoad.entries())if(p.s<166)p.z=ease[i].z
 }
@@ -245,7 +245,7 @@ driver.crossings=accessRoads({pads,roads,road,access,rideAt,spineStart:ascent.at
 // after the ten kilometres of the first paving order.
 const summit=survey({x:350,y:lookout.turn-lookout.radius,yaw:half,s:0})
  .to(350,lookout.turn,lookout.radius,1).to(lookout.west,lookout.turn-lookout.radius,lookout.radius,1)
- .to(lookout.west,lookout.south).go(PI*lookout.radius,PI).to(lookout.east,lookout.end+21).line
+ .to(lookout.west,lookout.south).go(PI*lookout.radius,PI).to(lookout.east,lookout.end+19.5).line
 level(summit,lookout.climb,4)
 const street=[mouth,summit]
 roads.push(...street)
