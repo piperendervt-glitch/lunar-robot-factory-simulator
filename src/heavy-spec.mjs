@@ -27,7 +27,7 @@ export const PAVER={...common,...paverSpec,axle:2.4,pack:24,speed:.25,drive:3600
  sections:[...row([0,-1.65,1.65],2.35),...row([-3.4,3.4],2.2)],boxes:[[0,0,5.2,2.4]],size:[10.4,4.8,4.5],cab:[1.5,0,3.2]}
 // The pressurised rover has the outside size JAXA published in 2024: 6.24 m
 // long, 4.85 m wide and high. Its mass is not public. This is our bill.
-export const CRUISER={...common,D:1.5,b:.6,n:6,axle:2.05,track:1.95,axles:[-2.05,0,2.05],mass:8838,pack:120,speed:1.5,drive:15000,brake:5000,
+export const CRUISER={...common,D:1.52,b:.57,n:6,axle:1.948,track:2.052,axles:[-1.948,0,1.948],mass:8838,pack:120,speed:1.5,drive:15000,brake:5000,
  sections:[...row([-1.5,0,1.5],2.45)],boxes:[[0,0,3.12,2.43]],size:[6.24,4.85,4.85],cab:[2.1,.55,3.05],aboard:2}
 const kinds={excavator:EXCAVATOR,crane:CRANE,carrier:CARRIER,paver:PAVER,cruiser:CRUISER}
 export const machine=t=>Object.hasOwn(kinds,t.kind)?kinds[t.kind]:undefined

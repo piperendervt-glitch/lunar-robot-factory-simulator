@@ -13,6 +13,7 @@ import {machine as specOf,fixed} from './heavy-spec.mjs'
 import {portNotes,portIssues,portWork,bermFor} from './port-works-ui.mjs'
 import {bigPads} from './supply.mjs'
 import {machineNames as kinds,machineName as machine} from './heavy-names.mjs'
+import {baseNotes,baseIssues,basePhases,basePlaces,placeAt,baseCommand} from './base-ui.mjs'
 import {giantUI,giantPhases,giantIssues,giantNotes,giantTask,giantControls,isGiant} from './giant-ui.mjs'
 
 const number=(n,d=1)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:d}):'—'
@@ -23,7 +24,7 @@ const btn=(k,title,cls='',off=false)=>'<button type="button" data-heavy="'+k+'" 
 const line=(k,v,cls='')=>'<div class="spread wrap heavyLine"><small>'+k+'</small><b class="'+cls+'">'+v+'</b></div>'
 const tile=(title,v)=>'<div><small>'+title+'</small><b>'+v+'</b></div>'
 const phases={
- ...giantPhases,
+ ...giantPhases,...basePhases,
  queued:['Waiting for assembly','組み立て待ち'],assemble:['Assembling','組み立て中'],ready:['Idle','待機中'],
  approach:['Approaching cut','掘る位置へ移動中'],cut:['Digging','掘削中'],haul:['Hauling soil','砂を運搬中'],
  dump:['Unloading','砂を降ろす'],return:['Returning','戻る'],charge:['Charging','充電中'],
@@ -31,7 +32,7 @@ const phases={
  smelt:['Electrolysis','電解中'],roll:['Forming parts','部材を加工中']
 }
 const issues={
- ...giantIssues,...portIssues,
+ ...giantIssues,...portIssues,...baseIssues,
  cold:['The equipment is too cold.','機体が冷えすぎています。'],
  broken:['Inspect and repair the machine first.','機体を点検・修理してください。'],
  empty:['Battery depleted.','電池が切れました。'],
@@ -137,6 +138,7 @@ function workForm(w,p,D){
  const d=p.dump,choices={berm:D('Berm','土手'),rect:D('Fill a rectangle','長方形に盛る')}
  for(const t of w.heavy||[])if(t.ready&&t.kind==='shop')choices['shop:'+t.id]=machine(t,D)
  for(const t of w.heavy||[])if(t.ready&&t.kind==='crane'&&!t.fault)choices['crane:'+t.id]=machine(t,D)+D(' · soil box',' ・重しの箱')
+ for(const t of w.heavy||[])if(t.ready&&t.kind==='shelter'&&!t.closed)choices['shelter:'+t.id]=machine(t,D)
  for(const t of w.park?.units||[])if(t.ready&&!t.fallen)choices['park:'+t.id]=D('Solar park bin ','発電所の箱 ')+t.id
  return '<div class="parkFields">'+choice('shape',D('Cut shape','掘る形'),p.shape,{circle:D('Circle','円'),rect:D('Rectangle','長方形'),ramp:D('Ramp · deeper north','斜路・北ほど深く')})+
   field('depth',D('Depth below surface (m)','地表からの深さ (m)'),p.depth,0,20)+xy(p,D)+
@@ -152,7 +154,7 @@ function workForm(w,p,D){
 }
 function proposal(p,id){
  const {shape,x,y,width,depth,recharge}=p,[kind,key]=p.destination.split(':')
- const dump=kind==='shop'?{shop:+key}:kind==='crane'?{crane:+key}:kind==='park'?{park:key}:{...p.dump,shape:kind}
+ const dump=kind==='shop'?{shop:+key}:kind==='crane'?{crane:+key}:kind==='shelter'?{shelter:+key}:kind==='park'?{park:key}:{...p.dump,shape:kind}
  return {work:'dig',id,shape,x,y,width,height:shape==='circle'?width:p.height,depth,dump,recharge}
 }
 function forecast(q,{D},t,cut){
@@ -242,7 +244,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
     select='dump'
    }else if(select==='dump'){
     if(park?.ready&&!park.fallen)cut.destination='park:'+park.id
-    else if(hit?.ready&&(hit.kind==='shop'||hit.kind==='crane'))cut.destination=hit.kind+':'+hit.id
+    else if(hit?.ready&&(hit.kind==='shop'||hit.kind==='crane'||hit.kind==='shelter'&&!hit.closed))cut.destination=hit.kind+':'+hit.id
     else{
      if(cut.destination.includes(':'))cut.destination='berm'
      Object.assign(cut.dump,p)
@@ -255,7 +257,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
  })
  const active=()=>units.find(p=>p.id===draft.selected)
  const selectedKind=()=>mode==='dig'?units.filter(t=>t.kind==='excavator'&&t.ready):
-  mode==='go'?units.filter(t=>!fixed(t)&&t.ready):mode==='task'?units.filter(t=>isGiant(t)&&t.ready):units
+  mode==='go'?units.filter(t=>!fixed(t)&&t.ready):mode==='task'?units.filter(t=>isGiant(t)&&t.kind!=='cruiser'&&t.ready):units
  function setMode(k){
   draft.mode=mode=k;select='cut';note()
   find('#heavyPanel').replaceChildren()
@@ -280,8 +282,8 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
    const q=heavyQuote(land,{...build,x:build.x??0,y:build.y??0})
    draft.parts=q.parts
    if(placed)layout=q.at?{...build,...q.at}:build
-   panel='<div class="parkFields">'+choice('kind',D('Build one','作る物'),build.kind,kinds(D))+choice('source',D('Metal parts from','部材の出所'),build.source,sources)+xy(build,D)+'</div>'+
-    '<small>'+(giantNotes(D)[build.kind]||portNotes(D)[build.kind]||D(shop?'18 × 12 m floor, 8 m high. 200 kW furnace. Up to 100 m of cable from the base.':
+   panel='<div class="parkFields">'+choice('kind',D('Build one','作る物'),build.kind,kinds(D))+choice('source',D('Metal parts from','部材の出所'),build.source,sources)+xy(build,D)+'</div>'+basePlaces(w,build,ui,{btn})+
+    '<small>'+(baseNotes(D)[build.kind]||giantNotes(D)[build.kind]||portNotes(D)[build.kind]||D(shop?'18 × 12 m floor, 8 m high. 200 kW furnace. Up to 100 m of cable from the base.':
       '10 × 4.5 m. Two drums carry 12 t. A heavy workshop can make the parts faster.',
      shop?'床は東西18 m、南北12 m、高さ8 m。電解炉は200 kW、基地からの電線は100 mまでです。':
       '長さ10 m、幅4.5 m。前後のドラムで12 t運びます。重工場があると部材を早く作れます。'))+'</small>'
@@ -324,7 +326,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
        const imports=heavyImports(w)
        if(imports)bill='<h3>'+D('Remaining imports · all orders','残りの輸入品・全件')+'</h3>'+materials(imports.rows,ui)
       }
-     }else panel+=t.kind==='shop'?production(w,t,control,ui):fixed(t)?portWork(w,t,ui,{btn,line,tile}):isGiant(t)?giant.service(w,t,draft)+giantCare(w,t,room,ui):service(w,t,control,room,ui)
+     }else panel+=t.kind==='shop'?production(w,t,control,ui):fixed(t)?portWork(w,t,ui,{btn,line,tile}):isGiant(t)?giant.service(w,t,draft,code=>message(code,ui))+giantCare(w,t,room,ui):service(w,t,control,room,ui)
     }else if(mode==='task'){
      step.textContent=giantTask(t,D)
      const f=giant.form(land,t,draft,code=>message(code,ui))
@@ -342,7 +344,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
      tools=[['cut',D('1 Centre','1 中心')],['edge',D('2 Edge','2 端')],['dump',D('3 Unload','3 降ろす場所')]].map(([k,v])=>
       btn('select:'+k,v,k===select?'sel':'',k==='edge'&&!location(cut))).join('')
      layout=proposal(cut,t.id)
-     const placed=location(layout)&&(location(layout.dump)||!!layout.dump.park||layout.dump.shop!=null)
+     const placed=location(layout)&&(location(layout.dump)||!!layout.dump.park||layout.dump.shop!=null||layout.dump.shelter!=null)
      const outside=[layout,layout.dump].some(p=>location(p)&&!inField(p.x,p.y))
      // Avoid integrating a large face again for every clock refresh.
      // Only a bin or a workshop can change capacity during a draft.
@@ -407,7 +409,15 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
    giant.preset(token,w,t,draft)
    find('#heavyPanel').replaceChildren()
    return refresh(w)
-  }else if(t&&isGiant(t))p=giant.command(token,t,draft)
+  }else if(k==='beside'||k==='over'){
+   Object.assign(build,placeAt(w,token));Object.assign(view,{x:build.x,y:build.y})
+   find('#heavyPanel').replaceChildren()
+   return refresh(w)
+  }else if(k==='soilFor'){
+   cut.destination='shelter:'+v
+   setMode('dig');note(D('Choose where to dig the soil.','砂を掘る場所を地図で選びます。'))
+   return
+  }else p=t&&baseCommand(token,t)||(t&&isGiant(t)?giant.command(token,t,draft):null)
   if(!p)return
   if(['order','start','move','add','remove','feed','smelt','giant','height'].includes(k)){
    const bad=find('#heavyPanel input:invalid')

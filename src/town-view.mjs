@@ -266,7 +266,8 @@ export function townView(scene,metal=newPaint(),gain=1){
    }
    if(skin===2)dustFoot(root.children[0].geometry,w,p,p.z-.10)
   }
-  const visible=w?.habitats||[]
+  // The rooms of a home are drawn with the home itself.
+  const visible=(w?.habitats||[]).filter(h=>!h.home)
   const pending=assembling&&!visible.some(h=>h.x===build.x&&h.y===build.y)
   const frame=pending?{...build,rot:build.rot||0,id:'pending',doors:[],inflate:1,
    installing:['assemble','weld'].includes(job.phase)}:null

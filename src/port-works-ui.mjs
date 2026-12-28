@@ -5,6 +5,7 @@ import {SUPPLY} from './physics.mjs'
 import {pose} from './sim.mjs'
 import {bigPads,cargoSpot} from './supply.mjs'
 import {DEPOT,TOWER,LIT,giantPlan,depotProduct,ships,depotUnit,returning} from './depot.mjs'
+import {homeWork,shelterWork} from './base-ui.mjs'
 import {scour,slabHolds,plumeForecast,GIANT} from './deposition.mjs'
 import {FIRED} from './slabs.mjs'
 
@@ -24,7 +25,10 @@ export const portIssues={
  ship:['No empty giant lander stands on the pad of this plant.','この工場がつながる着陸場に、空の超大型着陸船がいません。'],
  lox:['The tanks do not hold a full charge yet.','まだ1隻分の燃料がたまっていません。']
 }
-export function portWork(w,t,{D},{btn,line,tile}){
+export function portWork(w,t,ui,{btn,line,tile}){
+ const {D}=ui
+ if(t.kind==='home')return homeWork(w,t,ui,{btn,line,tile})
+ if(t.kind==='shelter')return shelterWork(w,t,ui,{btn,line,tile})
  if(t.kind==='lights')return line(D('Lamps','着陸灯'),(t.lit?D('On','点灯中'):D('Off until a ship is due','船が来るまで消灯')))+line(D('Power','電力'),number(LIT,1)+' kW')
  if(t.kind==='tower')return line(D('Radar','レーダー'),t.lit?D('Working','稼働中'):D('No power','電力なし'))+line(D('Range / power','届く範囲 / 電力'),TOWER.range+' m / '+TOWER.kw+' kW')
  const need=giantPlan(0,w.economy).up,have=depotProduct(t),hours=(need-have)*depotUnit/DEPOT.kw,empty=ships(w,t).length

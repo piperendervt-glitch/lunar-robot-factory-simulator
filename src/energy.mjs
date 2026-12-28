@@ -70,6 +70,7 @@ export function loadLabel({id,kind},D){
  if(kind==='filler')return D('Propellant plant · filling pump','推進剤工場・給油ポンプ')+' #'+id.slice(6)
  if(kind==='tower')return D('Control tower','管制塔')+' #'+id.slice(5)
  if(kind==='padLights')return D('Pad lights','着陸灯')+' #'+id.slice(9)
+ if(kind==='printer')return D('Shell printing crane','殻を焼くクレーン')+' #'+id.slice(7)
  if(kind==='paver')return D('Paving machine','舗装機')+' #'+id.slice(5)
  if(id==='parkBuild')return D('Solar park · builder and winch','太陽光発電所・結合ロボットと巻き上げ機')
  if(kind==='builder')return D('Builder ','結合ロボット ')+builderLabel(+id.slice(7))

@@ -46,7 +46,7 @@ export function crewSummary(w,{D,button}){
 }
 function checklist(w,plan,{D,button}){
  const q=crewQuote(w,plan),a=readiness(w,{...plan,...q}),here=readiness(w,{...plan,recycle:false})
- const labels={town:D('Connected habitat','連結'),pressure:D('Pressure','気密'),climate:D('Climate','空調'),
+ const labels={trial:D('30 days unattended','無人で30日'),town:D('Connected habitat','連結'),pressure:D('Pressure','気密'),climate:D('Climate','空調'),
   shield:a.long?D('2 m or underground','砂 2 m 級か地下'):D('Cover ≥ 12.5 cm','遮蔽 12.5 cm 以上'),
   space:D('Quarters','寝台容積'),dose:a.long?D('Annual dose','年間線量'):D('Stay dose','滞在線量'),
   proof:D('Proof tests','加圧試験'),cooling:D('Cooling circuit','放熱経路'),rock:D('Ground support forecast','地山・支保の予測下限'),

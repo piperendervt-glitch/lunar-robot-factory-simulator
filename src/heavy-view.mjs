@@ -13,13 +13,15 @@ import {apronDust} from './building-finish.mjs'
 import {dock} from './realism.mjs'
 import {EXCAVATOR as spec,chargePoint} from './heavy.mjs'
 import {SHOP} from './heavy-shop.mjs'
-import {machine} from './heavy-spec.mjs'
+import {machine,shellSpan} from './heavy-spec.mjs'
 import {ground} from './terrain.mjs'
 import {giants,drawPallet} from './giant-view.mjs'
 import {works as stations} from './port-works-view.mjs'
 import {slabView} from './slab-view.mjs'
 import * as mobile from './heavy-geometry.mjs'
 import * as shop from './heavy-shop-view.mjs'
+import {paneF0,paneRoughness} from './future-machine-finish.mjs'
+import {solarShader} from './shadows.mjs'
 
 const V=(...a)=>new T.Vector3(...a),M=()=>new T.Matrix4(),up=V(0,0,1),unit=V(1,1,1)
 const translate=(...a)=>M().makeTranslation(...a)
@@ -90,6 +92,33 @@ export function soilGeometry(build,slot){
   else uv.setXY(i,p.getX(i),y)
  }
  return g.setAttribute('uv',uv)
+}
+// Grain of a fused wall follows the wall, not the ground below it.
+function fusedGeometry(build){
+ const g=pack(build),{position:p,normal:n}=g.attributes,uv=new T.BufferAttribute(new Float32Array(2*p.count),2)
+ for(let i=0;i<p.count;i+=3){
+  const a=Math.abs(n.getX(i)),b=Math.abs(n.getY(i)),c=Math.abs(n.getZ(i)),k=c>.75?2:a>b?0:1
+  for(let j=i;j<i+3;j++)uv.setXY(j,.79*(k?p.getX(j):p.getY(j))+.23*p.getZ(j),.79*(k===2?p.getY(j):p.getZ(j))-.21*p.getX(j))
+ }
+ // Wheels and drums throw fines against the lowest metre of a wall.
+ const c=g.attributes.color
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),k=1+.3*Math.exp(-Math.max(0,p.getZ(i))/.55)*(.7+.3*Math.sin(1.9*x+2.3*y))+.035*Math.sin(.71*x-.93*y+1.1*p.getZ(i))
+  c.setXYZ(i,c.getX(i)*k,c.getY(i)*k,c.getZ(i)*k)
+ }
+ return g.setAttribute('uv',uv)
+}
+// Loose soil has no edges. Corners in one place share a normal.
+function smooth(g){
+ const {position:p,normal:n}=g.attributes,sums=new Map(),keys=[]
+ for(let i=0;i<p.count;i++){
+  const k=[p.getX(i),p.getY(i),p.getZ(i)].map(v=>Math.round(v*500)).join()
+  if(!sums.has(k))sums.set(k,V())
+  sums.get(k).add(V().fromBufferAttribute(n,i));keys.push(k)
+ }
+ for(const v of sums.values())v.normalize()
+ keys.forEach((k,i)=>n.setXYZ(i,...sums.get(k)))
+ return g
 }
 // Trim the outer corners of the two chevrons to the common rolling
 // cylinder. A flat bar tangent at its centre protrudes at either end.
@@ -311,6 +340,31 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
  const lodged=looseSoil.clone()
  lodged.onBeforeCompile=looseSoil.onBeforeCompile
  lodged.color.setRGB(.166,.165,.163)
+ // Fired soil keeps its grain, with a harder and slightly smoother skin.
+ let kiln,pane
+ const fused=()=>{
+  if(!kiln){
+   kiln=looseSoil.clone()
+   kiln.onBeforeCompile=looseSoil.onBeforeCompile
+   kiln.vertexColors=true
+   // Iron in the glass turns the brown of loose soil to grey.
+   const {r,g,b}=kiln.color,k=.2126*r+.7152*g+.0722*b
+   kiln.color.setRGB(1.55*(k*.8+r*.2),1.55*(k*.8+g*.2),1.55*(k*.8+b*.2));kiln.roughness=.8
+   kiln.normalScale.multiplyScalar(.6);kiln.side=T.DoubleSide
+  }
+  return kiln
+ }
+ // The laminate of the crew rover: the same glass as in the tour.
+ const screens=()=>{
+  if(!pane){
+   pane=new T.MeshStandardMaterial({color:new T.Color().setRGB(...paneF0.map(r=>r/.82)),roughness:paneRoughness,
+    metalness:1,transparent:true,opacity:.82,depthWrite:false,side:T.DoubleSide})
+   pane.onBeforeCompile=sh=>solarShader(sh)
+   pane.forceSinglePass=true
+  }
+  return pane
+ }
+ const shapeOf=(material,draw,s)=>s==='heap'?smooth(soilGeometry(draw)):material===looseSoil||material===clods||material===lodged?soilGeometry(draw,s==='mouth'):material===kiln?fusedGeometry(draw):pack(draw)
  const bath=new T.MeshStandardMaterial({color:0x2a1c17,roughness:.53})
  const lamps=new T.MeshStandardMaterial({color:0xe4e4db,roughness:.24})
  bath.onBeforeCompile=sh=>{
@@ -330,7 +384,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
   if(s==='wheelFar')s='wheel'
   let part=cache.get(name)
   if(!part){
-   const geometry=material===looseSoil||material===clods||material===lodged?soilGeometry(draw,s==='mouth'):l===2?withDetail(()=>pack(draw)):pack(draw)
+   const geometry=l===2&&(material===metal||material===lamps||material===bath)?withDetail(()=>pack(draw)):shapeOf(material,draw,s)
    if(s==='wheel')trimGrousers(geometry,machine(display)?.D)
    const o=tag(capacity>1?new T.InstancedMesh(geometry,material,capacity):new T.Mesh(geometry,material),'heavy',id)
    o.matrixAutoUpdate=false
@@ -345,7 +399,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
   if(s==='wheel'&&!display.fallen&&!display.walking)restTyre(o.geometry,m,drawRoad,support,display.sink||0,machine(display)?.D)
   if(part.key!==key){
    o.geometry.dispose()
-   o.geometry=material===looseSoil||material===clods||material===lodged?soilGeometry(draw,s==='mouth'):pack(draw)
+   o.geometry=shapeOf(material,draw,s)
    part.key=key
   }
   if(i===0&&material===metal&&l&&!fieldFinish){
@@ -573,9 +627,9 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
  }
  return {draw(w,t,cam,road,density,share,dust,rovers,lod=1){
   const plant=t.kind==='shop',station=stations[t.kind],p=t.ready||t.pallet?1:t.progress
-  const wide=station?2:giants[t.kind]?1.35:1
-  const flat=Math.hypot(t.x-cam.x,t.y-cam.y)
-  const d=Math.hypot(t.ring?Math.max(0,flat-t.ring):flat,cam.z-road(t.x,t.y)-(t.kind==='tower'?clamp(cam.z-road(t.x,t.y),0,19):plant?3.7:1.7))
+  const wide=t.kind==='shelter'?1.5:station?2:giants[t.kind]?1.35:1
+  const flat=t.kind==='shelter'?Math.max(0,Math.hypot(Math.max(0,Math.abs(t.x-cam.x)-shellSpan(t)),t.y-cam.y)-7):Math.hypot(t.x-cam.x,t.y-cam.y)
+  const d=Math.hypot(t.ring?Math.max(0,flat-t.ring):flat,cam.z-road(t.x,t.y)-(t.kind==='tower'?clamp(cam.z-road(t.x,t.y),0,19):t.kind==='shelter'||t.kind==='home'?clamp(cam.z-road(t.x,t.y),0,t.kind==='home'?8:13):plant?3.7:1.7))
   // A 48 mm tooth still spans 1.4 pixels at 32 m in a 1080p, 60°
   // view. Match the other machines' close range during the excursion.
   l=density>=2&&d*lod<wide*(plant?29:fieldFinish?32:18)+(prior===2?3:0)?2:d*lod<wide*(density?88:38)+(prior?7:0)?1:0
@@ -588,11 +642,12 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
    -.73*clamp((t.metres||0)/800)-.54*clamp((t.hours||0)/8)))
   const giant=giants[t.kind]
   if(station){
-   if(p>0)station({piece,cam,l,road,support,metal,soil:looseSoil,lamps,glow:halo,
+   if(p>0)station({piece,cam,l,road,support,metal,soil:looseSoil,fused:fused(),lamps,glow:halo,
     lamp:(r,g,b,k)=>lamps.emissive.setRGB(r,g,b).multiplyScalar(k*SENSOR),
     supply:(a,b)=>wire(a,b,road,w.terrain.rev)},w,t,p)
   }else if(t.pallet||giant){
-   const api={piece,cam,wire:lead,l,t,p,metal,soil:looseSoil,road,support,grit,level:(x,y)=>ground(x,y,w)}
+   const api={piece,cam,wire:lead,l,t,p,metal,soil:looseSoil,fused,screens,lamps,
+    lamp:(r,g,b,k)=>lamps.emissive.setRGB(r,g,b).multiplyScalar(k*SENSOR),road,support,grit,level:(x,y)=>ground(x,y,w)}
    if(t.pallet)drawPallet(api,w,t.pallet)
    else if(p>0){
     const pose=chassisPose(t,road,support)
@@ -621,7 +676,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
   }
  },dispose(){
   if(gleam){scene.remove(gleam);gleam.geometry.dispose();gleam.material.dispose()}
-  air?.dispose();bath.dispose();lamps.dispose();clods.dispose();lodged.dispose()
+  kiln?.dispose();pane?.dispose();air?.dispose();bath.dispose();lamps.dispose();clods.dispose();lodged.dispose()
   for(const {o} of cache.values()){
    scene.remove(o);o.geometry.dispose()
    if(o.isInstancedMesh)o.dispose()

@@ -9,10 +9,11 @@ import {FIRED} from './slabs.mjs'
 import {itemName} from './manifest.mjs'
 import {bigPads,cargoSpot} from './supply.mjs'
 import {roadFor} from './port-works-ui.mjs'
+import {cruiserWork,printPanel} from './base-ui.mjs'
 
 const number=(n,d=1)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:d}):'—'
 const located=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)
-export const isGiant=t=>t.kind==='crane'||t.kind==='carrier'||t.kind==='paver'
+export const isGiant=t=>t.kind==='crane'||t.kind==='carrier'||t.kind==='paver'||t.kind==='cruiser'
 export const giantPhases={
  lift:['Lifting a load','荷を吊っています'],boom:['Boom under manual control','腕を手動で操作中'],stow:['Folding the boom in','腕を戻しています'],
  spill:['Emptying the soil box','重しの砂を降ろしています'],assist:['Holding parts for a builder','組み立てを手伝っています'],
@@ -108,14 +109,15 @@ export function giantUI({D,button},{btn,line,tile,choice,field,xy}){
   return {html:html+'<div class="flex wrap parkSubmit">'+btn('giant',label,'hot',!ready||!!q?.err)+btn('list',D('Back to fleet','一覧へ'))+'</div>',
    plan:ready||located(p)?{...p,id:t.id,work:t.kind==='crane'?'lift':t.kind==='carrier'?'carry':'pave',a:t.kind==='paver'?p.angle*Math.PI/180:0}:null}
  }
- function service(w,t,d){
+ function service(w,t,d,message){
+  if(t.kind==='cruiser')return cruiserWork(w,t,{D,button},{btn,line,tile})
   const m=t.kind==='crane'?CRANE:t.kind==='carrier'?CARRIER:PAVER,c=d.giantControl??={h:CARRIER.cruise,load:''}
   const hung=t.hang&&w.pallets?.find(p=>p.id===t.hang.id)
   const task=t.kind==='crane'?D('Plan a lift','吊る荷を選ぶ'):t.kind==='carrier'?D('Move a deck','荷台を運ぶ'):D('Plan paving','舗装する場所を選ぶ')
   let s='<div class="parkMetrics">'+tile(D('Battery','電池'),number(t.kwh)+' / '+m.pack+' kWh')+
    (t.kind==='paver'?tile(D('Paved so far','舗装した広さ'),number(t.laid,0)+' m²'):tile(D('Load','荷'),t.hang?tonne(t.hang.kg):D('none','なし')))+'</div>'+
    '<div class="flex wrap parkSubmit">'+btn('task',task,'hot',!!t.fault)+button('heavyDrive:'+t.id,D('Drive','自分で運転'),'main',!!t.fault)+
-   btn('stop',D('Stop','止める'))+btn('resume',D('Resume work','作業を再開'),'',!(t.move||t.carry||t.pave))+'</div>'
+   btn('stop',D('Stop','止める'))+btn('resume',D('Resume work','作業を再開'),'',!(t.move||t.carry||t.pave||t.print))+'</div>'
   if(hung)s+=line(deckName(hung,D),contents(hung,D))
   if(t.kind==='crane'){
    const site=w.heavy.filter(u=>!u.ready&&inReach(craneAim(t,u))),park=(w.park?.units||[]).filter(u=>!u.ready&&!u.fallen&&inReach(craneAim(t,u)))
@@ -126,6 +128,7 @@ export function giantUI({D,button},{btn,line,tile,choice,field,xy}){
     '<small>'+D('Fill the box from an excavator: choose this crane as the place to unload.','箱に砂を入れるには、掘削機の「土工の指示」で、降ろす場所にこのクレーンを選びます。')+'</small>'+
     '<div class="flex wrap parkSubmit">'+btn('stow',D('Fold the boom in','腕を戻す'),'',!!t.hang)+btn('spill',D('Empty the box','箱の砂を降ろす'),'',!t.ballast||!!t.hang)+
     btn('release',D('Let go of the load','荷を離す'),'',!t.hang)+'</div>'+
+    printPanel(w,t,{D},{btn,line},message)+
     [...site.map(u=>btn('assist:heavy:'+u.id,D('Help build #','組み立てを手伝う #')+u.id)),...park.map(u=>btn('assist:park:'+u.id,D('Help raise solar park ','発電所の柱立てを手伝う ')+u.id))].join('')
   }else if(t.kind==='carrier'){
    const q=stance(w,t),b=carrierBalance(t,q)
@@ -179,6 +182,7 @@ export function giantControls(t,cab,{D,key,number},action){
  if(t.kind==='carrier')return '<span class="mono">'+D('Height ','高さ ')+number(t.height,2)+' m</span>'+
   action('dig',key('collect')+' '+D('Lower','下げる'),spin>0)+action('dump',key('unload')+' '+D('Raise','上げる'),spin<0)+
   (t.hang?action('release',D('Set the deck down','荷台を降ろす')):'')
+ if(t.kind==='cruiser')return '<span class="mono">'+number(t.v*3.6)+' km/h · '+D('battery ','電池 ')+number(t.kwh,0)+' kWh</span>'
  return '<span class="mono">'+D('Cable ','電線 ')+number(leadLength(t),0)+' m</span>'
 }
 export const cabPacket=(t,cab,x,y)=>t.kind==='crane'&&cab.boom?{work:'boom',id:cab.id,slew:-x,luff:y,hoist:-cab.spin}:null

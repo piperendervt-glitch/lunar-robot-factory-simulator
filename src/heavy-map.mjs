@@ -90,8 +90,8 @@ export function heavyMap(canvas,view,{D,cursor,task,pick}){
  })
  return {zoom:map.zoom,dispose:map.dispose,update(w,draft,t,space){
   world=w;units=w.heavy||[];active=t;plan=draft;room=space
-  if(plan?.dump?.park||plan?.dump?.shop!=null||plan?.dump?.crane!=null){
-   const target=plan.dump.park?w.park?.units.find(p=>p.id===plan.dump.park):units.find(p=>p.id===(plan.dump.shop??plan.dump.crane))
+  if(plan?.dump?.park||plan?.dump?.shop!=null||plan?.dump?.crane!=null||plan?.dump?.shelter!=null){
+   const target=plan.dump.park?w.park?.units.find(p=>p.id===plan.dump.park):units.find(p=>p.id===(plan.dump.shop??plan.dump.crane??plan.dump.shelter))
    if(target)plan={...plan,dump:{x:target.x,y:target.y}}
   }
   map.update(w,[],draft?.dump?.park)

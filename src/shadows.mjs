@@ -703,7 +703,7 @@ export function contactField(){
     }
     for(const p of w.buildings||[])if(p.kind==='base'||p.kind==='pile'||p.kind==='crane')
      footing(p,p.kind==='pile'?.917:.824,p.kind==='pile'?.11:.23)
-    for(const p of w.habitats||[])footing(p,.785,.24)
+    for(const p of w.habitats||[])if(!p.home)footing(p,.785,.24)
    }
    const f=w.fission
    if(f?.modules)for(const x of [-.46,.46])for(const y of [-.46,.46])imprint(f.x+x,f.y+y,0,.12)

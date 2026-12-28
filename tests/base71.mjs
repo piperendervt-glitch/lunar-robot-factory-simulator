@@ -37,7 +37,7 @@ import {close,DAY,copy,order,site,slab,world,home,shell,add,supply} from './base
  for(const [kind,lunar] of [['home',18300],['shelter',1200],['cruiser',6000]])assert.equal(kitKg(shopKit(kind)),lunar)
  const w=world(),q=heavyQuote(w,{kind:'cruiser',x:40,y:-60})
  assert.equal(q.err,'');close(q.kg,CRUISER.mass,1e-6)
- const h=heavyQuote(w,{kind:'home',x:60.2,y:-60});console.log('home',h.kg,h.imported,h.cr,h.trips,h.eta/DAY)
+ const h=heavyQuote(w,{kind:'home',x:60.2,y:-60})
  assert.equal(h.err,'');assert.equal(h.at.x,60)
  assert.equal(heavyQuote(w,{kind:'shelter',x:60,y:-60}).err,'homes')
 }
@@ -45,7 +45,6 @@ import {close,DAY,copy,order,site,slab,world,home,shell,add,supply} from './base
  const w=world()
  for(const x of [60,70,80,90])home(w,x,-60)
  const q=heavyQuote(w,{kind:'shelter',x:72,y:-55})
- console.log('shelter',q.err,q.at.x,q.at.units,q.kg)
  assert.equal(q.err,'');assert.equal(q.at.x,75);assert.equal(q.at.units,4);assert.equal(q.kg,4*(1200+3*42+2*14+90))
  // The four ground floors are one building.
  const floors=w.habitats.filter(h=>h.room==='floor1')
@@ -66,7 +65,7 @@ import {close,DAY,copy,order,site,slab,world,home,shell,add,supply} from './base
   if(k&&(i===0||i===3))assert.ok(Math.hypot(p.x-last.x,p.y-last.y)<3.2)
   last=p
  }
- console.log('reach',near,far);assert.ok(near>6.47&&far<24.9)
+ assert.ok(near>6.47&&far<24.9)
 }
 {
  const w=world(),t=home(w,60,-60),e=shell(w,{x:60,y:-60})
@@ -75,7 +74,7 @@ import {close,DAY,copy,order,site,slab,world,home,shell,add,supply} from './base
  assert.equal(printQuote(w,c,{shelter:e.id}).err,'head')
  assert.equal(command(w,'heavy',[{work:'head',id:c.id}]),'')
  c.refit=false;c.head=HEAD.kg
- const q=printQuote(w,c,{shelter:e.id});console.log('print',q.err,q.margin,q.ballast,q.seconds/DAY,q.kwh)
+ const q=printQuote(w,c,{shelter:e.id})
  assert.equal(q.err,'');assert.ok(q.margin<1);assert.ok(q.ballast.ok)
  c.ballast=q.ballast.kg+500
  e.soil=HEAP
@@ -86,7 +85,6 @@ import {close,DAY,copy,order,site,slab,world,home,shell,add,supply} from './base
  close(c.x,60,.06);close(c.y,-45.5,.06)
  const t0=w.t,p0=e.printed
  advanceTicks(w,30*3600*24)
- console.log('rate',(e.printed-p0)/(w.t-t0)*3600,e.kwh,w.grid,w.gen,w.draw,c.slew,c.reach,c.hook,c.kwh)
 }
 {
  // The last course: print, tiles, fill, then the shell is closed. The same
@@ -99,11 +97,9 @@ import {close,DAY,copy,order,site,slab,world,home,shell,add,supply} from './base
   return {w,t,e,c}
  }
  const a=make(),b=make(),r=shellBill(1).rows[25]
- console.log('top course',r)
  const n=30*3600*Math.ceil(r.print/80+r.tiles*180/3600+r.fill/43200+2)
  advanceTicks(a.w,n)
  for(let left=n,i=0;left;i++){const k=Math.min(left,[977,50000,333333][i%3]);advanceTicks(b.w,k);left-=k}
- console.log(a.e.stretches,a.e.closed,a.c.phase,a.w.t/3600)
  assert.ok(a.e.closed);close(a.e.printed,shellBill(1).print,1e-3);close(a.e.filled,shellBill(1).fill,1e-3)
  close(HEAP-a.e.soil,r.print+r.fill,1e-3)
  for(const k of ['printed','filled','soil','kwh'])close(a.e[k],b.e[k],1e-6*Math.max(1,a.e[k]))
@@ -132,10 +128,8 @@ import {close,DAY,copy,order,site,slab,world,home,shell,add,supply} from './base
  e.soil=HEAP-3000
  order(w,{work:'dig',id:x.id,x:100,y:-85,width:6,height:6,shape:'rect',depth:.5,dump:{shelter:e.id}})
  advanceTicks(w,30*7200)
- console.log(x.phase,x.load,e.soil,x.fault,x.x,x.y)
  assert.equal(x.phase,'queue');close(e.soil,HEAP,1e-6);const load=x.load
  order(w,{work:'print',id:c.id,shelter:e.id})
  advanceTicks(w,30*3600*Math.ceil((load+400)/80))
- console.log(x.phase,x.load,e.soil,e.printed,x.fault)
  assert.notEqual(x.phase,'queue')
 }

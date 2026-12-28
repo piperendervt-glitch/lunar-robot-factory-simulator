@@ -11,7 +11,7 @@ const windowX=z=>2.948-.297*Math.max(0,z-2.388)
 const V=(y,z)=>[windowX(z),y,z]
 const sill=2.388,lintel=3.571,half=1.393
 const rear=-2.719
-function screen(){
+export function screen(){
  for(const s of both){
   const y0=s<0?-half:0,y1=s<0?0:half
   // A rolled margin at the gasket reflects the ground even when

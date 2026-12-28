@@ -11,6 +11,8 @@ import {lineOf} from './heavy-build.mjs'
 import {SENSOR} from './exposure.mjs'
 import {dock} from './realism.mjs'
 import {clamp} from './physics.mjs'
+import {home} from './home-view.mjs'
+import {shelter} from './shell-view.mjs'
 
 const {PI,cos,sin,hypot,atan2,max,min,ceil,floor}=Math
 const V=(...a)=>new T.Vector3(...a),M=()=>new T.Matrix4()
@@ -451,4 +453,4 @@ function lights(api,w,t,p){
  },metal,1,w.terrain?.rev)
  if(p>=1)api.glow(t,t.lit,pool,()=>new T.CircleGeometry(t.ring-1.5,72),m=>{m.uniforms.ring.value=t.ring})
 }
-export const works={depot,tower,lights}
+export const works={depot,tower,lights,home,shelter}

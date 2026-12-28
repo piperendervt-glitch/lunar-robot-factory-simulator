@@ -270,7 +270,7 @@ export function mapView(canvas){
    g.restore()
   }
   for(const p of w.buildings||[])planSymbol(p)
-  for(const h of w.habitats||[])planSymbol(h)
+  for(const h of w.habitats||[])if(!h.home)planSymbol(h)
   if(!u.clean&&u.buildPreview){
    const q=u.buildPreview
    if(q.yard?.cells)for(const c of q.yard.cells)frameSymbol(q.yard.x+c.x,q.yard.y+c.y)

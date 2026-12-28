@@ -14,7 +14,7 @@ export function heavyEye(t,z=t.z||0){
 export function heavySize(t){
  if(t.ring)return {width:2*t.ring+1,depth:2*t.ring+1,h:1.4}
  const [width,depth,h]=(WORKS[t.kind]||machine(t)||EXCAVATOR).size
- return {width,depth,h}
+ return {width:width+(t.units>1?10*(t.units-1):0),depth,h}
 }
 // Where the wheels of any machine stand, in its own frame. The carrier
 // moves its feet. `lift` is the height of a foot in the air.

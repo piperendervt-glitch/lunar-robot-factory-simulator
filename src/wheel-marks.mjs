@@ -13,7 +13,7 @@ const step=2*Math.PI/teeth
 const phase=Math.PI/2+toothAngle-halfBlade
 const limit=2048
 // A negative scale names the heavy machine whose wheels left the prints.
-const heavies=['excavator','crane','carrier','paver']
+const heavies=['excavator','crane','carrier','paver','cruiser']
 export const recentTracks=new WeakMap()
 
 // Record a chassis pose for every passing grouser. The six hubs share

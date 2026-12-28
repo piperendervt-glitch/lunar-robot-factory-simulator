@@ -2,10 +2,13 @@
 // nets and fired strips they leave behind. Shapes come from the machines of
 // the tour. Here every joint gets its own matrix, measured from the world.
 import * as T from 'three'
-import {box as B,cyl as C,rod as R,group,stock,tilt} from './mesh.mjs'
+import {box as B,cyl as C,rod as R,group,stock,tilt,loft} from './mesh.mjs'
 import {both,beam,cable,wheel,screw,steel,rim,alloy,dark,seal,foil,safety,white,edge,tau,packageCase} from './heavy-geometry.mjs'
 import * as tour from './future-machines.mjs'
-import {CRANE,CARRIER,PAVER} from './heavy-spec.mjs'
+import {CRANE,CARRIER,PAVER,CRUISER} from './heavy-spec.mjs'
+import {roverSpec} from './future-machine-spec.mjs'
+import {cabin,screen} from './future-rover.mjs'
+import {HEAD,printing} from './shelter.mjs'
 import {carrierFeet} from './heavy-seat.mjs'
 import {jibTop,HOOK,BOX} from './crane-work.mjs'
 import {deck as deckSize,palletSize} from './pallet-space.mjs'
@@ -129,6 +132,7 @@ function crane(api,w,t,p,pose){
  const block=M().makeBasis(side.clone().cross(line).normalize(),side,line).setPosition(hook)
  for(const k of both)piece('fall',span(at(block,0,.17*k,.12),tip.clone().addScaledVector(side,.353*k),thick),strand(.022,dark),metal,2)
  piece('block',block,()=>tour.block(l))
+ if(t.head&&!t.fallen)printHead(api,w,t,block)
  if(t.hang){
   const load=w.pallets?.find(a=>a.id===t.hang.id)
   if(load){
@@ -137,6 +141,70 @@ function crane(api,w,t,p,pose){
    for(const i of both)for(const j of both)
     piece('sling',span(at(f,i*a*.43,j*b*.43,load.kind==='deck'?h:h*.93),eye,thick),strand(.021,'8a8d86'),metal,4)
   }
+ }
+}
+
+// ---- sintering head under the hook ---------------------------------------
+const drop=HEAD.gear-.02
+function tools(l){
+ tour.sinterHead(l)
+ // Three stays stop it from turning. A yoke gathers them at the hook.
+ for(let j=0;j<3;j++)group([0,0,0],tau*j/3,()=>{
+  R([.548,0,1.5],[.12,0,drop-.2],.03,dark,6)
+  if(l)R([.548,0,1.48],[.53,0,1.72],.05,alloy,8)
+ })
+ R([0,0,drop-.3],[0,0,drop-.1],.15,steel,l?16:8)
+ if(!l)return
+ // Shoes that slide on the course below, the camera and the soil hopper.
+ for(const s of both)for(const u of both)B(.62*u,.42*s,.0,.3,.2,.05,steel,.03)
+ loft([[[-.3,-.98,1.05],[.3,-.98,1.05],[.3,-.72,1.05],[-.3,-.72,1.05]],[[-.45,-1.3,1.62],[.45,-1.3,1.62],[.45,-.72,1.62],[-.45,-.72,1.62]]],white)
+ cable([[0,-.8,1.05],[0,-.82,.6],[0,-.7,.35]],.07,edge)
+ B(.86,.2,.98,.16,.2,.14,white,.02);R([.93,.2,.98],[.96,.2,.98],.05,'112333',14)
+ cable([[0,.3,1.5],[-.35,.5,1.75],[-.3,.4,2.1],[-.05,.1,drop]],.036,foil)
+}
+function printHead(api,w,t,block){
+ const {piece,l,lamps}=api,f=shift(block,0,0,-drop)
+ piece('head',f,()=>tools(l))
+ const e=printing(t)&&w.heavy.find(a=>a.id===t.print.shelter),part=e&&e.stretches[t.print.at].part
+ if(part==='tile')piece('tileHeld',f,()=>C(0,0,-.13,SHELL_TILE,.15,'aeacaa',6),api.fused(),1)
+ // Only the freshest hand's breadth of the bead still glows.
+ if(part==='print'&&t.kw>5){api.lamp(1,.2,.03,.012);piece('melt',f,()=>B(0,0,-.045,1.5,.3,.05,'f2f0e6',.04),lamps)}
+ if(t.lead&&l){
+  const z=api.road,{x,y,via}=t.lead,tail=V(t.x-3.4*Math.cos(t.a+t.slew),t.y-3.4*Math.sin(t.a+t.slew),0)
+  if(Math.hypot(x-via.x,y-via.y)>.5)api.wire('lead',V(x,y,z(x,y)+.03),V(via.x,via.y,z(via.x,via.y)+.03),[t.id,x,y].join())
+  api.wire('leadEnd',V(via.x,via.y,z(via.x,via.y)+.03),V(t.x-3.9*Math.cos(t.a),t.y-3.9*Math.sin(t.a),z(tail.x,tail.y)+1.2),[t.id,x,y,t.x,t.y].join())
+ }
+}
+const SHELL_TILE=1.5/Math.sqrt(3)
+
+// ---- crew rover ------------------------------------------------------------
+// Rear: the shut hatch with its wheel, tail lamps, camera and steps.
+function stern(l){
+ const x=-2.925,z=roverSpec.port
+ for(let i=0;i<8;i++){const a=tau*(i+.5)/8;beam([x,.2*Math.cos(a),z+.2*Math.sin(a)],[x,.88*Math.cos(a),z+.88*Math.sin(a)],.05,.07,edge)}
+ R([x-.05,0,z],[x+.02,0,z],.24,dark,l===2?28:12);R([x-.09,0,z],[x-.04,0,z],.09,steel,14)
+ for(let i=0;i<3;i++){const a=tau*i/3+.3;R([x-.08,0,z],[x-.08,.2*Math.cos(a),z+.2*Math.sin(a)],.014,safety,8)}
+ for(let i=0;i<20;i++){const a=tau*i/20,b=tau*(i+1)/20;R([x-.08,.2*Math.cos(a),z+.2*Math.sin(a)],[x-.08,.2*Math.cos(b),z+.2*Math.sin(b)],.016,safety,7)}
+ const X=-2.84
+ for(const s of both){
+  B(X-.05,s*1.42,3.72,.12,.34,.2,dark,.03);R([X-.13,s*1.36,3.72],[X-.1,s*1.36,3.72],.06,'f2f0e6',14);R([X-.13,s*1.5,3.72],[X-.1,s*1.5,3.72],.045,safety,12)
+  // Finned covers of the two pumps, grab rails and a lashing eye.
+  B(X-.05,s*1.45,1.86,.13,.42,.4,white,.04);for(let j=-2;j<=2;j++)B(X-.13,s*1.45+j*.07,1.86,.05,.02,.32,edge)
+  cable([[X,s*1.3,2.2],[X-.12,s*1.3,2.24],[X-.12,s*1.3,2.94],[X,s*1.3,2.98]],.02,safety)
+  for(let j=0;j<6;j++)R([X-.02,s*(1.18+.09*j),4.02-.09*j],[X+.01,s*(1.18+.09*j),4.02-.09*j],.018,rim,6)
+ }
+ B(X-.06,0,3.95,.16,.24,.16,white,.03);R([X-.16,0,3.95],[X-.13,0,3.95],.05,'112333',14)
+}
+function cruiser(api,w,t,p,pose){
+ const {piece,l,metal}=api,{frame,contacts}=pose,m=CRUISER
+ running(api,m,contacts,frame)
+ if(p<.45){piece('chassis',frame,()=>tour.deck({...m,length:6,width:2.7},l,p<.2?0:1,p>=.2));return}
+ piece('cabin',frame,()=>{cabin(l,roverSpec,0);if(l)stern(l)})
+ if(p<.9)return
+ piece('screen',frame,screen,api.screens())
+ if(l&&t.ready&&!t.fault&&t.v){
+  api.lamp(1,.96,.89,.35)
+  piece('lamps',frame,()=>{for(const s of both)for(const k of both)R([3.121,.949*s+k*.126,2.129],[3.125,.949*s+k*.126,2.129],.09,'f2f0e6',16)},api.lamps)
  }
 }
 
@@ -378,7 +446,7 @@ function paver(api,w,t,p,pose){
   api.wire('leadEnd',V(via.x,via.y,z(via.x,via.y)+.03),V(Math.round(2*tail.x)/2,Math.round(2*tail.y)/2,tail.z),k)
  }
 }
-export const giants={crane,carrier,paver}
+export const giants={crane,carrier,paver,cruiser}
 
 // ---- decks and nets ----------------------------------------------------
 function deckPlate(l){

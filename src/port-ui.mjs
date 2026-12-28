@@ -146,7 +146,7 @@ export function spaceportHTML(w,{D,ja,button,credits,elapsed,cargoList}){
  }
  html+=fold('fuel',D('Propellant & reuse','推進剤と再使用'),fuel)
  html+=fold('orbital',D('Orbital sales','軌道への販売'),cargo+'<p>'+D('Delivered ','引渡済み ')+kg(p.exports)+' ・ '+credits(p.exportNet||0)+'</p>')
- const locks=w.habitats.filter(h=>h.kind==='lock')
+ const locks=w.habitats.filter(h=>h.kind==='lock'&&!h.home)
  html+=fold('bridge',D('Crew bridge','乗降用の与圧通路'),'<p>'+D('5 m from ramp to outer lock. Supply air and power to the lock. A deployed bridge blocks vehicles.',
   'ランプからエアロック前まで最大 5 m。ロックを 30 kPa 以上に与圧して給電します。通路の展開中は車両が通れません。')+'</p>'+
   (g?action('arm',D('Use bridge at lock #','通路を使う・ロック #')+g.lock+'　'+(g.armed?'ON':'OFF'),g.open,g.armed?'sel':'')+'　'+g.length.toFixed(2)+' m':
