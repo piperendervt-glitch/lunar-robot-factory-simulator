@@ -13,6 +13,23 @@ const X=vector(1,0,0),Y=vector(0,1,0),Z=vector(0,0,1),down=vector(0,0,-1)
 const rotation=(axis,a)=>quaternion().setFromAxisAngle(axis,a)
 const pitch=a=>rotation(X,a),bank=a=>rotation(Y,a),turn=a=>rotation(Z,a)
 const palm=Math.hypot(.044,.096)
+// An arm that hangs from the shoulder and swings with the walk.
+function hanging(s,swing){
+ const drive=s*swing
+ // The passing glove must clear the raised knee, including the
+ // outward edge of the canvas pad at the longest stride.
+ const angle=(6+24*drive)*rad,spread=(22+5*Math.max(-drive,0))*rad
+ return {raise:pitch(angle).multiply(bank(-s*spread)),
+  flex:pitch((27+6*drive)*rad).multiply(bank(s*18*rad))}
+}
+// Where its palm is, in world metres. The torso carries the shoulder.
+export function hangingPalm(s,{x,y,z,yaw,hip,sway=0,lean=0,arms,swing}){
+ const {raise,flex}=hanging(s,arms??swing),[a,b,c]=suitFit.shoulder
+ const p=vector(s*a,b,c).applyQuaternion(pitch(-suitFit.lean*rad-lean)).add(vector(sway,hipY,hip+suitFit.waist))
+ p.add(down.clone().multiplyScalar(upperLength).applyQuaternion(raise))
+ p.add(down.clone().multiplyScalar(forearmLength+palm).applyQuaternion(raise.multiply(flex)))
+ return p.applyQuaternion(turn(yaw)).add(vector(x,y,z))
+}
 // The neck ring is 285 mm below the eyes, the pack ends 252 mm behind its frame.
 const dock=vector(0,-.537,.19)
 
@@ -205,6 +222,8 @@ export function suitRig(root,{firstPerson=false}={}){
   bisect('knee'+s,joint,thigh,shin)
   set('boot'+s,end,quaternion().setFromEuler(new T.Euler(foot.pitch,foot.roll,yaw,'ZXY')))
  }
+ const relaxed=(s,lower)=>lower.clone().multiply(rest['forearm'+s].q.clone().invert()).multiply(rest['hand'+s].q)
+ // `grip.hang` is how far a tracked hand has gone over to a hanging one.
  function arm(s,grip,weight,swing,eye){
   const port='shoulder'+s,arm='arm'+s,fore='forearm'+s,hand='hand'+s
   follow(port,hut)
@@ -227,18 +246,15 @@ export function suitRig(root,{firstPerson=false}={}){
    lower=aim(elbow,solve.end,quaternion())
    wrist=down.clone().multiplyScalar(forearmLength).applyQuaternion(lower).add(elbow)
    fist=lower.clone().multiply(bank(-s*Math.atan2(.044,.096)))
+   if(grip.hang)fist.slerp(relaxed(s,lower),grip.hang)
   }else{
-   const drive=s*swing
-   // The passing glove must clear the raised knee, including the
-   // outward edge of the canvas pad at the longest stride.
-   const angle=(6+24*drive)*rad,spread=(22+5*Math.max(-drive,0))*rad
-   upper=rest[arm].q.clone().slerp(pitch(angle).multiply(bank(-s*spread)),weight)
-   const flex=pitch((27+6*drive)*rad).multiply(bank(s*18*rad))
+   const {raise,flex}=hanging(s,swing)
+   upper=rest[arm].q.clone().slerp(raise,weight)
    const initial=rest[arm].q.clone().invert().multiply(rest[fore].q)
    lower=upper.clone().multiply(initial.slerp(flex,weight))
    elbow=down.clone().multiplyScalar(upperLength).applyQuaternion(upper).add(shoulder)
    wrist=down.clone().multiplyScalar(forearmLength).applyQuaternion(lower).add(elbow)
-   fist=lower.clone().multiply(rest[fore].q.clone().invert()).multiply(rest[hand].q)
+   fist=relaxed(s,lower)
   }
   set(arm,shoulder,upper);set(fore,elbow,lower);set(hand,wrist,fist)
   bisect('elbow'+s,elbow,arm,fore)

@@ -36,7 +36,8 @@ const eyeZ=(1.57-hipHeight-waist+eyeY*sin(lean))/cos(lean)
 const shoulderY=.033,shoulderZ=.403,socket=.049
 const shoulderHeight=hipHeight+waist+(shoulderZ-socket*cos(54*rad))*cos(lean)-shoulderY*sin(lean)
 export const suitFit={hipHalf,hipY:poses.stand.hipY,hipHeight,lean:poses.stand.lean,bank,stance,
- ankleHeight,thighLength,shinLength,upperLength,forearmLength,shoulderHeight,walkTrack:.256}
+ ankleHeight,thighLength,shinLength,upperLength,forearmLength,shoulderHeight,
+ waist,shoulder:[.167+socket*sin(54*rad),shoulderY,shoulderZ-socket*cos(54*rad)],walkTrack:.256}
 const kneeHeight=.112
 const toeRise=ankleHeight*cos(poses.kneel.foot*rad)-.197*sin(poses.kneel.foot*rad)
 poses.kneel.shin=-acos((kneeHeight-toeRise)/shinLength)/rad
