@@ -5,6 +5,15 @@ import {ground} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
 
 const rad=Math.PI/180
+// Size of the whole cross-section. 1 is the first line: a bore of 0.7 m on
+// a bed 2 m wide, with cargo of about 150 kg filling the cradle. Lengths
+// across the track grow with it, areas with its square, masses that are
+// long as well as wide with its cube.
+export const bore=l=>l?.bore??1
+export const headUnits=l=>bore(l)**3
+export const headKg=l=>130*headUnits(l)
+export const frameKg=l=>10*headUnits(l)
+export const fitKg=l=>150*headUnits(l)
 export const driverDrop=d=>d*d/(2*MOON.radius)
 export const verticalAcceleration=(v,k)=>v*v*k
 

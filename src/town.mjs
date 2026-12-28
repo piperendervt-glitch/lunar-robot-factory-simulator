@@ -4,6 +4,7 @@ import {craneShare} from './crane-help.mjs'
 import {capacity,vehicle} from './rover.mjs'
 import {lead,others} from './site-lead.mjs'
 import {loadTrain} from './driver-load.mjs'
+import {headKg} from './driver-profile.mjs'
 import {architectureQuote,installArchitecture,shelter} from './architecture.mjs'
 import {habitatQuote,finishHabitat} from './habitat.mjs'
 import {crewFree,collectorFree} from './line-build.mjs'
@@ -325,7 +326,7 @@ export function townArm(w,r,seconds,send,event){
    w.rev++
   }else if(p.kind==='driver'){
    const job=w.driver.job
-   job.installed=w.driver.length?0:130
+   job.installed=w.driver.length?0:headKg(w.driver)
    job.stored=b.kg-job.installed
    loadTrain(w.driver)
    if(j.pairs)job.pairs=j.pairs

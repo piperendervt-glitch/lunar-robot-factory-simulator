@@ -2,36 +2,40 @@ import {dock} from './realism.mjs'
 import {dist as distance} from './line-physics.mjs'
 import {E_SINTER} from './physics.mjs'
 import {PLANT} from './power.mjs'
+import {bore,headKg} from './driver-profile.mjs'
 
-// The 100 kg rack train goes back empty for every new lift. At the end
+// The 100 kg rack train goes back empty for every new lift. On a wider
+// track the whole train is larger, its load and motors with it. At the end
 // of each lift the laid part carries the train to the new work face.
 export function loadTrain(d){
  const j=d.job
  j.phase='out'
- j.load=(j.seg.kg-(d.length?0:130))/j.trips
+ j.load=(j.seg.kg-(d.length?0:headKg(d)))/j.trips
  j.stored=Math.max(0,j.stored-j.load)
 }
 export function workLeg(d){
  const j=d.job
  if(!j||j.phase==='deliver')return
- const at=j.at??d.length,span=j.work==='bucket'?0:100
+ const at=j.at??d.length,span=j.work==='bucket'?0:100,size=bore(d),haulKW=.6*size**3,layKW=6*size**2
  const end=at+span*j.trip/j.trips,to=at+span*(j.trip+1)/j.trips
  switch(j.phase){
-  case 'out':return {from:0,to:end,seconds:60+end/.5,kw:.6}
-  case 'lay':return {from:end,to,seconds:j.seg.work*3600/(6*j.trips),kw:6}
-  case 'back':return {from:to,to:0,seconds:60+to/.5,kw:.6}
+  case 'out':return {from:0,to:end,seconds:60+end/.5,kw:haulKW}
+  case 'lay':return {from:end,to,seconds:j.seg.work*3600/(layKW*j.trips),kw:layKW}
+  case 'back':return {from:to,to:0,seconds:60+to/.5,kw:haulKW}
  }
 }
+// Counted as 8 kW circuits. A wider line has room for thicker feeders.
 // Only pairs wired all the way to the end of the connected line carry
 // charging current. Adding an inverter alone supplies no extra power.
 export function parallelFeeds(d){
- if(!d.sections?.length)return d.feeds||1
+ const size=bore(d)**2
+ if(!d.sections?.length)return (d.feeds||1)*size
  let n=Infinity
  for(const a of d.sections){
   if(a.broken)break
   n=Math.min(n,a.feeds??d.feeds??1)
  }
- return n===Infinity?0:n
+ return n===Infinity?0:n*size
 }
 export const charger=d=>Math.min(8*parallelFeeds(d),d.switching==='local'?(d.rotaryKW??.35*d.banks*d.length/100):Infinity)
 // Loose feed, ingots and machines ride in a shell fired from sieved
@@ -102,19 +106,28 @@ export function feederBends(line,blocked){
  }
  return bends
 }
+export const PACK=40
+// Weight that has reached the cart after so many seconds.
+export function loadedKg(d,kg,elapsed){
+ const oneWay=haul(d)/.25,trip=2*PACK+oneWay,period=steady(d)?PACK:2*trip-80
+ return Math.min(kg,100*Math.max(0,1+Math.floor((elapsed-trip)/period)))
+}
 // The buried dock conveyor and the head hoist handle the same 100 kg
 // packs as the erector. The empty feeder returns between lifts.
 export const liftCount=kg=>Math.ceil(kg/100)
+// The larger loading bay has a second hoist and a store above the hatch.
+// The belt there never waits. Packs follow each other every 40 s.
+export const steady=d=>bore(d)>1
 export function loadingSeconds(d,kg){
  const trips=liftCount(kg),oneWay=haul(d)/.25
+ if(steady(d))return PACK*(trips+1)+oneWay
  return 80*trips+(2*trips-1)*oneWay
 }
 // The arm needs 40 s to set a pack on the conveyor and the hoist another
 // 40 s to push it onto the cart. Where the arm stands within its 40 s.
-export const PACK=40
 export function packing(d,s){
  if(s?.phase!=='load')return null
- const period=80+2*haul(d)/.25
+ const period=steady(d)?PACK:80+2*haul(d)/.25
  const n=Math.min(liftCount(s.kg)-1,Math.floor(s.elapsed/period)),t=(s.elapsed-n*period)/PACK
  return {n,t:Math.min(1,t),kg:Math.min(100,s.kg-100*n),idle:t>=1}
 }
