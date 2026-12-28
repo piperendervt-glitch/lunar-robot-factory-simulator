@@ -14,6 +14,8 @@ import {towerRoad,watchNetwork} from './future-control.mjs'
 import {earthHeight} from './earthworks.mjs'
 import {natural,distanceFromTrail,gradedApron} from './future-relief.mjs'
 import {trail} from './future-trail.mjs'
+import {survey} from './future-drive.mjs'
+import {growthSites,growthYard,platforms,lookout,lookoutHill} from './future-growth.mjs'
 import {clamp,SUPPLY} from './physics.mjs'
 import {PARK,seatPark} from './park.mjs'
 import {nextArc,arcPoint} from './driver-profile.mjs'
@@ -33,9 +35,8 @@ const yard=-192.5
 const factory={...point(stop.x+12,stop.y-160,stop.z),length:180,width:66,height:25,aisle:20}
 const shop=(x,y,z)=>({...point(x,y,z),length:18,width:12,height:8})
 const shops=count(12,i=>shop(factory.x+(i<6?-20:20),factory.y+(i%6-2.5)*28,factory.z))
-const stages=[[982,-2185,-234,22,16],[897,-2200,-218,20,16],[814,-2212,-210,28,22],[730,-2220,-203,56,40]]
- .map(([x,y,z,width,length],i)=>({...point(x,y,z),width,length,stage:i+1,
-   shops:i===2?[shop(x,y,z)]:i===3?count(4,j=>shop(x+(j%2?18:-18),y+(j<2?13:-13),z)):[]}))
+const stages=growthSites.map((q,i)=>({...q,stage:i+1,shops:q.shops.map(([u,v])=>({
+ ...shop(q.x+u*cos(q.yaw)-v*sin(q.yaw),q.y+u*sin(q.yaw)+v*cos(q.yaw),q.z),yaw:q.yaw,u,v}))}))
 
 function shell(x,y,z,radius,wall,length){
  const area=(length-2*radius)*(2*wall+PI*radius)+2*PI*radius*(wall+radius)
@@ -132,24 +133,26 @@ function level(line,profile,blend=0){
  }
  return line
 }
-// Grid search to the first crest, then survey controls chosen to keep
-// the arched roofs outside the 60 degree forward sight lines. The east
-// loop stays on its own side of the ridge through the southern turn.
+// The visitors' course never runs back on itself: down the eastern slope
+// to the works, past the hall and its glasshouses, along the six sites
+// where the factory grew, and up to the lookout. Bare soil as far as the
+// railway beside the works, sintered paving from there on.
 export const trailStations=[
- [805,-1930],[815,-1930],[825,-1930],[835,-1930],[845,-1920],[845,-1910],[850,-1900],
- [850,-1890],[850,-1880],[855,-1870],[865,-1860],[875,-1850],[880,-1840],[880,-1830],
- [890,-1820],[900,-1820],[910,-1810],[915,-1800],[925,-1795],[935,-1790],[945,-1790],
- [955,-1795],[960,-1805],[965,-1815],[965,-1825],[965,-1835],[965,-1845],[965,-1855],
- [975,-1865],[985,-1865],[995,-1860],[1005,-1854],[1015,-1843],[1025,-1836],[1035,-1830],
- [1042,-1830],[1052,-1838],[1052,-1850],[1052,-1860],[1052,-1870],[1052,-1880],
- ...count(13,i=>[1052-(i+1)*57/13,-1890-i*10]),
- [980,-2030],[970,-2040],[960,-2050],[950,-2060],[940,-2070],[920,-2085],[900,-2098],
- [880,-2111],[860,-2121],[840,-2131],[820,-2139],[800,-2146],[780,-2152],[760,-2157],
- [740,-2161],[720,-2165],[700,-2168],[680,-2170],[663,-2171],[653,-2172],[645,-2176],
- [640,-2183],[640,-2190],[640,-2200],
- [640,-2210],[640,-2220]
+ [805,-1930],[815,-1930],[825,-1930],[836,-1931],[848,-1935],[856,-1944],[859,-1957],
+ [858,-1970],[853,-1990],[847,-2010],[842,-2030],[838,-2050],[832,-2070],[824,-2090],
+ [814,-2110],[802,-2130],[788,-2150],[772,-2170],[755,-2188],[737,-2203],[721,-2213],
+ [707,-2218],[699,-2219],[692,-2219],[685,-2219]
 ]
-const {line:route,dress}=trail(trailStations,airlock,stop)
+// Pass the machines that climb the ramp on their left, with one metre
+// between. The same offset serves the drive back from the lookout.
+export const passing=647.4
+const onward=start=>survey({...start,yaw:-PI,k:0})
+ .to(652,-2219,14,-1).to(652,-2184).shift(24,652-passing).to(passing,-2118,7,1).to(350,-2118,12,-1)
+ .to(350,lookout.turn,lookout.radius,1).to(lookout.west,lookout.turn-lookout.radius,lookout.radius,1)
+ .to(lookout.west,lookout.south).go(PI*lookout.radius,PI).to(lookout.east,lookout.end)
+const court=point(692,-2219,stop.z-.136,PI)
+const {line:track,dress}=trail(trailStations,airlock,court,last=>onward(last).line)
+const route=[...track,...onward(track.at(-1)).line.slice(1)]
 const length=route.at(-1).s
 const climb=path(point(factory.x,factory.y+90,factory.z,half)).draw(162).line
 level(climb,[[0,stop.z],[34,stop.z],[74,stop.z-.52],[83,stop.z-.136],[94,stop.z-.136],[108,-200.11],[116,-199.35],[155,-193.08],[162,-193.08]],2)
@@ -160,6 +163,9 @@ const excavators=count(6,i=>({
 // The last parking bay stays clear while its excavator is in for service.
 const parking=excavators.slice(3)
 excavators[5]={...excavators[5],...point(hall.x,hall.y-39,hall.z),service:true}
+// From the crossing over the railway straight in front of the works.
+const mouth=level(path(point(696,-2219,court.z,PI)).draw(44,0,1).line,
+ [[0,court.z],[18,court.z],[40,rideAt(61,climb).z],[44,rideAt(61,climb).z]],2)
 const roads=[route,climb]
 const road={width:9,swath:4,length:10000,threshold:airlock.length/2}
 export function rideAt(s,line=route){
@@ -211,17 +217,33 @@ const west=path({...climb.at(-1),yaw:PI}).draw(302,0,1).line
 level(west,[[652,-193.08],[633,-193.08],[616,-194.66],[598,-195.11],
  [595,-195.52],[585,-195.52],[569,-196.23],[557,-197.6],[545,-198.35],
  [525,-199.63],[513,-200.03],[494,-200.6],[482,-201.28],[469,-202.13],
- [439,-205.35],[355,-218],[350,-218]].map(([x,z])=>[652-x,z]))
+ [439,-205.35],[362,-211.1],[350,-211.5]].map(([x,z])=>[652-x,z]))
 roads.push(west)
 const ascent=access({...rideAt(62,west),yaw:half},348,-171.5)
 // The last two wheelbases before the give-way line are level.
 for(let i=1;i<=4;i++)ascent[i].z=ascent[0].z
 for(let i=5;i<ascent.length;i++)ascent[i].z=min(ascent[i].z,ascent[i-1].z+.162*(ascent[i].s-ascent[i-1].s))
 const yardRoad=access({...west.at(-1),yaw:half},568,-131)
+// Beside the growing factories the street climbs evenly, with one level
+// stretch where the road to the lookout turns off.
+{
+ const rise=[[0,-211.5],[6,-211.3],[68,-205],[104,-202],[121,-202],[134,rideAt(134,yardRoad).z]]
+ const ease=level(yardRoad.map(({s})=>({s})),rise,3)
+ for(const [i,p] of yardRoad.entries())if(p.s<134)p.z=ease[i].z
+}
 const bend=access({...yardRoad.at(-1),yaw:PI},158,-108.5)
 const gate=access({...bend.at(-1),yaw:half},70,-99)
 const transport=[west,yardRoad,bend,gate]
 driver.crossings=accessRoads({pads,roads,road,access,rideAt,spineStart:ascent.at(-1)})
+// The road up the lookout and the short street before the works came
+// after the ten kilometres of the first paving order.
+const summit=survey({x:350,y:lookout.turn-lookout.radius,yaw:half,s:0})
+ .to(350,lookout.turn,lookout.radius,1).to(lookout.west,lookout.turn-lookout.radius,lookout.radius,1)
+ .to(lookout.west,lookout.south).go(PI*lookout.radius,PI).to(lookout.east,lookout.end+21).line
+level(summit,lookout.climb,4)
+const street=[mouth,summit]
+roads.push(...street)
+road.length+=mouth.at(-1).s+summit.at(-1).s
 const {lanes,laneLights}=streets(homes,hall,terraceSite.terraces,west,rideAt)
 const shuttle=point(447,-2000,-184.4,half)
 const depot=motorPool(lanes,ascent,yardRoad,rideAt,cranes,carriers,pavers,parking,shuttle)
@@ -258,11 +280,10 @@ function slab(z,x,y,o,w,l){
  if(a<=0&&b<=0)return o.z
  if(max(a,b)>abs(o.z-z)*2+16)return z
  const d=hypot(max(0,a),max(0,b))
- if(!o.stage&&o!==factory)return bed(z,o.z,d)
+ if(o!==factory)return bed(z,o.z,d)
  const rough=(.63*sin(.138*x+.21*y)+.39*cos(.27*x-.11*y)+.18*sin(.53*x+.29*y))
  const drift=clamp(d/8)*(1.5+.35*rough)
- const lean=o.stage?.062*(max(0,b)*Math.sign(y-o.y)-max(0,a)*Math.sign(x-o.x)):0
- return bed(z,o.z+lean,d-drift,true)
+ return bed(z,o.z,d-drift,true)
 }
 const benches=[
  {...hall,w:23.4,l:55},
@@ -274,7 +295,7 @@ const benches=[
  {...point(430,-2022,-199),w:21,l:9}
 ]
 export const forecourt={...point(factory.x,(stop.y+factory.y+factory.length/2)/2,stop.z),half:36}
-const shopsAndFactory=[factory,...stages]
+const growth=growthYard(x=>rideAt(652-x,west).z,y=>rideAt(y-yardRoad[0].y,yardRoad).z),level6=platforms(stages)
 // Only inspect hardstands within reach of the current survey cell.
 // Include the whole 64 m slope apron, even for a point on a cell edge.
 const padSouth=min(...pads.map(p=>p.y))-200
@@ -377,7 +398,7 @@ function stationGrade(x,y,z){
 // Residual cut or fill after balancing the working pads.
 const borrow=pits[0]
 export function futureGround(x,y,z=ground(x,y)){
- z=natural(x,y,z)
+ z=lookoutHill(x,y,natural(x,y,z))
  if(y< -1390&&x<800)for(const p of pits)if(abs(x-p.x)<100&&abs(y-p.y)<100)z+=earthHeight(p,x,y)
  if(x>258&&x<1200&&y> -2550&&y< -1570){
   if(x<920&&y> -2160){
@@ -392,16 +413,16 @@ export function futureGround(x,y,z=ground(x,y)){
   }
   z=slab(z,x,y,factory,36,93)
   z=slab(z,x,y,forecourt,factory.width/2,forecourt.half)
-  for(const p of stages)z=slab(z,x,y,p,p.width/2,p.length/2)
-  // A neighbouring rounded apron can reach a few centimetres into a
+  // A neighbouring rounded apron can reach a few centimetres into the
   // finished hardstand. Return to its specified level at the boundary.
-  if(y< -2160)for(const p of shopsAndFactory){
-   const d=max(abs(x-p.x)-p.width/2,abs(y-p.y)-p.length/2)
+  if(y< -2160){
+   const p=factory,d=max(abs(x-p.x)-p.width/2,abs(y-p.y)-p.length/2)
    if(d<4){
     const u=clamp(d/4)
     z=p.z+u*u*(3-2*u)*(z-p.z)
    }
   }
+  z=growth(x,y,z)
   const u=x-airlock.x,v=abs(y-airlock.y)
   if(abs(u)<40&&v<40){
    const spread=y<airlock.y?2.3+.76*sin(.14*u):.28+.23*cos(.25*u)
@@ -428,6 +449,9 @@ export function futureGround(x,y,z=ground(x,y)){
    z+=clamp(wall)*(lane-z)
   }
  }
+ // Last of all, so that no driveway or street shoulder can climb over
+ // the edge of a platform.
+ z=level6(x,y,z)
  // Circular ring seats and flat access steps stop short of both rail
  // and road. Reuse the 60% cut and fill envelope for the loose toes.
  if(x>535&&x<620&&y> -2186&&y< -2124){
@@ -534,5 +558,5 @@ export function cleared(x,y,loose=false,fragment){
  return roadBed(x,y)
 }
 export const plan={rail,tanks,comms,transport,utc,airlock,car:carSpec,cars,hall,factory,shops,stages,homes,greenhouses,domes,towers,pads,lander,driver,borrow,pits,
- cranes,carriers,pavers,heads,excavators,rovers,lanes,depot,laneLights,stop,route,roads,length,road,store}
+ cranes,carriers,pavers,heads,excavators,rovers,lanes,depot,laneLights,stop,route,track,passing,street,roads,length,road,store}
 Object.assign(plan,utilities(plan,futureGround),terraceSite,watchNetwork(pads,futureGround))

@@ -2,7 +2,7 @@
 // The front of each vehicle is +X, the centre of its axle pair is X=0.
 import * as T from 'three'
 import {shield} from './future-machine-finish.mjs'
-import {rideDuration} from './future-ride.mjs'
+import {yardZero} from './future-ride.mjs'
 import {clamp} from './physics.mjs'
 import {box as B,cyl as C,rod as R,group,loft,sheet,tilt} from './mesh.mjs'
 import {steel,alloy,edge,dark,rim,seal,white,safety,both,beam} from './heavy-geometry.mjs'
@@ -51,7 +51,7 @@ export function trainAt(plan,t){
 }
 
 function track(line,fine){
- const {sample,piers,length,crossing:p,offset}=line
+ const {sample,piers,length,crossing:p,gate,offset}=line
  const at=(q,y,z)=>[q.x-y*sin(q.yaw),q.y+y*cos(q.yaw),q.z+z]
  for(const q of piers)group([q.x,q.y,q.z-q.rise],q.yaw,()=>{
   if(!fine){
@@ -64,7 +64,7 @@ function track(line,fine){
  })
  for(let s=.4;s<length;s+=fine?1.45:2.9){
   const q=sample(s)
-  if(abs(q.x-p.x)<p.width/2)continue
+  if(abs(q.x-p.x)<p.width/2||q.x>gate.x-1&&abs(q.y-gate.y)<gate.width/2)continue
   group([q.x,q.y,q.z],q.yaw,()=>{
    B(0,0,-.17,.254,2.63,.14,'77746e',.021)
    if(fine)for(const j of both){
@@ -95,6 +95,23 @@ function track(line,fine){
   }
   a=b
  }
+ // The street before the works crosses the straight beside the court.
+ // The same planks lie here, with a painted edge at either kerb.
+ group([gate.x,gate.y,gate.z],-PI/2,()=>{
+  const step=fine?1:2
+  for(let i=0;i<gate.width;i+=step){
+   const x=i+step/2-gate.width/2,k=i%3?'847f79':'908c87'
+   group([x,0,0],-PI/2,()=>{
+    B(0,0,-.018,1.58,step-.016,.076,k,.015)
+    for(const j of both){
+     B(1.61*j,0,-.018,1.305,step-.016,.076,k,.015)
+     if(fine)for(const a of [-.34,.34])for(const u of [.65,1.12,1.98])
+      C(u*j,a,.018,.038,.007,dark,8)
+     if(i%2||!fine)B(2.135*j,0,.022,.12,.92,.005,'d2af7f')
+    }
+   })
+  }
+ })
  // Shared level crossing for the two traffic lanes, with flangeways.
  group([p.x,p.y,p.z],0,()=>{
   const step=fine?1:2
@@ -527,7 +544,7 @@ export function railway(plan,kit){
   road.visible=!low
   far.visible=!road.visible
   far.castShadow=low&&span.some(p=>eye.distanceToSquared(p)<51**2)
-  const poses=trainAt(plan,(frame.elapsed??rideDuration()+12)-rideDuration())
+  const poses=trainAt(plan,(frame.elapsed??yardZero+12)-yardZero)
   for(const [i,{body,wheels,pile,plate,detail}] of cars.entries()){
    const q=poses[i]
    body.position.set(q.x,q.y,q.z)

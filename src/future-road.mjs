@@ -243,7 +243,7 @@ function wornSurface(plan,levels,beds){
  const ridge=`
   float intactBed(vec2 p){
    float east=p.x-${gradedApron.x+gradedApron.halfWidth+3}.;
-   float end=min(p.y-(${Math.max(...plan.stages.map(s=>s.y+s.length/2))}.),${plan.towers[0].y-10}.-p.y);
+   float end=min(p.y+2177.,${plan.towers[0].y-10}.-p.y);
    vec2 lockEdge=abs(p-vec2(${plan.airlock.x}.,${plan.airlock.y}.))-vec2(11.,5.5);
    return smoothstep(0.,14.,min(east,end))*smoothstep(0.,5.,max(lockEdge.x,lockEdge.y));
   }

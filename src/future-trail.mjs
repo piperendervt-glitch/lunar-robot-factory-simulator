@@ -44,9 +44,9 @@ function filter(values,n){
  return values
 }
 const key=(x,y)=>Math.floor(x/6)+4096*Math.floor(y/6)
-export function trail(nodes,start,end){
+export function trail(nodes,start,end,ahead=()=>[]){
  const line=curve(nodes),last=line.at(-1)
- guideRelief(line)
+ guideRelief([...line,...ahead(last)],line)
  const index=new Map()
  const centres=[],slopes=[]
  for(const p of line){

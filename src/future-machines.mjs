@@ -10,7 +10,7 @@ import * as legs from './carrier-shapes.mjs'
 import * as pave from './paver-shapes.mjs'
 import {hose} from './forge.mjs'
 import {craneSpec,carrierSpec,paverSpec,headSpec,roverAt} from './future-machine-spec.mjs'
-import {rideDuration} from './future-ride.mjs'
+import {yardZero} from './future-ride.mjs'
 import {MOON,clamp} from './physics.mjs'
 import {rolling} from './heavy.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
@@ -301,7 +301,7 @@ function roverFleet(root,kit,plan){
   return levels[l]=body
  }
  return (eye,frame,g,lod=1,camera,volume)=>{
-  const p=roverAt(plan,(frame.elapsed??rideDuration())-rideDuration())
+  const p=roverAt(plan,(frame.elapsed??yardZero)-yardZero)
   unit.visible=p.s>0
   docked(eye,g,+unit.visible,lod,camera,volume)
   if(unit.position.y!==p.y){

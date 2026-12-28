@@ -1,7 +1,7 @@
 // Additional receivers in the common hardware program. Keeping the number
 // of three.js lights constant avoids recompiling the terrain, vehicles and
 // every other surface when the bath heats up or a machine comes into view.
-import {Vector3} from 'three'
+import {Vector2,Vector3} from 'three'
 
 const ports=2
 // Reuse the filtered stock map in the presets without charted weathering.
@@ -65,7 +65,9 @@ export function heavyLight(tour=false){
  const positions={value:Array.from({length:ports},()=>new Vector3())}
  const radiance={value:Array.from({length:ports},()=>new Vector3())}
  const count={value:0},distances=[]
- function window(cam,at,color){
+ // Unit vector out of each port. All shops of the game itself face north.
+ const outward={value:Array.from({length:ports},()=>new Vector2(0,1))}
+ function window(cam,at,color,yaw=0){
   // Only the closest open ports illuminate the common work area.
   if(color.r<.001)return
   let i=count.value
@@ -76,13 +78,15 @@ export function heavyLight(tour=false){
   distances[i]=d
   positions.value[i].copy(at)
   radiance.value[i].set(color.r,color.g,color.b)
+  outward.value[i].set(-Math.sin(yaw),Math.cos(yaw))
  }
  return {window,reset(){count.value=0},compile(sh){
   Object.assign(sh.uniforms,{uPorts:count,uMouth:positions,uBath:radiance})
+  if(tour)sh.uniforms.uOutward=outward
   sh.fragmentShader=`
    uniform int uPorts;
    uniform vec3 uMouth[${ports}],uBath[${ports}];
-   ${tour?inspectionReach:''}
+   ${tour?'uniform vec2 uOutward['+ports+'];'+inspectionReach:''}
   `+sh.fragmentShader.replace('vec3 across=cross(normal,tbn[0]);',workingFinish+'$&')
   .replace('#include <aomap_fragment>',`$&
    if(vFinish.x>=64.){
@@ -115,9 +119,12 @@ export function heavyLight(tour=false){
      vec3 face=normal*mat3(viewMatrix);
      for(int i=0;i<uPorts;i++){
       vec3 delta=point-uMouth[i];
+      ${tour?`vec2 out2=uOutward[i];
+      delta.xy=vec2(delta.x*out2.y-delta.y*out2.x,dot(delta.xy,out2));
+      vec3 turned=vec3(face.x*out2.y-face.y*out2.x,dot(face.xy,out2),face.z);`:'vec3 turned=face;'}
       float rr=dot(delta,delta)+.16;
       vec3 dir=delta*inversesqrt(rr);
-      float angle=saturate(dir.y)*saturate(-dot(dir,face));
+      float angle=saturate(dir.y)*saturate(-dot(dir,turned));
       float area=.329*${tour?'inspectionReach(delta,.8255)':'(1.-smoothstep(16.,36.,rr))'};
       reflectedLight.directDiffuse+=diffuseColor.rgb*RECIPROCAL_PI*uBath[i]*angle*area/rr;
      }

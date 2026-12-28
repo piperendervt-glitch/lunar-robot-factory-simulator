@@ -1,8 +1,8 @@
 // Recording only. The pressure field and the grouser history belong to
 // this view's terrain, never to a mission. The inputs may be sought
 // directly to a filming mark or revisited in a different camera.
-import {plan,rideAt} from './future-plan.mjs'
-import {heavyTravel,rideDuration} from './future-ride.mjs'
+import {forecourt,plan,rideAt} from './future-plan.mjs'
+import {heavyTravel,yardZero} from './future-ride.mjs'
 import {truckAt} from './future-haul.mjs'
 import {haulSpec,roverAt,roverSpec} from './future-machine-spec.mjs'
 import {suspension} from './future-suspension.mjs'
@@ -30,12 +30,13 @@ export const lipHeight=carSpec.tread*carSpec.sink/.16
 export function wheelLips(i,j,size){
  const out=[]
  let first=Infinity,last=-Infinity
- for(const p of plan.route){
+ for(const p of plan.track){
   if(Math.abs(p.x-(i+.5)*size)>size/2+4||Math.abs(p.y-(j+.5)*size)>size/2+4)continue
   first=Math.min(first,p.s);last=Math.max(last,p.s)
  }
  for(const tyre of [-1,1])for(const edge of [-1,1]){
   for(let k=Math.max(Math.ceil((first-4)/1.65),Math.ceil(plan.road.threshold/1.65));1.65*k<=last+2;k++){
+   if(1.65*k>plan.track.at(-1).s-4)break
    let seed=Math.imul(8*k+tyre+2*edge,2654435761)
    const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
    // A friable patch breaks into several pieces. The intervening
@@ -55,9 +56,23 @@ export function wheelLips(i,j,size){
  return out
 }
 const ramp=plan.roads[1]
+// The two curved or oblique paved streets, indexed by five metre cells.
+const bends=new Map()
+for(const line of plan.street)for(const p of line)for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){
+ const k=Math.floor(p.x/5)+i+4096*(Math.floor(p.y/5)+j)
+ if(!bends.has(k))bends.set(k,[])
+ bends.get(k).push(p)
+}
 function onSlab(x,y){
  const w=plan.road.width/2
  if(Math.abs(x-ramp[0].x)<w&&y>=plan.factory.y&&y<=ramp.at(-1).y)return true
+ if(Math.abs(x-forecourt.x)<plan.factory.width/2&&Math.abs(y-forecourt.y)<forecourt.half)return true
+ // Points lie at most two metres apart: measure across the heading.
+ const near=bends.get(Math.floor(x/5)+4096*Math.floor(y/5))
+ if(near)for(const p of near){
+  const c=Math.cos(p.yaw),s=Math.sin(p.yaw),u=x-p.x,v=y-p.y
+  if(Math.abs(u*c+v*s)<=1.05&&Math.abs(v*c-u*s)<w)return true
+ }
  return plan.transport.some(line=>{
   const a=line[0],b=line.at(-1)
   return x>Math.min(a.x,b.x)-w&&x<Math.max(a.x,b.x)+w&&y>Math.min(a.y,b.y)-w&&y<Math.max(a.y,b.y)+w
@@ -127,7 +142,7 @@ export function updateTracks(site,frame){
  site.treads={contacts:wheels,layer:roadDust,onSlab,printMetres:40,wheelLips}
  function passage(id,p,m,line,at=suspension){
   if(!p)return
-  const slab=m!==tender&&m!==rover
+  const slab=m!==rover&&(m!==tender||onSlab(p.x,p.y))
   contacts(wheels,p,m,slab)
   const end=line.at(-1)
   const extended=p.s===end.s?(p.x-end.x)*Math.cos(end.yaw)+(p.y-end.y)*Math.sin(end.yaw):0
@@ -158,7 +173,7 @@ export function updateTracks(site,frame){
   }
   function tooth(x,y,c,s){
    write(x,y)
-   marks.push({x,y,c,s,node:key(x,y),heavy:true,acrossScale,alongScale,layer:slab?roadDust*.52:Infinity})
+   marks.push({x,y,c,s,node:key(x,y),heavy:true,acrossScale,alongScale,layer:(m===tender?onSlab(x,y):slab)?roadDust*.52:Infinity})
   }
   // Short substeps also cover the greater than 10 cm pitch between
   // excavator teeth. Sampling at fixed chainages makes a low frame
@@ -193,9 +208,9 @@ export function updateTracks(site,frame){
  passage(1,frame.lead,tender,plan.route)
  const column=frame.column||[frame.heavy]
  for(let i=0;i<column.length;i++)passage(2+i,column[i],digger,plan.roads[1])
- const truck=truckAt(plan,frame.elapsed-rideDuration())
+ const truck=truckAt(plan,frame.elapsed-yardZero)
  passage('tanker-'+truck.street,truck,tanker,plan.transport[truck.street])
- passage('rover',roverAt(plan,(frame.elapsed??rideDuration())-rideDuration()),rover,apron)
+ passage('rover',roverAt(plan,(frame.elapsed??yardZero)-yardZero),rover,apron)
  if(t.trackRev!==changes.from)pressureChanges.set(t.pressure,{...changes,to:t.trackRev})
  site.gravel?.tracks(t.pressure,changes.writes)
  if(marks.length)rememberTracks(t,[],marks,q=>

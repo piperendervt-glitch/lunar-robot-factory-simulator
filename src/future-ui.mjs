@@ -101,7 +101,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
    active=true
    document.getElementById('home').inert=true
    reset();dialog('future')
-   setSeen(null)
+   setSeen(__QA__&&globalThis.filmDay||null)
    if(stage.excursion)warm=prepare()
    return
   }

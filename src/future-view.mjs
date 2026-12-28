@@ -360,7 +360,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const passages=concourse(plan,kit)
  const sunlight=sunPatches(direction,fieldLight.survey,[
   terraces.root,domes,passages.root,...base.root.children.filter(unit=>unit.isGroup).map(unit=>unit.children[1]),
-  works.root.getObjectByName('stage4'),works.root.getObjectByName('shed')
+  works.root.getObjectByName('stage6'),works.root.getObjectByName('shed')
  ])
  const banks=[]
  const levels=apronLight(fieldLight.survey,plan,sunlight,banks)
@@ -393,7 +393,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  camera.userData.sunbreak=plan.factory
  camera.userData.moving=[drive.lead,traffic.dig,models.crew,models.train,models.haul,equipment.root,...works.moving]
  camera.userData.sunBeam=direction
- for(const name of ['stage1','stage2','stage3','stage4','factory']){
+ for(const name of ['stage1','stage2','stage3','stage4','stage5','stage6','factory']){
   models[name]=works.root.getObjectByName(name)
  }
  const start=plan.airlock
