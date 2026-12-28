@@ -12,6 +12,7 @@ import {record} from './incidents.mjs'
 import {newPallet,palletKg,palletOf,palletSize} from './pallets.mjs'
 import {cargoSpot,freight} from './supply.mjs'
 import {CARRIER,DECK} from './heavy-spec.mjs'
+import {printEstimate,startPrint,leavePrint,printStep} from './shelter-work.mjs'
 
 const g=MOON.g
 export const BOX={u:-4,z:2.4,volume:30}
@@ -34,11 +35,12 @@ function lean(w,t){
 function bodies(t,slew,reach,load,swing){
  const {deck,upper,jib}=spec.masses,c=Math.cos(slew),s=Math.sin(slew),q=angle(reach)
  const at=(kg,r,z,side=0)=>[kg,r*c-side*s,r*s+side*c,z]
- const top=pin+spec.arm*Math.sin(q),list=[[deck,0,0,1.1],at(upper,spec.upperAt,3.4),at(t.ballast,BOX.u,BOX.z),
+ const top=pin+spec.arm*Math.sin(q),list=[[deck,0,0,1.1],at(upper,spec.upperAt,3.4),at(t.print?.stage==='work'?0:t.head||0,0,1.9),at(t.ballast,BOX.u,BOX.z),
   at(jib,reach/2,pin+spec.arm/2*Math.sin(q))]
  // The rope pulls on the jib tip along its own line. A swinging load
  // therefore acts where that line would meet the ground.
  const rope=Math.max(1.5,top-t.hook)
+ if(t.print?.stage==='work')load+=t.head
  list.push([...at(load+HOOK.kg,reach+swing[0]/rope*top,0,swing[1]/rope*top)])
  return list
 }
@@ -163,6 +165,15 @@ export function craneCommand(w,t,p){
   if(!t.ballast)return 'missing'
   if(t.hang)return 'busy'
   halt(t);t.phase='spill'
+ }else if(p.work==='print'){
+  if(t.hang||t.v)return 'busy'
+  if(t.print)leavePrint(w,t)
+  const q=printQuote(w,t,p)
+  if(q.err)return q.err
+  startPrint(w,t,q,p.shelter)
+ }else if(p.work==='unprint'){
+  if(!t.print)return 'missing'
+  leavePrint(w,t);halt(t);t.phase='stow'
  }else if(p.work==='assist'){
   const [key,id]=p.park!=null?['park',p.park]:['heavy',p.build]
   const site=key==='park'?w.park?.units.find(u=>u.id===id):w.heavy.find(u=>u.id===id&&!u.ready)
@@ -175,6 +186,7 @@ export function craneCommand(w,t,p){
  w.span=null
  return ''
 }
+export const printQuote=(w,t,p)=>printEstimate(w,t,p,craneMargin,ballastFor)
 function attach(w,t,q){
  q.on=t.id
  t.hang={id:q.id,kg:palletKg(q)}
@@ -347,6 +359,20 @@ export function craneOperate(w,t,dt,power){
   axis(t,'hook',busy?clamp(4+18*Math.abs(((j.q*3)%1)*2-1),4,jibTop(t)-3):travelHook(t),spec.hoist,.05,dt)
   kw=busy?4:.3
  }else if(t.phase==='spill')return spill(w,t,dt,power)
+ else if(t.phase==='print'){
+  kw=printStep(w,t,dt,poses=>{
+   // The head goes on the hook. The soil in the box decides the rest.
+   let worst={margin:99}
+   for(const p of poses){
+    const m=craneMargin(w,t,{...p,kg:t.head,swing:[0,0]})
+    if(m.margin<worst.margin)worst=m
+   }
+   t.margin=worst.margin
+   if(worst.margin<1)overturn(w,t,worst.edge)
+   return worst.margin>=1
+  })
+  if(t.print?.stage==='work'||t.fault)return Math.min(power,kw)
+ }
  else if(t.phase==='go'||t.phase==='drive'){
   // Travel with the box full is allowed. The soil decides what happens.
   kw=t.phase==='go'?steer(w,t,t.goal,dt,()=>halt(t)):travel(w,t,t.controls.throttle*spec.speed,t.controls.turn,dt)

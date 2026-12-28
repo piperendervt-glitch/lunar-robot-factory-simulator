@@ -33,7 +33,7 @@ export function bridgePlan(w,id){
  const h=w.habitats.find(h=>h.id===id&&h.kind==='lock'&&!h.broken)
  const inner=w.habitats.find(b=>b.id===h?.doors[0]?.to)
  if(!h||!inner||w.port.bridge||!w.port.paved||w.port.damage)return null
- const a=pickup(w.port),b={x:2*h.x-inner.x,y:2*h.y-inner.y}
+ const a=pickup(w.port),b=outside(h,inner)
  const length=dist(a,b),z=ground(a.x,a.y,w)
  if(length>5||length<.5||Math.abs(z-h.z)>.65)return null
  for(let i=0;i<=20;i++){

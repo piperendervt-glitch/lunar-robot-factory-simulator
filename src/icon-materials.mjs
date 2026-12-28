@@ -259,6 +259,32 @@ const cargoDraw={
   B(0,0,.29,.1,.2,.11,dark,.014);B(.052,0,.29,.006,.17,.08,'f2f2ea',.004)
   B(.01,0,.352,.15,.22,.014,iron)
  },
+ homeAir:()=>{
+  // Rack with two sorbent beds, a water still and its fan.
+  B(0,0,.015,.44,.3,.03,iron);for(const s of both)B(s*.205,0,.21,.025,.28,.38,alu,.004)
+  B(0,0,.4,.44,.3,.02,iron)
+  for(const s of both)C(s*.09,.02,.13,.065,.18,ceramic,18);C(0,.02,.31,.075,.12,steel,18)
+  R([-.09,.02,.22],[0,.02,.27],.012,copper);R([.09,.02,.22],[0,.02,.27],.012,copper)
+  ring(.13,-.1,.31,.05,.03,.04,dark)
+ },
+ homeFit:()=>{
+  // Flat-packed bunk, table leaf and drawers.
+  B(0,0,.03,.5,.28,.05,'dcdcd8',.012);B(0,0,.085,.5,.28,.04,alu,.006)
+  for(let j=0;j<3;j++){B(-.12,0,.16+j*.085,.22,.27,.075,'dcdddb',.006);B(-.12,-.138,.16+j*.085,.08,.008,.012,dark)}
+  B(.14,0,.24,.18,.26,.25,'dcdcd8',.02);for(const z of [.18,.3])B(.14,0,z,.186,.266,.016,dark)
+ },
+ homePort:()=>{
+  // Oval hatch in its frame, with the bayonet ring of the suit.
+  B(0,.03,.25,.4,.05,.5,iron,.02);ring(0,0,.05,.12,.09,.03,steel)
+  B(0,-.005,.28,.27,.03,.38,'dcdddb',.09)
+  for(const s of both)for(const z of [.16,.4])B(s*.155,-.012,z,.05,.03,.04,steel,.006)
+  R([-.06,-.04,.27],[.06,-.04,.27],.01,dark)
+ },
+ homeCool:()=>{
+  for(let j=0;j<4;j++)B(0,(j-1.5)*.045,.22,.46,.012,.36,'dcdddb',.004)
+  for(const s of both)R([s*.2,-.1,.06],[s*.2,.1,.06],.016,steel)
+  B(0,0,.02,.5,.24,.04,iron,.006);group([.14,-.16,0],0,valve)
+ },
  portRadar:()=>{
   C(0,0,.06,.07,.12,alu,18);C(0,0,.13,.09,.03,dark,18)
   B(0,0,.22,.5,.02,.13,'dcdddb');for(const z of [.155,.285])B(0,-.012,z,.52,.03,.014,iron)

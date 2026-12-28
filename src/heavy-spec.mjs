@@ -25,10 +25,14 @@ export const CARRIER={...common,...carrierSpec,mass:carrierSpec.mass-DECK,axle:3
 export const PAVER={...common,...paverSpec,axle:2.4,pack:24,speed:.25,drive:36000,brake:7200,
  blade:4.4,shoe:-4.61,reel:500,
  sections:[...row([0,-1.65,1.65],2.35),...row([-3.4,3.4],2.2)],boxes:[[0,0,5.2,2.4]],size:[10.4,4.8,4.5],cab:[1.5,0,3.2]}
-const kinds={excavator:EXCAVATOR,crane:CRANE,carrier:CARRIER,paver:PAVER}
+// The pressurised rover has the outside size JAXA published in 2024: 6.24 m
+// long, 4.85 m wide and high. Its mass is not public. This is our bill.
+export const CRUISER={...common,D:1.5,b:.6,n:6,axle:2.05,track:1.95,axles:[-2.05,0,2.05],mass:8838,pack:120,speed:1.5,drive:15000,brake:5000,
+ sections:[...row([-1.5,0,1.5],2.45)],boxes:[[0,0,3.12,2.43]],size:[6.24,4.85,4.85],cab:[2.1,.55,3.05],aboard:2}
+const kinds={excavator:EXCAVATOR,crane:CRANE,carrier:CARRIER,paver:PAVER,cruiser:CRUISER}
 export const machine=t=>Object.hasOwn(kinds,t.kind)?kinds[t.kind]:undefined
 // Works that stay where they were built. size is width, depth, height.
-export const WORKS={shop:{size:[18,12,8]},depot:{size:[24,14,6.4]},tower:{size:[7,7,21]},lights:{size:[3,3,1.4]}}
+export const WORKS={shop:{size:[18,12,8]},depot:{size:[24,14,6.4]},tower:{size:[7,7,21]},lights:{size:[3,3,1.4]},home:{size:[7,20,8.6]},shelter:{size:[16,16,13]}}
 // Tanks of the propellant plant: centre, radius and top of each.
 export const DEPOT_TANKS=[[-9.2,2.6,1.5,4.9],[-5.8,2.6,1.5,4.9],[-2.9,2.6,1.15,4.1],[2.2,2.6,1.15,4.1]]
 export const fixed=t=>Object.hasOwn(WORKS,t.kind)
@@ -37,8 +41,13 @@ export const LAMPS=12
 export const lampAt=(t,i)=>[t.ring*Math.cos((i+.5)*Math.PI*2/LAMPS),t.ring*Math.sin((i+.5)*Math.PI*2/LAMPS)]
 const ring=t=>Array.from({length:LAMPS},(_,i)=>[...lampAt(t,i),.45,.45])
 const whole=Object.fromEntries(Object.entries(WORKS).map(([k,{size:[a,b]}])=>[k,[[0,0,a/2,b/2]]]))
-export const footprintOf=t=>t.kind==='lights'?ring(t):whole[t.kind]||(machine(t)||EXCAVATOR).boxes
+// A row of homes 10 m apart, or the shell over them, runs along x.
+export const shellSpan=t=>10*((t.units||1)-1)/2
+const home=[[0,0,3.3,3.3],[0,-6.65,1.2,3.35]]
+const hull=t=>{const L=shellSpan(t);return [[0,0,L+3.1,8],[0,0,L+5.7,7.4],[0,0,L+7.4,5.7],[0,0,L+8,3.1]]}
+export const reachOf=t=>t.ring?t.ring+1:t.kind==='shelter'?shellSpan(t)+12:t.kind==='depot'?15:11
+export const footprintOf=t=>t.kind==='lights'?ring(t):t.kind==='home'?home:t.kind==='shelter'?hull(t):whole[t.kind]||(machine(t)||EXCAVATOR).boxes
 // Half length and half width of the plot a machine is assembled on.
-export const plot=kind=>WORKS[kind]?WORKS[kind].size.slice(0,2).map(n=>n/2):kind==='excavator'?[5,2.25]:
+export const plot=(kind,units=1)=>kind==='shelter'?[5*units+3,8]:WORKS[kind]?WORKS[kind].size.slice(0,2).map(n=>n/2):kind==='excavator'?[5,2.25]:
  [kinds[kind].size[0]/2,kinds[kind].size[1]/2]
 export const sweepOf=t=>Math.max(...(machine(t)||EXCAVATOR).sections.map(({u,v,r})=>Math.hypot(u,v)+r))

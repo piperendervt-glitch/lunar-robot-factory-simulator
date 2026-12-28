@@ -11,9 +11,10 @@ import {hitProbability} from './reliability.mjs'
 import {deepPlan,shellParts,skinArea,weldLot,vessel,seamRate,proofRatio,proofSeconds,rockK,rejection,rock,roofStress,crown,groundReport} from './deep.mjs'
 import {LONG_DAYS,LONG_COVER,stayDose} from './safety-physics.mjs'
 import {metabolism,diet,residentLoad,partials,roomLeak,combustion,fireIndex,sealWear,forecastDose,limits} from './safety-physics.mjs'
-import {atmospheres,shells,HAB_DAY,MIN_COVER,TEST_SECONDS,pressureCase,gasPressure,
+import {roomSpec,service,atmospheres,shells,HAB_DAY,MIN_COVER,TEST_SECONDS,pressureCase,gasPressure,
  membrane,gasLoss,replenish,humidity,saturation,roomHeat,roomWatts,heatRejection,mixShare} from './habitat-physics.mjs'
 
+import {homeTrial} from './home.mjs'
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const overlap=(a,b,r)=>Math.abs(a.x-b.x)<r&&Math.abs(a.y-b.y)<r
 const facing=(a,b)=>a.kind==='pod'||(a.rot%2?a.x===b.x:a.y===b.y)
@@ -159,9 +160,9 @@ const filling=h=>h.o+h.n<h.targetO+h.targetN-.0001
 export const suited=(c,p)=>c.eva?.person===p.id&&c.eva.suited
 const occupants=(w,h)=>w.crew?.enabled&&w.crew.people.length?w.crew.people.reduce((n,p)=>n+Number(p.health!=='dead'&&p.room===h.id&&!suited(w.crew,p)),0):0
 const kW=(w,h,n=occupants(w,h))=>h.broken?0:(h.motor?.06:0)+(h.repair?.15:0)+(h.inspection?.05:0)+(h.suitKW||0)+
- (h.on?.07+n*residentLoad(w.crew?.recycle)+(h.kelvin<292?.4:h.kelvin>294?.03:0)+(h.pressing?.35:0)+
+ (h.on?service(h).fan+n*residentLoad(w.crew?.recycle)+(h.kelvin<292?service(h).heater:h.kelvin>294?.03:0)+(h.pressing?.35:0)+
  (h.method&&h.cooling?.045:0)+(h.proof?.05:0)+
- (pumping(h)&&filling(h)?.45:0):0)
+ (pumping(h)&&filling(h)?.45*service(h).gas:0):0)
 export function habitatLoad(w,load){
  if(!w.habitats?.length)return null
  return load('habitat','habitat',w.habitats.reduce((sum,h)=>sum+kW(w,h),0))
@@ -176,10 +177,10 @@ function environment(w,h,minute,skySample){
   // The roof of a buried room has no direct solar input. Its surface
   // radiator still sees the local terrain temperature below.
   const light=h.method?0:terrainLight(sun,h.x,h.y,h.z+1.5,w)
-  const solar=SOLAR*light*(shells[h.kind].area*.02+(h.window?.07:0))*(cover?.thermal??1)
+  const solar=SOLAR*light*(roomSpec(h).area*.02+(h.window?.07:0))*(cover?.thermal??1)
   const terrain=groundTemperature(sun,h.x,h.y,w)
   a={minute,rev:w.rev,terrain:w.terrain,ground:w.terrain.rev,
-   q:{solar,terrain:h.method?rockK(terrain,h.depth,h.meanK):terrain,skin:terrain,sand:cover?.sand||0,meteor:cover?.meteor??1}}
+   q:{solar,terrain:h.method?rockK(terrain,h.depth,h.meanK):cover?.buried?145:terrain,skin:terrain,sand:cover?.sand||0,meteor:cover?.meteor??1}}
   weather.set(h,a)
  }
  return a.q
@@ -213,7 +214,7 @@ export function habitatInterval(w,s,until){
     method:h.method,cooling:h.cooling,depth:h.depth,dose:h.dose,seam:h.seam,volume:h.volume,
     o:h.o,n:h.n,co2:h.co2,vapour:h.vapour,leaked:h.leaked,nUsed:h.nUsed,oUsed:h.oUsed,
     waterUsed:h.waterUsed,condensate:h.condensate,scrubbed:h.scrubbed,wear:h.wear,pressure:h.pressure,
-    sample:h.sample,shell:h.shell,insulated:h.insulated,mm:h.mm,kind:h.kind,repair:h.repair,
+    sample:h.sample,shell:h.shell,insulated:h.insulated,mm:h.mm,kind:h.kind,home:h.home,room:h.room,repair:h.repair,
     inflate:h.inflate,damage:h.damage}
   return {...h,solar:q.solar,terrain:q.terrain,skin:q.skin,sand:q.sand,meteor:q.meteor,
    doseRate:dose,demand:kW(w,h,count),count}
@@ -284,7 +285,7 @@ function treat(w,h,a,seconds){
 }
 function charge(w,h,a,seconds){
  if(!seconds||!pumping(a))return 0
- const limit=(filling(a)?.001:.000001)*seconds
+ const limit=(filling(a)?.001*service(a).gas:.000001)*seconds
  const reserve=w.crew?.enabled?w.crew.oxygen||0:0
  const o=replenish(h.o,h.targetO,w.oxygen+reserve,limit)
  const n=replenish(h.n,h.targetN,nitrogenStock(w),limit-o)
@@ -346,6 +347,7 @@ function advanceRoom(w,h,a,dt,f,end){
  h.energy=a.energy+h.kw*dt/3600
  h.solar=a.solar
  h.radiator=a.kelvin>294?active*heatRejection(a.kelvin,a.terrain,a.extended?1.35:.9):0
+ if(a.home&&a.kelvin>294)h.radiator=active*heatRejection(a.kelvin,a.skin,service(a).radiator||.9)
  if(a.method){
   h.wall=a.terrain;h.skin=a.skin
   h.radiator=a.cooling&&a.kelvin>294?active*rejection(a.kelvin,a.skin,a.depth,a.extended?2.7:1.8):0
@@ -375,13 +377,13 @@ function advanceRoom(w,h,a,dt,f,end){
  if(!a.sample&&h.o+h.n>0){h.sample=true;h.co2+=.002}
  const steam=h.o+h.n>0?treat(w,h,a,dt*active):0
  // Surplus vaporiser heat is dissipated at the exterior manifold.
- const watts=roomWatts(h.solar,h.kw,h.radiator,pumping(a)&&filling(a)?450*f:0,oxygen,steam,dt)
+ const watts=roomWatts(h.solar,h.kw,h.radiator,pumping(a)&&filling(a)?450*service(a).gas*f:0,oxygen,steam,dt)
  const net=watts+people+fire-800*(a.suitKW||0)*f
  if(a.shell){
   const wall=a.method?.55:a.insulated?.6:1.2
   h.net=net-wall*(a.kelvin-a.terrain)
   h.kelvin=roomHeat(a.kelvin,a.terrain,net,dt,90000+(a.shell==='iron'?a.mm*skinArea(a.kind)*7.8*450:0),wall)
- }else h.kelvin=roomHeat(a.kelvin,a.terrain,net,dt)
+ }else h.kelvin=roomHeat(a.kelvin,a.terrain,net,dt,service(a).C,service(a).U)
  if(a.inspection){
   h.inspection=Math.max(0,a.inspection-f*dt)
   if(end&&h.inspection<1e-8){
@@ -402,7 +404,7 @@ function advanceRoom(w,h,a,dt,f,end){
  if(a.inflate<1&&h.inflate===1&&draw(w.seed,'inflate',h.id)<failure(w))puncture(w,h,'inflate')
  const tick=Math.round(w.t*30)
  if(w.realism.meteor&&tick%1800===0&&!h.hole){
-  const exposed=shells[h.kind].area*.01*a.meteor
+  const exposed=roomSpec(h).area*.01*a.meteor
   if(draw(w.seed,'habitat:'+h.id,tick/1800)<hitProbability(exposed,Math.min(60,w.t-h.since)))puncture(w,h,'meteor')
  }
 }
@@ -520,16 +522,19 @@ export function habitatStep(w,s,dt,end){
  for(let i=0;i<j.units.length;i++)advanceRoom(w,w.habitats[i],j.units[i],dt,j.f,end)
  mix(w.habitats)
  for(let i=0;i<j.units.length;i++){
-  const h=w.habitats[i],shell=shells[h.kind]
+  const h=w.habitats[i],shell=roomSpec(h)
   h.pressure=gasPressure(h)/Math.max(h.inflate,.001)
   if(h.shell)pressureStep(w,h,j.units[i],dt,j.f,end)
   else if(end&&!h.hole&&membrane(h.pressure,shell.radius,shell.mm).stress>150)puncture(w,h,'pressure')
   verify(h,j.units[i],dt,j.f,end)
   finishCycle(w,h,j.units[i],dt,j.f,end)
  }
+ if(end&&w.heavy?.length)homeTrial(w,h=>sealed(h)&&climate(h)&&partials(h).co2<.5&&!h.fire)
 }
 
-export const residential=h=>h?.kind==='pod'&&!['store','shop'].includes(h.use)
+const sealed=h=>h.tested&&!h.hole&&pressureGood(h)&&!h.outer&&!h.vent
+const climate=h=>h.on&&h.kw>0&&h.kelvin>=280&&h.kelvin<=304&&humidity(h)>=.25&&humidity(h)<=.75
+export const residential=h=>h?.kind==='pod'&&!['store','shop','work'].includes(h.use)
 // Keep explicit refuges free. With no assignment, retain the original
 // installation-order rule (including the one-pod, no-refuge fallback).
 export function accommodations(pods){
@@ -565,9 +570,9 @@ export function readiness(w,plan){
  const recovery=plan?.recycle||c?.recycle ? .9 : 0
  const tested=pods.some(h=>h.tested)
  const connected=!!entry||groups.length===1
- const town=connected&&pods.length>=3&&rooms.some(h=>h.kind==='tunnel')&&rooms.every(h=>h.inflate===1&&!h.broken)
- const sealed=h=>h.tested&&!h.hole&&pressureGood(h)&&!h.outer&&!h.vent
- const climate=h=>h.on&&h.kw>0&&h.kelvin>=280&&h.kelvin<=304&&humidity(h)>=.25&&humidity(h)<=.75&&
+ const homes=rooms.filter(h=>h.home)
+ const town=connected&&(homes.length?pods.length>=2:pods.length>=3&&rooms.some(h=>h.kind==='tunnel'))&&rooms.every(h=>h.inflate===1&&!h.broken)
+ const steady=h=>climate(h)&&
   (plan?partials(h).co2<.5&&!(h.scrubber>=1)&&!h.fire:h.co2<.001)
  const {refuges,space}=accommodations(pods)
  const refuge=refuges.some(h=>sealed(h)&&h.volume>=1.75*count&&h.doors.every(d=>!d.open))
@@ -592,11 +597,12 @@ export function readiness(w,plan){
  const airDays=Math.min(oxygen/o,n?nitrogenStock(w)/n:Infinity)
  const waterDays=stock/water
  const foodDays=((c?.food||0)+(plan?.food||0))/demand.food
- const checks={town,pressure:tested&&rooms.every(sealed),climate:!!rooms.length&&rooms.every(climate),
+ const checks={town,pressure:tested&&rooms.every(sealed),climate:!!rooms.length&&rooms.every(steady),
   shield:sand>=MIN_COVER&&(!long||deep),air:airDays>=days,water:waterDays>=days,escape:refuge&&lock,
   radio:!w.tip&&(w.radio?w.radio.power&&w.radio.mbps>0:w.habLink??w.grid>0)}
  if(rooms.some(h=>h.shell==='iron'))
   checks.proof=rooms.every(h=>h.shell!=='iron'||!!h.proven&&!h.proof&&!h.relief)
+ if(homes.length)checks.trial=homes.every(h=>w.heavy.find(t=>t.id===h.home)?.proved!=null)
  if(rooms.some(h=>h.method))
   checks.cooling=rooms.every(h=>!h.method||!!h.cooling&&h.on&&h.kw>0)
  const tunnels=rooms.filter(h=>h.method==='adit')

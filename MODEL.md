@@ -391,6 +391,10 @@ The two flight planners share unit masses and packing volumes in `src/supply.mjs
 | Landing lamp for a large pad | 14 | 0.04 | 18 | 64 | 0 | 1 |
 | Control tower radar, radio and cameras | 180 | 0.24 | 700 | 64 | 0 | 2 |
 | Paver power lead and reel, 250 m | 175 | 0.24 | 125 | 64 | 0 | 2 |
+| Crewed base air and water recycling | 300 | 0.80 | 900 | 64 | 0 | 4 |
+| Crewed base cabins, galley, workshop and medical bay | 300 | 0.96 | 900 | 64 | 0 | 4 |
+| Crewed base suitport and hatch | 200 | 0.50 | 600 | 64 | 0 | 2 |
+| Crewed base radiator, pumps and valves | 180 | 0.40 | 540 | 64 | 0 | 2 |
 | Solar park · outrigger and bin | 20 | 0.20 | 30 | 64 | 0 | 1 |
 | Solar park · turntable, winch and controls | 49 | 0.24 | 100 | 64 | 0 | 1 |
 | Solar park · nested mast section | 10 | 0.088 | 11 | 64 | 0 | 1 |

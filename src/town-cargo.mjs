@@ -25,7 +25,11 @@ export const heavyCargo={
  cryoLine:[100,.24,150,'Propellant plant · 50 m insulated line','推進剤工場の断熱配管 50 m',2],
  padLamp:[14,.04,18,'Landing lamp for a large pad','大きな着陸場の着陸灯'],
  portRadar:[180,.24,700,'Control tower · radar, radio and cameras','管制塔のレーダー・無線・カメラ',2],
- cableReel:[175,.24,125,'Paver · 250 m power lead and reel','舗装機の電線 250 m とリール',2]
+ cableReel:[175,.24,125,'Paver · 250 m power lead and reel','舗装機の電線 250 m とリール',2],
+ homeAir:[300,.80,900,'Crewed base · air and water recycling','有人基地の空気と水の再生装置',4],
+ homeFit:[300,.96,900,'Crewed base · cabins, galley, workshop and medical bay','有人基地の個室・食堂・作業台・医務の設備',4],
+ homePort:[200,.50,600,'Crewed base · suitport and hatch','有人基地のスーツポートとハッチ',2],
+ homeCool:[180,.40,540,'Crewed base · radiator, pumps and valves','有人基地の放熱板・ポンプ・弁',2]
 }
 export const townCargo={
  ...heavyCargo,

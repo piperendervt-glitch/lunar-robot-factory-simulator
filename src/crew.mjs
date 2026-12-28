@@ -13,6 +13,9 @@ import {polarRoute} from './traverse.mjs'
 import {record} from './incidents.mjs'
 import {registerSlot} from './port-traffic.mjs'
 import {standing} from './yards.mjs'
+import {outside} from './home.mjs'
+import {bigPads} from './supply.mjs'
+import {cruiserLeg,moveCruiser,freeCruiser,CABIN} from './cruiser.mjs'
 
 export const CREW_WINDOW=7*DAY,SHIP_LIFE=120*DAY
 export const cabinKWh=seconds=>.5*seconds/3600
@@ -56,10 +59,12 @@ function quarters(w,lock){
 function dockingPoint(w,lock){
  const inside=room(w,lock?.doors[0]?.to)
  if(!viable(lock)||!inside)return null
- const x=2*lock.x-inside.x,y=2*lock.y-inside.y
+ const {x,y}=outside(lock,inside)
  // Polar tracks end at the factory apron. Never append a straight
  // segment through the apron when the router clamps its destination.
- return y> -2||townBlocked(w,x,y,.64)?null:{x,y}
+ // The base's own rover may already be waiting at this door.
+ const rover=w.heavy?.find(t=>t.kind==='cruiser'&&t.ready&&distance(t,{x,y})<6)
+ return y> -2||townBlocked(w,x,y,.64,false,rover)?null:{x,y}
 }
 export function crewPayload(plan){
  const {count,days,backup,recycle}=plan
@@ -76,8 +81,14 @@ export function crewPayload(plan){
   methane:ascent.methane,oxidizer:ascent.oxygen}
 }
 export const nextCrewWindow=(t,next=0)=>Math.max(next,Math.ceil(t/CREW_WINDOW)*CREW_WINDOW)
-function site(w){
+function site(w,lock){
  const p=w.port
+ // The base has its own big pads. A crew for a home lands on the nearest
+ // one that is empty.
+ if(lock?.home){
+  const pad=bigPads(w).filter(e=>![...w.landers,w.order,p.extra].some(l=>l&&distance(l,e)<e.width/2)).sort((a,b)=>distance(a,lock)-distance(b,lock))[0]
+  if(pad)return {x:pad.x,y:pad.y,port:false,tier:'large',err:w.order?'busy':''}
+ }
  // The previous crew keep their own vehicle until physical handover.
  // While they use the port the relief ship needs a second, clear site.
  if(w.crew.ship?.port){
@@ -95,7 +106,7 @@ export function crewQuote(w,plan=w.crew.plan){
  const c=w.crew
  if(!valid(plan))return {err:'invalid'}
  const lock=w.habitats.find(h=>h.kind==='lock'&&(!plan.lock||plan.lock===h.id))
- const pods=quarters(w,lock),place=site(w),q=crewPayload(plan)
+ const pods=quarters(w,lock),place=site(w,lock),q=crewPayload(plan)
  const launch=nextCrewWindow(w.t,c.nextWindow),flight=SUPPLY.large.flight
  const cost=launchCost(FIRST_ROCKETS.heavy,w.economy)+w.economy.multipliers.price*
   (95+.04*q.cargo+8*plan.count+25*Number(plan.recycle)+18*Number(plan.backup))
@@ -172,6 +183,8 @@ function surfaceLeg(w,ship,lock,returning){
   if(cabinKWh(left)>ship.battery)return null
   return {path:[a,b],bridge:true,length:link.length,left,duration:left,x:a.x,y:a.y}
  }
+ const ride=cruiserLeg(w,ship,h,returning)
+ if(ride)return ride
  const route=polarRoute(w,a,b,{v:0},footprint,landedGuest(w))
  if(!route)return null
  const path=[a,...route,b]
@@ -194,6 +207,14 @@ function advanceCabin(w,j,dt,end){
  const c=w.crew
  const ship=j.kind==='arrival'?c.flight:j.kind==='retire'?c.previous.ship:c.ship
  const left=Math.max(0,tick(j.left-dt))
+ if(j.cruiser){
+  const why=moveCruiser(w,j,left)
+  if(!why){j.waited=0;j.left=left;const t=w.heavy.find(t=>t.id===j.cruiser);j.x=t.x;j.y=t.y}
+  else if(why!=='wait'||(j.waited=(j.waited||0)+dt)>CABIN.wait){
+   if(end){j.blocked=true;record(w,'crewBlocked',String(ship.id),'route')}
+  }
+  return
+ }
  const point=cabinPosition(j,left)
  const h=j.bridge&&room(w,w.port.bridge.lock)
  if(j.bridge&&(!viable(h)||!h.on||h.pressure<30||h.outer||h.motor||w.port.damage)||
@@ -291,6 +312,7 @@ function crossHatch(w,j){
 }
 function finishCabin(w,j){
  const c=w.crew
+ if(j.cruiser)freeCruiser(w,j.cruiser)
  if(j.bridge&&w.port.bridge.open){
   w.port.bridge.open=false;w.port.bridge.cycles++
  }

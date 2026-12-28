@@ -3,13 +3,25 @@
 import {clamp,SIGMA} from './physics.mjs'
 
 export const atmospheres={
- air:{kpa:101.325,o2:.21},mix:{kpa:70,o2:.30},oxygen:{kpa:34.45,o2:1}
+ air:{kpa:101.325,o2:.21},mix:{kpa:70,o2:.30},oxygen:{kpa:34.45,o2:1},base:{kpa:70.3,o2:.265}
 }
 export const shells={
  pod:{kit:'earthPod',radius:.96,mm:1.2,volume:7,area:5.4},
  tunnel:{kit:'earthTunnel',radius:.925,mm:1,volume:5,area:3.7},
  lock:{kit:'earthLock',radius:.925,mm:2,volume:4,area:3.7}
 }
+// Floors of the crewed base. 8 mm of lunar iron. area is the flat patch
+// that faces the sky, C the iron and fittings in J/K, U the wall in W/K at
+// 0.06 W/m²K like the small rooms, radiator m² on the outside.
+const floor={mm:8,home:true,C:3.2e6,heater:2,fan:.35,gas:3,radiator:9}
+export const floors={
+ floor1:{...floor,radius:2.2,volume:35,area:15,U:3.1},
+ floor2:{...floor,radius:3.25,volume:77.5,area:17,U:5.2},
+ floor3:{...floor,radius:3.25,volume:77.5,area:17,U:5.2}
+}
+const small={C:90000,U:1.2,heater:.4,fan:.07,gas:1}
+export const roomSpec=h=>floors[h.room]||shells[h.kind]
+export const service=h=>floors[h.room]||small
 export const HAB_DAY=86400,REFERENCE_K=293,TEST_SECONDS=900,MIN_COVER=.125
 const R=8.314 // kPa m³/(kmol K)
 export function membrane(kpa,radius,mm){
@@ -35,7 +47,7 @@ export const leakRate=(hole=false,vent=false)=>.002/HAB_DAY+(hole?.003:0)+(vent?
 export const gasLoss=(kg,seconds,rate=leakRate())=>-kg*Math.expm1(-rate*seconds)
 export const replenish=(kg,target,stock,limit)=>Math.min(Math.max(0,target-kg),stock,limit)
 export function pressureCase(kind,mode,kelvin=REFERENCE_K){
- const c=atmospheres[mode],s=shells[kind],mass=airMass(c.kpa,s.volume,kelvin,c.o2)
+ const c=atmospheres[mode],s=floors[kind]||shells[kind],mass=airMass(c.kpa,s.volume,kelvin,c.o2)
  return {...s,...mass,...c,...membrane(c.kpa,s.radius,s.mm),...operatingRisk(c),
   daily:gasLoss(mass.o+mass.n,HAB_DAY)}
 }

@@ -4,6 +4,7 @@ import {heavyCargo} from './town-cargo.mjs'
 import {chassisInterval,failHeavy,machine as heavySpec} from './heavy.mjs'
 import {heavyContact} from './heavy-space.mjs'
 import {heavyStep,heavyCommand} from './heavy-work.mjs'
+import {shelterInterval,shelterStep} from './shelter.mjs'
 import {shopInterval,shopStep} from './heavy-shop.mjs'
 import {freightDeck,receivingReach} from './pallets.mjs'
 import {dispatchHeavy,heavyBuildCommand} from './heavy-build.mjs'
@@ -2638,6 +2639,7 @@ function interval(w,start,fast,forecast=false){
    shopInterval(w,s,until)
    if(!forecast)chassisInterval(w,s,until)
    if(!forecast)portWorksInterval(w,s,until)
+   if(!forecast)shelterInterval(w,s,until)
   }
   if(r.factories)factoryInterval(w,s,until)
   if(w.metal.regulator||w.metal.interlock||w.metal.thermostat)switchInterval(w,s,until)
@@ -2745,6 +2747,7 @@ function integrate(w,s,tick,keys){
  plant(w,s,dt,tick===s.end)
  serviceTick(w,s,dt,tick===s.end,event,pose)
  if(s.depots||s.lamps)portWorksStep(w,s,dt,tick===s.end,event)
+ if(s.printers)shelterStep(w,s,dt,tick===s.end)
  habitatStep(w,s,dt,tick===s.end)
  reactorTick(w,s,dt)
  machineTick(w,s,dt,tick===s.end)
@@ -3064,7 +3067,7 @@ export function executeCommand(w,{cmd,args,rover,field}){
   case 'tower':return startTower(w,a,sendService)
   case 'park':return startPark(w,a,plan,sendService)
   case 'heavy':{
-   if(['build','smelt','roll','feed','refit','pause'].includes(a?.work))return heavyBuildCommand(w,a,sendService)
+   if(['build','head','smelt','roll','feed','refit','pause'].includes(a?.work))return heavyBuildCommand(w,a,sendService)
    const err=heavyCommand(w,a)
    if(!err)w.span=null
    return err

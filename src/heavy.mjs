@@ -11,10 +11,11 @@ import {position as railPosition} from './line-physics.mjs'
 import {doseRate,thickness,survival} from './reactor.mjs'
 import {record} from './incidents.mjs'
 import {paverLoads,paverFeed,paverStep} from './paver-power.mjs'
+import {printing,shelterLoads,headFeed} from './shelter.mjs'
 
 export {EXCAVATOR,machine,sweepOf}
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
-export const heavyMass=t=>machine(t).mass+t.load+t.ballast+(t.hang?.kg||0)
+export const heavyMass=t=>machine(t).mass+t.load+t.ballast+(t.hang?.kg||0)+(t.head||0)
 export function initializeChassis(t){
  const m=machine(t)
  if(!m)return t
@@ -45,10 +46,11 @@ export function heavyLoads(w,load){
  for(const t of w.heavy)if(t.ready&&machine(t)&&t.charging&&chargePoint(w,t)&&t.kwh<machine(t).pack)
   load('heavyCharge'+t.id,'heavyCharge',machine(t).charge)
  paverLoads(w,load)
+ shelterLoads(w,load)
 }
 const swaying=t=>t.swing&&!t.fallen&&t.swing.some(v=>Math.abs(v)>.02)
-export const movingHeavy=t=>!!(t.ready&&machine(t)&&!t.fallen&&(t.v||swaying(t)||!t.charging&&(!t.fault||t.phase==='inspect')&&(t.kwh||t.lead)&&
- !['ready','blocked','charge'].includes(t.phase)))
+export const movingHeavy=t=>!!(t.ready&&machine(t)&&!t.fallen&&t.phase!=='crew'&&(t.v||swaying(t)||!t.charging&&(!t.fault||t.phase==='inspect')&&(t.kwh||t.lead)&&
+ !['ready','blocked','charge','queue'].includes(t.phase)&&!printing(t)))
 export function chassisInterval(w,s,until){
  for(const t of w.heavy)if(t.ready&&machine(t)){
   const m=machine(t),l=t.charging&&s.rates.loads.find(l=>l.id==='heavyCharge'+t.id)
@@ -59,7 +61,7 @@ export function chassisInterval(w,s,until){
   // Standby heat and the charger are continuous bus loads. Even a
   // command halfway through a weather sample must retain those joules.
   const {kwh,used,inside,dose,gridKwh,charged}=t
-  ;(s.chassis??=[]).push({id:t.id,charge,heat,loss,gy,active,feed:active?paverFeed(w,s,t):0,
+  ;(s.chassis??=[]).push({id:t.id,charge,heat,loss,gy,active,feed:active?paverFeed(w,s,t):t.kind==='crane'?headFeed(w,s,t)&&Math.min(.5,headFeed(w,s,t)):0,
    origin:active?null:{kwh,used,inside,dose,gridKwh,charged}})
   if(charge)until((m.pack-t.kwh)*3600/(charge*CHARGE_EFF))
   else if(t.charging&&t.kwh>=m.pack)until(1/30)
@@ -106,7 +108,7 @@ export function heavyCollision(w,t,x,y,a,pad=0){
    // A raised deck clears rovers, crates and the low works on the ground.
    const mast=parkContact(w,X,Y,r,undefined,pad)
    if(mast)return {u,park:mast}
-   const high=w.heavy.find(p=>p!==t&&p.ready&&p.kind!=='excavator'&&p.kind!=='paver'&&p.kind!=='lights'&&(p.kind==='depot'?heavyContact({heavy:[p]},X,Y,r):near(p,p.kind==='shop'?6:3)))
+   const high=w.heavy.find(p=>p!==t&&p.ready&&p.kind!=='excavator'&&p.kind!=='paver'&&p.kind!=='cruiser'&&p.kind!=='lights'&&(['depot','home','shelter'].includes(p.kind)?heavyContact({heavy:[p]},X,Y,r):near(p,p.kind==='shop'?6:3)))
    if(high)return {u,other:high}
    if(w.winter?.towers.some(p=>near(p,.85)))return {u,kind:'tower'}
    continue
