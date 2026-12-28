@@ -8,13 +8,15 @@
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
 import {spawn} from 'node:child_process'
+import {ensurePage} from './tools/page.mjs'
 
 const debug=process.argv.includes('--debug')
 const reports=debug&&(await import('./tools/debug-http.mjs')).debugRequest
 const recording=process.argv.includes('--record')
 const records=recording&&(await import('./tools/play-http.mjs')).recordRequest
 const qa=(debug||recording)&&process.argv.includes('--qa')
-const page=readFileSync(new URL(qa?'./play/qa.html':'./play/LunarRobotFactorySimulator.html',import.meta.url))
+// The game page is built here when it is missing or older than the source.
+const page=readFileSync(qa?new URL('./play/qa.html',import.meta.url):ensurePage())
 const walk=process.argv.includes('--walk'),visit=process.argv.includes('--visit')
 const port=Number(process.argv.slice(2).find(a=>/^\d+$/.test(a))||8080)
 const quiet=process.argv.includes('--no-open')

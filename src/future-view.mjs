@@ -27,6 +27,7 @@ import {weatherVertices} from './weather-vertices.mjs'
 import {attachCharts} from './surface-chart.mjs'
 import {attachRecess} from './weathering.mjs'
 import {airlock,cover} from './future-airlock.mjs'
+import {lockBright} from './future-lock-bright.mjs'
 import {tourSurvey} from './future-survey.mjs'
 import {gravelLane} from './future-gravel.mjs'
 import {stationSigns} from './future-signs.mjs'
@@ -203,6 +204,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  let parkedQuality,parkedTime=-Infinity
  const fieldLight=bounceField(renderer,scene,sun,futureGround,direction,plan)
  const metal=hardware.tourMetal(fieldLight.tune)
+ // The lock is seen from arm's length. Its metal keeps the photographs.
+ const lockMetal=hardware.tourMetal(fieldLight.tune,true)
  const boardMetal=hardware.tourMetal(fieldLight.tune)
  boardMetal.defines.PLANE_RECEIVER=1
  boardMetal.defines.SIGN_BACK=1
@@ -211,7 +214,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  // the initial traversal, while either solar projection is active.
  function install(m){
   receivers.add(m)
-  if(m!==metal&&m!==boardMetal)fieldLight.install(m)
+  if(m!==metal&&m!==boardMetal&&m!==lockMetal)fieldLight.install(m)
  }
  const kit={metal,boardMetal,scans,slabs:[],grains:fieldLight.grains,sheets:fieldLight.sheets,install,
   ground:futureGround,mesh(fn,fine=true){
@@ -227,6 +230,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  }}
  if(!prime)yield
  const lock=airlock(plan.airlock,kit),auto=tourCar(plan.car,kit)
+ lock.root.traverse(o=>{if(o.material===metal)o.material=lockMetal})
+ const bright=lockBright(lock.root,scans)
  const drive=scene.userData.drive={root:auto.root,radius:plan.car.radius}
  const signs=changeover(stationSigns(plan,kit,renderer))
  scene.add(place(lock.root,plan.airlock),auto.root,signs.root)
@@ -261,10 +266,10 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    finish(o)
    // The card is still open. Only prime programs common to both
    // choices. The desktop uses different metal and full suit optics.
-   if(common&&(o.material===metal||o.material.userData.optical))return
+   if(common&&(o.material===metal||o.material===lockMetal||o.material.userData.optical))return
    objects.push(o)
   })
-  if(!common)photoFlag(metal,'TOUR_POINT_SUN',pointSun(preview))
+  if(!common)for(const m of [metal,lockMetal])photoFlag(m,'TOUR_POINT_SUN',pointSun(preview))
   detector.prime(scene,camera,objects)
   renderer.getContext().flush()
   yield
@@ -511,7 +516,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    quality=g
    soil(g)
    detail(g)
-   for(const m of [metal,boardMetal,ground.terrain.material,...kit.slabs])
+   for(const m of [metal,lockMetal,boardMetal,ground.terrain.material,...kit.slabs])
     photoFlag(m,'TOUR_POINT_SUN',pointSun(g))
    for(const m of kit.slabs)if(scanLevel(g)!==!!m.defines.SURFACE_SCANS){
     if(scanLevel(g))m.defines.SURFACE_SCANS=1
@@ -583,7 +588,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   yield* hardware.prepareMaps()
   const todo=new Set()
   scene.traverseVisible(o=>{
-   if(o.material===kit.metal&&o.geometry.userData.detailed&&!prepared.has(o.geometry))todo.add(o.geometry)
+   if((o.material===metal||o.material===lockMetal)&&o.geometry.userData.detailed&&!prepared.has(o.geometry))todo.add(o.geometry)
   })
   // Many fittings already have charts, e.g. the printed body. Group
   // those cheap checks rather than waiting a refresh for each one.
@@ -802,6 +807,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    if(reuse)reuse.autoUpdate=auto
    if(holdFar)distantSun.shadow.autoUpdate=farAuto
   }
+  // After the picture, when the shadows of this frame exist.
+  bright.look(renderer,scene,frame.door,camera.position.distanceToSquared(lock.root.position)<18**2)
  }
  function dispose(){
   channel?.close()

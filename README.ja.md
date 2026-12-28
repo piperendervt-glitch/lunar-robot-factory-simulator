@@ -4,7 +4,7 @@
 
 月面に工場を着陸させ、次の工場をつくるロボットを生み出そう。
 
-[English](README.md) · **0.10.0-beta.1** · [遊び方の手引き](docs/manual.ja.md) · [世界モデルと仮定](MODEL.md) · [開発に参加する](CONTRIBUTING.md)
+[English](README.md) · **0.10.0-beta.2** · [遊び方の手引き](docs/manual.ja.md) · [世界モデルと仮定](MODEL.md) · [開発に参加する](CONTRIBUTING.md)
 
 ![発展した基地。着陸船、ローバー、生産設備と建設の操作欄](docs/images/base-ja.jpg)
 
@@ -18,7 +18,7 @@
 
 ## 遊び方
 
-1. [ゲーム本体](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases/download/v0.10.0-beta.1/LunarRobotFactorySimulator.html)（約 43 MB の HTML 1 個）を保存します。
+1. [ゲーム本体](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases/download/v0.10.0-beta.2/LunarRobotFactorySimulator.html)（約 90 MB の HTML 1 個）を保存します。
 2. パソコンの Chrome でファイルを開きます。インストールも登録も不要で、ゲームは通信をしません。
 3. **最初の着陸から** を選びます。
 
@@ -65,7 +65,9 @@ npm run build    # play/LunarRobotFactorySimulator.html を作る
 npm test         # 全部のテスト。15 分以上かかる
 ```
 
-**開発者モード**では、ミッションの複製を制限のない宇宙服で歩けます。直したい所をマウスか Quest 3 のコントローラーで指して、修正依頼を残せます。ビルド後に Windows で `start-vr-debug.cmd` を開くか、`node serve-vr.mjs 8089 --debug` を実行して [PC 内のページ](http://127.0.0.1:8089/#debug)を開きます。`debug-reports/REPORT.md` から、その時の絵と世界を参照できます。[操作とレポートの読み方](docs/debug66.md)に、ブラウザー内に保存した場合の手順もあります。
+できあがったページはリポジトリに入れず、[Releases](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases) だけに置いています。`start-vr-*.cmd` と `node serve-vr.mjs` は、ページがないかソースより古い時に自動で作ります。30 秒ほどかかります。
+
+**開発者モード**では、ミッションの複製を制限のない宇宙服で歩けます。直したい所をマウスか Quest 3 のコントローラーで指して、修正依頼を残せます。Windows で `start-vr-debug.cmd` を開くか、`node serve-vr.mjs 8089 --debug` を実行して [PC 内のページ](http://127.0.0.1:8089/#debug)を開きます。`debug-reports/REPORT.md` から、その時の絵と世界を参照できます。[操作とレポートの読み方](docs/debug66.md)に、ブラウザー内に保存した場合の手順もあります。
 
 **ソースを読む方へ：**[ソースコードの案内](docs/code-guide.ja.md)に、読み始める場所、物理モデル、ファイルの役割、テストの選び方をまとめました。ブラウザーの通しテストと Windows 用ランチャーの作り方は[英語版の README](README.md#build-from-source) に載せています。不具合の報告、提案、プルリクエストを歓迎します。[CONTRIBUTING.md](CONTRIBUTING.md) をご覧ください。
 

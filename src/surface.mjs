@@ -125,8 +125,8 @@ export function indirectShader(src){
   .replace('#include <lights_fragment_maps>','#include <lights_fragment_maps>\niblIrradiance*=access.y;radiance*=access.y;')
 }
 
-function paintMaterial(glow,enable,sets,key,clip,finish,tune){
- const material=finish?finish.panel():new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
+function paintMaterial(glow,enable,sets,key,clip,finish,tune,close){
+ const material=finish?finish.panel(close):new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
  const workLight=key==='metal'||key==='tour-metal'?heavyLight(key==='tour-metal'):null
  if(workLight)material.heavyLight=workLight
  material.userData.hardware=true
@@ -275,7 +275,8 @@ export function surfaces(glow,layer,renderer){
  const wirePrint=plane=>paintMaterial(glow,enable,[],'metal',[plane],finish)
  // A separate program and furnace lights for the excursion. Keep this
  // panel in the common finish registry across quality changes.
- const tourMetal=tune=>paintMaterial(glow,enable,[],'tour-metal',null,finish,tune)
+ // A close one keeps the photographs of its stock in the headset too.
+ const tourMetal=(tune,close)=>paintMaterial(glow,enable,[],'tour-metal',null,finish,tune,close)
  return {enable,metal,bind,assembly,detail,build,wirePrint,tourMetal,prepareMaps:finish.prepareMaps,
   ...(__QA__?{manufacture:finish.manufacture}:{})}
 }

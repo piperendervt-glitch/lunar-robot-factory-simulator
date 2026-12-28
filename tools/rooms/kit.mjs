@@ -24,9 +24,9 @@ add('enamelGrey',[.40,.41,.41],.45,{scan:6})
 add('sand',[.52,.47,.385],.5,{scan:6})
 add('ceramic',[.47,.445,.405],.88,{scan:24,grain:6,pitch:.1})
 add('ceramicWhite',[.68,.665,.63],.8,{scan:24,grain:6,pitch:.1,relief:.5})
-add('floor',[.36,.355,.34],.46,{scan:7,grain:1,pitch:.6})
+add('floor',[.36,.355,.34],.37,{scan:7,grain:1,pitch:.6})
 add('floorDark',[.085,.088,.09],.55,{scan:7,grain:3,pitch:.05})
-add('basalt',[.12,.122,.125],.32,{scan:24,grain:1,pitch:.45,relief:.4})
+add('basalt',[.085,.088,.092],.17,{scan:24,grain:1,pitch:.45,relief:.4})
 add('steel',[.55,.56,.57],.33,{metal:1,scan:1})
 add('steelDark',[.21,.215,.22],.42,{metal:.9,scan:14})
 add('alloy',[.62,.62,.61],.44,{metal:1,scan:2})
@@ -91,8 +91,18 @@ add('carpet',[.085,.10,.128],.95,{grain:5,pitch:.005})
 add('acoustic',[.24,.235,.23],.95,{grain:3,pitch:.03})
 add('fire',[.42,.25,.15],.9,{scan:24,grain:6,pitch:.115})
 add('grating',[.17,.175,.18],.5,{metal:.8,grain:3,pitch:.034})
-add('floorWorks',[.21,.205,.195],.6,{scan:7,grain:1,pitch:1.2})
-add('dim',[.012,.014,.016],.13)
+add('floorWorks',[.21,.205,.195],.47,{scan:7,grain:1,pitch:1.2})
+add('dim',[.012,.014,.016],.07)
+// Bright stock: plated, drawn, rolled, galvanised, gilt and spun copper.
+add('chrome',[.62,.625,.63],.09,{metal:1})
+add('stainless',[.56,.565,.56],.24,{metal:1,scan:3,relief:.5})
+add('duct',[.55,.565,.58],.27,{metal:1,scan:3})
+add('visor',[.86,.60,.24],.05,{metal:1})
+add('brightCopper',[.80,.45,.30],.17,{metal:1,scan:3,relief:.5})
+add('gloss',[.73,.725,.70],.14)
+add('glossBlack',[.012,.012,.013],.08)
+// Clear glass. The first number is what it lets through.
+add('glass',[.93,.95,.94],.05,{two:3})
 // Self-luminous finishes are made on demand, one per lamp output.
 const lamps=new Map()
 export function glow(rgb,cd,extra={}){
@@ -231,5 +241,38 @@ export function pressureDoor(y0,sign='WORKSIGN'){
  box(0,y+.5,.012,2.4,1.0,.02,M.rubber,.03,.006)
  picture(sign,0,y+.205,2.72,1.5,.2,PI,{});box(0,y+.34,3.02,1.7,.16,.07,M.charcoal,.01);lamp(0,y+.34,2.98,1.6,.1,.02,1800,'neutral')
  picture('AIR',1.75,y+.09,1.62,.24,.32,PI,{cd:95,mean:.25});box(1.75,y+.07,1.62,.28,.03,.36,M.black,.01)
+}
+// A helmet of the suits, looking along +x: shell, gilt visor, neck ring.
+export function helmet(x,y,z,yaw=0){
+ group([x,y,z],yaw,()=>{
+  lathe([[0,.128],[.012,.137],[.034,.137],[.040,.128]],M.chrome,40)
+  const arc=(a0,a1,r,n)=>Array.from({length:n+1},(_,i)=>{const a=a0+(a1-a0)*i/n;return [.165+r*sin(a),r*cos(a)]})
+  lathe(arc(-.95,PI/2,.158,16),M.gloss,44)
+  // The visor is a cap a little prouder than the shell, tipped forward.
+  tilt([0,0,.165],0,()=>{const rows=[];for(let j=0;j<=12;j++){const v=-.62+1.22*j/12,row=[];for(let i=0;i<=20;i++){const u=(i/20-.5)*2.15;row.push([.1625*cos(v)*cos(u),.1625*cos(v)*sin(u),.1625*sin(v)])}rows.push(row)}sheet(rows,M.visor)})
+  for(const s of both)group([0,s*.158,.165],0,()=>tilt([0,0,0],TAU/4,()=>cyl(0,0,0,.034,.022,M.steelDark,24,.004)))
+ })
+}
+export function tumbler(x,y,z,r=.034,h=.095){
+ group([x,y,z],0,()=>lathe([[0,0],[0,r*.86],[h,r],[h,r*.93],[.008,r*.80],[.008,0]],M.glass,28))
+}
+export function carafe(x,y,z,k=1){
+ group([x,y,z],0,()=>{lathe([[0,0],[0,.050],[.02,.058],[.11,.056],[.17,.032],[.21,.030],[.235,.040]].map(([a,b])=>[a*k,b*k]),M.glass,32);cyl(0,0,.243*k,.026*k,.03*k,M.chrome,24,.004)})
+}
+// A jar with a lid of steel and something dry in it.
+export function jar(x,y,z,r,h,tint){
+ group([x,y,z],0,()=>{lathe([[0,0],[0,r],[h,r],[h+.012,r*.86]],M.glass,28);cyl(0,0,h*.36,r*.93,h*.70,M[tint],24,.004);cyl(0,0,h+.022,r*.92,.026,M.stainless,28,.005)})
+}
+// Round mirror for looking round a corner, bulging along the way given.
+export function lookout(x,y,z,yaw,pitch=.35,r=.24){
+ group([x,y,z],yaw,()=>tilt([0,0,0],TAU/4-0+pitch,()=>{lathe(Array.from({length:11},(_,i)=>{const a=.62*(1-i/10);return [-.012+r/sin(.62)*(cos(a)-cos(.62)),r*sin(a)/sin(.62)]}),M.chrome,48);lathe([[-.04,r*.9],[-.04,r+.016],[.004,r+.016],[.004,r-.004]],M.orange,48)}))
+}
+// A bottle for gas under pressure, standing, with its valve.
+export function bottle(x,y,z,r=.085,h=1.05,band='blue'){
+ group([x,y,z],0,()=>{lathe([[0,0],[0,r*.9],[.02,r],[h*.80,r],[h*.88,r*.86],[h*.94,r*.45],[h*.96,r*.32],[h,r*.32],[h,0]],M.stainless,32);lathe([[h*.70,r+.001],[h*.76,r+.001]],M[band],32);cyl(0,0,h+.03,.018,.07,M.chrome,14);lathe([[h+.055,.0],[h+.055,.034],[h+.075,.034],[h+.075,0]],M.black,16)})
+}
+// A pressure gauge on a wall, face along the yaw.
+export function gaugeAt(x,y,z,yaw,r=.06){
+ group([x,y,z],yaw,()=>tilt([0,0,0],TAU/4,()=>{lathe([[-.03,0],[-.03,r],[.012,r],[.014,r*.9],[.004,r*.88]],M.chrome,36);cyl(0,0,-.004,r*.88,.006,M.paper,32);group([0,0,0],.7,()=>box(r*.25,0,.002,r*.7,.004,.003,M.black));for(let i=0;i<9;i++)group([0,0,0],-.6+i*.52,()=>box(r*.76,0,.001,r*.14,.003,.002,M.black));lathe([[.008,r*.9],[.012,0]],M.glass,32)}))
 }
 export const stock=fn=>geometry(fn)

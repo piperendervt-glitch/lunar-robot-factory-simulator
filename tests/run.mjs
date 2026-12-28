@@ -16,6 +16,7 @@ await import('./ryugu-craft41.mjs')
 await import('./pods41.mjs')
 await import('./route41.mjs')
 import './plant24.mjs'
+import './page.mjs'
 import './park67.mjs'
 import './heavy68.mjs'
 import './heavy-clearance68.mjs'
@@ -2331,6 +2332,8 @@ await import('./play88.mjs')
 await import('./trial-rooms.mjs')
 await import('./indoor87.mjs')
 await import('./helmet87.mjs')
+await import('./rooms94.mjs')
+await import('./hud95.mjs')
 await import('./scan.mjs')
 // Run the comparison requiring the original survey after the self-contained
 // checks. Missing or mismatched survey data still fails the entire suite.

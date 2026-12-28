@@ -12,9 +12,9 @@ import {SUIT,stride} from './eva-physics.mjs'
 import {propagation} from './remote-clock.mjs'
 import {SENSOR} from './exposure.mjs'
 import {helmetAirView} from './helmet-air-view.mjs'
-import {walkGuide} from './vr-options.mjs'
 import {suitMotion,handTargets,usingTool} from './suit-motion.mjs'
 import {suitButtons} from './vr-buttons.mjs'
+import {visorHud} from './visor-hud.mjs'
 
 const white='f2f0e6',metal='bdc4c8',seal='242d38',trim='586574'
 const radians=Math.PI/180
@@ -137,7 +137,8 @@ function wrist(scene){
  tracked.receiveShadow=true
  tracked.userData.debugGuide=true
  box.add(tracked)
- // A low reserve stays visible even if the instrument is by the hip.
+ // A low reserve stays visible even if the instrument is by the hip. In a
+ // headset the line on the visor tells it.
  const warning=new T.Mesh(screen.geometry,screen.material)
  warning.userData.debugGuide=true
  scene.add(warning)
@@ -174,7 +175,7 @@ function wrist(scene){
    box.visible&&=tracked.visible
    if(tracked.visible)body.display.decompose(box.position,box.quaternion,box.scale)
    if(!e.unlimited&&(q.remaining-q.back<600||['oxygen','kwh','water'].some(k=>s[k]<.2*SUIT[k]))){
-    warning.visible=true
+    warning.visible=!v.tracking
     warning.position.copy(eye)
     warning.rotation.set(Math.PI/2,0,u.az+v.yaw,'ZXY')
     warning.quaternion.multiply(new T.Quaternion().setFromEuler(new T.Euler(body.headPitch,0,0)))
@@ -191,7 +192,8 @@ function wrist(scene){
   const target=q.target?.replace(/^rover(\d+)$/,(_,id)=>'ROVER '+String(Number(id)+1).padStart(2,'0')).replace('habitat','HAB ')
   const label=e.fallen?'RISE':e.task?.action==='replace'?'FIT '+(1+e.task.stage)+'/3':e.task?.action||e.auto||target||'EVA'
   const delay=propagation(w.teleop,w.radio?.mbps===4)
-  const state=[delay,s.oxygen,s.kwh,s.water,q.remaining,q.back,q.grip,e.x,e.y,e.visor,v.off,label,w.radio?.mbps].join()
+  // No finer than the display can show, or it is painted in every frame.
+  const state=[delay.toFixed(2),...['oxygen','kwh','water'].flatMap(k=>[s[k].toFixed(2),Math.floor(100*s[k]/SUIT[k])]),q.remaining|0,q.back|0,q.remaining-q.back<600,Math.round(q.grip),q.pressure.toFixed(1),Math.round(10*e.x),Math.round(10*e.y),e.visor,v.off,label,w.radio?.mbps].join()
   if(state===last)return
   last=state
   ctx.fillStyle='#050e14';ctx.fillRect(0,0,840,340)
@@ -213,12 +215,8 @@ function wrist(scene){
   texture.needsUpdate=true
  }
 }
-// The buttons, on a board to the right of the first view in VR. It stays
-// where it was put, and goes when they walk off or press the right stick.
-const lines=walkGuide({
- ja:['右スティック 左右　30 度ずつ向きを変える','右 A　日よけを上げる・下ろす','左 X　転んだ時に起き上がる','右 B　エアロックへ歩いて帰る','右スティックを押す　この案内を出す・消す'],
- en:['Right stick, sideways: turn by 30 degrees','Right A: raise or lower the sun visor','Left X: get up after a fall','Right B: walk back to the airlock','Press the right stick: show or hide this']
-})
+// The buttons in developer mode, on a board to the right of the first view.
+// It stays where it was put. debug-view.mjs draws it over the scene.
 function guideBoard(scene){
  const canvas=document.createElement('canvas')
  canvas.width=1200;canvas.height=640
@@ -231,18 +229,17 @@ function guideBoard(scene){
  let shown
  return (eye,u,xr)=>{
   const v=u.helmet
-  if(!xr||!v?.guide){board.visible=false;return}
+  if(!xr||!v?.guide||!v.debug)return
   if(!v.guide.at){
    const a=u.az+(v.yaw||0)-.32
    v.guide.at=eye.clone()
    board.position.copy(eye).add(new T.Vector3(0,1.7,-.12).applyAxisAngle(up,a))
    board.rotation.set(Math.PI/2,0,a,'ZXY')
   }
-  if(v.guide.at.distanceTo(eye)>1){v.guide=null;board.visible=false;return}
-  board.visible=!v.debug
-  v.debug?.placeGuide(board)
+  if(v.guide.at.distanceTo(eye)>1){v.guide=null;return}
+  v.debug.placeGuide(board)
   const language=v.ja?'ja':'en'
-  const guide=(v.lines||v.debug?.guide||lines)[language]
+  const guide=v.debug.guide[language]
   if(shown===guide)return
   shown=guide
   ctx.fillStyle='#07131a';ctx.fillRect(0,0,1200,640)
@@ -255,7 +252,7 @@ function guideBoard(scene){
  }
 }
 export function helmetView(scene,renderer){
- const cues=walkOverlay()
+ const cues=walkOverlay(),menus=visorHud()
  const motion=suitMotion()
  let body
  let hud,board,air,last={},stepped
@@ -297,10 +294,13 @@ export function helmetView(scene,renderer){
  function update(w,u,cam,dt=0,light){
   if(u.helmet)hud??=wrist(scene)
   // Seated in a vehicle the arms belong to the seated body.
-  hud?.(w,cam.position,u,u.helmet&&w.crew.eva.phase!=='seat'?w.status?.()??evaStatus(w):null,xr.isPresenting,body,dt)
-  if(u.helmet?.guide)board??=guideBoard(scene)
+  const seated=w.crew.eva?.phase==='seat',state=u.helmet?w.status?.()??evaStatus(w):null
+  hud?.(w,cam.position,u,seated?null:state,xr.isPresenting,body,dt)
+  if(u.helmet?.guide&&u.helmet.debug)board??=guideBoard(scene)
   board?.(cam.position,u,xr.isPresenting)
   if(!u.helmet){stepped=null;air?.hide();return}
+  const eva=w.crew.eva
+  menus.tell({eva,suit:eva.suit,person:eva.person,endless:eva.unlimited&&!w.status,state,seated,inside:!!w.room,radio:w.radio,marks:u.helmet.marks})
   if(u.helmet.off){air?.hide();return}
   air??=helmetAirView(scene)
   const e=w.crew.eva,{flow=0,active=true}=u.helmet.breath||{}
@@ -381,6 +381,7 @@ export function helmetView(scene,renderer){
     camera.near=m[14]/(m[10]-1);camera.far=m[14]/(m[10]+1)
     render(camera,{x,y,width,height,target,eye:i})
     if(v.tracking){
+     menus.draw(renderer,camera,v,rig,pose,{first:!i,fade:u.frame?.fade||0,eye:cam.position})
      const start=typeof __QA__!=='undefined'&&__QA__&&performance.now()
      cues(renderer,camera,v,rig,pose)
      if(start)v.tracking.cpu+=performance.now()-start

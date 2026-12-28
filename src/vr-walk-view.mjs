@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {vrOptions} from './vr-options.mjs'
+import {ink,type,smoke,lit,put,box} from './visor-ink.mjs'
 
 export function walkEye(v,q){
  const {x,y,z}=v.tracking.eye,g=v.gait
@@ -19,12 +20,12 @@ export function walkOverlay(){
  function create(){
   scene=new T.Scene()
   const canvas=document.createElement('canvas')
-  canvas.width=1024;canvas.height=160
+  canvas.width=1024;canvas.height=220
   ctx=canvas.getContext('2d')
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
   const props={transparent:true,depthWrite:false,depthTest:false,toneMapped:false}
-  sign=new T.Mesh(new T.PlaneGeometry(1.18,.184),new T.MeshBasicMaterial({...props,map}))
+  sign=new T.Mesh(new T.PlaneGeometry(1.18,.2535),new T.MeshBasicMaterial({...props,map}))
   rim=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({...props,
    uniforms:{opacity:{value:0}},
    vertexShader:'varying vec2 p;void main(){p=position.xy;gl_Position=vec4(p,0.,1.);}',
@@ -33,22 +34,25 @@ export function walkOverlay(){
   rim.frustumCulled=false;sign.renderOrder=2
   scene.add(rim,sign)
  }
+ // What it is about in small letters, and below it what to do or to know.
  function paint(text,turn){
-  ctx.clearRect(0,0,1024,160)
-  ctx.font='600 51px "Yu Gothic UI",sans-serif'
-  const width=Math.min(1000,Math.ceil(ctx.measureText(text).width)+(turn?174:106))
-  const x=512-width/2
-  ctx.beginPath();ctx.roundRect(x,15,width,130,32)
-  ctx.fillStyle='rgba(7,20,30,.93)';ctx.fill()
-  ctx.strokeStyle=turn?'#ffc67a':'#73dfd3';ctx.lineWidth=3;ctx.stroke()
-  if(turn){
-   ctx.lineWidth=7;ctx.lineCap='round';ctx.lineJoin='round'
-   ctx.beginPath();ctx.moveTo(x+45,105);ctx.lineTo(x+45,76)
-   ctx.arc(x+71,76,26,Math.PI,2*Math.PI)
-   ctx.lineTo(x+97,104);ctx.lineTo(x+81,87);ctx.moveTo(x+97,104);ctx.lineTo(x+113,87);ctx.stroke()
-  }
-  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#eff9fa'
-  ctx.fillText(text,turn?558:512,80,turn?835:900)
+  const cut=text.match(/^(.+?)(?:　| · )(.+)$/),[about,main]=cut?[cut[1],cut[2]]:['',text]
+  ctx.clearRect(0,0,1024,220)
+  const big=about?46:48
+  type(ctx,big,1);const wide=ctx.measureText(main).width
+  type(ctx,28,3);const width=Math.min(1000,Math.ceil(Math.max(wide,ctx.measureText(about).width))+(turn?190:96)),x=512-width/2,h=about?146:104,y=110-h/2,color=turn?ink.amber:ink.bright
+  smoke(ctx,x-22,y-22,width+44,h+44,.78,40)
+  lit(ctx,()=>{
+   box(ctx,x,y,width,h,turn?ink.amber:ink.mid,2.5,14)
+   if(about){type(ctx,28,3);put(ctx,about,512,y+48,ink.mid,'center',width-60)}
+   type(ctx,big,1);put(ctx,main,turn?556:512,about?y+112:127,color,'center',turn?width-170:width-60)
+   if(turn){
+    ctx.strokeStyle=ink.amber;ctx.lineWidth=7;ctx.lineCap='round';ctx.lineJoin='round'
+    ctx.beginPath();ctx.moveTo(x+45,135);ctx.lineTo(x+45,106)
+    ctx.arc(x+71,106,26,Math.PI,2*Math.PI)
+    ctx.lineTo(x+97,134);ctx.lineTo(x+81,117);ctx.moveTo(x+97,134);ctx.lineTo(x+113,117);ctx.stroke()
+   }
+  })
   sign.material.map.needsUpdate=true
  }
  const world=new T.Matrix4(),scale=new T.Vector3()
@@ -64,7 +68,7 @@ export function walkOverlay(){
    if(last!==text){paint(text,turn);last=text}
    world.fromArray(pose.transform.matrix).premultiply(rig).decompose(sign.position,sign.quaternion,scale)
    if(turn)sign.rotation.set(Math.PI/2,0,s.bearing,'ZXY')
-   sign.translateZ(-1.55);sign.translateY(turn?-.16:-.31)
+   sign.translateZ(-1.55);sign.translateY(turn?-.16:-.31-.13*(v.hudOpen||0))
    sign.material.opacity=turn?1:Math.min(1,(s.until-s.time)*5)
   }
   const clear=renderer.autoClear
