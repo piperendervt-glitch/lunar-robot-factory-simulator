@@ -282,8 +282,8 @@ export function blockYard(){
  for(const s of both)beam([s*.47,y+.2,1.08],[s*.47,blocks.first-.95,1.24],.05,.22,yellow)
  for(const v of [y+.6,blocks.first-1.2])for(const s of both)R([s*.44,v,0],[s*.44,v,1.05],.045,steel,6)
  // Two heaps: rejected lumps and screened fines waiting for the bin.
- for(const [x,v,r,h] of [[-4.9,-7.2,1.75,.98],[4.95,-7.6,1.6,.86]])group([x,v,0],0,()=>
-  lathe([[0,0],[0,r],[h*.16,r*.8],[h*.55,r*.4],[h*.9,r*.1],[h,0]],'6a6761',22))
+ mound(-4.9,-7.2,1.95,1.02,1,true)
+ mound(4.95,-7.6,1.8,.9,4)
  // Switchgear, and the line that hangs along the east rail.
  B(-6.2,-3.4,.74,.86,1.7,1.3,'777f82',.05,.03)
  for(let i=0;i<4;i++)B(-5.76,-4+i*.4,.86,.02,.3,.7,edge)
@@ -291,6 +291,33 @@ export function blockYard(){
 }
 // The travelling head. Wheels on the two rails, a cable reel, a skirt
 // that keeps the heat on the tray below and the head itself.
+// Soil tipped in several loads: slopes near the angle of repose, a blunt
+// crown off the middle and an uneven toe that runs out on the floor.
+function mound(x,y,r,h,seed,coarse){
+ const n=80,m=24,rows=[],tone='6a6761'
+ const wave=a=>1+.09*Math.sin(2*a+seed)+.055*Math.sin(3*a-2.1*seed)+.03*Math.sin(7*a+seed*seed)+.012*Math.sin(17*a+3*seed)
+ // Clods of a few centimetres, without a direction along the rings.
+ const cell=(i,j)=>{const q=Math.sin(i*127.1+j*311.7+seed*74.7)*43758.5453;return q-Math.floor(q)-.5}
+ const clods=(u,v)=>{
+  const i=Math.floor(u),j=Math.floor(v),a=(u-i)**2*(3-2*(u-i)),b=(v-j)**2*(3-2*(v-j))
+  return (cell(i,j)*(1-a)+cell(i+1,j)*a)*(1-b)+(cell(i,j+1)*(1-a)+cell(i+1,j+1)*a)*b
+ }
+ const height=q=>1.09-Math.sqrt(q*q+.0081)-.085*Math.sin(Math.PI*Math.min(1,q*1.15))
+ for(let j=0;j<=m;j++)rows.push(Array.from({length:n+1},(_,i)=>{
+  const a=2*Math.PI*(i%n)/n,q=1-j/m,d=r*q*(1+(wave(a)-1)*Math.min(1,1.6*q))
+  const u=d*Math.cos(a),v=d*Math.sin(a)
+  const grit=.075*clods(u*2.3,v*2.3)+.034*clods(u*6.1+9,v*6.1)+.012*clods(u*13,v*13+5)
+  return [x+u+.16*r*(1-q)*Math.cos(seed),y+v+.16*r*(1-q)*Math.sin(seed),
+   j?Math.max(.004,h*height(q)+(j<m?grit:0)):-.03]
+ }))
+ sheet(rows,tone)
+ for(let i=0;i<(coarse?34:9);i++){
+  const u=(i*.618034+seed*.37)%1,a=2*Math.PI*((i*.7548777+seed*.21)%1)
+  const q=.3+.86*Math.sqrt(u),s=(coarse?.05:.03)+.085*((i*.41)%1)**2
+  group([x+q*r*Math.cos(a)+.16*r*Math.max(0,1-q)*Math.cos(seed),y+q*r*Math.sin(a)+.16*r*Math.max(0,1-q)*Math.sin(seed),
+   h*Math.max(0,height(q))+s*.3],a*3,()=>B(0,0,0,s*1.7,s*1.25,s,tone,s*.4,s*.3))
+ }
+}
 function blockGantry(){
  for(const s of both){
   B(s*3.3,0,.62,.32,2.5,.36,primer,.05)

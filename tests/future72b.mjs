@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {atStation} from './helpers/station.mjs'
 import * as T from 'three'
 import {plan as p,futureGround} from '../src/future-plan.mjs'
 import {rideState} from '../src/future-ride.mjs'
@@ -53,7 +54,7 @@ for(const q of p.lamps){
  near(q.z,futureGround(q.x,q.y))
 }
 
-const seated=rideState(p.car,4),[x,y,z]=seated.frame.rear
+const seated=atStation(),[x,y,z]=seated.frame.rear
 const front=p.hall.y-p.hall.length/2-y
 const gate=hypot(p.factory.x-x,p.factory.y+p.factory.length/2-y)
 const angle=atan2(p.hall.z+p.hall.height-z,front+p.hall.radius)*180/PI

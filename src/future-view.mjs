@@ -8,7 +8,7 @@ import {boarding,boardSeconds} from './future-board.mjs'
 import {terrainState} from './terrain.mjs'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {bounceField} from './future-bounce.mjs'
-import {SENSOR} from './exposure.mjs'
+import {SENSOR,filmLimit} from './exposure.mjs'
 import {surfaceSky} from './planets.mjs'
 import {skyMatrix} from './stars.mjs'
 import {solarMaps,groundWindow} from './shadows.mjs'
@@ -579,7 +579,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   // One meter for the whole excursion. Sight of the solar disc
   // controls flare alone. The same sensitivity limit applies indoors.
   // On a night of the visitor's choice the eye has had time to adapt.
-  camera.userData.maxFilmGain=day.lit<.05?4096:512
+  camera.userData.maxFilmGain=day.lit<.05?4096:filmLimit.streaks
   scene.userData.solarSight=visible?day.lit:0
   scene.userData.distant=eye.z-goal.z>32
   sky.update(camera,direction,false,scene.userData.solarSight)

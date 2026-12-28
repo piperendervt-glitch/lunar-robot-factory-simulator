@@ -191,15 +191,15 @@ function drawTile(ctx,k,{x,y,w,h,bg,lines,icon}){
  }
  ctx.restore()
 }
-const sheet=[2048,2560]
+const page=[2048,2560]
 function atlas(art,renderer){
  const canvas=document.createElement('canvas')
- ;[canvas.width,canvas.height]=sheet
+ ;[canvas.width,canvas.height]=page
  const c=canvas.getContext('2d',{alpha:false})
  let x=4,y=4,row=0
  for(const [key,t] of [...art].sort((a,b)=>b[1].h-a[1].h)){
-  if(x+t.w>sheet[0]-4){y+=row+8;row=0;x=4}
-  if(y+t.h>sheet[1]-4)throw Error('Sign atlas overflow')
+  if(x+t.w>page[0]-4){y+=row+8;row=0;x=4}
+  if(y+t.h>page[1]-4)throw Error('Sign atlas overflow')
   Object.assign(t,{x,y});drawTile(c,key,t)
   x+=t.w+8;row=Math.max(row,t.h)
  }
@@ -468,7 +468,7 @@ export function stationSigns(plan,kit,renderer){
   return face
  }
  function crop(uv,n,k){
-  const {x,y,w,h}=art.get(k),u=(x+.5)/sheet[0],v=1-(y+.5)/sheet[1],r=u+(w-1)/sheet[0],s=v-(h-1)/sheet[1]
+  const {x,y,w,h}=art.get(k),u=(x+.5)/page[0],v=1-(y+.5)/page[1],r=u+(w-1)/page[0],s=v-(h-1)/page[1]
   for(const [i,t] of [u,v,u,s,r,s,r,v].entries())uv[2*n+i]=t
  }
  // Both verges have the same local post and concrete shoe. Keep them

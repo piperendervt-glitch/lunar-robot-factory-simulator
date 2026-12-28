@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {plan as p,futureGround} from '../src/future-plan.mjs'
-import {yardZero} from '../src/future-ride.mjs'
+import {rideDuration} from '../src/future-ride.mjs'
 import {field} from '../src/future-field.mjs'
 import {cargoPose,ENGINES} from '../src/cargo-lander.mjs'
 import {haul,truckAt,headStart,truckHubs} from '../src/future-haul.mjs'
@@ -123,7 +123,7 @@ const get=n=>model.root.getObjectByName(n)
 const plumes=get('engines').children.filter(q=>q.name==='exhaust')
 assert.deepEqual(plumes.map(q=>q.position.toArray()),ENGINES)
 for(const [eye,t] of [[p.stop,0],[p.tanks,24],[p.comms,40],[pad,80],[pad,95],[pad,118],[pad,129],[pad,150],[pad,180]]){
- const frame={elapsed:yardZero+t-12},g={density:2}
+ const frame={elapsed:rideDuration()+t-12},g={density:2}
  model.update(eye,frame,g)
  hauler.update(eye,frame,g)
  near(get('approach').position.z,flight(t).height)

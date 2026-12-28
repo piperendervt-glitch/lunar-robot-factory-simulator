@@ -405,7 +405,7 @@ function stationGrade(x,y,z){
 const borrow=pits[0]
 export function futureGround(x,y,z=ground(x,y)){
  z=lookoutHill(x,y,natural(x,y,z))
- if(y< -1390&&x<800)for(const p of pits)if(abs(x-p.x)<100&&abs(y-p.y)<100)z+=earthHeight(p,x,y)
+ if(y< -1390&&x<800)for(const p of pits)if(abs(x-p.x)<p.width/2&&abs(y-p.y)<p.height/2)z+=earthHeight(p,x,y)
  if(x>258&&x<1200&&y> -2550&&y< -1570){
   if(x<920&&y> -2160){
    let lo=-Infinity,hi=Infinity

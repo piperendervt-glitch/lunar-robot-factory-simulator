@@ -88,4 +88,4 @@ for(const f of [0,.25,.5,.75,1]){
   assert.equal(through.intersectObject(lock.root).length,0)
  }
 }
-console.log('PASS 72 arch sections, fused courses, openings and cargo clearance',total,'roof clearance',nearest)
+console.log('PASS 72 arch sections, fused courses, openings and cargo clearance',total)

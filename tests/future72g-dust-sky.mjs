@@ -85,7 +85,7 @@ assert.equal(path.width,relief.width)
 assert.equal(path.height,4)
 assert.equal(relief.height,81)
 assert.equal(grainFloor.value.magFilter,T.LinearFilter)
-assert.ok(path.width>8*(plan.route.at(-1).s+18))
+assert.ok(path.width>8*(plan.track.at(-1).s+18))
 
 // Transverse width at half peak optical depth. Use a faint packet so
 // the area-driven minimum radius does not hide the velocity dispersion.
