@@ -38,6 +38,12 @@ export const heavyCargo={
  nukeControl:[120,.24,150,'Reactor · voltage converter and controls','原子炉の電圧変換器と制御器',2],
  nukeCable:[195,.24,90,'Reactor · 3 kV cable, two of four strings, 1 km','原子炉の3 kV送電線 1 km（4組のうち2組）',2],
  nukeBox:[207,.40,180,'Reactor · connection box at the base','原子炉の基地側の接続箱',3],
+ fusionCoil:[400,.60,900,'Fusion · superconducting magnet segment','核融合の超伝導磁石',4],
+ fusionVessel:[200,.44,350,'Fusion · plasma vessel section','核融合のプラズマ容器',2],
+ fusionRadio:[250,.60,400,'Fusion · radio-frequency heater, 100 kW','核融合の高周波加熱器 100 kW',3],
+ fusionBank:[250,.44,150,'Fusion · battery bank','核融合の起動用電池',3],
+ millOven:[400,.80,300,'Helium-3 · oven with heat pipes, 700 °C','ヘリウム3の加熱炉 700℃',4],
+ heliumBottle:[10,.03,3,'Helium-3 bottle, 100 g, with deuterium','ヘリウム3のボンベ 100 g（重水素つき）'],
  nukeFrame:[120,.40,40,'Reactor · frame, legs and radiator lift','原子炉の台枠・脚・放熱板の昇降機',2]
 }
 export const townCargo={

@@ -32,7 +32,8 @@ export const CRUISER={...common,D:1.52,b:.57,n:6,axle:1.948,track:2.052,axles:[-
 const kinds={excavator:EXCAVATOR,crane:CRANE,carrier:CARRIER,paver:PAVER,cruiser:CRUISER}
 export const machine=t=>Object.hasOwn(kinds,t.kind)?kinds[t.kind]:undefined
 // Works that stay where they were built. size is width, depth, height.
-export const WORKS={shop:{size:[18,12,8]},depot:{size:[24,14,6.4]},tower:{size:[8.6,8.6,35]},passage:{size:[2.3,2.3,2.6]},lights:{size:[3,3,1.4]},home:{size:[7,20,8.6]},shelter:{size:[16,16,13]},nuclear:{size:[12,5,21]}}
+export const WORKS={shop:{size:[18,12,8]},depot:{size:[24,14,6.4]},tower:{size:[8.6,8.6,35]},passage:{size:[2.3,2.3,2.6]},lights:{size:[3,3,1.4]},home:{size:[7,20,8.6]},shelter:{size:[16,16,13]},nuclear:{size:[12,5,21]},
+ fusionLab:{size:[10,7,5]},heliumMill:{size:[16,9,8]},fusionPlant:{size:[44,14,21]}}
 // Tanks of the propellant plant: centre, radius and top of each.
 export const DEPOT_TANKS=[[-9.2,2.6,1.5,4.9],[-5.8,2.6,1.5,4.9],[-2.9,2.6,1.15,4.1],[2.2,2.6,1.15,4.1]]
 export const fixed=t=>Object.hasOwn(WORKS,t.kind)
@@ -47,9 +48,11 @@ const home=[[0,0,3.3,3.3],[0,-6.65,1.2,3.35]]
 const hull=t=>{const L=shellSpan(t);return [[0,0,L+3.1,8],[0,0,L+5.7,7.4],[0,0,L+7.4,5.7],[0,0,L+8,3.1]]}
 // A reactor stands along its heading, and its connection box, turned the same
 // way, at the far end of the cable. t.box is the box in the frame of the plant.
-const plant=t=>t.box?[...whole.nuclear,[...t.box,1.5,.9]]:whole.nuclear
-export const reachOf=t=>t.boxes?t.reach:t.ring?t.ring+1:t.kind==='shelter'?shellSpan(t)+12:t.kind==='depot'?15:t.kind==='nuclear'?t.box?Math.hypot(...t.box)+2:7:11
-export const footprintOf=t=>t.boxes?t.boxes:t.kind==='lights'?ring(t):t.kind==='home'?home:t.kind==='shelter'?hull(t):t.kind==='nuclear'?plant(t):whole[t.kind]||(machine(t)||EXCAVATOR).boxes
+// The hypothetical fusion plant has the same cable. Its vault lies in the heap.
+export const cabled=t=>t.kind==='nuclear'||t.kind==='fusionPlant'
+const plant=t=>t.box?[...whole[t.kind],[...t.box,1.5,.9]]:whole[t.kind]
+export const reachOf=t=>t.boxes?t.reach:t.ring?t.ring+1:t.kind==='shelter'?shellSpan(t)+12:t.kind==='depot'?15:t.kind==='nuclear'?t.box?Math.hypot(...t.box)+2:7:t.kind==='fusionPlant'?Math.max(24,t.box?Math.hypot(...t.box)+2:0):11
+export const footprintOf=t=>t.boxes?t.boxes:t.kind==='lights'?ring(t):t.kind==='home'?home:t.kind==='shelter'?hull(t):cabled(t)?plant(t):whole[t.kind]||(machine(t)||EXCAVATOR).boxes
 // Half length and half width of the plot a machine is assembled on.
 export const plot=(kind,units=1)=>kind==='shelter'?[5*units+3,8]:kind==='nuclear'?[6,6]:WORKS[kind]?WORKS[kind].size.slice(0,2).map(n=>n/2):kind==='excavator'?[5,2.25]:
  [kinds[kind].size[0]/2,kinds[kind].size[1]/2]

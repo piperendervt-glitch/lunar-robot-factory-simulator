@@ -6,6 +6,7 @@
 import {SIGMA,SOLAR,SOIL,clamp,groundTemperature,terrainLight} from './physics.mjs'
 import {ground} from './terrain.mjs'
 import {draw} from './incidents.mjs'
+import {fusionDose} from './fusion.mjs'
 
 const YEAR=365.25*86400
 // Total mass with 20 % margin (kg), heat of the core (kW), radiator (m²).
@@ -78,7 +79,7 @@ export function sectorDose(t,p,level=1){
  return level*k/Math.max(1,(p.x-t.x)**2+(p.y-t.y)**2)
 }
 export function nuclearDose(w,p){
- let rate=0
+ let rate=fusionDose(w,p)
  for(const t of nuclearUnits(w)){
   const level=coreLevel(w,t)
   if(level)rate+=sectorDose(t,p,level)
