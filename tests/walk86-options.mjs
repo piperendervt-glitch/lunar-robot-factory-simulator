@@ -13,7 +13,7 @@ loadWalk(()=>({mode:'other',redirect:'yes',size:1,gain:100,feetGain:.95,look:[],
 assert.deepEqual(vrOptions,defaults)
 const ui=ja=>({D:(en,jp)=>ja?jp:en,
  button:(key,s,css='')=>'<button data-key="'+key+'" class="'+css+'">'+s+'</button>'})
-const guide=walkGuide({ja:[1,2,3,4,5],en:[1,2,3,4,5]},true)
+const guide=walkGuide({ja:[1,2,3,4,5],en:[1,2,3,4,5]})
 const first=guide.en
 for(const mode of ['stick','room','arms','feet']){
  assert.equal(vrOptions.mode,mode)

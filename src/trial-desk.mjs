@@ -1,6 +1,7 @@
 // The title's playable visit to the projected base. Input, prompts and the
 // order of things on screen. The rules are in trial.mjs, the walking in
 // trial-walk.mjs. Shares the tour's scene, which is made only once.
+import {scanSet,scansWhileWorn} from './scan-assets.mjs'
 import {plan,futureGround} from './future-plan.mjs'
 import {trialState,reach} from './trial.mjs'
 import {moonWalk,seatPose} from './trial-walk.mjs'
@@ -10,7 +11,7 @@ import {trialSound} from './trial-sound.mjs'
 import {captions} from './trial-script.mjs'
 import {passage} from './trial-pass.mjs'
 import {headsetPictures} from './vr-demo.mjs'
-import {walkOptions,walkGuide,vrOptions,helmetOption} from './vr-options.mjs'
+import {walkOptions,vrOptions,helmetOption} from './vr-options.mjs'
 import {fold} from './panel.mjs'
 import {preset} from './graphics.mjs'
 import {setSeen,seenUtc} from './future-date.mjs'
@@ -24,22 +25,11 @@ import {playLog} from './play-log.mjs'
 import {readLog} from './play-lines.mjs'
 
 const smooth=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
-const spoken=walkGuide({
- ja:['左トリガーで速く　右スティックで 30 度ずつ旋回','光る手すりを握る・A　車に乗る、降りる、扉へ入る','左 Y　眺める日（太陽、地球、星）を選ぶ','手すりから離れて A で日よけ　B を 2 回で終わる','右スティックを押す　案内を出す・消す'],
- en:['Left trigger: faster · Right stick: turn by 30 degrees','Grip a lit handrail or press A: board, get off, use a door','Left Y: choose the day to see','A away from a handrail: visor · B twice: leave','Press the right stick: show or hide this']
-})
-// With a trigger for each foot, a short tap of the right one is the hand.
-// The arrays keep their identity, or the visor would repaint each frame.
-const afoot={}
-const inWords=k=>vrOptions.mode!=='feet'?spoken[k]:afoot[k]??=[...spoken[k].slice(0,2),
- ...(k==='ja'?['短押し　右トリガーで乗る、降りる、扉へ入る','左 Y　眺める日（太陽、地球、星）を選ぶ','右 A で日よけ　右 B を 2 回で終わる','右スティックで旋回・押すと案内']:
-  ['Tap the right trigger: board, get off, use a door','Left Y: choose the day to see','A for visor · B twice to leave','Right stick to turn, press for help'])]
-const guide={get ja(){return inWords('ja')},get en(){return inWords('en')}}
 const waitWords=[['VR trial','Preparing the base','The first time takes longer. Please keep the headset on.'],
  ['VR 体験版','基地を準備しています','初めての時は少し長くかかります。そのままお待ちください']]
 export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,volume=()=>.65,footstep=()=>{}}={}){
  let active=false,entered=false,pending=false,vr=false,first=false,error=''
- let trial,walk,ground,movers,view,warm,wait,u,note,noteText='',caption,drag,keys={},leaving=0,time=0
+ let trial,walk,ground,movers,view,warm,wait,u,note,noteText='',caption,drag,keys={},leaving=0,time=0,stockReady=true
  const japanese=()=>D('en','ja')==='ja'
  const sound=trialSound()
  const next=()=>new Promise(requestAnimationFrame)
@@ -86,7 +76,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   trial=trialState({free:(x,y,z)=>walk.free(x,y,z)})
   leaving=time=0;first=choosing=opened=false;change=null
   u={frame:trial.frame,graphics:smooth(),renderScale:100,alt:-.04,az:-Math.PI/2,walker:walk,grips:false,
-   helmet:{ja:japanese(),stable:true,step:false,stereo:false,lines:guide,action}}
+   helmet:{ja:japanese(),stable:true,step:false,stereo:false,visit:true,action}}
   walk.put(u,{x:plan.airlock.x-5,y:plan.airlock.y+1.65,z:plan.airlock.z})
  }
  function stop(){
@@ -95,14 +85,14 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   pass?.job?.return();inside?.scene.leave?.();pass=inside=null
   // The tour opens the same scene with the eye of the film.
   if(view)view.scene.userData.room=null
-  if(board)board.mesh.visible=false
+  if(u)u.helmet.panel=null
   view?.display?.clear()
   warm?.return();warm=null
   wait?.dispose();wait=null
   drag=null;keys={}
   for(const o of [note,caption])o?.remove()
   note=caption=null;noteText=''
-  sound.stop();log.end();breath?.close();log.close()
+  sound.stop();log.end();breath?.close();log.close();scansWhileWorn(false)
   document.body.classList.remove('visiting')
   hud.hidden=false
   const title=document.getElementById('home')
@@ -116,6 +106,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   yield;yield
   while(!(view=stage.excursion(true,u.graphics,true)))yield
   view.preload(u.graphics)
+  stockReady=false;scansWhileWorn(true)
+  Promise.resolve(scanSet(view.host.renderer).prepare()).then(()=>{stockReady=true})
   if(view.prepareLighting)yield* view.prepareLighting()
   yield* view.prepare(u,settings(),()=>{first=true})
   first=true
@@ -149,12 +141,15 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
     warm?.return();warm=prepare()
    }
    const status=document.getElementById('trialPreparing'),begun=performance.now()
-   // The lock has to be ready to draw. Its outside may still be linking:
+   // The surfaces of the rooms and the lock are photographs. They come in
+  // while the visitor waits, never later than twenty seconds.
+  const stocked=()=>stockReady||performance.now()-begun>20000
+  // The lock has to be ready to draw. Its outside may still be linking:
    // the doors stay shut and the machines noisy for that long.
-   while(active&&!first&&warm){
+   while(active&&(!first&&warm||!stocked())){
     if(status)status.textContent=D('Preparing the base ('+Math.floor((performance.now()-begun)/1000)+' s)','基地を準備しています（'+Math.floor((performance.now()-begun)/1000)+' 秒）')
     const until=performance.now()+12
-    do if(warm.next().done){warm=null;break}while(!first&&performance.now()<until)
+    if(warm&&!first)do if(warm.next().done){warm=null;break}while(!first&&performance.now()<until)
     if(!vr)await next();else await new Promise(r=>setTimeout(r,0))
    }
    if(!active)return
@@ -167,7 +162,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    // Recorded breath also fogs the visor. It is not played back, and no
    // other breath is, or the microphone would hear that one too.
    breath?.set(log.stream?'mic':'auto',log.stream)
-   // The controls, on a board beside the visitor until the first steps.
+   // The controls, on the visor until the first steps.
    if(vr)u.helmet.guide={}
    sound.say('lock-start',japanese()?'ja':'en')
   }catch(e){
@@ -196,7 +191,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  }
  function closeDay(){
   choosing=false
-  if(board)board.mesh.visible=false
+  u.helmet.panel=null
   if(!vr){dialog('');hud.hidden=true}
  }
  function goDay(){
@@ -230,8 +225,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   else return
   sketch()
  })
- // The board hangs a little below the eyes, where the wearer looked when
- // it was opened. The left stick edits it and does not walk meanwhile.
+ // The card opens on the visor. The left stick edits it and does not walk
+ // meanwhile.
  function dayBoard(dt){
   if(!choosing||!vr)return
   const s=u.helmet.tracking,x=s?.left?.axes.at(-2)||0,y=s?.left?.axes.at(-1)||0
@@ -246,15 +241,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    }
   }
   board??=dateBoard()
-  const {mesh}=board
-  if(mesh.parent!==view.scene||!mesh.visible){
-   view.scene.add(mesh)
-   const eye=u.frame.eye||u.frame.rear,a=u.az+(u.helmet.yaw||0)
-   mesh.position.set(eye[0]-1.15*Math.sin(a),eye[1]+1.15*Math.cos(a),eye[2]-.16)
-   mesh.rotation.set(Math.PI/2,0,a,'ZXY')
-   mesh.visible=true
-  }
   board.paint(day,field,japanese())
+  u.helmet.panel=board
  }
  function changing(dt){
   change.t+=dt
@@ -420,7 +408,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   flash=null
   const f=trial.frame
   if(trial.busy||pass)return ''
-  // The board of controls stands where the notice would hang.
+  // The list of controls hangs where the notice would.
   if(vr&&u.helmet.guide&&trial.stage==='lock')return ''
   if(trial.stage==='lock')return f.pressure>=1?D('Cargo airlock · suits sealed, doors closed','貨物用エアロック　宇宙服の気密よし、扉は閉鎖中'):
    f.pressure>0?D('Letting the air out · ','減圧中　')+(56*f.pressure).toFixed(f.pressure<.1?1:0)+' kPa':D('Vacuum · doors opening','真空　扉が開きます')
@@ -533,6 +521,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(pass)f.fade=passing(dt)
   if(breath)v.breath=breath.tick(dt,{eva:walk.e,active:!v.off,volume:log.stream?0:volume()})
   if(log.running&&trial.stage!=='lock'){const line=log.news();if(line)flash=[line,time+4]}
+  v.marks=[{name:'LTV',x:f.car.x,y:f.car.y}]
   dayBoard(dt)
   say(choosing?'':prompt())
   sound.update({dt,frame:f,stage:trial.stage,volume:volume(),room:pass?.door.room||inside?.door.room||'lock',pressure:air(),bare:v.off})

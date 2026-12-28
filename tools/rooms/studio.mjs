@@ -9,7 +9,7 @@ const decoder=(await build({...options,entryPoints:['src/scan-worker.mjs']})).ou
 const head=['const __SCAN_FILES__='+JSON.stringify(scans),'const __SCAN_WORKER__='+JSON.stringify(decoder)]
 const app=(await build({...options,entryPoints:['tools/rooms/studio-page.mjs'],define:{__QA__:'true'}})).outputFiles[0].text
 for(const name of process.argv.slice(2)){
- const rooms=Object.fromEntries(['','-light','-aim'].map(k=>[name+k,b64('src/rooms/'+name+k+(k?'.webp':'.bin'))]))
+ const rooms=Object.fromEntries(['','-light','-aim','-cove'].map(k=>[name+k,b64('src/rooms/'+name+k+(k?'.webp':'.bin'))]))
  const code=[...head,'const __ROOMS__='+JSON.stringify(rooms),app].join(';\n').replace(/<\/script/g,'<\\/script')
  write('play/room-'+name+'.html','<!doctype html><meta charset=utf8><style>body{margin:0;background:#000}canvas{width:100vw;height:100vh;display:block}</style><body><script>'+code+'</script>')
 }
