@@ -52,6 +52,10 @@ Realism also sets contract payments, service rates, prices and launch fees. Befo
 
 **Minimum** lands with daytime service power and communications. **Earth → Order supplies** is available from landing. A mining rover can travel on the same flight as the equipment you need. Give the freight order under **Fleet → Cargo routes** so it can carry the crates back and install equipment.
 
+### Challenges
+
+**Challenges** on the title screen start from a base in the middle of its work and set a goal. Four teach a job each, and six are problems people will meet when they build on the Moon. Any way that reaches the goal counts. Choose Intro, Standard or Realistic, change single settings, and pick how much time you get. Best time, money spent and mass brought from Earth are kept for each level. A challenge is saved by itself, apart from your mission, and can be continued from the list. [All challenges, in Japanese](challenge89.md)
+
 ### Find your way around the factory
 
 **M** opens the terrain map. Select a vehicle or a machine there, or pick a destination for your rover. **K** opens the field guide with the controls, places you can visit, nearby machines and the materials they lack. Selecting a place marks it on the map and in the scene. **O** opens long-term questions about the base. Earth contracts are optional and can pay out in any order.

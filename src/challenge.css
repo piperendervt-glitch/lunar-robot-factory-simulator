@@ -55,6 +55,6 @@
 .goalFoot{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #game #challengeGoal button{padding:4px 9px;min-height:27px;font-size:12px;white-space:nowrap}
 .goalFoot .late{color:#ffb48a;font-weight:700}
-@media(max-width:900px){#game #challengeGoal{top:calc(var(--edge) + 126px);width:min(230px,56vw);font-size:11.5px}#challengeGoal strong{font-size:13px}#challengeGoal section{padding:6px 8px}}
+@media(max-width:900px){#game #challengeGoal{top:calc(var(--edge) + 146px);width:min(230px,56vw);font-size:11.5px}#challengeGoal strong{font-size:13px}#challengeGoal section{padding:6px 8px}}
 @media(max-width:620px){.challengePick,.challengeSliders{grid-template-columns:minmax(0,1fr)}.challengePick.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-height:460px){#game #challengeGoal{top:70px}#challengeGoal .goalRows{margin:3px 0;gap:3px}}

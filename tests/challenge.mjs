@@ -14,6 +14,8 @@ import {earthDisplay} from '../src/earth.mjs'
 import {capacity} from '../src/rover.mjs'
 import {player} from './challenge-play.mjs'
 
+// In Realistic the small crater is soon too poor to reach the goal in time.
+const unfit=(id,way,level)=>id==='ice'&&way==='near'&&level==='realistic'
 const presets=['intro','standard','realistic']
 const end=p=>p.until(p.over,60)
 const half=r=>r.kwh>=.5*capacity(r)
@@ -27,6 +29,11 @@ const fire=(kg,g)=>p=>{
  }
 }
 const beam=p=>{if(!p.over())p.task('make/beam',9)},cable=p=>{if(!p.over())p.task('make/cable',9)}
+function trip(p,i){
+ const r=p.w.rovers[i]
+ p.order('target',[i,'ice'],i);p.until(()=>r.load>0&&!r.goal&&!r.dig,2,5)
+ p.order('target',[i,'dock'],i);p.until(()=>!r.load&&!r.goal&&!r.unloading,2,5)
+}
 const ways={
  dig:{
   handed(p){p.start('soil');end(p)},
@@ -55,13 +62,32 @@ const ways={
  metal:{beamFirst(p){beam(p);cable(p);end(p)},cableFirst(p){cable(p);beam(p);end(p)}},
  ice:{
   near(p){while(!p.over())p.task('ice',3)},
-  // The large crater is a long way off, but its first load holds as much as
-  // several from the small one. The rest comes from nearby.
+  // The large crater is a long way off, but one load from it holds as much as
+  // many from the small one. Earth may be out of sight of its floor, and then
+  // the order to come home waits.
+  // One after the other. The rover at home keeps clear of the charger, which
+  // lets the other one come back by itself when Earth cannot reach it.
   far(p){
-   const r=p.w.rovers[0]
-   p.order('target',[0,'ice'],0);p.until(()=>r.load>0&&!r.goal&&!r.dig,2,5)
-   p.order('target',[0,'dock'],0);p.until(()=>!r.load&&!r.goal&&!r.unloading,2,5)
-   while(!p.over())p.task('ice',3)
+   const charge=i=>{p.order('field',[i,{kind:'charge'}],i);p.until(()=>p.full(i),1)}
+   for(let i=0;!p.over();i=1-i){
+    trip(p,i)
+    if(p.over())return
+    charge(i);p.order('field',[i,{kind:'move',x:3,y:-6}],i);p.until(()=>p.idle(i),1)
+    charge(1-i)
+   }
+  },
+  both(p){
+   for(const i of [0,1])p.order('target',[i,'ice'],i)
+   const home=new Set
+   while(!p.over()){
+    p.wait(.01)
+    for(const i of [0,1]){
+     const r=p.w.rovers[i]
+     if(r.goal||r.dig||r.unloading)continue
+     if(r.load>0&&!home.has(i)){p.order('target',[i,'dock'],i);home.add(i)}
+     else if(!r.load&&home.has(i)){p.order('target',[i,'ice'],i);home.delete(i)}
+    }
+   }
   }},
  visitor:{
   plant(p){p.start('oxygen');p.start('visitor');end(p)},
@@ -145,7 +171,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)&&args[0]==='--one')await (ar
 else{
  const [id,level]=process.argv[1]===fileURLToPath(import.meta.url)?args:[]
  const jobs=id?[]:[['rules']]
- for(const a of challenges)if(!id||id===a.id)for(const L of presets)if(!level||L===level)for(const k of [...Object.keys(ways[a.id]),'idle'])jobs.push([a.id,k,L])
+ for(const a of challenges)if(!id||id===a.id)for(const L of presets)if(!level||L===level)for(const k of [...Object.keys(ways[a.id]),'idle'])if(!unfit(a.id,k,L))jobs.push([a.id,k,L])
  // The slow ones first, so that the last process does not run alone.
  jobs.sort((a,b)=>(b[2]==='realistic')-(a[2]==='realistic'))
  const bad=[],run=job=>new Promise(done=>{

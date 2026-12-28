@@ -123,6 +123,7 @@ The name usually tells the role:
 |---|---|
 | Core | `physics` `terrain` `lola` `sim` `power` `solar` `realism` `timing` |
 | Running and saving | `sim-worker` `sim-batch` `sim-bridge` `playback` `save` `earth` |
+| Challenges | `challenge` `challenge-list` `challenge-setup` `challenge-ui` `challenge-store` |
 | Rovers and digging | `rover` `collector` `traverse` `field-orders` `teaching` `reliability` `maintenance` |
 | Building | `masonry` `structure` `building-space` `builder-berths` `carriage` `yards` `yard-build` |
 | Making things | `metallurgy` `steel` `glassworks` `machines` `factories` `production-plan` `industry` |

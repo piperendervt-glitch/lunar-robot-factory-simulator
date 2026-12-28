@@ -2342,6 +2342,7 @@ await import('./helmet87.mjs')
 await import('./rooms94.mjs')
 await import('./hud95.mjs')
 await import('./scan.mjs')
+await import('./challenge.mjs')
 // Run the comparison requiring the original survey after the self-contained
 // checks. Missing or mismatched survey data still fails the entire suite.
 await import('./ryugu-shape.mjs')

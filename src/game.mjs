@@ -2544,7 +2544,7 @@ async function leaveMission(action,discard=false){
  if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{})
  // Let the browser decide whether this tab may close. The persistent title
  // message is already visible if close() has no effect.
- if(exited)window.close()
+ if(exited){await runs.settled();window.close()}
 }
 function home(cold=false){
  entering=''
@@ -3174,7 +3174,7 @@ function carryOut(key){
  }
  if(key==='resume')return loaded.world&&enter(D('Your base','保存した基地'),resume)
  if(key==='luna')return dialog('luna')
- if(key==='challenges')return dialog('challenges')
+ if(key==='challenges')return runs.ready.then(()=>dialog('challenges'))
  if(key.startsWith('challenge:'))return challengeAction(...key.split(':').slice(1))
  if(key==='liftoff')return launch()
  if(key.startsWith('startBase:'))return launch({baseStart:key.split(':')[1]})
