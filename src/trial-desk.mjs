@@ -17,6 +17,7 @@ import {feel} from './trial-touch.mjs'
 import {doors,nearDoor} from './trial-doors.mjs'
 import {roomModel,roomScene} from './room-view.mjs'
 import {domeRoom} from './room-dome.mjs'
+import {waitingRoom} from './trial-wait.mjs'
 
 const smooth=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
 const spoken=walkGuide({
@@ -30,9 +31,11 @@ const inWords=k=>vrOptions.mode!=='feet'?spoken[k]:afoot[k]??=[...spoken[k].slic
  ...(k==='ja'?['短押し　右トリガーで乗る、降りる、扉へ入る','左 Y　眺める日（太陽、地球、星）を選ぶ','右 A で日よけ　右 B を 2 回で終わる','右スティックで旋回・押すと案内']:
   ['Tap the right trigger: board, get off, use a door','Left Y: choose the day to see','A for visor · B twice to leave','Right stick to turn, press for help'])]
 const guide={get ja(){return inWords('ja')},get en(){return inWords('en')}}
+const waitWords=[['VR trial','Preparing the base','The first time takes longer. Please keep the headset on.'],
+ ['VR 体験版','基地を準備しています','初めての時は少し長くかかります。そのままお待ちください']]
 export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,volume=()=>.65,footstep=()=>{}}={}){
  let active=false,entered=false,pending=false,vr=false,first=false,error=''
- let trial,walk,ground,movers,view,warm,u,note,noteText='',caption,drag,keys={},leaving=0,time=0
+ let trial,walk,ground,movers,view,warm,wait,u,note,noteText='',caption,drag,keys={},leaving=0,time=0
  const japanese=()=>D('en','ja')==='ja'
  const sound=trialSound()
  const next=()=>new Promise(requestAnimationFrame)
@@ -73,6 +76,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(board)board.mesh.visible=false
   view?.display?.clear()
   warm?.return();warm=null
+  wait?.dispose();wait=null
   drag=null;keys={}
   for(const o of [note,caption])o?.remove()
   note=caption=null;noteText=''
@@ -128,7 +132,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    }
    if(!active)return
    view=stage.excursion()
-   entered=true
+   entered=true;wait?.dispose();wait=null
    document.body.classList.add('visiting')
    if(!vr)u.helmet.lowered=1
    dialog('');hud.hidden=true
@@ -404,6 +408,10 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  function tick(dt,frame,now=performance.now()){
   if(!entered){
    if(!pending&&warm&&warm.next().done)warm=null
+   if(vr&&stage.xr&&frame){
+    wait??=waitingRoom(stage.iconRenderer,...waitWords[japanese()?1:0])
+    wait.draw(frame,stage.xrSpace,now)
+   }
    return
   }
   if(vr&&!stage.xr)return exit()

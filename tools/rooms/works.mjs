@@ -102,7 +102,7 @@ function casting(){
   })
  }
  // Finished bars, stacked crosswise for the store.
- for(const [px,py] of [[7.1,-3.6],[7.1,-2.35]]){B(px,py,.07,1.5,1.1,.14,M.bambooDark,.01);for(let j=0;j<4;j++)for(let i=0;i<4;i++)group([px,py,.14+.075+j*.15],j%2?PI/2:0,()=>loft([-.55,.55].map(v=>[[-.13,v,-.07],[.13,v,-.07],[.10,v,.07],[-.10,v,.07]].map(p=>[p[0]*(j%2?.92:1)+(i-1.5)*(j%2?.27:.36),p[1]*(j%2?1.28:.92),p[2]])),M.iron))}
+ for(const [px,py] of [[7.1,-3.6],[7.1,-2.35]]){B(px,py,.07,1.5,1.1,.14,M.bambooDark,.01);for(let j=0;j<4;j++)for(let i=0;i<4;i++)group([px,py,.14+.075+j*.15],j%2?PI/2:0,()=>loft([.55,-.55].map(v=>[[-.13,v,-.07],[.13,v,-.07],[.10,v,.07],[-.10,v,.07]].map(p=>[p[0]*(j%2?.92:1)+(i-1.5)*(j%2?.27:.36),p[1]*(j%2?1.28:.92),p[2]])),M.iron))}
 }
 function crane(){
  const x=-6.6,y=-3.1

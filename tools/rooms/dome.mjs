@@ -122,9 +122,10 @@ function beds(){
   }
   q++
  }
- // Low beds along the glass, in arcs between the four ways.
+ // Low beds along the glass, in arcs between the four ways. Every strip runs
+ // from the far end, so that its lit side faces the visitor.
  const arc=(a0,a1,kind)=>{
-  const n=Math.ceil((a1-a0)*12.7/.25),ring=(r,z)=>Array.from({length:n+1},(_,i)=>{const a=a0+(a1-a0)*i/n;return [r*cos(a),r*sin(a),z]})
+  const n=Math.ceil((a1-a0)*12.7/.25),ring=(r,z)=>Array.from({length:n+1},(_,i)=>{const a=a1-(a1-a0)*i/n;return [r*cos(a),r*sin(a),z]})
   sheet([ring(12.18,.0),ring(12.18,.44)],M.enamel);sheet([ring(12.18,.44),ring(12.24,.44)],M.enamel);sheet([ring(12.24,.44),ring(12.24,.38)],M.enamel);sheet([ring(12.24,.38),ring(13.5,.38)],M.soil);sheet([ring(13.5,.38),ring(13.62,.40)],M.enamel)
   for(const a of [a0,a1])group([0,0,0],a,()=>{B(12.86,0,.21,1.36,.05,.44,M.enamel,.01)})
   shelves(a0+.01,a1-.01,.034,(a,i)=>{for(let r=0;r<3;r++){
