@@ -1,11 +1,6 @@
 node_modules/
-play/qa.html
-play/room-*.html
-play/*.exe
-play/*.pdb
-play/*.txt
-play/*.md
-play/LICENSE
+# built, never committed: the game page goes to the GitHub Releases
+play/
 *.log
 private/
 validation/measured*.csv

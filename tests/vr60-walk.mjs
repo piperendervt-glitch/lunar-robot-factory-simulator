@@ -2,6 +2,7 @@
 // node tests/vr60-walk.mjs [first|base], then open the printed address.
 // It uses its own port, so the saves of the game at port 8080 are not touched.
 // Every start of this server gives a fresh world.
+import {ensurePage} from '../tools/page.mjs'
 import {createServer} from 'node:http'
 import {execFileSync} from 'node:child_process'
 import {existsSync,readFileSync} from 'node:fs'
@@ -20,7 +21,7 @@ const seed=`<script>if(sessionStorage.walk!=='${id}'){
  for(const k in store)localStorage[k]=store[k]
  sessionStorage.walk='${id}'
 }</script>`
-const html=readFileSync(new URL('../play/LunarRobotFactorySimulator.html',import.meta.url),'utf8')
+const html=readFileSync(ensurePage(),'utf8')
 const page=Buffer.from(html.replace('<title>',()=>seed+'<title>'))
 createServer((req,res)=>{
  if(![`127.0.0.1:${port}`,`localhost:${port}`].includes(req.headers.host)||req.method!=='GET'||req.url!=='/')return res.writeHead(404).end()

@@ -8,7 +8,7 @@ Open an issue with the browser and its version, the graphics card, the realism s
 
 ## Run and build
 
-The game itself needs no install: open `play/LunarRobotFactorySimulator.html` in Chrome. To change it, use **Node.js 24**. On Node.js 22 the game builds and runs the same way, but `npm test` stops at `tests/balance.mjs`, because recorded times differ by up to 0.3 s there. `tests/pace44-replay.mjs` fails for a similar reason.
+The game itself needs no install: save the page from the [Releases](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases) and open it in Chrome. To change it, use **Node.js 24**. On Node.js 22 the game builds and runs the same way, but `npm test` stops at `tests/balance.mjs`, because recorded times differ by up to 0.3 s there. `tests/pace44-replay.mjs` fails for a similar reason.
 
 ```sh
 npm ci
@@ -25,7 +25,15 @@ The [code guide](docs/code-guide.md) explains how the source is laid out and whi
 - The world does not balance itself for the player. If a base is not level, it tilts.
 - A new number needs a source, or the word "assumption" next to it in `MODEL.md`.
 - Add a repeatable test for a change to the simulation, with the expected number worked out by hand.
-- Commit the rebuilt `play/LunarRobotFactorySimulator.html` together with the source change.
+- Do not commit the built page. `play/` is ignored by git.
+
+## Publish a version
+
+The page goes only into the GitHub Releases, where one file may be up to 2 GiB.
+
+1. Raise `version` in `package.json` and `package-lock.json`, and the version and download links in `README.md`, `README.ja.md`, `docs/manual.md` and `docs/manual.ja.md`.
+2. Merge to `main`, then run `npm ci`, `npm run build` and `npm test` there.
+3. `gh release create v<version> play/LunarRobotFactorySimulator.html --target main --prerelease --title <version> --notes-file <notes>`
 
 ## 日本語
 

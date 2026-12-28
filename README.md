@@ -4,7 +4,7 @@
 
 Land one factory. Build the machines that build the next one.
 
-[日本語](README.ja.md) · **0.10.0-beta.1** · [Player guide](docs/manual.md) · [World model and assumptions](MODEL.md) · [Contributing](CONTRIBUTING.md)
+[日本語](README.ja.md) · **0.10.0-beta.2** · [Player guide](docs/manual.md) · [World model and assumptions](MODEL.md) · [Contributing](CONTRIBUTING.md)
 
 ![A developed base: lander, rovers, production line and the build bar](docs/images/base-en.jpg)
 
@@ -18,7 +18,7 @@ A factory-automation game for the browser, built on a simulation of the lunar su
 
 ## Play
 
-1. [Download the game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases/download/v0.10.0-beta.1/LunarRobotFactorySimulator.html), one HTML file of about 43 MB.
+1. [Download the game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases/download/v0.10.0-beta.2/LunarRobotFactorySimulator.html), one HTML file of about 90 MB.
 2. Open the file in Chrome on a computer. There is nothing to install, no account, and the game makes no network requests.
 3. Choose **From the first landing**.
 
@@ -62,7 +62,9 @@ npm run build    # writes play/LunarRobotFactorySimulator.html
 npm test         # everything, well over 15 minutes
 ```
 
-**Developer mode** lets you mark a problem on the Moon with a mouse or a Quest 3 controller. It opens a copy of the mission with unlimited suit supplies. After building, run `start-vr-debug.cmd` on Windows or `node serve-vr.mjs 8089 --debug` and open [the local page](http://127.0.0.1:8089/#debug). Each tag includes a picture and the world at that moment. Start with `debug-reports/REPORT.md`. The [instructions in Japanese](docs/debug66.md) also cover browser storage and the command-line reader.
+The built page is not in the repository, only in the [Releases](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases). The `start-vr-*.cmd` files and `node serve-vr.mjs` build it by themselves when it is missing or older than the source, which takes about half a minute.
+
+**Developer mode** lets you mark a problem on the Moon with a mouse or a Quest 3 controller. It opens a copy of the mission with unlimited suit supplies. Run `start-vr-debug.cmd` on Windows or `node serve-vr.mjs 8089 --debug` and open [the local page](http://127.0.0.1:8089/#debug). Each tag includes a picture and the world at that moment. Start with `debug-reports/REPORT.md`. The [instructions in Japanese](docs/debug66.md) also cover browser storage and the command-line reader.
 
 **New to the code?** The [code guide](docs/code-guide.md) says where to start reading, how the physics models work, what each file does and which tests to run. `npm run validate` runs the separate [contact study](validation/README.md).
 
