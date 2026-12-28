@@ -1,0 +1,278 @@
+// The title's playable visit to the projected base. Input, prompts and the
+// order of things on screen. The rules are in trial.mjs, the walking in
+// trial-walk.mjs. Shares the tour's scene, which is made only once.
+import {plan,futureGround} from './future-plan.mjs'
+import {trialState,reach} from './trial.mjs'
+import {moonWalk,seatPose} from './trial-walk.mjs'
+import {trialGround} from './trial-ground.mjs'
+import {trialMovers} from './trial-movers.mjs'
+import {trialSound} from './trial-sound.mjs'
+import {captions} from './trial-script.mjs'
+import {headsetPictures} from './vr-demo.mjs'
+import {walkOptions,walkGuide} from './vr-options.mjs'
+import {preset} from './graphics.mjs'
+
+const smooth=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
+const guide=walkGuide({
+ ja:['左トリガーを引いている間　速く歩く','右スティック 左右　30 度ずつ向きを変える','光る手すりを握る・右トリガー・A　車に乗る、降りる','A　（車から離れている時）日よけの上げ下ろし','B を 2 回　終わる','右スティックを押す　この案内を出す・消す'],
+ en:['Hold left trigger: walk faster','Right stick, sideways: turn by 30 degrees','Grip the lit handrail, right trigger or A: board, get off','A, away from the car: sun visor','B twice: leave','Press the right stick: show or hide this']
+})
+export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,volume=()=>.65}={}){
+ let active=false,entered=false,pending=false,vr=false,first=false,error=''
+ let trial,walk,ground,movers,view,warm,u,note,noteText='',caption,drag,keys={},leaving=0,time=0
+ const japanese=()=>D('en','ja')==='ja'
+ const sound=trialSound()
+ const next=()=>new Promise(requestAnimationFrame)
+
+ function card(){
+  return [D('VR trial · a day at the base 13 years on','VR 体験版：約 13 年後の基地を歩く'),'<div class="vrCard"><p>'+
+   D('You begin in the airlock. The air is let out, the doors open, and the Moon is yours to walk. Your driver waits. Take the lit handrail to board. After the ride, board once more for a guided tour of the base.',
+    '減圧室から始まります。空気が抜けて扉が開いたら、自由に歩けます。車は待っています。光る手すりを握ると乗れます。到着後にもう一度乗ると、案内付きで基地を一周します。')+'</p>'+
+   '<div class="row wrap">'+button('trial:vr',D('Enter in VR','VR で入る'),'hot',!stage.excursion)+
+   button('trial:flat',D('Walk on this screen','この画面で歩く'),'',!stage.excursion)+'</div>'+
+   '<small id="trialPreparing" role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small>'+
+   walkOptions({D,button})+
+   '<small>'+D('Headset: left stick walks, right stick turns, left trigger walks faster. Screen: WASD, Shift to walk faster, drag to look, E to board and get off, Esc to leave. Your saved mission is not touched.',
+    'ヘッドセット：左スティックで歩く、右スティックで向きを変える、左トリガーで速く歩く。画面：WASD で歩く、Shift で速く、ドラッグで見回す、E で乗り降り、Esc で終了。いままでの記録には触れません。')+'</small></div>']
+ }
+ function reset(){
+  ground??=trialGround()
+  movers=trialMovers(()=>trial.frame)
+  walk=moonWalk({...ground,movers})
+  trial=trialState({free:(x,y,z)=>walk.free(x,y,z)})
+  leaving=time=0;first=false
+  u={frame:trial.frame,graphics:smooth(),renderScale:100,alt:-.04,az:-Math.PI/2,walker:walk,grips:false,
+   helmet:{ja:japanese(),stable:true,step:false,stereo:false,lines:guide,action}}
+  walk.put(u,{x:plan.airlock.x-5,y:plan.airlock.y+1.65,z:plan.airlock.z})
+ }
+ function stop(){
+  active=entered=pending=vr=false
+  view?.display?.clear()
+  warm?.return();warm=null
+  drag=null;keys={}
+  for(const o of [note,caption])o?.remove()
+  note=caption=null;noteText=''
+  sound.stop();breath?.close()
+  hud.hidden=false
+  const title=document.getElementById('home')
+  if(title)title.inert=false
+ }
+ function exit(){
+  if(stage.xr){stage.endXR();return}
+  stop();home()
+ }
+ function* prepare(){
+  yield;yield
+  while(!(view=stage.excursion(true,u.graphics,true)))yield
+  view.preload(u.graphics)
+  if(view.prepareLighting)yield* view.prepareLighting()
+  yield* view.prepare(u,settings(),()=>{first=true})
+  first=true
+ }
+ async function act(k){
+  if(!active){
+   active=true
+   document.getElementById('home').inert=true
+   reset();dialog('trial')
+   if(stage.excursion)warm=prepare()
+   return
+  }
+  if(entered||pending)return
+  pending=true
+  try{
+   vr=k==='vr'
+   sound.start(volume())
+   if(vr)await stage.startXR()
+   else{
+    // Its own programs for the settings of this screen.
+    const g=settings()
+    u.graphics=g.density>=2?{...g,filmTone:true}:{...smooth(),scale:g.scale,filmTone:true}
+    u.renderScale=u.graphics.scale
+    u.cabinPreview=true
+    warm?.return();warm=prepare()
+   }
+   const status=document.getElementById('trialPreparing'),begun=performance.now()
+   // The lock has to be ready to draw. Its outside may still be linking:
+   // the doors stay shut and the machines noisy for that long.
+   while(active&&!first&&warm){
+    if(status)status.textContent=D('Preparing the base ('+Math.floor((performance.now()-begun)/1000)+' s)','基地を準備しています（'+Math.floor((performance.now()-begun)/1000)+' 秒）')
+    const until=performance.now()+12
+    do if(warm.next().done){warm=null;break}while(!first&&performance.now()<until)
+    if(!vr)await next();else await new Promise(r=>setTimeout(r,0))
+   }
+   if(!active)return
+   view=stage.excursion()
+   entered=true
+   dialog('');hud.hidden=true
+   breath?.set('auto')
+  }catch(e){
+   error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
+   console.warn(e);entered=vr=false;hud.hidden=false;sound.stop();dialog('trial')
+  }finally{pending=false}
+ }
+ // One notice for both: on the visor in VR, at the foot of the screen.
+ function say(text,seconds=0){
+  const s=u.helmet.tracking
+  if(vr&&s){
+   if(text){s.notice=text;s.until=s.time+(seconds||.4)}
+   return
+  }
+  if(text===noteText)return
+  noteText=text
+  if(!text){note?.remove();note=null;return}
+  if(!note){note=document.createElement('output');note.className='rideHelp';document.body.append(note)}
+  note.textContent=text
+ }
+ function subtitle(text){
+  if(!text){caption?.remove();caption=null;return}
+  if(vr)return
+  if(!caption){caption=document.createElement('output');caption.className='rideHelp trialCaption';document.body.append(caption)}
+  if(caption.textContent!==text)caption.textContent=text
+ }
+ const near=()=>trial.near(walk.e.x,walk.e.y)<reach
+ const boardable=()=>trial.stage==='foot'&&!trial.busy&&near()
+ function use(){
+  if(boardable())return trial.board()
+  if(trial.canLeave())return trial.leave()
+  return false
+ }
+ // A glove within a hand's breadth of either lit grip.
+ function held(side){
+  const h=u.helmet.tracking?.grips?.[side]&&u.handWorld?.[side]
+  return !!h&&trial.frame.handles.some(p=>Math.hypot(p[0]-h[0],p[1]-h[1],Math.max(0,Math.abs(p[2]-h[2])-.25))<.30)
+ }
+ function action(k){
+  if(!entered)return
+  if(k==='inspect'){use();return}
+  if(k==='visor'){if(!use())u.helmet.visor=walk.e.visor=!walk.e.visor;return}
+  if(k==='part'||k==='patch'){
+   if(trial.stage==='foot'?boardable()&&held(k==='part'?'right':'left'):true)use()
+   return
+  }
+  if(k==='return'){
+   if(time<leaving)exit()
+   else{leaving=time+3;flash=[D('Press B once more to leave.','もう一度 B を押すと終わります。'),time+3]}
+  }
+ }
+ let flash=null
+ function prompt(){
+  if(flash&&time<flash[1])return flash[0]
+  flash=null
+  const f=trial.frame
+  if(trial.busy)return ''
+  if(trial.stage==='lock')return f.pressure>=1?D('Cargo airlock · suits sealed, doors closed','貨物用エアロック　宇宙服の気密よし、扉は閉鎖中'):
+   f.pressure>0?D('Letting the air out · ','減圧中　')+(56*f.pressure).toFixed(f.pressure<.1?1:0)+' kPa':D('Vacuum · doors opening','真空　扉が開きます')
+  if(boardable())return vr?D('Grip the lit handrail, or press A, to board','光る手すりを握るか、A を押すと乗れます'):D('E: board','E で車に乗る')
+  if(trial.canLeave())return vr?D('A or grip: get off','A か、握るボタンで降ります'):D('E: get off','E で降りる')
+  return ''
+ }
+ const input=()=>{
+  const on=(a,b)=>Number(!!(keys[a]||keys[b]))
+  return {x:on('KeyD','ArrowRight')-on('KeyA','ArrowLeft'),y:on('KeyW','ArrowUp')-on('KeyS','ArrowDown')}
+ }
+ function hands(){
+  const s=u.helmet.tracking,p=s?.viewer?.transform.position
+  u.handWorld=null
+  if(!p||trial.stage==='seat')return
+  const eye=u.frame.eye
+  if(!eye)return
+  u.handWorld=seatPose({tracking:s,seat:p},eye,u.az)
+ }
+ let turned=0
+ function tick(dt,frame,now=performance.now()){
+  if(!entered){
+   if(!pending&&warm&&warm.next().done)warm=null
+   return
+  }
+  if(vr&&!stage.xr)return exit()
+  if(__QA__&&u.freeze)return
+  dt=Math.min(dt,.25)
+  if(!u.manual&&warm){if(warm.next().done)warm=null}
+  if(!warm)trial.open()
+  advance(dt,frame,now)
+  draw(dt)
+ }
+ function advance(dt,frame,now){
+  time+=dt
+  const seated=trial.stage==='seat'
+  if(vr&&frame)walk.sample(u,frame,stage.xrSpace,now)
+  const before=trial.frame.car.yaw
+  trial.advance(dt)
+  for(const e of trial.take())event(e)
+  const v=u.helmet,f=trial.frame
+  if(trial.stage==='seat'){
+   if(seated){
+    // The cabin carries the view round with it.
+    turned=Math.atan2(Math.sin(f.car.yaw-before),Math.cos(f.car.yaw-before))
+    u.az+=turned
+   }
+   if(vr){
+    u.hands=seatPose(v,f.rear,u.az)
+    f.eye=u.hands.eye
+   }else{u.hands=null;f.eye=f.rear}
+  }else{
+   u.hands=null
+   const fast=!!(keys.ShiftLeft||keys.ShiftRight||v.tracking?.left?.buttons[0]?.pressed)
+   if(trial.busy)keys={}
+   walk.play(u,dt,{xr:vr,keys:input(),fast})
+   if(vr)hands()
+  }
+  u.grips=trial.stage==='foot'&&!trial.busy&&!f.moving
+  if(breath)v.breath=breath.tick(dt,{eva:walk.e,volume:volume()})
+  say(prompt())
+  sound.update({dt,frame:f,stage:trial.stage,volume:volume(),indoors:Math.abs(walk.e.x-plan.airlock.x)<10&&Math.abs(walk.e.y-plan.airlock.y)<4&&trial.stage!=='seat'||f.car.s<8,walk:walk.e})
+  const line=sound.line
+  subtitle(line?captions[line][japanese()?1:0]:'')
+ }
+ function event(e){
+  sound.event(e)
+  if(e.type==='say')sound.say(e.id,japanese()?'ja':'en')
+  if(e.type==='belt'){
+   // On the saddle, facing the way the tender points.
+   walk.sit()
+   const v=u.helmet
+   v.seat=null
+   if(vr&&v.tracking)v.body=v.yaw
+   u.az=trial.frame.car.yaw-Math.PI/2-(vr?v.yaw||0:0)
+   u.alt=-.05
+   if(e.leg===1)sound.say('tour-start',japanese()?'ja':'en')
+  }
+  if(e.type==='stand'){walk.put(u,e);u.alt=-.05}
+  if(e.type==='arrive')sound.say(['ride-end','tour-pad-end','tour-stop-end'][e.leg],japanese()?'ja':'en')
+ }
+ function draw(dt){
+  view.draw(u,dt)
+ }
+ function look(dx,dy){u.az-=dx;u.alt=Math.max(-1.51,Math.min(1.51,u.alt-dy))}
+ function key(e){
+  if(e.code==='Escape'){e.preventDefault();exit();return}
+  if(!entered||vr)return
+  if(/^(Key[WASD]|Arrow|Shift)/.test(e.code))keys[e.code]=true
+  else if((e.code==='KeyE'||e.code==='Space'||e.code==='Enter')&&!e.repeat)use()
+  else if(e.code==='KeyV'&&!e.repeat)u.helmet.visor=walk.e.visor=!walk.e.visor
+  else return
+  e.preventDefault()
+ }
+ window.addEventListener('keyup',e=>{delete keys[e.code]})
+ window.addEventListener('blur',()=>{keys={}})
+ window.addEventListener('pointerdown',e=>{if(entered&&!vr)drag={x:e.clientX,y:e.clientY,id:e.pointerId}})
+ window.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  look(.004*(e.clientX-drag.x),.004*(e.clientY-drag.y));drag.x=e.clientX;drag.y=e.clientY
+ })
+ for(const name of ['pointerup','pointercancel'])window.addEventListener(name,()=>{drag=null})
+ return {card,action:act,stop,tick,key,get active(){return active},get entered(){return entered},
+  get trial(){return __QA__?trial:null},get walk(){return __QA__?walk:null},get view(){return __QA__?view:null},
+  get u(){return __QA__?u:null},get ready(){return !!view&&!warm},
+  ...(__QA__?{sound,plan,movers:()=>movers(),futureGround,use,press:action,
+   step(dt=1/60){advance(dt);draw(dt)},
+   quiet(dt=1/60){advance(dt)},
+   async photo(level,n=6){
+    u.manual=u.freeze=true
+    u.graphics=level==='smooth'?smooth():{...preset(level),filmTone:true};u.renderScale=100
+    await view.preload(u.graphics)
+    for(const _ of view.prepare(u))await next()
+    for(let i=0;i<n||view.ground.busy()&&i<70;i++)view.draw(u,i?0.0001:0)
+    return view.renderer.info.render
+   }}:{})}
+}

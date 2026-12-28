@@ -45,7 +45,8 @@ function footing(w,a,x,y,standing=false){
  if(!standing&&(cliff||buildingBlocked(w,x,y,.21,level,true)))return null
  return {x,y,z,ladder}
 }
-export const supportBelow=(w,e)=>footing(w,e,e.x,e.y,true)?.z??deckGround(e.x,e.y,w)
+// A view with its own ground answers for itself.
+export const supportBelow=(w,e)=>w.support?.(e)??footing(w,e,e.x,e.y,true)?.z??deckGround(e.x,e.y,w)
 
 // Moving equipment is solid even when not under automatic dispatch.
 // Do not classify a parked vehicle as a collision while servicing it.

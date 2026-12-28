@@ -1,8 +1,9 @@
 // The guided tour in the visitors' tender. One closed drive in two halves:
 // from the stop to the gate of pad 3, and from there back to the stop.
 // Chainage continues that of the approach road, so a wheel never runs back.
-import {plan} from './future-plan.mjs'
+import {plan,rideAt} from './future-plan.mjs'
 import {carriage} from './future-suspension.mjs'
+import {riderMotion} from './future-rider-motion.mjs'
 
 const {PI,sin,cos,sqrt,min,max,hypot,ceil}=Math
 export const cruise=15/3.6
@@ -101,10 +102,13 @@ function half(line,marks){
   c.t=hi
  }
  cues.sort((a,b)=>a.t-b.t)
+ const crew=riderMotion(t=>time.at(t).s,time.duration,0,false,line,body.chassis)
  return {line,cues,duration:time.duration,end:line.at(-1),
+  // The place alone, for looking ahead along the timetable.
+  sample(t){return rideAt(time.at(t).s,line)},
   car(t){
    const {s,v}=time.at(t),p=body.suspension(s)
-   p.v=v;p.line=line;p.at=d=>body.suspension(d,false)
+   p.crew=crew(t);p.v=v;p.line=line;p.at=body.suspension
    return p
   }}
 }

@@ -192,6 +192,7 @@ import {starts,trials,arrivals,startWorld} from './starts/index.mjs'
 import {vrCard,headsetPictures} from './vr-demo.mjs'
 import {loadWalk,chooseWalk,walkOptions,modeName} from './vr-options.mjs'
 import {excursionDesk} from './future-ui.mjs'
+import {trialDesk} from './trial-desk.mjs'
 import {debugMode} from './debug-mode.mjs'
 import {suitBreath,breathModes,breathHint} from './breath.mjs'
 import {clearAzimuth} from './clear-view.mjs'
@@ -675,6 +676,9 @@ try{
  stage=mapView(replacement)
 }
 const tourDesk=excursionDesk(widget(),stage,H,dialog,home,()=>u.graphics)
+// The same scene on foot. Only one of the two is ever open.
+const visitDesk=trialDesk(widget(),stage,H,dialog,home,()=>u.graphics,{breath,volume:()=>sound.levels.effects})
+const openDesk=()=>tourDesk.active?tourDesk:visitDesk.active?visitDesk:null
 const productImages=installIcons(H,stage.iconRenderer,stage.iconHeap),hideProduct=catalogInput(H)
 function graphicsReason(){
  return stage.fallback?D('WebGL 2 or HDR unavailable · 2D map','WebGL 2 または HDR が使えないため地図表示'):
@@ -1949,6 +1953,8 @@ function contents(k){
  const page=k==='driverMap'&&u.lineDraft?.kind==='driver'?'':windowPage(k),face=page&&faceOf(page)
  if(k==='future'){
   ;[title,s]=tourDesk.card()
+ }else if(k==='trial'){
+  ;[title,s]=visitDesk.card()
  }else if(k==='vrDemo'){
   title=D('Walk on the Moon in VR','VR体験：月面を歩く')
   s=vrCard(widget(),vrDemo,breath.state)
@@ -2455,11 +2461,11 @@ function home(cold=false){
  // The title shows the ship of a new mission. What is prepared for it here
  // also serves the landing, which follows without a pause.
  if(!preparing&&u.graphics.rayTracing)queueGraphics()
- setTimeout(()=>{if($('home')&&!tourDesk.active)stage.primeFlight?.()},1250)
+ setTimeout(()=>{if($('home')&&!openDesk())stage.primeFlight?.()},1250)
 }
 const homeView=()=>({...u,homeScene:true,pan:null,inspectFocus:null,mode:'base',intro:9,launch:PRELUDE,flight:null,snap:true,az:.63,alt:.28,dist:innerWidth/innerHeight>1.4?21:24})
 function drawHome(){
- if(!$('home')||tourDesk.active||preparingGraphics)return
+ if(!$('home')||openDesk()||preparingGraphics)return
  homePreview??=init()
  stage.draw(homePreview,homeView(),0)
 }
@@ -2952,13 +2958,15 @@ function easyStep(){
 // To find what a button does, search for cmd==='name'.
 function carryOut(key){
  if(developer)return
- if(!w&&key==='future'){
+ if(!w&&!openDesk()&&(key==='future'||key==='trial')){
   preparingGraphics?.return();preparingGraphics=null;preparationMessage()
-  return tourDesk.action()
+  return (key==='trial'?visitDesk:tourDesk).action()
  }
- if(tourDesk.active){
-  if(key.startsWith('future:'))return tourDesk.action(key.slice(7))
-  if(key==='close'){tourDesk.stop();home()}
+ const desk=openDesk()
+ if(desk){
+  if(key.startsWith(desk===visitDesk?'trial:':'future:'))return desk.action(key.slice(key.indexOf(':')+1))
+  if(desk===visitDesk&&key.startsWith('vrWalk:')){chooseWalk(key);dialog('trial')}
+  if(key==='close'){desk.stop();home()}
   return
  }
  if(key==='debug')return openDeveloper()
@@ -4169,7 +4177,7 @@ for(const event of ['pointerdown','keydown','wheel'])window.addEventListener(eve
 },{capture:true,passive:true})
 const stepSpeed=by=>dispatch('speed:'+SPEEDS[clamp(SPEEDS.indexOf(speed)+by,0,SPEEDS.length-1)])
 window.addEventListener('keydown',e=>{
- if(tourDesk.active)return tourDesk.key(e)
+ if(openDesk())return openDesk().key(e)
  if(developer&&!developer.walkKey(e))return
  if(!w){if(e.key==='Escape')modal?back():home();return}
  if(e.target===$('objective')&&e.code==='Enter'){dispatch('guide');return}
@@ -4757,7 +4765,7 @@ function loop(now,frame){
  watchVRDemo()
  // A headset that was laid down sends no frames. Do not make up for them.
  const dt=Math.min(stage.xr?.25:Infinity,Math.max(0,(now-then)/1000));then=now
- if(tourDesk.active){tourDesk.tick(dt);return}
+ if(openDesk()){openDesk().tick(dt,frame,now);return}
  // The clock stopped before the postponed save found a tick to follow.
  if(saveDue&&w&&(paused||held()))save(false,true)
  if(!w){
@@ -4865,11 +4873,12 @@ if(__QA__){
    const {calls,triangles}=stage.info.render
    return {physics,draw:performance.now()-end,calls,triangles,worker:simulation.active}
   },
-  future:tourDesk,get worker(){return simulation.active},get busy(){return simulation.busy},
+  future:tourDesk,trial:visitDesk,get worker(){return simulation.active},get busy(){return simulation.busy},
   frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get shown(){return shown},get speed(){return speed},get call(){return {...guideContext(),reason:lost.offered,offer:room.offer}}}
 }
 readout();if(!w){home(true);photosReady.then(drawHome)}
 // The VR launcher opens the page at the trial itself.
 if(!w&&location.hash==='#moonwalk')photosReady.then(()=>{if($('home'))launch({baseStart:'moonwalk'})})
+if(!w&&location.hash==='#visit')photosReady.then(()=>{if($('home'))dispatch('trial')})
 if(!w&&location.hash==='#debug')photosReady.then(openDeveloper)
 if(!manual)photosReady.then(()=>{then=performance.now();if(stage.setAnimationLoop)stage.setAnimationLoop(loop);else requestAnimationFrame(loop)})

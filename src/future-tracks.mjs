@@ -101,7 +101,9 @@ function parked(){
 export function updateTracks(site,frame){
  const t=site.terrain
  let state=vehicles.get(site)
- if(!state||state.terrain!==t||state.s>frame.car.s||state.time>frame.elapsed){
+ // The guided tour starts again from the stop on every lap.
+ const lap=frame.car.lap||0
+ if(!state||state.terrain!==t||state.lap===lap&&state.s>frame.car.s||state.time>frame.elapsed){
   if(state?.terrain===t){
    t.pressure={}
    t.trackRev++
@@ -116,14 +118,14 @@ export function updateTracks(site,frame){
   site.wheelCover=(x,y)=>numericSample(field,x,y)>500
   vehicles.set(site,state)
  }
- state.s=frame.car.s
+ state.s=frame.car.s;state.lap=lap
  state.time=frame.elapsed
  const marks=[],changes={from:t.trackRev,writes:{},deletes:[]}
  const wheels=state.parked.slice()
  // The excavators and tanker use fired roads. The tender follows a path
  // compacted by earlier traffic and makes full impressions in the soil.
  site.treads={contacts:wheels,layer:roadDust,onSlab,printMetres:40,wheelLips}
- function passage(id,p,m,line){
+ function passage(id,p,m,line,at=suspension){
   if(!p)return
   const slab=m!==tender&&m!==rover
   contacts(wheels,p,m,slab)
@@ -164,7 +166,7 @@ export function updateTracks(site,frame){
   const n=Math.ceil(step*SCALE*1.5),delta=step/n
   for(let j=Math.floor(start/delta)+1;j<=Math.floor(rim/delta);j++){
    const d=encoded?heavyTravel(j*delta*2/m.D):j*delta
-   const pos=m===tender?suspension(d,false):rideAt(d,line)
+   const pos=m===tender?at(d,false):rideAt(d,line)
    if(m===tender)pa=Math.round(pos.pressure)
    else{
     const a=rideAt(d-m.axle,line),b=rideAt(d+m.axle,line)
@@ -181,7 +183,13 @@ export function updateTracks(site,frame){
   }
   state.index.set(id,rim)
  }
- passage(0,frame.car,tender,plan.route)
+ // A tour continues the chainage of the approach road on its own line.
+ if(!lap)passage(0,frame.car,tender,plan.route)
+ else{
+  const id='lap'+lap
+  if(!state.index.has(id))state.index.set(id,frame.car.line[0].s)
+  passage(id,frame.car,tender,frame.car.line,frame.car.at)
+ }
  passage(1,frame.lead,tender,plan.route)
  const column=frame.column||[frame.heavy]
  for(let i=0;i<column.length;i++)passage(2+i,column[i],digger,plan.roads[1])

@@ -237,7 +237,7 @@ function guideBoard(scene){
   board.visible=!v.debug
   v.debug?.placeGuide(board)
   const language=v.ja?'ja':'en'
-  const guide=(v.debug?.guide||lines)[language]
+  const guide=(v.lines||v.debug?.guide||lines)[language]
   if(shown===guide)return
   shown=guide
   ctx.fillStyle='#07131a';ctx.fillRect(0,0,1200,640)
@@ -290,7 +290,8 @@ export function helmetView(scene,renderer){
  }
  function update(w,u,cam,dt=0,light){
   if(u.helmet)hud??=wrist(scene)
-  hud?.(w,cam.position,u,u.helmet?evaStatus(w):null,xr.isPresenting,body)
+  // Seated in a vehicle the arms belong to the seated body.
+  hud?.(w,cam.position,u,u.helmet&&w.crew.eva.phase!=='seat'?evaStatus(w):null,xr.isPresenting,body)
   if(u.helmet?.guide)board??=guideBoard(scene)
   board?.(cam.position,u,xr.isPresenting)
   if(!u.helmet){stepped=null;air?.hide();return}
