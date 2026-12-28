@@ -1,6 +1,6 @@
 // The wearer's breath: from the headset's microphone, or worked out from what
 // the legs and hands are doing. Sound is made and heard on this computer. It
-// is neither stored nor sent anywhere.
+// is neither stored nor sent anywhere. A visit is recorded by play-log.mjs.
 import {breathing} from './helmet-air.mjs'
 import {helmetVoice} from './helmet-voice.mjs'
 
@@ -26,7 +26,7 @@ const activityOf=e=>e?.task?'work':e&&(e.move?.x||e.move?.y||e.auto)&&!e.fallen?
 
 export function suitBreath(changed=()=>{}){
  const model=breathing()
- let mode='auto',context,node,starting,silent=false,stream,source,opening,seen=null,seenAt=0,sent='',asked=0
+ let mode='auto',context,node,starting,silent=false,stream,source,opening,lent=null,seen=null,seenAt=0,sent='',asked=0
  const state={mode,mic:'closed',name:'',error:'',flow:0,level:0,heard:false,howls:0}
  function closeMic(){
   source?.disconnect();source=null
@@ -61,8 +61,10 @@ export function suitBreath(changed=()=>{}){
   }
   return next
  }
- // Only one request at a time. A choice made meanwhile wins.
- async function set(next){
+ // Only one request at a time. A choice made meanwhile wins. `given` is a
+ // microphone that is open already and stays its owner's.
+ async function set(next,given=null){
+  lent=given
   mode=state.mode=breathModes.includes(next)?next:'auto'
   state.error='';closeMic()
   const mine=opening={}
@@ -73,7 +75,7 @@ export function suitBreath(changed=()=>{}){
    await engine()
    if(mine!==opening)return
    wake()
-   const got=await openMic()
+   const got=given?given.clone():await openMic()
    if(mine!==opening){got.getTracks().forEach(t=>t.stop());return}
    stream=got
    const track=stream.getAudioTracks()[0]
@@ -120,7 +122,7 @@ export function suitBreath(changed=()=>{}){
  }
  // The headset's microphone appears once Link has started.
  globalThis.navigator?.mediaDevices?.addEventListener?.('devicechange',async()=>{
-  if(mode!=='mic'||state.mic!=='open')return
+  if(mode!=='mic'||state.mic!=='open'||lent)return
   const found=pickMicrophone(await navigator.mediaDevices.enumerateDevices().catch(()=>[]),state.name)
   if(found&&mode==='mic'&&state.mic==='open')set('mic')
  })

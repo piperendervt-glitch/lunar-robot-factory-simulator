@@ -21,6 +21,8 @@ import {doors,nearDoor} from './trial-doors.mjs'
 import {roomModel,roomScene} from './room-view.mjs'
 import {domeRoom} from './room-dome.mjs'
 import {waitingRoom} from './trial-wait.mjs'
+import {playLog} from './play-log.mjs'
+import {readLog} from './play-lines.mjs'
 
 const smooth=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
 const spoken=walkGuide({
@@ -42,6 +44,21 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  const japanese=()=>D('en','ja')==='ja'
  const sound=trialSound()
  const next=()=>new Promise(requestAnimationFrame)
+ // Movements and microphone, where the launcher keeps them. What has to load
+ // takes its own time, so the log says in which picture it was there. A
+ // replay (tests/play-replay.js) waits for the same picture.
+ const log=playLog({D,button},()=>{if(active&&!entered&&!pending)dialog('trial')},text=>{
+  if(active)return
+  noted?.remove()
+  const o=noted=document.createElement('output')
+  o.className='rideHelp';o.textContent=text;document.body.append(o)
+  setTimeout(()=>o.remove(),30000)
+ })
+ let noted
+ let script=null
+ const due=name=>!__QA__||!script||script.due(name)
+ // A job that is over keeps its answer for whoever asks again.
+ const kept=job=>{let q;return {next:()=>q?.done?q:q=job.next(),return:()=>job.return()}}
 
  // Day under choice, and the way through the dark to it.
  let day=0,field=2,choosing=false,move=null,change=null,board,stickHeld=0
@@ -56,7 +73,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    '<div class="row wrap">'+button('trial:vr',D('Enter in VR','VR で入る'),'hot',!stage.excursion)+
    button('trial:flat',D('Walk on this screen','この画面で歩く'),'',!stage.excursion)+'</div>'+
    '<small id="trialPreparing" role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small>'+
-   walkOptions({D,button})+
+   log.card()+walkOptions({D,button})+
    fold('trialAdvanced',D('Advanced','詳細設定'),helmetOption({D,button}))+
    '<small>'+D('Headset: left stick walks, right stick turns, left trigger walks faster. Screen: WASD, Shift to walk faster, drag to look, E to board and get off, T to choose the day, Esc to leave. Your saved mission is not touched.',
     'ヘッドセット：左スティックで歩く、右スティックで向きを変える、左トリガーで速く歩く。画面：WASD で歩く、Shift で速く、ドラッグで見回す、E で乗り降り、T で日付、Esc で終了。いままでの記録には触れません。')+'</small></div>']
@@ -68,7 +85,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   const floor=()=>inside?.scene.ground||ground
   walk=moonWalk({support:(...a)=>floor().support(...a),solid:(...a)=>floor().solid(...a),movers:()=>inside?[]:movers()})
   trial=trialState({free:(x,y,z)=>walk.free(x,y,z)})
-  leaving=time=0;first=choosing=false;change=null
+  leaving=time=0;first=choosing=opened=false;change=null
   u={frame:trial.frame,graphics:smooth(),renderScale:100,alt:-.04,az:-Math.PI/2,walker:walk,grips:false,
    helmet:{ja:japanese(),stable:true,step:false,stereo:false,lines:guide,action}}
   walk.put(u,{x:plan.airlock.x-5,y:plan.airlock.y+1.65,z:plan.airlock.z})
@@ -86,7 +103,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   drag=null;keys={}
   for(const o of [note,caption])o?.remove()
   note=caption=null;noteText=''
-  sound.stop();breath?.close();scansWhileWorn(false)
+  sound.stop();log.end();breath?.close();log.close();scansWhileWorn(false)
   document.body.classList.remove('visiting')
   hud.hidden=false
   const title=document.getElementById('home')
@@ -112,15 +129,20 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    document.getElementById('home').inert=true
    reset();dialog('trial')
    if(stage.excursion)warm=prepare()
+   log.arm()
    return
   }
   if(entered)return dayAction(k)
   if(pending)return
+  if(k.startsWith('record'))return log.press(k)
   pending=true
   try{
    vr=k==='vr'
    sound.start(volume())
-   if(vr){await stage.startXR();feel(stage.session)}
+   if(vr){
+    await stage.startXR();feel(stage.session)
+    log.begin({utc:seenUtc(),ja:japanese(),volume:volume(),rate:stage.session?.frameRate||0})
+   }
    else{
     // Its own programs for the settings of this screen.
     const g=settings()
@@ -145,15 +167,18 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    view=stage.excursion()
    entered=true;wait?.dispose();wait=null
    document.body.classList.add('visiting')
-   if(!vr)u.helmet.lowered=1
+   if(!vr){u.helmet.lowered=1;log.close()}
    dialog('');hud.hidden=true
-   breath?.set('auto')
+   log.mark('entered')
+   // Recorded breath also fogs the visor. It is not played back, and no
+   // other breath is, or the microphone would hear that one too.
+   breath?.set(log.stream?'mic':'auto',log.stream)
    // The controls, on a board beside the visitor until the first steps.
    if(vr)u.helmet.guide={}
    sound.say('lock-start',japanese()?'ja':'en')
   }catch(e){
    error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
-   console.warn(e);entered=vr=false;hud.hidden=false;sound.stop();dialog('trial')
+   console.warn(e);entered=vr=false;hud.hidden=false;sound.stop();log.end();dialog('trial');log.arm()
   }finally{pending=false}
  }
  // Another day. The scene is made again for its Sun, in the dark.
@@ -242,8 +267,9 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(change.t<.4)return Math.min(1,change.t/.36)
   if(!change.job){setSeen(iso(day));change.job=renew()}
   if(!change.done){
+   if(!due('day'))return 1
    const until=performance.now()+(vr?6:24)
-   do if(change.job.next().done){change.done=true;change.t=.4;break}while(performance.now()<until)
+   do if(change.job.next().done){change.done=true;change.t=.4;log.mark('day',seenUtc());break}while(performance.now()<until)
    return 1
   }
   const f=1-(change.t-.4)/.8
@@ -307,7 +333,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  function go(door){
   if(!door||pass)return false
   sound.event({type:'grab'})
-  pass={t:0,cue:0,door,out:!!inside,way:passage(!!inside,inside?u.helmet.off:vrOptions.bare),job:inside?null:load(door.room)}
+  pass={t:0,cue:0,door,out:!!inside,way:passage(!!inside,inside?u.helmet.off:vrOptions.bare),job:inside?null:kept(load(door.room))}
+  log.mark(inside?'door-out':'door-in',door.room)
   return true
  }
  function arrive(scene){
@@ -327,10 +354,10 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    sound.event({type})
    if(off!==undefined)u.helmet.off=off
   }
-  if(pass.job&&!pass.scene){
+  if(pass.job&&!pass.scene&&due('room')){
    const until=performance.now()+(vr?6:20)
-   try{do{const q=pass.job.next();if(q.done){pass.scene=q.value;break}}while(performance.now()<until)}
-   catch(e){console.warn(e);flash=[D('This door will not open today.','この扉は、いま開きません。'),time+4];pass.job=null;pass.failed=true}
+   try{do{const q=pass.job.next();if(q.done){pass.scene=q.value;log.mark('room',pass.door.room);break}}while(performance.now()<until)}
+   catch(e){console.warn(e);flash=[D('This door will not open today.','この扉は、いま開きません。'),time+4];log.mark('room-failed',pass.door.room);pass.job=null;pass.failed=true}
   }
   pass.t+=dt
   const loaded=!pass.job||pass.scene
@@ -370,6 +397,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  }
  function action(k){
   if(!entered)return
+  log.mark('press',k)
   if(change)return
   if(k==='sample'){choosing?closeDay():openDay();return}
   if(choosing){
@@ -424,12 +452,26 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(!eye)return
   u.handWorld=seatPose({tracking:s,seat:p},eye,u.az)
  }
- let turned=0
+ // What the picture showed, so that a film can be made from the log alone:
+ // eye, heading and tilt of the view, feet, clock of the base, breath.
+ const place=()=>{
+  const e=u.frame.eye||u.frame.rear,s=n=>+n.toFixed(4)
+  return [...e.map(s),+u.az.toFixed(5),+u.alt.toFixed(5),s(walk.e.x),s(walk.e.y),s(walk.e.z),s(trial.frame.elapsed),+(u.helmet.breath?.flow||0).toFixed(2)]
+ }
+ let turned=0,opened=false
  function tick(dt,frame,now=performance.now()){
+  if(__QA__&&script)dt=script.dt
+  picture(dt,frame,now)
+  if(!active)return
+  log.tick()
+  if(!entered)return log.meter()
+  if(vr&&frame)log.picture({now,dt,frame,space:stage.xrSpace,floor:u.helmet.tracking?.floor,choice:vrOptions,world:place()})
+ }
+ function picture(dt,frame,now){
   if(!entered){
    if(!pending&&warm&&warm.next().done)warm=null
    if(vr&&stage.xr&&frame){
-    wait??=waitingRoom(stage.iconRenderer,...waitWords[japanese()?1:0])
+    wait??=waitingRoom(stage.iconRenderer,...waitWords[japanese()?1:0],log.status)
     wait.draw(frame,stage.xrSpace,now)
    }
    return
@@ -438,7 +480,10 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(__QA__&&u.freeze)return
   dt=Math.min(dt,.25)
   if(!u.manual&&warm){if(warm.next().done)warm=null}
-  if(!warm)trial.open()
+  if(!warm&&(opened||due('open'))){
+   if(!opened){opened=true;log.mark('open')}
+   trial.open()
+  }
   if(change){
    // The base stands still while its day is changed.
    if(vr&&frame)walk.sample(u,frame,stage.xrSpace,now)
@@ -492,7 +537,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   }
   u.grips=!inside&&trial.stage==='foot'&&!trial.busy&&!f.moving
   if(pass)f.fade=passing(dt)
-  if(breath)v.breath=breath.tick(dt,{eva:walk.e,active:!v.off,volume:volume()})
+  if(breath)v.breath=breath.tick(dt,{eva:walk.e,active:!v.off,volume:log.stream?0:volume()})
+  if(log.running&&trial.stage!=='lock'){const line=log.news();if(line)flash=[line,time+4]}
   dayBoard(dt)
   say(choosing?'':prompt())
   sound.update({dt,frame:f,stage:trial.stage,volume:volume(),room:pass?.door.room||inside?.door.room||'lock',pressure:air(),bare:v.off})
@@ -500,7 +546,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   subtitle(line?captions[line][japanese()?1:0]:'')
  }
  function event(e){
-  sound.event(e)
+  sound.event(e);log.mark('trial',e)
   if(e.type==='say')sound.say(e.id,japanese()?'ja':'en')
   if(e.type==='belt'){
    // On the saddle, facing the way the tender points.
@@ -552,7 +598,10 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   ...(__QA__?{sound,plan,movers:()=>movers(),futureGround,use,press:action,
    step(dt=1/60){advance(dt);draw(dt)},
    quiet(dt=1/60){advance(dt)},
-   load,doors,go,
+   load,doors,go,log,readLog,vrOptions,
+   // For a replay: {dt, due(name)}, and the work that is under way.
+   follow(s){script=s},
+   jobs:()=>[warm,pass&&!pass.scene&&pass.job,change&&!change.done&&change.job].filter(Boolean),
    async enterRoom(name){
     trial.skip('lock')
     const job=load(name);let q;while(!(q=job.next()).done)await next()
