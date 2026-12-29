@@ -120,7 +120,7 @@ export function frame(b,TANKS,tank){
  }
 }
 
-function shoe(b,q){
+export function shoe(b,q){
  const {rod,fine,box}=b
  const at=(z,r=0,a=q)=>plus(polar(q,7.8,z),polar(a,r,0))
  const pad=(z,h,r,to,m)=>rod(at(z),at(h),r,m,56,to)

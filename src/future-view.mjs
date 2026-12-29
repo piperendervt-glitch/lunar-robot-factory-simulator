@@ -37,6 +37,7 @@ import {tourCar} from './future-car.mjs'
 import {fixtureLight} from './future-visor.mjs'
 import {lookoutRail} from './future-lookout.mjs'
 import {concourse} from './future-concourse.mjs'
+import {arrivalSite} from './arrival-site.mjs'
 import {streetlights} from './future-lighting.mjs'
 import {railway} from './future-rail.mjs'
 import {haul} from './future-haul.mjs'
@@ -366,6 +367,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const banks=[]
  const levels=apronLight(fieldLight.survey,plan,sunlight,banks)
  fieldLight.facades(sunlight.patches.concat(banks),levels)
+ let landing
  const bankDisc=firedRoad(ground.terrain,plan,direction,fieldLight.sheets,levels,channel?.takeBeds())
  yield
  const docks=ports(plan,kit)
@@ -533,6 +535,12 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   domes.userData.update(eye,frame.time)
 
   docks.update(eye,frame,g)
+  if(frame.arrival&&!landing){
+   kit.finish=o=>o.traverse(finish)
+   landing=arrivalSite(kit);scene.add(landing.root);kit.finish(landing.root)
+   models.arrival=landing.root;camera.userData.moving.push(landing.craft)
+  }
+  landing?.update(eye,frame,g)
   if(flat)camera.lookAt(...flat.target)
   else camera.rotation.set(Math.PI/2+u.alt,0,u.az,'ZXY')
   camera.aspect=u.snapshot?.aspect||innerWidth/innerHeight

@@ -364,7 +364,9 @@ function landingField(parent,plan,kit){
  const ship=add(approach,'approach-ship',cargoLander(origin,kit,false,true))
  const engines=exhaust(approach,(...a)=>kit.mesh(...a))
  let detailed,nearShip
- return (eye,g,focus,time)=>{
+ return (eye,g,focus,time,shuttle)=>{
+  // The pad is kept clear of cargo ships while the shuttle uses it.
+  if(shuttle)time=460
   for(const a of list){
    a.group.position.z=a.p.z-drop(a.p,focus)
    const d=distance(a.p,eye),close=d<(a.fine?.visible?465:410)
@@ -381,7 +383,15 @@ function landingField(parent,plan,kit){
   spray(state)
   engines.visible=!!state.thrust
   const {spread,lux}=plumeLight(state)
-  kit.terrain.userData.plume?.value.set(spread,lux/136000,truck.cart.position.y,state.t<160?state.height:0)
+  const {plume,plumeAt}=kit.terrain.userData
+  plume?.value.set(spread,lux/136000,truck.cart.position.y,state.t<160?state.height:0)
+  plumeAt?.value.set(0,0)
+  if(shuttle&&plume){
+   // The light of its jet on the paving, and its feet on the ground.
+   const {x,y,height,push}=shuttle.p
+   plume.value.set(9+.39*height,push?.9*push/136000*2600/((9+.39*height)/9)**2:0,truck.cart.position.y,1e3)
+   plumeAt.value.set(x-p.x,y-p.y)
+  }
   const close=g.density>0&&distance(origin,eye)<(detailed?.visible?174:144)
   unload(time,close)
   // Both cranes use the same schedule. The two delivered boxes stay
@@ -489,7 +499,7 @@ export function field(plan,kit){
  return {root,update(eye,frame,g,goal=eye){
   const time=(frame.elapsed??rideDuration())-rideDuration()+arrivalLead
   power(eye,g,goal)
-  land(eye,g,goal,time)
+  land(eye,g,goal,time,frame.arrival)
   stores(eye,g,goal,time)
   rail(eye,g,goal,frame.stopped)
  }}
