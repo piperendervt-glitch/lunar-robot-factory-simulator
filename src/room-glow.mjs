@@ -29,6 +29,7 @@ export function roomGlow(renderer){
    gl_FragColor=vec4(s/n,1.);
   }`)
  return {
+  materials:[down.material,blur.material],
   // `floor` is the brightness from which light counts as a lamp's.
   draw(picture,x,y,floor){
    const w=Math.max(8,Math.round(x/8)),h=Math.max(8,Math.round(y/8))

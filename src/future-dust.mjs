@@ -130,5 +130,5 @@ export function dustOcclusion(direction,renderer){
   Object.assign(shader.uniforms,uniforms)
   shader.fragmentShader=receive+shader.fragmentShader
  }
- return {uniforms,receive,prepare,update,bind}
+ return {uniforms,receive,prepare,update,bind,get pass(){return pass}}
 }

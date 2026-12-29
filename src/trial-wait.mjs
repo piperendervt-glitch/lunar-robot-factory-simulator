@@ -20,12 +20,14 @@ export function waitingRoom(renderer,title,text,hint,status=()=>'',part){
  const rail=strip(1,0x2a3238,0),bar=strip(1,0xffb547,.001)
  rail.position.y=bar.position.y=-.27;bar.position.z=.002;rail.visible=bar.visible=!!part
  lamp.position.set(0,.31,0);hung.add(words,lamp,rail,bar);scene.add(hung);scene.background=new T.Color(0)
- let placed=false,line='',below=null
+ let placed=false,line='',below=null,preview
  const free=o=>{o.geometry.dispose();o.material.map?.dispose();o.material.dispose()}
  return {
+  preview(fn){preview=fn},
   draw(frame,space,now){
    const pose=frame?.getViewerPose(space)
    if(!pose)return
+   if(preview){preview(frame,space,now);preview=null}
    const {position:p,orientation:q}=pose.transform
    if(!placed){
     // Level with the eyes, 2.4 m ahead, upright however the head leans.

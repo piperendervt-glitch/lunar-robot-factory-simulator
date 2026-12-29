@@ -4,6 +4,7 @@
 import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {SENSOR} from './exposure.mjs'
+import {depthRanges,rangePass} from './visit-sun.mjs'
 import {dryJoint} from './future-airlock-spec.mjs'
 import {cabLight,cabAperture,cabPitch,cabSpread,projectCab} from './future-cab-light.mjs'
 import {polishedEdges} from './future-polish.mjs'
@@ -28,6 +29,8 @@ import {workLightVolume,roomInput,roomTexture,roomFunctions,workshopFunctions,ve
 const cabinFlux=`
  #if NUM_DIR_LIGHT_SHADOWS > 0
  uniform mat4 cabinFrame,cabinShadow;
+ // The survey beam is disabled for the headset in update().
+ #ifndef TOUR_SOFT_SUN
  float patchSun(vec3 p,vec3 normal,float area){
   vec3 tangent=normalize(cross(normal,abs(normal.z)<.9?vec3(0.,0.,1.):vec3(1.,0.,0.)));
   vec3 up=cross(normal,tangent);
@@ -47,6 +50,7 @@ const cabinFlux=`
   }
   return min(clear/24.,cabSky(centre));
  }
+ #endif
  float cabPatch(vec3 at,vec3 n,vec3 sun,vec3 p,vec3 normal,float area,float albedo){
   vec3 dir=p-at;
   float d2=dot(dir,dir);
@@ -55,8 +59,11 @@ const cabinFlux=`
   float light=saturate(dot(sun,normal));
   if(projected*light<=0.)return 0.;
   float visible;
+  #ifndef TOUR_SOFT_SUN
   if(beamCentre.w>0.)visible=patchSun(p,normal,area);
-  else{
+  else
+  #endif
+  {
    vec4 probe=cabinFrame*vec4(p+.014*normal,1.);
    vec3 q=(cabinShadow*probe).xyz;
    if(any(greaterThan(abs(q-.5),vec3(.5))))return 0.;
@@ -116,6 +123,7 @@ const lookup=`
 const collect=lookup+`
  #include <packing>
  uniform sampler2D survey,nearMap,farMap;
+ ${rangePass}
  uniform mat4 nearMatrix,farMatrix;
  uniform bool depthReady;
  uniform float resolution;
@@ -138,6 +146,7 @@ const collect=lookup+`
  }
  ${collectFlux}
  void main(){
+  if(rangeMode!=0){gl_FragColor=reduceDepth();return;}
   vec2 uv=gl_FragCoord.xy/resolution;
   if(uv.y>=1.){
    int i=int(gl_FragCoord.x);
@@ -302,6 +311,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  Object.assign(sample,{patchPosition:positions,patchNormal:normals,contactHeight:{value:plan.car.sink}})
  Object.assign(map,{patchPosition:positions,patchNormal:normals,reflectorFrame:{value:new T.Matrix4()},solarDirection:{value:direction}})
  const floor=quad(map,define+collect),sum=quad(sample,define+integrate)
+ scene.userData.visitBounds=depthRanges(renderer,scene,sun,far,floor,map)
  // The two industrial rooms use the survey worker. The pressure vessel
  // has its own offline transport, available even before the survey.
  const volume=workLightVolume()
@@ -443,9 +453,13 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   // small cab crop nor its paired soil sample can reach these surfaces.
   const cabReceiver=room&&room!=='workshop'
   const pressure=cabReceiver&&!shader.instancing
+  const headset=!!shader.defines?.TOUR_SOFT_SUN
+  const shell=pressure&&headset
+  // Only the close-up metal carries the numbered liner finishes.
+  const liner=pressure&&metal&&(!headset||shader.defines.SURFACE_SCANS)
   // Only the fixed deck of the lock and the seated riders stay clear
   // of both industrial interiors. Pedestrians start inside the works.
-  const industrial=room&&(metal||room==='workshop'||room==='crew')
+  const industrial=room&&!(headset&&liner)&&(metal||room==='workshop'||room==='crew')
   const {factory,airlock:lock,hall}=plan
   // The second shadow camera is carried by a zero-power directional
   // light. Its depth is sampled by the *first* solar beam. Skip its
@@ -489,7 +503,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
      vec3 stripVisible=vec3(1.);
      bool inLock=lockPoint.x>${rearLimit}&&lockPoint.x<9.68&&abs(lockPoint.y)<3.94&&lockPoint.z>=-.04&&lockPoint.z<6.19;
      if(inLock)lockPaths(lockPoint,geometryNormal*mat3(viewMatrix),lockDim,stripVisible);`)
-    .replace('float solarVisibility(){',lockSun+(metal?vesselSun:'')+'\n$&')
+    .replace('float solarVisibility(){',lockSun+(liner?vesselSun:'')+'\n$&')
   }
   if(room||timetable){
    // Behind an opaque sheet both direct lobes vanish. A rolled edge
@@ -509,7 +523,11 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
      #if defined(SUIT_CONTACT_SHADOW) && !defined(FLAT_SHADED)
       clothWindow=inLock&&abs(vSuit.y-.94)<.001;
      #endif`:''}
-     float vis=solarVisibility();${occlusion}
+     ${shell?`
+     // lockDisc returns its argument only if the opening admits sunlight.
+     // A closed leaf or an opaque part of the frame needs no further test.
+     float vis=-1.;${occlusion}
+     if(vis<0.)vis=solarVisibility();`:`float vis=solarVisibility();${occlusion}`}
      ${pressure&&!metal?`
      #if defined(SUIT_CONTACT_SHADOW) && !defined(FLAT_SHADED)
       // At the limb of a sleeve the tangent plane also clips the
@@ -519,7 +537,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
        if(cosSun<${cabSpread})vis=min(vis,cabSegment(cosSun));
       }
      #endif`:''}
-     ${pressure&&metal?`if(inLock&&vFinish.x>=128.)
+     ${liner?`if(inLock&&vFinish.x>=128.)
       vis=vesselSurface(local,directLight.direction*mat3(viewMatrix),doorWidth/4.7,vis,geometryNormal*mat3(viewMatrix));`:''}
      if(dustCount>0&&vis>0.)vis*=dustTransmission(local+${origin});
      directLight.color*=vis;
@@ -539,9 +557,12 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
    {
     vec3 viewRay=reflect(-geometryViewDir,geometryNormal);
     vec3 pos=cameraPosition-vViewPosition*mat3(viewMatrix);
-    vec4 skyReturn=incident(pos,geometryNormal*mat3(viewMatrix),viewRay*mat3(viewMatrix),material.roughness);
-    // Repeated service strips are evaluated at the nearest real fixture.
+    ${shell?`vec4 skyReturn;
     vec3 N=geometryNormal*mat3(viewMatrix);
+    if(!inLock){
+     skyReturn`:'vec4 skyReturn'}=incident(pos,geometryNormal*mat3(viewMatrix),viewRay*mat3(viewMatrix),material.roughness);
+    // Repeated service strips are evaluated at the nearest real fixture.
+    ${shell?'':'vec3 N=geometryNormal*mat3(viewMatrix);'}
     ${outsideLight}
     #ifdef CULTIVATION
      skyReturn*=cropWindow;
@@ -559,6 +580,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
      float edge=1.-smoothstep(84.,95.,abs(bay.y));
      skyReturn.rgb+=vec3(1.,.935,.816)*${SENSOR.toFixed(1)}*edge*incidence*peak/(1.35+dot(toward,toward));
     }
+    ${shell?'}':''}
     ${pressure?`
     vec3 cabin=lockPoint;
     if(inLock){
@@ -577,14 +599,14 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
      // Illuminated legends on the instrument binnacle, 240 cd/m².
      skyReturn.rgb+=panelLight(cabin,N,vec3(lockCar+.986,.39,1.297),vec3(-1.,0.,0.),.012,vec3(90.,240.,179.));
     }`:''}
-    ${metal&&room&&plan.lander?'if(workLights)'+cargoLighting(plan.pads[plan.lander.pad]):''}
+    ${metal&&room&&!(headset&&liner)&&plan.lander?'if(workLights)'+cargoLighting(plan.pads[plan.lander.pad]):''}
     // The vehicle's lower-hemisphere bake masks open soil only. The
     // lock paths already include the chassis and crew. Reusing that
     // bake here also clips upward light on near-horizontal surfaces.
     irradiance+=skyReturn.rgb${!metal?'':pressure?'*(inLock?1.:access.y)':'*access.y'};
     radiance+=vec3(skyReturn.a*RECIPROCAL_PI);
    }`)
-  if(metal&&pressure)lockFinish(shader)
+  if(liner)lockFinish(shader)
  }
  const used=new WeakSet()
  function install(m){

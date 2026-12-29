@@ -215,11 +215,18 @@ const filter=`
    vec3 eye=cabEye.w>0.?cabEye.xyz:cameraPosition-cabCentre;
    vec3 p=cabAxes*(eye-vViewPosition*mat3(viewMatrix));
    vec3 face=cabAxes*(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))*mat3(viewMatrix));
+   #ifdef TOUR_SOFT_SUN
+    if(!beamFacing)return 0.;
+   #endif
    vec3 b=abs(p);
    if(b.x<${cabWidth*cabPitch/2-.05}&&b.y<${cabHeight*cabPitch/2-.05}&&b.z<3.){
     // Keep one copy of the cabin and hood integration in the linked
     // program. Without a survey use only the instantaneous depth.
-    bool surveyed=beamCentre.w>0.;
+    #ifdef TOUR_SOFT_SUN
+     const bool surveyed=false;
+    #else
+     bool surveyed=beamCentre.w>0.;
+    #endif
     if(surveyed||blockerGap(directionalShadowMap[0],vDirectionalShadowCoord[0].xyz,vec2(0.))<3.-p.z){
      ordinary=false;
      visibility=cabDisc(p,face);
@@ -472,7 +479,8 @@ export function cabLight(renderer,direction){
   Object.assign(shader.uniforms,uniforms)
   if(road){
    shader.uniforms.cabDepth=coverage
-   if(shader.defines?.TOUR_POINT_SUN)return
+   // Both headset eyes use the instantaneous map (cabEye.w == 0).
+   if(shader.defines?.TOUR_POINT_SUN||shader.defines?.TOUR_SOFT_SUN)return
   }
   shader.fragmentShader=shader.fragmentShader.replace('float solarVisibility(){',
    'float ordinaryVisibility();\n'+(road?projected:filter)+'\nfloat ordinaryVisibility(){')

@@ -2,22 +2,27 @@ import {Matrix4,Vector3,VSMShadowMap} from 'three'
 import {sunLayers} from './future-sun-cache.mjs'
 import {photoFlag} from './photo-light.mjs'
 
-// Follow the projection actually installed by solarMaps. An ordinary
-// single-row projection, including the headset preview, keeps the
-// general filter. Each tour material owns its own program cache key.
+// All receivers, even those primed on the card, use the same projection.
+// The switch near the lock is a uniform, never a new program.
 export function tourShadowMaterials(far){
  const receivers=new Set()
- let paired=false
+ let paired=false,headset=false
+ function flags(m){
+  photoFlag(m,'TOUR_PAIRED_SUN',paired)
+  photoFlag(m,'TOUR_SOFT_SUN',headset)
+ }
  function add(m){
   if(!m?.isMeshStandardMaterial||receivers.has(m))return
   receivers.add(m)
-  photoFlag(m,'TOUR_PAIRED_SUN',paired)
+  flags(m)
  }
- function sync(){
+ function sync(g){
   const now=far.castShadow&&far.shadow.rowOffset>0
-  if(now===paired)return
+  const xr=!!g?.tourVR&&g.shadow===2&&g.soft===true
+  if(now===paired&&xr===headset)return
   paired=now
-  for(const m of receivers)photoFlag(m,'TOUR_PAIRED_SUN',paired)
+  headset=xr
+  for(const m of receivers)flags(m)
  }
  return {add,sync}
 }
@@ -209,6 +214,18 @@ export function tourShadowCache(scene,near,far){
    const {shadow}=lights[i]
    reused.push(shadow)
    shadow.autoUpdate=false
+  }
+  // Reduce the maps that actually reached the GPU, including any
+  // restored background. The second eye reuses exactly this pair.
+  if(ready&&scene.userData.afterCast){
+   const render=map.render
+   original??=render
+   map.render=function(...args){
+    map.render=render
+    original=null
+    render.apply(map,args)
+    scene.userData.afterCast()
+   }
   }
   // The next indirect-light gather samples the maps from this render.
   // Retain its inputs only if neither depth image can be written.

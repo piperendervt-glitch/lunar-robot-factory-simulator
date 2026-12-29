@@ -4,6 +4,7 @@ import {NEAR_ICE,terrainNodes,changedNodes} from './terrain.mjs'
 import {LEGS,FOOT,foundation,pose,ground} from './sim.mjs'
 import {rayUniforms,rayDeclarations} from './ray-light.mjs'
 import {bodies} from './yards.mjs'
+import {ranges,rangeTest} from './visit-sun.mjs'
 import {cacheShadows} from './shadow-cache.mjs'
 
 export const spread=Math.tan(SUN_RADIUS)
@@ -25,6 +26,7 @@ export function rimBounce(w,goal){
 // Two overlapping light-space windows. A near receiver can have a very
 // distant caster, so both windows include the same long stretch along the ray.
 const params={value:new T.Vector4()}
+const discWeight={value:1}
 const farHeight={value:96}
 const rowOffset={value:0}
 const blendCentre={value:new T.Vector4(.5,.5,.5,.5)}
@@ -49,14 +51,17 @@ export function solarMaps(scene,sun,maxSize=4096,tour=false){
   Object.assign(c,{left:-width/2,right:width/2,top:lift+height/2,bottom:lift-height/2,near:1,far:2*range+1})
   c.updateProjectionMatrix()
  }
- return (direction,enabled,{shadow=2,distance=600,soft=true,solarDisc=false,traced=false,level,tourVR}={},park,world)=>{
+ return (direction,enabled,{shadow=2,distance=600,soft=true,solarDisc=false,traced=false,level,tourVR}={},park,world,blend=1)=>{
   let range=distance+40
   const n=[512,1024,2048,4096][shadow]
   sun.castShadow=distant.castShadow=enabled&&shadow>0&&!traced
   if(!sun.castShadow){
    // An unshadowed tour can follow the full desktop view directly.
    // Leave no interleaved projection active during the transition.
-   if(tour)distant.shadow.rowOffset=rowOffset.value=0
+   if(tour){
+    distant.shadow.rowOffset=rowOffset.value=0
+    scene.userData.visitBounds?.()
+   }
    reuse(false)
    return
   }
@@ -88,7 +93,9 @@ export function solarMaps(scene,sun,maxSize=4096,tour=false){
   rowOffset.value=tour&&!tourVR&&shadow>=2&&scene.userData.staggerSun?n/(2*columns):0
   distant.shadow.rowOffset=rowOffset.value
   reuse(level==='high'&&shadow===2&&world&&!world.lineWork,direction,range,distance)
-  params.value.set(distance,2*range,soft?spread:0,shadow)
+  discWeight.value=blend
+  params.value.set(distance,2*range,soft&&blend>0?spread:0,shadow)
+  if(tour)scene.userData.visitBounds?.({tourVR,shadow,distance,soft},params.value,blend)
  }
 }
 
@@ -317,6 +324,11 @@ const filters=`
   return clear.x*clear.y*clear.z*clear.w*max(0.,1.-contact);
  }
  #endif
+ #ifdef TOUR_SOFT_SUN
+  uniform float discWeight;
+  ${rangeTest}
+  float filterWindow(sampler2D tex,vec3 p,vec2 span,vec2 size,float gap,bool remote);
+ #endif
  float solarWindow(sampler2D tex,vec3 p,vec2 span,vec2 size,vec3 plane){
   #ifdef PLANE_RECEIVER
    planeRate=abs(plane.z)>1.e-16?-plane.xy/plane.z:vec2(0.);
@@ -335,11 +347,25 @@ const filters=`
    }
   #endif
   if(any(greaterThan(abs(p-.5),vec3(.5))))return 1.;
+  bool remote=true;
+  #if defined(TOUR_SOFT_SUN) && !defined(PLANE_RECEIVER) && !defined(SIGN_BACK)
+   if(discWeight==1.){
+    float flatDisc=uniformDisc(p,size,span,remote);
+    if(flatDisc>=0.)return flatDisc;
+   }
+  #endif
   float gap=blockerGap(tex,p,vec2(0.));
   #ifdef TOUR_POINT_SUN
    return step(gap,.004);
   #else
   if(sunDisk.z==0.)return step(gap,.004);
+  #ifdef TOUR_SOFT_SUN
+   float visibility=filterWindow(tex,p,span,size,gap,remote);
+   if(discWeight==1.)return visibility;
+   return mix(step(gap,.004),visibility,discWeight);
+ }
+ float filterWindow(sampler2D tex,vec3 p,vec2 span,vec2 size,float gap,bool remote){
+  #endif
   #ifdef SIGN_BACK
    return timetableLight(tex,p,span,size);
   #endif
@@ -425,7 +451,7 @@ const filters=`
   }
   // A long penumbra can reach the lit side well beyond the first
   // search. Reject anything too close to obscure the disc at this offset.
-  if(sunDisk.w>=2.&&d<.8/sunDisk.z){
+  if(sunDisk.w>=2.&&remote&&d<.8/sunDisk.z){
    for(int i=0;i<sunSamples.x;i++){
     float r=.18*exp2(1.6*float(i));
     vec2 x=vec2(r/span.x,0.),y=vec2(0.,r/span.y);
@@ -500,12 +526,15 @@ const filters=`
     return .25*vis; // the four weights on each axis sum to two
    }
   #endif
+  #ifndef TOUR_SOFT_SUN
   if(sunDisk.w>=2.){
+  #endif
    float visibility=solarDisc(tex,p,size,radius);
    #if defined(WHEEL_TRAIL) && defined(BROAD_BANKS)
     if(contact)return apertureLight(tex,p,size,radius,mix(smallDisc,visibility,smoothstep(1.45,2.1,w)));
    #endif
    return visibility;
+  #ifndef TOUR_SOFT_SUN
   }
   float a=6.283185*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
   vec2 r=vec2(cos(a),sin(a));
@@ -516,6 +545,7 @@ const filters=`
    r=mat2(-.73737,.67549,-.67549,-.73737)*r;
   }
   return sum/6.;
+  #endif
   #endif
  }
  float solarVisibility(){
@@ -558,9 +588,19 @@ const pairedFilters=filters
  .replace('pairedRows=rowOffset>0.;','pairedRows=true;')
  .replaceAll('sunDisk.w>=2.','true').replaceAll('sunDisk.w>1.5','true')
  .replace('farHeight>100.','true')
+// The headset has the same tall light window, with ordinary rows.
+// Fold out the unused staggered lookups without changing any disc taps.
+// Keep the original divisions by the uniform ray counts. Expanding
+// a literal count both enlarges the shader and rounds taps differently.
+const headsetFilters=pairedFilters
+ .replace('pairedRows=true;','pairedRows=false;')
+ .replace('sunDisk.w<2.5','true')
+ .replace('bool pairedRows=false;', 'const bool pairedRows=false;')
+ .replaceAll('   pairedRows=false;', '')
 export function solarShader(sh,soil=false){
- const windows=sh.defines?.TOUR_PAIRED_SUN?pairedFilters:filters
+ const windows=sh.defines?.TOUR_PAIRED_SUN?pairedFilters:sh.defines?.TOUR_SOFT_SUN?headsetFilters:filters
  sh.uniforms.sunDisk=params
+ Object.assign(sh.uniforms,{discWeight,sunRanges:ranges})
  sh.uniforms.sunSamples=sunSamples
  sh.uniforms.farHeight=farHeight
  sh.uniforms.rowOffset=rowOffset

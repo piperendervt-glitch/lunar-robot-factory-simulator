@@ -160,6 +160,10 @@ export function wearerReceiver(sh,suit=false){
   float solarVisibility(){
    // A single copy of the complete two-window filter per shader.
    float world=${suit?'wearerPitch>0.&&sunDisk.z==0.?suitEnvironment():worldVisibility()':'worldVisibility()'};
+   ${suit&&sh.defines?.TOUR_SOFT_SUN?`
+   // The wearer's near-field contact filter is the hard endpoint.
+   if(wearerPitch>0.&&discWeight>0.&&discWeight<1.)
+    world=mix(suitEnvironment(),world,discWeight);`:''}
    if(wearerPitch>0.&&world>0.&&vWearer.z>=0.){
     vec2 size=vec2(textureSize(wearerDepth,0));
     if(all(lessThan(abs(vWearer.xy-.5),.5-1.5/size)))

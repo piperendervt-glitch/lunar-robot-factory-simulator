@@ -4,8 +4,10 @@ import {plan,futureGround,rideAt} from './future-plan.mjs'
 import {headsetPictures} from './vr-demo.mjs'
 import {preset} from './graphics.mjs'
 import {made,painted} from './loading.mjs'
+import {prepareVisit} from './visit-warm.mjs'
+import {waitingRoom} from './trial-wait.mjs'
 
-// Keep the native display rectangle. Use single-sample HDR in the tour.
+// Keep the original single-sample preview and the QA screen profile.
 const smoothRide=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
 export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading){
  const help=()=>D('Space or trigger to board · drag or use arrow keys to look · F for film colour · H for controls · Esc or B to leave',
@@ -13,10 +15,13 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
  let active=false,mark=1,error='',ride,view,u,warm,entered=false,pending=false,vr=false,drag,notice
  const next=()=>new Promise(requestAnimationFrame)
  let blur=true,filmTone=true,fade=false,links,preview,first=false
- let outside,started,seconds,veiled=false
+ let outside,started,seconds,veiled=false,wait,chosen=false
  // Share the device's quality but never mutate its colour preference.
  const picture=g=>({...g,filmTone})
  function switchTone(){
+  // F in the headset only overrides this visit, never the monitor or the saved preference.
+  if(vr){u.graphics.filmTone=!u.graphics.filmTone;return}
+  chosen=true
   filmTone=!filmTone
   u.graphics.filmTone=filmTone
   if(preview)preview.filmTone=filmTone
@@ -40,11 +45,12 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
  function reset(){
   first=false
   ride=rideState(plan.car,mark)
-  u={frame:ride.frame,graphics:picture(smoothRide()),renderScale:100,
+  u={frame:ride.frame,graphics:headsetPictures.smooth('visit'),renderScale:100,
    alt:-.075,az:ride.frame.car.yaw-Math.PI/2,helmet:{stable:true,action(k){
-    if(k==='inspect'||k==='visor')ride.board(fade)
+    if(entered&&(k==='inspect'||k==='visor'))ride.board(fade)
     if(k==='return')stage.endXR()
    }}}
+  if(chosen)u.graphics.filmTone=filmTone
  }
  function stop(){
   active=veiled=false
@@ -52,6 +58,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
   view?.display?.clear()
   links?.return();links=preview=null
   warm?.return();warm=null
+  wait?.dispose();wait=null
   notice?.remove();notice=null
   finishOutside()
   pending=entered=vr=false;drag=null
@@ -82,10 +89,10 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
   // A saved photoreal preset already identifies the metal and suit
   // variants. Start those links while building the site. No change to
   // the headset preset or to the graphics used for the actual frames.
-  const initial=(flat||desktop.level==='photoreal')?desktop:u.graphics
+  const initial=(flat||!vr&&desktop.level==='photoreal')?desktop:u.graphics
   let turns=0
   while(!(view=stage.excursion(true,initial,true))){made('build',++turns,10);yield}
-  view.preload(desktop)
+  view.preload(vr?u.graphics:desktop)
   // Work shared by both views can be resumed after an early choice.
   // Do it ahead of the optional headset preview on an idle card.
   if(!flat&&!pending&&view.prepareLighting)yield* view.prepareLighting()
@@ -98,7 +105,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
  }
  async function action(k){
   if(!active){
-   active=true
+   active=true;chosen=false
    document.getElementById('home').inert=true
    reset();dialog('future')
    setSeen(null)
@@ -124,7 +131,24 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
    back(){if(stage.xr)stage.endXR();stop();home()}})
   try{
    vr=k==='vr'
-   if(vr)await stage.startXR()
+   if(vr){
+    await stage.startXR()
+    // Finish every batch before handing over the first live frame. The
+    // headset draws the waiting sign on its own clock between batches.
+    if(stage.session){
+     const pendingView=warm
+     warm=(function*(){
+      if(pendingView)yield* pendingView
+      if(view.collectVisit)yield* prepareVisit(view,u,()=>wait)
+     })()
+    }
+    while(stage.session&&active&&u===request&&warm){
+     if(warm.next().done){warm=null;break}
+     await new Promise(r=>setTimeout(r,0))
+    }
+    if(u!==request)return
+    if(active&&!stage.xr)return exit()
+   }
    // Keep the instructions and exit control alive throughout a cold
    // start. The iterator can resume where the card left it, including
    // partially submitted programs. Never advance the ride while loading.
@@ -166,7 +190,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
    if(!u.cabinPreview){warm?.return();warm=null}
    view=stage.excursion()
    if(!vr){
-    preview=flat?null:u.graphics
+    preview=flat?null:picture(smoothRide())
     u.blur=blur
     u.graphics=flat||picture(settings())
     u.renderScale=u.graphics.scale
@@ -188,9 +212,10 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
    }
    if(!vr)screen(0)
   }catch(e){
+   if(vr&&stage.xr)stage.endXR()
    error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
    console.warn(e);entered=false;vr=veiled=false;loading?.close();hud.hidden=false;dialog('future')
-  }finally{if(u===request)pending=false}
+  }finally{if(u===request){pending=false;wait?.dispose();wait=null}}
  }
  function screen(dt){
   if(links&&(u.manual||links.next().done)){
@@ -207,8 +232,14 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
   screen(dt)
   return true
  }
- function tick(dt){
+ function tick(dt,frame,now){
   if(!entered){
+   if(vr&&stage.xr&&frame){
+    wait??=waitingRoom(stage.iconRenderer,D('The base 13 years on','約 13 年後の基地'),
+     D('Preparing the tour','見学の準備をしています'),D('The first time takes longer. Please keep the headset on.','初めての時は少し長くかかります。そのままお待ちください'),
+     loading?.words,loading&&(()=>loading.part))
+    wait.draw(frame,stage.xrSpace,now)
+   }
    if(!pending&&warm){
     if(warm.next().done)warm=null
     const status=document.getElementById('futurePreparing')

@@ -808,6 +808,7 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead
 export function tourCar(spec,kit,lead=false){
  const root=new T.Group(),light=car(spec,kit,true,false,true,lead)
  root.add(light.root)
+ if(!lead)carDepth(root,light.root,true)
  let full,active
  function closeUp(){
   if(full)return full

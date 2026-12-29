@@ -1,0 +1,76 @@
+import * as T from 'three'
+import {prepareView} from './prepare-view.mjs'
+
+// Capture the cuts outside the closed vessel as well as the current
+// draws. A depth pass can see casters that neither eye can see.
+// Use the same packing and face reversal as Three's WebGLShadowMap.
+export function collectVisit(job,scene,camera,target,additional){
+ const shadow=[],depth=new Map()
+ scene.traverse(o=>{
+  if(!o.material||!o.geometry)return
+  additional.push(o)
+  if(o.userData.depthPrograms)additional.push(...o.userData.depthPrograms())
+  if(!o.castShadow)return
+  for(const m of [o.material].flat()){
+   const side=m.shadowSide??[T.BackSide,T.FrontSide,T.DoubleSide][m.side]
+   const key=side+':'+(m.map?.id??'')
+   let material=o.customDepthMaterial||depth.get(key)
+   if(!material){
+    material=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side,map:m.map||null})
+    depth.set(key,material)
+   }
+   // A reference to the same geometry and instance/skin attributes,
+   // without reparenting the mesh or changing its visible material.
+   shadow.push(Object.assign(Object.create(o),{material}))
+  }
+ })
+ job.collect(scene,camera,target,additional.concat(shadow))
+}
+
+// Finish on a real XR frame so that both eyes, the wrist displays and
+// native MSAA attachments are ready before the waiting sign comes down.
+export function* prepareVisit(view,u,wait,rooms){
+ const {renderer,detector}=view.host
+ const passes=detector.link(true)
+ passes.next()
+ const extra=prepareView(renderer,true)
+ // The trial can start on any yield of the card. Submit visible and
+ // hidden cuts together, with the same lights and just one final wait.
+ if(rooms)yield* view.prepare(u,null,null,extra)
+ else view.collectVisit(extra,u)
+ yield* extra.submit(rooms?function*(){
+  yield* rooms
+  yield* view.prepareLighting()
+ }:null)
+ yield* passes
+ // A suspended session may not deliver any frames until it resumes.
+ // The QA single-step driver can withhold the first frame until entry.
+ if(__QA__&&!wait())return
+ while(!wait()&&renderer.xr.isPresenting)yield
+ if(!renderer.xr.isPresenting)throw new Error('XR session ended during preparation')
+ let ready=false,error
+ wait().preview((frame,space,now)=>{
+  try{
+   u.walker?.sample(u,frame,space,now)
+   // Resolve once at each sample count, before the wearer can walk.
+   try{u.primeAA=4;view.draw(u,0)}finally{delete u.primeAA}
+   view.draw(u,0)
+  }catch(e){error=e}
+  ready=true
+ })
+ while(!ready&&renderer.xr.isPresenting)yield
+ if(error)throw error
+ if(!ready)throw new Error('XR session ended during preparation')
+ // The first real draws can enqueue uploads and native pipeline work
+ // even after KHR reports the links complete. Let the sign keep drawing
+ // until both eye buffers from that preview have finished on the GPU.
+ const gl=renderer.getContext(),fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+ if(!fence)return
+ try{
+  gl.flush()
+  while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
+   if(!renderer.xr.isPresenting)throw new Error('XR session ended during preparation')
+   yield
+  }
+ }finally{gl.deleteSync(fence)}
+}
