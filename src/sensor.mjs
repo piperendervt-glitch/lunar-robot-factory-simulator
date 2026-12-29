@@ -11,6 +11,7 @@ import {SENSOR,adapt,histogram,exposureTarget,printAim,meterSize,response,defaul
 import {tourMeter,meterVertex} from './tour-meter.mjs'
 import {visitTargets} from './visit-picture.mjs'
 import {roomGlow} from './room-glow.mjs'
+import {helmetOpening} from './helmet-opening.mjs'
 
 const unit=SENSOR.toFixed(1)
 // Bound the slope at black. The greatest derivative of the additive
@@ -246,6 +247,7 @@ uniform bool bracketed,film,surfaceView,photo,lensHood,developed;
 uniform float glare,outside,filmGain,frameSeed,shutterFade;
 uniform vec4 visorSun;
 uniform vec2 centre${xr?',eyeSpan':''};
+${xr?'uniform bool wideLens; uniform sampler2D hardware;':''}
 uniform float ao,indoor;
 uniform sampler2D glow;
 uniform vec2 planes;
@@ -448,6 +450,29 @@ void main(){
  float sweepWidth=max(span.x,span.y);
  bool roadInk=sweepWidth>=.65;
  vec3 c=photograph(uvFrame,clamp(captured.rgb,0.,65504.)/${unit},roadInk);
+ ${xr?`float clearPane=1.;
+ if(wideLens&&visor>0.){
+  vec4 edge=textureLod(hardware,uvFrame,0.);
+  clearPane=1.-edge.a;
+  if(edge.a>0.){
+   // Incident radiance through the opening, in the same units and
+   // exposure as the scene. Sample the floor, horizon and overhead
+   // lights well inside the aperture. The visible disc supplies direct sun.
+   // Sample fixed directions in each eye, then interpolate the lobes.
+   // Following individual columns would imprint lamps on the lining.
+   vec2 d=vec2(.35,1.)/eyeSpan;
+   vec3 floorLight=sampleAt(centre-d)+sampleAt(centre+vec2(d.x,-d.y));
+   vec3 ceiling=sampleAt(centre+d)+sampleAt(centre+vec2(-d.x,d.y));
+   vec2 side=vec2(1.7*d.x,0.);
+   vec3 flank=mix(sampleAt(centre-side),sampleAt(centre+side),uvFrame.x);
+   vec3 bounce=mix(.075,.135,uvFrame.y)*floorLight
+              +mix(.135,.075,uvFrame.y)*ceiling+.24*flank;
+   vec3 beam=normalize(vec3((sun.xy-centre)*eyeSpan,1.));
+   vec3 light=bounce+vec3(1.,.96,.89)*(.31831*beam.z*solarImage());
+   vec3 reflectance=edge.rgb/edge.a;
+   c=mix(c,reflectance*reflectance*light,edge.a);
+  }
+ }`:''}
  vec3 scatterLight=vec3(0.);
  float y=luminance(c);
  vec2 h=vec2(4.5*pitch.x,0.),v=vec2(0.,4.5*pitch.y);
@@ -552,7 +577,7 @@ void main(){
   colour=develop(exposed*mix(1.,lift,ground))+toe*(1.-.84*ground);
  }
  if(indoor>0.)colour=indoors((c+.2*textureLod(glow,uvFrame,0.).rgb/${unit})*indoor);
- if(bloom>0.&&!(emulsion&&lensHood)){
+ if(bloom>0.&&!(emulsion&&lensHood)${xr?'&&clearPane>0.':''}){
   vec2 a=pitch*vec2(1.4,0.),b=pitch*vec2(2.3,2.3);
   vec2 d=vec2(b.x,-b.y);
   vec2 v=vec2(0.,1.4*pitch.y);
@@ -563,18 +588,16 @@ void main(){
  ${xr?`// XR frusta are asymmetric. Reconstruct both directions in the same
  // eye basis. Angular scatter follows the Sun even when the head rolls.
  float cosSun=0.;
- if(sun.z>0.){
+ if(sun.z>0.&&clearPane>0.){
   vec3 ray=normalize(vec3((uvFrame-centre)*eyeSpan,1.));
   vec3 beam=normalize(vec3((sun.xy-centre)*eyeSpan,1.));
   cosSun=clamp(dot(ray,beam),0.,1.);
   float angle=length(ray-beam);
   float veil=(visor>1.5?.19:1.)*solarImage()*(.42*exp(-angle*28.)+.57*exp(-angle*160.));
-  colour=mix(colour,vec3(1.,.95,.83),veil);
+  colour=mix(colour,vec3(1.,.95,.83),veil*clearPane);
  }
- // Grade the view through the visor, leaving its opaque seal untouched.
- ${shade}
- ${grade}
- float clearPane=1.;`:`if(sun.z>0.){
+ if(clearPane>0.){${shade}}
+ ${grade}`:`if(sun.z>0.){
   float angle=length((uvFrame-sun.xy)*vec2(pitch.y/pitch.x,1.))*sun.z;
   float veil=emulsion?0.:(visor>1.5?.19:1.)*solarImage()*(.42*exp(-angle*28.)+.57*exp(-angle*160.));
   colour=mix(colour,vec3(1.,.95,.83),veil);
@@ -586,14 +609,14 @@ void main(){
   float d=length(p*vec2(.91,.94));
   ${xr?'':shade}
   colour*=1.-comfort*.45*smoothstep(.52,.99,d);
-  float seal=smoothstep(1.036,1.048,d);
+  ${xr?'':`float seal=smoothstep(1.036,1.048,d);
   vec3 rim=vec3(.013,.021,.025)+vec3(.15,.17,.17)*exp(-abs(d-1.062)*123.);
   rim+=vec3(.17,.11,.046)*exp(-abs(d-1.11)*66.);
-  colour=mix(colour,rim,seal);${xr?'\n  clearPane=1.-seal;':''}
+  colour=mix(colour,rim,seal);`}
  }
  float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
  ${xr?'':grade}
- gl_FragColor=vec4(colour*cavity(uvFrame,rangeAt(uvFrame))*(1.+.105*grain*noise),1.);
+ gl_FragColor=vec4(colour*${xr?'(clearPane>0.?cavity(uvFrame,rangeAt(uvFrame)):1.)':'cavity(uvFrame,rangeAt(uvFrame))'}*(1.+.105*grain*noise),1.);
  // Shade spans few steps of the screen. Scatter the rounding.
  if(film&&!lensHood)gl_FragColor.rgb+=noise*.00035*step(1e-7,luminance(c));
  if(emulsion&&lensHood){
@@ -606,7 +629,7 @@ void main(){
   float toeBlack=filmTone>.5?.00056+.00049*grainSample:0.;
   gl_FragColor.rgb+=toeBlack*max(vec3(0.),1.-gl_FragColor.rgb)+.022*grainSample*sqrt(lightness);
  }
- ${xr?`{
+ ${xr?`if(clearPane>0.){
   // Same half-power slope (tan theta = 0.6), no screen-space glints.
   float c2=cosSun*cosSun,s2=1.-c2;
   float veil=filmTone*.0026*c2/(c2+s2/.36)*residualVeil(s2);
@@ -693,6 +716,9 @@ export function sensor(renderer){
   zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},indoor:{value:0},glow:{value:null},grain:{value:0},dof:{value:0},fxaa:{value:0},
   visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false},film:{value:false}}
  uniforms.eyeSpan={value:new T.Vector2()}
+ const opening=helmetOpening(renderer)
+ uniforms.hardware={value:null}
+ uniforms.wideLens={value:false}
  uniforms.shutterFade={value:0}
  const motion=exposureMotion()
  Object.assign(uniforms,motion.uniforms)
@@ -779,11 +805,15 @@ export function sensor(renderer){
   const samples=tourAA&&still?0:
    aa>1&&aa<8?Math.min(renderer.capabilities.maxSamples,aa):0
   uniforms.fxaa.value=aa===1?1:0
-  const xr=renderer.xr.isPresenting&&viewport&&graphics?.tourVR
-  const hdr=xr?visit(viewport,room,samples):screen,sight=xr?eyeSight:screenSight
+  const xr=renderer.xr.isPresenting&&viewport
+  const hdr=xr&&graphics?.tourVR?visit(viewport,room,samples):screen,sight=xr?eyeSight:screenSight
   sight.material.uniforms.solarFrame.value=hdr.texture
   uniforms.zMap.value=hdr.depthTexture
   const lens=camera.projectionMatrix.elements
+  if(xr){
+   uniforms.hardware.value=opening(lens,viewport,uniforms.visor.value)
+   uniforms.wideLens.value=!!uniforms.hardware.value
+  }
   uniforms.eyeSpan.value.set(xr?2/lens[0]:0,xr?2/lens[5]:0)
   if(hdr.samples!==samples){hdr.dispose();hdr.samples=samples}
   hdr.setSize(x,y)
@@ -1017,7 +1047,7 @@ export function sensor(renderer){
   const camera=new T.Camera(),shape=new T.BufferGeometry(),old=renderer.getRenderTarget(),programs=[]
   try{
    const passes=[[output,null],[sample,meter],[screenSight,disc]]
-   if(visit)passes.push([eyeOutput,null],[eyeSight,disc])
+   if(visit||renderer.xr.isPresenting)passes.push([eyeOutput,null],[eyeSight,disc])
    for(const [pass,target] of passes){
     renderer.setRenderTarget(target)
     renderer.compile(new T.Mesh(shape,pass.material),camera)

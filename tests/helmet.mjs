@@ -24,7 +24,7 @@ const views=offsets.map((offset,i)=>{
  return {eye:i?'right':'left',transform:{matrix:Float32Array.from(matrix.elements)},
   projectionMatrix:Float32Array.from(projection.elements)}
 })
-const pose={views,transform:{position:origin,orientation}}
+const pose={views,transform:{position:origin,orientation,matrix:new T.Matrix4().makeRotationFromQuaternion(orientation).elements}}
 let viewer=pose
 const frame={session,getViewerPose(space){assert.equal(space,reference);return viewer}}
 const viewports=[[8,14,1130,1112],[1149,13,1129,1114]]
@@ -97,7 +97,8 @@ close(u.helmet.yaw,angle)
 close(u.az,-angle)
 for(const [i,{eye,viewport}] of eyes.entries()){
  const [x,y,width,height]=viewports[i]
- assert.deepEqual(viewport,{x,y,width,height,target:framebuffer,eye:i})
+ close(viewport.pupil,offsets[i])
+ assert.deepEqual(viewport,{x,y,width,height,target:framebuffer,eye:i,pupil:viewport.pupil})
  assert.deepEqual(eye.projectionMatrix.elements,Array.from(views[i].projectionMatrix))
  close(eye.near,.047)
  close(eye.far/13000,1,.02) // Float32 depth coefficient near −1

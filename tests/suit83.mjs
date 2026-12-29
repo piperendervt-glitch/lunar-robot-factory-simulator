@@ -266,25 +266,25 @@ for(const name of ['helmet','plss','hand-1','hand1','boot-1','boot1']){
  sameCut(attributes(standing),attributes(folded),a.first,b.first,a.end-a.first,name)
 }
 
-// Simulated XR. Only canvas text needs a stub. The left glove has the
+// Flat stereo preview. Only canvas text needs a stub. The left glove has the
 // exact same cut as the exterior model. The right one grips a tool.
 {
- const xrScene=new Scene(),view=helmetView(xrScene,{xr:{isPresenting:true}})
+ const preview=new Scene(),view=helmetView(preview,{xr:{isPresenting:false}})
  const eva={unlimited:true,person:1,task:{action:'inspect'},suit:{...openSuit(),grit:.35}}
  const original=globalThis.document
  try{
   globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})}
-  view.update({crew:{eva},habitats:[],teleop:{}},{az:0,helmet:{}},new PerspectiveCamera())
+  view.update({crew:{eva},habitats:[],teleop:{}},{az:0,helmet:{stereo:true}},new PerspectiveCamera())
  }finally{
   if(original===undefined)delete globalThis.document
   else globalThis.document=original
  }
  const arms=[]
- xrScene.traverseVisible(o=>{if(o.material?.defines?.EVA_WRIST)arms.push(o.geometry.attributes)})
+ preview.traverseVisible(o=>{if(o.material?.defines?.EVA_WRIST)arms.push(o.geometry.attributes)})
  assert.equal(arms.length,2)
- // The extra 4 mm of forearm length go towards the elbow. In XR the
+ // The extra 4 mm of forearm length go towards the elbow. In stereo the
  // equipment scales to 84%, but the display stays at reading distance.
- const [box,tool]=xrScene.children.filter(o=>o.userData.debugArm)
+ const [box,tool]=preview.children.filter(o=>o.userData.debugArm)
  const screen=box.children.find(o=>o.isMesh)
  assert.deepEqual(box.position.toArray(),[-.055,.51,-.234])
  assert.deepEqual(box.rotation.toArray(),[Math.PI/2-.45,0,.045,'ZXY'])
@@ -313,6 +313,6 @@ for(const name of ['helmet','plss','hand-1','hand1','boot-1','boot1']){
  const hand=link(standing,'hand-1'),left=arms[0]
  let start=0
  while(start<left.surf.count&&left.surf.getY(start)<.98)start++
- sameCut(attributes(standing),left,hand.first,start,hand.end-hand.first,'XR glove')
+ sameCut(attributes(standing),left,hand.first,start,hand.end-hand.first,'preview glove')
 }
 console.log('PASS baked wear by wearer and joint, overlapping seams, deposition and scrub')

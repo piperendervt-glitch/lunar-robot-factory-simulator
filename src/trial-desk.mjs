@@ -362,6 +362,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(out){inside?.scene.leave?.();inside=null;walk.put(u,door.out)}
   else{inside={door,scene};scene.enter(view,door.dome);walk.put(u,scene.door?.(door.dome)||scene.room.door)}
   walk.w.room=!!inside
+  if(vr)u.helmet.lockRails=inside&&rails(door,true)
   u.alt=-.03
   if(inside&&!greeted.has(door.room)){greeted.add(door.room);pass.line='in-'+door.room}
  }

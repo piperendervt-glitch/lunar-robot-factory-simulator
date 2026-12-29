@@ -1,12 +1,11 @@
-// The gas inside the helmet of a first-person wearer: breath, the film it
-// leaves on the clear shell, and the lint and dust that drift in it. Display
-// only. Nothing here is saved, and no supply of the suit depends on it.
+// Breath and the film it leaves on the clear shell. Display only.
+// Nothing here is saved, and no supply of the suit depends on it.
 // Metres from the midpoint between the eyes, +X right, +Y forward, +Z up.
 // Film g/m², vapour g/m³, flow L/s. Assumptions and sources: docs/breath64.md.
 import {packRates} from './eva-physics.mjs'
 
 const clip=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x))
-const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 // The clear shell, as drawn from outside in suit-helmet.mjs.
 export const SHELL={x:.127,y:.146,z:.165,slope:.22,eye:.009}
 export const shellPoint=(az,el,k=1)=>{
@@ -80,83 +79,3 @@ export function visorFilm(){
 }
 // Share of the light that a film scatters.
 export const haze=g=>.85*(1-Math.exp(-g/.42))
-
-// Lint from the garments and dust carried in on them. They lie on the neck
-// ring until a step, a turn or a hard breath raises them, then sink through
-// thin gas in lunar gravity.
-export const MOTES=130
-const RING=-.112 // height of the ledge that they lie on
-export const moteCount=grit=>Math.round(42+(MOTES-42)*Math.sqrt(clip(grit)))
-export function helmetMotes(rnd=Math.random){
- const pos=new Float32Array(3*MOTES),size=new Float32Array(MOTES),up=new Uint8Array(MOTES)
- const lift=new Float32Array(MOTES),hold=new Float32Array(MOTES),seed=new Float32Array(MOTES)
- for(let k=0;k<MOTES;k++){
-  size[k]=30e-6+90e-6*rnd()**2;hold[k]=.06+.8*rnd();seed[k]=20*rnd()
-  rest(k)
-  // The helmet has only just been closed over a few of them.
-  if(k<12){up[k]=1;pos[3*k+1]=.05+.05*rnd();pos[3*k+2]=.08*rnd()-.04}
- }
- function rest(k){
-  const a=2*Math.PI*rnd(),r=.6+.35*rnd()
-  up[k]=0;lift[k]=0
-  pos[3*k]=.115*r*Math.sin(a);pos[3*k+1]=.02+.1*r*Math.cos(a);pos[3*k+2]=RING
- }
- // How fast a mote sinks. Fibres fall slower than grains of the same width.
- const sink=k=>Math.min(.04,.0042*(size[k]/50e-6)**2)
- const air={pos,size,up,stir:0,swirl:0,time:0,count:moteCount(0),jolt(v){air.stir=Math.min(1.4,air.stir+v)},step}
- // spin and nod: rad/s of the head. turn: rad/s of the helmet itself.
- function step(dt,{flow=0,spin=0,nod=0,turn=0,grit=0,film}={}){
-  air.time+=dt;air.count=moteCount(grit)
-  const move=clip(Math.hypot(spin,nod)/2.5)+.6*clip(Math.abs(turn)/2.5)
-  const target=.8*move+.16*clip(Math.max(0,flow)/.9)
-  air.stir+=(target-air.stir)*(1-Math.exp(-dt/(target>air.stir?.12:1.2)))
-  // Gas lags behind a helmet that turns, and is dragged along by a head.
-  air.swirl+=dt*(-clip(turn,-4,4)*4+clip(spin,-4,4)*1.6)
-  air.swirl*=Math.exp(-dt/.45)
-  air.swirl=clip(air.swirl,-2.5,2.5)
-  const {stir,swirl,time}=air,blow=clip(Math.max(0,flow)/.9)
-  const n=Math.max(1,Math.ceil(dt/.02)),h=dt/n
-  for(let k=0;k<MOTES;k++){
-   const i=3*k
-   if(!up[k]){
-    if(k<air.count&&stir>hold[k]&&rnd()<1-Math.exp(-4*dt*stir)){up[k]=1;lift[k]=.25+.75*stir*(.5+rnd())}
-    else continue
-   }
-   for(let m=0;m<n;m++){
-    const x=pos[i],y=pos[i+1],z=pos[i+2],q=seed[k]
-    // A slow, divergence-free eddy pattern on two scales.
-    const e=.028+.24*stir,t=time*(.7+1.6*stir)
-    let vx=e*(Math.sin(31*y+1.3*t+q*.1)+.5*Math.sin(67*z-2.1*t))
-    let vy=e*(Math.sin(29*z-1.1*t+q*.1)+.5*Math.sin(71*x+1.7*t))
-    let vz=e*(Math.sin(33*x+.9*t+q*.1)+.5*Math.sin(63*y-1.9*t))
-    vx-=swirl*y;vy+=swirl*x
-    // The fan's gas falls past the face and leaves at the neck.
-    vz-=.02+sink(k)-lift[k]
-    lift[k]*=Math.exp(-h/.22)
-    if(blow&&film){
-     // Breath meets the shell and runs outwards along it.
-     const [a,b,c]=film.hit,dx=x-a,dy=y-b,dz=z-c,d=Math.hypot(dx,dy,dz)+.004
-     const wall=.55*blow*Math.exp(-d/.055)*clip((Math.hypot(...inner([x,y,z]))-.45)/.4)
-     vx+=wall*dx/d;vy+=wall*dy/d;vz+=wall*dz/d
-    }
-    pos[i]+=h*vx;pos[i+1]+=h*vy;pos[i+2]+=h*vz
-    const u=inner([pos[i],pos[i+1],pos[i+2]]),r=Math.hypot(...u)
-    if(r>.95){
-     const f=.95/r,v=SHELL.eye+f*u[2]*SHELL.z
-     pos[i]=f*u[0]*SHELL.x;pos[i+1]=f*u[1]*SHELL.y-SHELL.slope*(v-SHELL.eye);pos[i+2]=v
-    }
-    // The head fills the back of the bubble. What gets caught there is lost
-    // from view.
-    const hy=pos[i+1]+.075,hz=pos[i+2]+.01,head=Math.hypot(pos[i],hy,hz)
-    if(head<.1&&head>0){const f=.1/head;pos[i]*=f;pos[i+1]=hy*f-.075;pos[i+2]=hz*f-.01}
-    if(pos[i+2]<RING||Math.hypot(...inner([pos[i],pos[i+1],pos[i+2]]))>.98){rest(k);break}
-   }
-  }
- }
- return air
-}
-// Sunlight comes in through the clear front only. The hood behind is opaque.
-export function sunlit(p,sun){
- return clip((shellHit(p,sun)[1]+.004)/.02)
-}
-export {wrap}
