@@ -10,6 +10,7 @@ import {signLayout} from '../src/future-signs.mjs'
 import {roomFunctions,workshopFunctions,vesselFunctions} from '../src/future-room-light.mjs'
 import {chamber} from '../src/future-print.mjs'
 import {excursionDesk} from '../src/future-ui.mjs'
+import {seenUtc,setSeen} from '../src/future-date.mjs'
 import {crewAt,dutyPeriod} from '../src/future-walk.mjs'
 import {travel,leadPosition,rideDuration} from '../src/future-ride.mjs'
 
@@ -117,6 +118,8 @@ const output={style:{},remove(){this.shown=false}}
 const globals={__QA__:false,window:{addEventListener(){}},document:{getElementById:()=>({}),
  createElement:()=>output,body:{append(o){o.shown=true}}},
  requestAnimationFrame:callback=>queueMicrotask(()=>callback(0))}
+// Entering the excursion also changes the shared solar tracking date.
+const savedUtc=seenUtc()
 const saved=Object.keys(globals).map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])
 try{
  Object.assign(globalThis,globals)
@@ -153,6 +156,7 @@ try{
   desk.stop()
  }
 }finally{
+ setSeen(savedUtc)
  for(const [key,d] of saved)if(d)Object.defineProperty(globalThis,key,d)
  else delete globalThis[key]
 }
