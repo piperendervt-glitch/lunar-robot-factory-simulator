@@ -29,7 +29,7 @@ function shell(){
   // Deep reveal, a soft roll round it and the pane.
   const ring=(k,q)=>[...[-1,-.5,0,.5].map(u=>[c+u*(halfAt(sill)+k),sill-q]),...[0,.25,.5,.75].map(v=>{const z=sill-q+(head-sill+2*q)*v;return [c+halfAt(z)+k,z]}),...[1,.5,0,-.5].map(u=>[c+u*(halfAt(head)+k),head+q]),...[0,.25,.5,.75,1].map(v=>{const z=head+q-(head-sill+2*q)*v;return [c-halfAt(z)-k,z]})]
   const inner=ring(.012,.05),pane=ring(-.004,-.01),O=(l,r)=>l.map(([a,z])=>at(a,r,z))
-  sheet([O(inner,wall),O(pane,wall+.17)],M.charcoal)
+  sheet([O(inner,wall),O(pane,wall+.19)],M.charcoal)
   {const p=O(ring(.018,.058),wall-.018);for(let k=1;k<p.length;k++)R(p[k-1],p[k],.024,M.rubber,10)}
   const w=z=>halfAt(z)-.004
   if(S.shut.includes(i)){
@@ -37,7 +37,8 @@ function shell(){
    for(let k=0;k<n;k++){const z=sill+.03+(k+.5)*(head-sill-.05)/n,h=.036,a=w(z);sheet([[z-h/2,.10],[z+h/2,.135]].map(([q,d])=>Array.from({length:9},(_,j)=>at(c+a-2*a*j/8,wall+d,q))),M.enamelGrey)}
    skin(c-w(sill)-.01,c+w(sill)+.01,sill,head,M.black,wall+.16);group([0,0,0],c,()=>B(wall+.09,0,sill+.05,.03,.5,.03,M.steel,.006))
   }else{
-   sheet([sill-.01,head+.01].map(z=>Array.from({length:9},(_,j)=>at(c+halfAt(z)-2*halfAt(z)*j/8,wall+.145,z))),M.glass)
+   // A flat pane, from edge to edge of an opening in a round wall.
+   sheet([sill-.01,head+.01].map(z=>[1,-1].map(q=>at(c+q*(halfAt(z)+.004),wall+.176,z))),M.glassClear)
    // Slats folded up under the head.
    for(let k=0;k<7;k++)skin(c-w(head),c+w(head),head-.012-k*.011,head-.004-k*.011,M.enamelGrey,wall+.09)
   }
@@ -114,14 +115,14 @@ function core(){
 export const room={
  build(){
   shell();core()
-  for(let i=1;i<8;i++)group([0,0,0],i*PI/4,()=>group([3.62,0,0],0,()=>seat(['navy','rust'][i%2])))
+  for(let i=1;i<8;i++)group([0,0,0],i*PI/4,()=>group([3.24,0,0],0,()=>seat(['navy','rust'][i%2])))
   // Hand luggage and a helmet under way.
-  for(const [i,m,s] of [[2,'moss',1],[5,'rust',-1],[6,'navy',1]])group([0,0,0],i*PI/4+s*.21,()=>{cushion(3.5,0,.20,.30,.50,.36,M[m],.05,.02);R([3.5,-.10,.41],[3.5,.10,.41],.012,M.black,8)})
+  for(const [i,m,s] of [[2,'moss',1],[5,'rust',-1],[6,'navy',1]])group([0,0,0],i*PI/4+s*.21,()=>{cushion(3.2,0,.20,.30,.50,.36,M[m],.05,.02);R([3.2,-.10,.41],[3.2,.10,.41],.012,M.black,8)})
   helmet(...at(PI*.75,1.03,.565),2.0)
   // Height and speed for the passengers, beside every open window.
   for(const i of [1,2,6,7]){const a=i*PI/4-.352,p=at(a,wall-.055,1.42);picture('DESCENT',p[0],p[1],p[2],.24,.32,a-PI/2,{cd:22,mean:.18});group([0,0,1.42],a,()=>B(wall-.035,0,0,.036,.27,.35,M.black,.012))}
  },
  bounds:[[-4.8,-4.8,0],[4.8,4.8,2.4]],probes:[.8,.8,.6],texel:.016,map:2048,
  levels:[{z:0}],
- data:{key:9,share:.5,door:{x:2.9,y:0,yaw:PI},grip:[wall-.36,-.82,1.2],grit:.1,wear:.35,air:56,envs:[{at:[2.35,-1.6,1.3],box:[[-4.3,-4.3,0],[4.3,4.3,H]]}],floor:'none'}
+ data:{gain:6,key:45,share:.5,door:{x:2.9,y:0,yaw:PI},grip:[wall-.36,-.82,1.2],grit:.1,wear:.35,air:56,envs:[{at:[2.35,-1.6,1.3],box:[[-4.3,-4.3,0],[4.3,4.3,H]]}],floor:'none'}
 }

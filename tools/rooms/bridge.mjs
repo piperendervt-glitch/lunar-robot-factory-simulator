@@ -16,7 +16,7 @@ function face(s,at,a0,a1,z0,z1,holes,m,turned=false,reveal=.14,edge=M.charcoal){
   // Reveal, glass and a thin dark frame.
   const k=(turned?-s:s)<0,q=(u,v)=>sheet(k?[[p(...u),p(...v)],[p(...u,reveal),p(...v,reveal)]]:[[p(...v),p(...u)],[p(...v,reveal),p(...u,reveal)]],edge)
   q([b,c],[a,c]);q([a,d],[b,d]);q([a,c],[a,d]);q([b,d],[b,c])
-  sheet(k?[[p(a,c,reveal-.02),p(b,c,reveal-.02)],[p(a,d,reveal-.02),p(b,d,reveal-.02)]]:[[p(b,c,reveal-.02),p(a,c,reveal-.02)],[p(b,d,reveal-.02),p(a,d,reveal-.02)]],M.glass)
+  sheet(k?[[p(a,c,reveal-.02),p(b,c,reveal-.02)],[p(a,d,reveal-.02),p(b,d,reveal-.02)]]:[[p(b,c,reveal-.02),p(a,c,reveal-.02)],[p(b,d,reveal-.02),p(a,d,reveal-.02)]],M.glassDark)
  }
  quad(from,a1,z0,z1)
 }

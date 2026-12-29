@@ -69,7 +69,7 @@ function panes({mirror,mirrorAt,mirrorLo,mirrorHi,place}){
 export const visitorLight={value:Array.from({length:4},()=>new T.Vector3())}
 // The share of what comes off the sunlit ground: all of it in the open, and
 // a fifth under the glass, where beds, frame and floor are in the way.
-const openGround={value:1}
+export const openGround={value:1}
 export function lightVisitor(m){
  if(!m?.isMeshStandardMaterial||m.userData.visited)return
  m.userData.visited=true

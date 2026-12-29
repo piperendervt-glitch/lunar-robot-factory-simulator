@@ -446,7 +446,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    around:[.0125,.0123,.0119].map(x=>x*lit)})
   adopt()
  }
- const reachIn=new T.Matrix4(),palm=V()
+ const reachIn=new T.Matrix4(),palm=V(),reachAt=V(),seatRoot=new T.Group()
+ scene.add(seatRoot)
  function layout(u){
   // Per-frame QA traces otherwise outlive every stop and every seek.
   // Keep a bounded window, clearing only the two owned measurements.
@@ -468,7 +469,26 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   camera.position.set(...(flat?.eye||frame.eye||(frame.seated?frame.rear:[entry.x,entry.y,start.z+1.64])))
   const eye=camera.position
   place(auto.root,p)
-  if(frame.boarding?.hip){
+  const chair=!flat&&frame.arrival?.chair
+  if(visitor){
+   const host=chair?seatRoot:auto.root
+   if(visitor.root.parent!==host){host.add(visitor.root);lapFitted=false}
+  }
+  if(chair&&(renderer.xr.isPresenting||u.alt<-.19)){
+   // The same sitting body, on a seat of the shuttle.
+   prepareVisitor()
+   if(visitor.root.parent!==seatRoot){seatRoot.add(visitor.root);warmed(visitor.root)}
+   visitor.root.visible=true
+   seatRoot.rotation.z=chair.yaw
+   seatRoot.position.set(...lap.eye).applyAxisAngle(camera.up,chair.yaw).negate().add(reachAt.set(...frame.rear))
+   seatRoot.updateMatrixWorld()
+   if(u.hands){
+    reachIn.copy(seatRoot.matrixWorld).invert()
+    const local=p=>palm.set(...p).applyMatrix4(reachIn).toArray()
+    visitor.pose({...lap,eye:local(frame.eye),hands:['left','right'].map((k,i)=>u.hands[k]?local(u.hands[k]):lap.hands[i])},true)
+    lapFitted=false
+   }else{if(!lapFitted)visitor.pose(lap,true);lapFitted=true}
+  }else if(frame.boarding?.hip){
    prepareVisitor()
    lapFitted=false
    visitor.root.visible=true

@@ -11,6 +11,8 @@ import {barrel,legs} from './future-concourse.mjs'
 import {berth} from './arrival-path.mjs'
 import {shuttleSpec} from './shuttle-spec.mjs'
 import {shuttle} from './shuttle.mjs'
+import {bridgeDoor} from './trial-arrival.mjs'
+import {sleeves as gripSleeves,sleeve as gripLight} from './trial-doors.mjs'
 import {origin,turn,craftYaw,cab,sleeves,bridgeWindows,pane,hall,tube,lift,tubeRoute} from './arrival-spec.mjs'
 
 const {cos,sin,PI,max,min,abs,hypot}=Math
@@ -255,6 +257,8 @@ export function arrivalSite(kit){
   return models[+fine]=s
  }
  model(false)
+ // The grips of the door at the foot of the lift.
+ const grips=gripSleeves(bridgeDoor.rails.map(([x,y,z,k])=>[x-origin.x,y-origin.y,z-origin.z,k]));grips.position.set(origin.x,origin.y,origin.z);root.add(grips)
  for(const p of made){p.low=p.far&&put(p.g,'low',kit.mesh(p.far,false))}
  root.traverse(o=>{o.userData.arrival=true})
  return {root,craft,update(eye,frame,g){
@@ -265,6 +269,8 @@ export function arrivalSite(kit){
   craft.position.set(p.x,p.y,p.z)
   const d=near([p.x,p.y,p.z+6]),fine=g.density>0&&d<(models[1]?.visible?110:90)
   model(fine)
+  // Everything is made before the way down begins, not on it.
+  if(a.prepare&&g.density>0)model(true)
   models.forEach((s,i)=>{s.visible=i===+fine})
   const s=models[+fine],aboard=a.inside==='cabin'
   // The passenger's own cabin stands in for the upper hull.
@@ -274,13 +280,14 @@ export function arrivalSite(kit){
   const back=drawBack*(1-(a.bridge??1)),close=g.density>0&&near([origin.x+20,origin.y-6,origin.z])<130
   for(const q of made){
    q.g.position.y=back*q.k
-   if(close&&!q.high){q.high=put(q.g,'high',kit.mesh(q.near));kit.finish?.(q.high)}
+   if((close||a.prepare&&g.density>0)&&!q.high){q.high=put(q.g,'high',kit.mesh(q.near));kit.finish?.(q.high)}
    if(q.high)q.high.visible=close
    q.low.visible=!close
    // Inside the bridge and the hall their baked rooms take over.
    q.g.visible=a.inside!=='bridge'||q.i===3
   }
   pipes.visible=ports.visible=true
+  grips.visible=!a.inside;grips.material.color.copy(gripLight(a.t,6000))
   root.updateMatrixWorld(true)
  }}
 }
