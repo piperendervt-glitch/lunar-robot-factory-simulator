@@ -863,6 +863,18 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    fragmentShader:'uniform sampler2D map;varying vec2 q;void main(){gl_FragColor=vec4(min(texture2D(map,q).rgb,vec3(3e4)),1.);}'}))
  }
  function collectHeadset(job,u){
+  // The trial has already laid out the outside rig. Start one normal
+  // batch of long links while the CPU builds the two seated suits.
+  // The complete visit job below collects and waits for them too.
+  if(u.walker&&renderer.extensions.has('KHR_parallel_shader_compile')){
+   const early=prepareView(renderer,true)
+   early.collect(scene,camera,detector.hdr)
+   const batch=early.submit(function*(){yield})
+   batch.next()
+   batch.return()
+   renderer.getContext().flush()
+  }
+  auto.prepareSeat(u.graphics)
   prepareVisitor()
   layout(u)
   const target=detector.hdr

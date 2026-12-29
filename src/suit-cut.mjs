@@ -48,6 +48,15 @@ export function patch(kind,tint,n,m,point,wrap=false,cap){
  return [kind,g.toNonIndexed()]
 }
 
+// Keep the cutter's contact light for the folds tucked under another
+// layer. The sleeve has a separate panel underneath the allowance.
+export function tuckedCloth(tint,n,m,point,light){
+ const cut=patch('cloth',tint,n,m,point)
+ const g=cut[1],color=g.attributes.color,green=new T.Color('#'+tint).g
+ g.userData.clothLight=Float32Array.from({length:color.count},(_,i)=>light??color.getY(i)/green)
+ return cut
+}
+
 // Close a convex terminal course with a fan, never by collapsing a
 // complete row of quads at its pole. Keep the return normal separate.
 export function sealEnd(pos,colour,index,n,first){

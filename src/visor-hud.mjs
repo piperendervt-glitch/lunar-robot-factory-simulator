@@ -239,6 +239,7 @@ export function visorHud(){
   draw(renderer,cam,v,rig,pose,{first,fade=0,eye}){
    const s=v.tracking
    if(!s||v.debug)return
+   const upload=!scene&&v.visit&&renderer.xr.isPresenting
    if(!scene)create()
    if(first){
     const dt=last===undefined?0:Math.max(0,Math.min(.1,s.time-last));last=s.time
@@ -275,7 +276,12 @@ export function visorHud(){
     strip.mesh.material.opacity=v.off?0:clear*Math.max(low?.98:look.faint,.95*open)
     band.mesh.material.opacity=clock.mesh.material.opacity=idle;digits.mesh.material.opacity=tape.material.uniforms.opacity.value=out
     for(const f of flags)f.mesh.material.opacity=f.on?out:0
-    for(const o of [list,card,strip,band,digits,clock,...flags])o.mesh.visible=o.mesh.material.opacity>.01
+    for(const o of [list,card,strip,band,digits,clock,...flags]){
+     // Transfer hidden sheets too on the first tracked preview. Their
+     // material still suppresses the draw until the normal threshold.
+     o.mesh.material.visible=o.mesh.material.opacity>.01
+     o.mesh.visible=upload||o.mesh.material.visible
+    }
     tape.visible=out>.01
     // The notice moves out of the way of an open list.
     v.hudOpen=open

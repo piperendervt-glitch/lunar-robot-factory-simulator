@@ -230,7 +230,7 @@ export function shells(plan,kit){
   root.add(o)
   units.push({p,skin,plates,coarse:false})
  }
- let updateRooms
+ let updateRooms,prepareRooms
  if(plan.hubs?.length){
   const hubs=plan.hubs.map(({x,y,z})=>({...chamber,x,y,z:z-.95,coarse:false}))
   function batch(coarse){
@@ -245,6 +245,7 @@ export function shells(plan,kit){
   // Repack the two instance lists only when a room crosses a boundary.
   const near=batch(false),matrix=new T.Matrix4()
   let far
+  prepareRooms=()=>{if(!far){far=batch(true);far.visible=false}}
   for(const [i,p] of hubs.entries())near.setMatrixAt(i,matrix.makeTranslation(p.x,p.y,p.z))
   updateRooms=(eye,pixelsPerRad)=>{
    let changed=false
@@ -267,6 +268,11 @@ export function shells(plan,kit){
   }
  }
  const group=moduleRows(root,units.flatMap(({skin,plates})=>[skin,plates]))
+ root.userData.visitGeometry=()=>{
+  prepareRooms?.()
+  for(const p of stocks){shape(p,false);shape(p,true)}
+  return [...bank.values()].flatMap(q=>[q.skin,q.plates])
+ }
  function update(eye,frame,g,lod=1,pixelsPerRad=540*Math.sqrt(3)){
   const active=!!kit.scans&&scanLevel(g)
   if(active!==!!mat.defines.SURFACE_SCANS){

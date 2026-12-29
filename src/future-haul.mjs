@@ -172,17 +172,21 @@ export function haul(plan,kit){
  pump.position.set(x,y,z)
  root.add(pump)
  let high
+ function closeUp(){
+  if(high)return
+  high=kit.mesh(()=>tanker(true))
+  shiftFinish(high.geometry,'body',m)
+  high.visible=false
+  body.add(high)
+ }
+ root.userData.visitGeometry=closeUp
  function update(eye,frame,g,lod=1){
   const p=truckAt(plan,(frame.elapsed??rideDuration())-rideDuration())
   const d=hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)
   // From the rear seat the filling truck is already visible through
   // the side of the gate long before it comes within 126 m.
   const fine=g.density>=2||g.density>0&&d*lod<(high?.visible?150:126)
-  if(fine&&!high){
-   high=kit.mesh(()=>tanker(true))
-   shiftFinish(high.geometry,'body',m)
-   body.add(high)
-  }
+  if(fine)closeUp()
   low.visible=!fine
   if(high)high.visible=fine
   body.position.set(p.x,p.y,p.z)

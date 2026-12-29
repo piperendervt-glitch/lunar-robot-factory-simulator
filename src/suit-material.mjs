@@ -100,6 +100,10 @@ function material(clear,raised,optical,film){
   const vary='varying vec4 vSuit; varying vec3 vCut; varying vec2 vFold;\n'
   sh.vertexShader=vary+'attribute vec3 surf; attribute float weather; attribute vec2 clothUV;\n'+sh.vertexShader
    .replace('#include <begin_vertex>','$&\nvSuit=vec4(surf,weather);vCut=position;vFold=clothUV;')
+  // Integrate the dry yarn's visible fraction before interpolation.
+  // Loose grit sitting on top still receives the full incident beam.
+  if(!clear)sh.vertexShader='attribute float clothLight;\n'+sh.vertexShader
+   .replace('#include <color_vertex>','$&\nvColor.rgb*=clothLight;')
   if(m.userData.liningOffset){
    sh.uniforms.liningOffset=m.userData.liningOffset
    sh.vertexShader='attribute vec2 lining; uniform vec3 liningOffset;\n'+sh.vertexShader
@@ -719,6 +723,7 @@ export function suitMeshes(parts,raised=false){
   // obscured by overlapping grains is what both lighting paths consume.
   geom.setAttribute('weather',new T.BufferAttribute(new Uint16Array(count),1,true))
   geom.setAttribute('clothUV',new T.BufferAttribute(new Uint16Array(2*count),2,true))
+  if(!clear)geom.setAttribute('clothLight',new T.BufferAttribute(new Float32Array(count).fill(1),1))
   const a=geom.attributes
   let first=0
   for(const [kind,g] of list){
@@ -726,6 +731,7 @@ export function suitMeshes(parts,raised=false){
    const end=first+g.attributes.position.count
    for(const k of ['position','normal','color'])a[k].array.set(g.attributes[k].array,first*3)
    if(g.attributes.clothUV)a.clothUV.array.set(g.attributes.clothUV.array,first*2)
+   if(g.userData.clothLight)a.clothLight.array.set(g.userData.clothLight,first)
    const [metal,rough,glow]=finish[kind==='shell'&&!raised?'enamel':kind]
    for(let i=first;i<end;i++){
     a.surf.setXYZ(i,g.userData.worn?.[i-first] ? .15 : metal,rough,glow)

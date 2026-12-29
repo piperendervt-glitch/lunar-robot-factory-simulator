@@ -407,16 +407,16 @@ export function cabLight(renderer,direction){
   uniforms.cabSpoke.value.multiplyScalar(0)
   version++
   root.traverseVisible(o=>{
-   // The detailed seated mesh itself is a caster here. Exclude the
-   // zero-draw-range proxy kept for the two ordinary windows.
-   if(!o.isMesh||!o.geometry.drawRange.count||!(o.castShadow||o.material.userData.optical))return
+   // The two eyes may select different faces. Use the same complete
+   // seated cut as the solar windows, once per rider, for this map.
+   if(!o.isMesh||o.userData.cabCaster===false||!o.geometry.drawRange.count||!(o.castShadow||o.material.userData.optical))return
    if(o.userData.cabSpoke)projectSpoke(uniforms.cabSpoke.value,o,uniforms.cabFromBeam.value)
    let q=proxies.get(o)
    if(!q){
     // The crew turn their heads and work the lever. Draw them in the
     // pose of this picture. Their rest pose would leave the shade of a
     // second, unmoving helmet across the real one.
-    q=o.isSkinnedMesh?new T.SkinnedMesh(o.geometry,flesh):new T.Mesh(o.geometry,stock)
+    q=o.isSkinnedMesh?new T.SkinnedMesh(o.userData.cabCaster||o.geometry,flesh):new T.Mesh(o.geometry,stock)
     if(o.isSkinnedMesh){
      q.bindMode=o.bindMode
      q.bind(o.skeleton,o.bindMatrix)

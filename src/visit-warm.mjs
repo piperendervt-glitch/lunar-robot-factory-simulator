@@ -1,18 +1,25 @@
 import * as T from 'three'
 import {prepareView} from './prepare-view.mjs'
+import {uploadVisit} from './visit-geometry.mjs'
 
 // Capture the cuts outside the closed vessel as well as the current
 // draws. A depth pass can see casters that neither eye can see.
 // Use the same packing and face reversal as Three's WebGLShadowMap.
 export function collectVisit(job,scene,camera,target,additional){
+ job.upload=renderer=>uploadVisit(renderer,scene,camera,target,additional)
  const shadow=[],depth=new Map()
  scene.traverse(o=>{
   if(!o.material||!o.geometry)return
+  // In XR the boarder is always first person. Its outward-facing film
+  // is a monitor-only draw. Queue the two seated films in its place.
+  if(o.material.userData?.room==='rider'&&o.geometry.userData.film&&!o.material.defines.SEATED_FOIL)return
   additional.push(o)
   if(o.userData.depthPrograms)additional.push(...o.userData.depthPrograms())
   if(!o.castShadow)return
   for(const m of [o.material].flat()){
-   const side=m.shadowSide??[T.BackSide,T.FrontSide,T.DoubleSide][m.side]
+   // The fracture batches cast from the entry face, unlike loose fines
+   // using the same material. Match the per-object onBeforeShadow.
+   const side=o.userData.visitShadowSide??m.shadowSide??[T.BackSide,T.FrontSide,T.DoubleSide][m.side]
    const key=side+':'+(m.map?.id??'')
    let material=o.customDepthMaterial||depth.get(key)
    if(!material){
@@ -38,10 +45,13 @@ export function* prepareVisit(view,u,wait,rooms){
  // hidden cuts together, with the same lights and just one final wait.
  if(rooms)yield* view.prepare(u,null,null,extra)
  else view.collectVisit(extra,u)
- yield* extra.submit(rooms?function*(){
-  yield* rooms
-  yield* view.prepareLighting()
- }:null)
+ yield* extra.submit(function*(){
+  if(rooms){
+   yield* rooms
+   yield* view.prepareLighting()
+  }
+  if(u.graphics?.tourVR&&extra.upload)yield* extra.upload(renderer)
+ })
  yield* passes
  // A suspended session may not deliver any frames until it resumes.
  // The QA single-step driver can withhold the first frame until entry.

@@ -218,6 +218,7 @@ export function growingHouses(plan,kit){
  }),false)
  const beds=solarBox(planting(false))
  const near=beds.geometry,far=planting(true).geometry
+ root.userData.visitGeometry=()=>[near,far]
  shapeLeaves(near)
  shapeLeaves(far)
  // The closed airlock sees no plants. Build their static light map

@@ -20,7 +20,7 @@ try{
  read()
  const plain=headsetPictures.smooth()
  assert.equal(plain.filmTone,false)
- assert.deepEqual(visit(),{...plain,tourVR:true,reach:8,aa:4,shadow:2,soft:true,filmTone:true})
+ assert.deepEqual(visit(),{...plain,tourVR:true,reach:8,aa:4,shadow:2,soft:true,filmTone:true,rideCab:true,rideCrew:true})
  assert.equal(vrOptions.mode,'arms')
  assert.doesNotMatch(vrCard(ui,{}),/vrWalk:filmTone/)
  assert.match(vrCard(ui,{more:true}),/ヘッドセットの絵.*vrWalk:filmTone.*映画の色調 · 入/)

@@ -178,12 +178,13 @@ export function distantLevel(x,y,r){
  return ground(x,y)-(x*x+y*y)*(1-(start/r)**2)/(2*MOON.radius)
 }
 export function distantRelief(terrain,grade){
- let mesh,lastX,lastY,index,workRev,pending
+ let mesh,lastX,lastY,index,workRev,pending,draft
  function* build(x0,y0,w,staged){
   const shell=grade&&regionalShell(),end=shell?lastMoving:last
   const rows=1+(1280-start)/16+(end-1280)/64+(shell?joinRows:0)
   const vertices=rows*count+(shell?shell.xyz.length/3:0)
-  const position=new Float32Array(vertices*3),uv=new Float32Array(vertices*2)
+  const position=draft?.attributes.position.array??new Float32Array(vertices*3)
+  const uv=draft?.attributes.uv.array??new Float32Array(vertices*2)
   const indices=index??new Uint16Array((rows-1)*count*6+(shell?shell.indices.length:0))
   let row=0
   for(let r=start;r<=end+(shell?64*joinRows:0);r+=r<1280?16:64){
@@ -219,13 +220,16 @@ export function distantRelief(terrain,grade){
    if(!index)for(let i=0;i<shell.indices.length;i++)indices[6*(row-count)+i]=row-count+shell.indices[i]
   }
   index=indices
-  const result=new T.BufferGeometry()
-  result.setAttribute('position',new T.BufferAttribute(position,3))
-  result.setAttribute('uv',new T.BufferAttribute(uv,2))
-  result.setAttribute('normal',new T.BufferAttribute(new Float32Array(position.length),3))
-  result.setAttribute('disturbed',new T.BufferAttribute(new Float32Array(position.length/3),1))
-  result.setAttribute('bedForm',new T.BufferAttribute(new Float32Array(4*position.length/3),4))
-  result.setIndex(new T.BufferAttribute(indices,1));faceNormals(result)
+  const result=draft??new T.BufferGeometry()
+  if(!draft){
+   result.setAttribute('position',new T.BufferAttribute(position,3))
+   result.setAttribute('uv',new T.BufferAttribute(uv,2))
+   result.setAttribute('normal',new T.BufferAttribute(new Float32Array(position.length),3))
+   result.setAttribute('disturbed',new T.BufferAttribute(new Float32Array(position.length/3),1))
+   result.setAttribute('bedForm',new T.BufferAttribute(new Float32Array(4*position.length/3),4))
+   result.setIndex(new T.BufferAttribute(indices,1))
+  }
+  faceNormals(result)
   if(staged){yield;result.computeBoundingSphere()}
   return result
  }
@@ -275,6 +279,22 @@ export function distantRelief(terrain,grade){
     mesh.customDepthMaterial=terrain.customDepthMaterial
     mesh.castShadow=mesh.receiveShadow=true
     terrain.add(mesh)
+    // A synchronous seek follows exactly the same survey as before.
+    // In the headset reserve one CPU draft to keep the GPU mesh live.
+    mesh.userData.visitGeometry=session=>{
+     if(draft)return
+     draft=new T.BufferGeometry().setIndex(mesh.geometry.index)
+     for(const name of ['position','normal','uv'])draft.setAttribute(name,mesh.geometry.attributes[name].clone())
+     session?.addEventListener('end',()=>{draft=undefined;pending=null},{once:true})
+    }
+   }else if(geometry===draft){
+    const g=mesh.geometry
+    for(const name of ['position','normal','uv']){
+     const a=g.attributes[name],b=draft.attributes[name],old=a.array
+     a.array=b.array;b.array=old;a.needsUpdate=true
+    }
+    g.boundingSphere=draft.boundingSphere
+    draft.boundingSphere=null
    }else{
     mesh.geometry.dispose()
     mesh.geometry=geometry

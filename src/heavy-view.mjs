@@ -605,7 +605,17 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
   const turn=new T.Quaternion().setFromRotationMatrix(home).slerp(new T.Quaternion(),q)
   piece('delivery',M().compose(at,turn,unit),()=>mobile.packageCase(l))
  }
- return {draw(w,t,cam,road,density,share,dust,rovers,lod=1){
+ return {prepareVisit(w){
+  // The visit uses just two excavator cuts. Populate the other cache
+  // without touching the current poses, visibility or LOD hysteresis.
+  if(display?.kind!=='excavator'||prior>1)return
+  l=1-prior
+  chassis(w,display,drawRoad,1,0)
+  for(const part of cache.values())if(part.count){
+   part.o.visible=false;part.count=0
+  }
+  l=prior
+ },draw(w,t,cam,road,density,share,dust,rovers,lod=1){
   const plant=t.kind==='shop',station=stations[t.kind],p=t.ready||t.pallet?1:t.progress
   const wide=t.kind==='shelter'?1.5:station?2:giants[t.kind]?1.35:1
   const flat=t.kind==='fusionPlant'?Math.hypot(Math.max(0,Math.abs(cam.x-t.x)-20),Math.max(0,Math.abs(cam.y-t.y)-5)):t.boxes?Math.min(...t.boxes.map(([u,v,a,b])=>Math.hypot(Math.max(0,Math.abs(cam.x-t.x-u)-a),Math.max(0,Math.abs(cam.y-t.y-v)-b)))):t.kind==='shelter'?Math.max(0,Math.hypot(Math.max(0,Math.abs(t.x-cam.x)-shellSpan(t)),t.y-cam.y)-7):Math.hypot(t.x-cam.x,t.y-cam.y)
@@ -666,7 +676,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
 
 export function heavyView(api){
  const fleet=new Map(),slabs=slabView(api)
- return (w,cam,road,density,particles,dust,rovers,lod=1)=>{
+ const update=(w,cam,road,density,particles,dust,rovers,lod=1)=>{
   api.metal.heavyLight?.reset()
   if(w?.terrain?.slabs||slabs.live)slabs(w,cam,road,density),slabs.live=!!w?.terrain?.slabs
   if(!w?.heavy?.length&&!w?.pallets?.length&&!fleet.size)return
@@ -687,4 +697,6 @@ export function heavyView(api){
    fleet.delete(id)
   }
  }
+ update.prepareVisit=w=>{for(const r of fleet.values())r.prepareVisit(w)}
+ return update
 }

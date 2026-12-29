@@ -165,9 +165,10 @@ function prototype(kind,material,strip){
  const radius=Math.hypot(.72*extent('x'),.72*extent('y'),.145*extent('z')/height)
  const batch={mesh,height,faces:g.attributes.position.count/3,reach:16+1+radius+.01,inside:0}
  let side,full
+ mesh.userData.visitShadowSide=T.FrontSide
  mesh.onBeforeShadow=(renderer,object,camera,light,geometry,depth)=>{
   side=depth.side
-  depth.side=T.FrontSide
+  depth.side=mesh.userData.visitShadowSide
   full=mesh.count
   // The near map is 32 m wide. Only use the compact prefix when
   // the light's horizontal axis and crop match the partition. A

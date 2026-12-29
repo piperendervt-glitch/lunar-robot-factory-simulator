@@ -28,6 +28,9 @@ export function carDepth(root,detail,headset=false){
       headset&&(!renderer.getRenderTarget()?.samples||camera.position.distanceToSquared(root.position)>=25)||
       scene.overrideMaterial||m!==this.material||last===renderer.info.render.frame)return
    last=renderer.info.render.frame
+   depth.stencilWrite=m.stencilWrite
+   depth.stencilFunc=m.stencilFunc
+   depth.stencilRef=m.stencilRef
    for(const item of renderer.renderLists.get(scene,0).opaque){
     const {object,material,geometry}=item
     if(!parts.has(object)||!object.layers.test(camera.layers)||!rigid(object,geometry,material))continue

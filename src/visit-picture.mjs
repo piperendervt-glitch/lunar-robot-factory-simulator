@@ -1,3 +1,5 @@
+import {DepthStencilFormat,UnsignedInt248Type} from 'three'
+
 // The two eyes share the head's decision, never a distance from an individual pupil.
 const full={sceneScale:1,aa:4}
 export const roomPictures={
@@ -63,6 +65,13 @@ export function visitTargets(renderer,make){
    session=renderer.xr.getSession()
    session.addEventListener('end',release,{once:true})
    single=make();multi=make()
+   // Outside only. The car's edge mask is local to one eye draw.
+   for(const t of [single,multi])if(t.depthTexture){
+    t.stencilBuffer=true
+    t.resolveStencilBuffer=false
+    t.depthTexture.format=DepthStencilFormat
+    t.depthTexture.type=UnsignedInt248Type
+   }
    multi.samples=Math.min(4,renderer.capabilities.maxSamples)
   }
   const w=Math.round(viewport.width*.72),h=Math.round(viewport.height*.72)

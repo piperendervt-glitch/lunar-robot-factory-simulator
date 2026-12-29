@@ -203,6 +203,7 @@ function works(kit,hot){
   }
  }
  function install(site,parent,p){
+  parent.userData.visitGeometry??=()=>Object.values(pattern(1))
   const start=pattern(0)
   const portal=add(parent,new T.Group(),p.x-site.x,p.y-site.y,.17)
   portal.name='workshop'

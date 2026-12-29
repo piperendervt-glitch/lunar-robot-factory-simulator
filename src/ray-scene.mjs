@@ -22,6 +22,7 @@ function arraysOf(g,m){
  const a=g.attributes,c=new Color().copy(m.color)
  return {position:flat(a.position),index:g.index?.array??null,normal:flat(a.normal),
   color:m.vertexColors?flat(a.color):null,surf:flat(a.surf),dust:cover(a),
+  clothLight:flat(a.clothLight),
   tint:[c.r,c.g,c.b],metal:m.metalness,rough:m.roughness,soil:!!m.userData.soil}
 }
 // Copies, so that handing them to the worker leaves three's own in place.

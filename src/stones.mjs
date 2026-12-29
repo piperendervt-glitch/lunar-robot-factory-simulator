@@ -13,7 +13,7 @@ import {ejecta,STEP,LIMIT} from './soil-relief.mjs'
 import {horizonShader} from './gravel.mjs'
 import {reliefFunctions} from './soil-shader.mjs'
 import {rockBatches,fractureLight} from './scan-rocks.mjs'
-import {streamStones} from './future-stone-buffer.mjs'
+import {reserveStones,releaseStones,streamStones} from './future-stone-buffer.mjs'
 
 // Loose stones that stand on the ground and throw their own shadows.
 // Surveyor 1 counted N = 3e5 y^-1.77 fragments of at least y mm on 100 m²
@@ -484,6 +484,18 @@ export function stoneField(scene,relief,sunlight,layers){
  let lens=0,changed=false,projection=0,cone=0
  const axis=new T.Vector3()
  group.name='loose stones';scene.add(group)
+ let free
+ function makeTile(){
+  const mesh=new T.Mesh(new T.BufferGeometry(),mat)
+  mesh.castShadow=mesh.receiveShadow=true;mesh.visible=false;mesh.matrixAutoUpdate=false
+  group.add(mesh)
+  return mesh
+ }
+ group.userData.visitGeometry=session=>{
+  if(free)return
+  free=reserveStones(tiles,makeTile)
+  session?.addEventListener('end',()=>{releaseStones(tiles,free);free=undefined},{once:true})
+ }
  let key='',queue=[],seen,checked=0,eye
  const pending=[]
  let batch=0,age=0,layout,groundId,deferred=false,continuous=false,partial,offscreen=false
@@ -503,10 +515,10 @@ export function stoneField(scene,relief,sunlight,layers){
   if(!position.length)return
   const g=tile.mesh.geometry,next=(g.attributes.position?.version||0)+1
   const arrays={position,normal,color,bed}
-  if(bounds){
-   // Only the running excursion's survey worker supplies bounds.
-   streamStones(g,arrays)
-   g.boundingSphere=new T.Sphere(new T.Vector3().fromArray(bounds),bounds[3])
+  if(bounds||free){
+   streamStones(g,arrays,!!free)
+   if(bounds)g.boundingSphere=new T.Sphere(new T.Vector3().fromArray(bounds),bounds[3])
+   else g.computeBoundingSphere()
   }else{
    if(g.attributes.position)g.dispose()
    for(const [name,array] of Object.entries(arrays)){
@@ -568,12 +580,13 @@ export function stoneField(scene,relief,sunlight,layers){
    }
    for(const [k,t] of tiles)if(!wanted.has(k)){
     if(t.rocks?.length)changed=true
-    group.remove(t.mesh);t.mesh.geometry.dispose();tiles.delete(k)
+    if(free){t.mesh.visible=false;free.push(t.mesh)}
+    else{group.remove(t.mesh);t.mesh.geometry.dispose()}
+    tiles.delete(k)
    }
    for(const k of wanted)if(!tiles.has(k)){
-    const [i,j]=k.split(',').map(Number),mesh=new T.Mesh(new T.BufferGeometry(),mat)
-    mesh.castShadow=mesh.receiveShadow=true;mesh.visible=false;mesh.matrixAutoUpdate=false
-    group.add(mesh);tiles.set(k,{i,j,mesh,parts:[]})
+    const [i,j]=k.split(',').map(Number),mesh=free?.pop()??makeTile()
+    tiles.set(k,{i,j,mesh,parts:[]})
    }
    const far=t=>Math.hypot((t.i+.5)*TILE-eye.x,(t.j+.5)*TILE-eye.y)
    queue=[...tiles.values()].sort((a,b)=>far(b)-far(a))

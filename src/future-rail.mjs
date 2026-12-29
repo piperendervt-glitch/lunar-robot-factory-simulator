@@ -517,6 +517,7 @@ export function railway(plan,kit){
   root.add(body)
   return {body,wheels,pile,plate,detail:body.geometry}
  })
+ root.userData.visitGeometry=()=>small.concat(cars.map(q=>q.detail))
  function update(eye,frame,g,lod=1){
   const low=g.density<2
   root.visible=hypot(eye.x-567,eye.y+2190)<(low?453:900)

@@ -12,6 +12,7 @@ import {parkView,panels,frame as mastFrame} from './park-view.mjs'
 import {solarSkin,arrayBraces} from './future-solar.mjs'
 import {tower,chassis} from './park-geometry.mjs'
 import {guideway,loadingBay} from './driver-view.mjs'
+import {drives} from './trial-path.mjs'
 import {driverAxis} from './driver-profile.mjs'
 import {cargoLander,unloading} from './cargo-lander.mjs'
 import {exhaust} from './lander-exhaust.mjs'
@@ -47,6 +48,13 @@ function arrays(parent,plan,kit){
  const local={park:{units:[]}}
  // The shared laminate maps the original 4 x 10 pattern in mast space.
  const first=rows[0].t
+ // All completed towers share the same seven near meshes. Fill their
+ // caches once, then restore the empty instance lists before entry.
+ root.userData.visitGeometry=()=>{
+  if(local.park.units.length)return
+  close({park:{units:[first]}},first,kit.ground,sun,1)
+  close(local,first,kit.ground,sun,1)
+ }
  const sheets=panels(1).scale(first.width/3,1,(first.top-first.bottom)/2)
  sheets.translate(0,-1.2,(first.top+first.bottom)/2)
  function batch(name,g,m=kit.metal,size=rows.length){
@@ -345,6 +353,15 @@ function landingField(parent,plan,kit){
   const dirt=add(group,'berm',berm(p,kit.terrain))
   return {p,group,dirt,markers:entranceLights(group,p,kit,moulds)}
  })
+ function closeBerm(a){
+  if(!a.fine){
+   a.fine=add(a.group,'berm-detail',berm(a.p,kit.terrain,true))
+   // Only an already visible cut gets the longer departure distance.
+   a.fine.visible=false
+  }
+  return a.fine
+ }
+ root.userData.visitGeometry=()=>list.map(a=>closeBerm(a).geometry)
  const origin=plan.lander,lander=add(parent,'lander')
  const {p,group:apron}=list[origin.pad]
  const floods=floodRacks(apron,p,kit)
@@ -364,14 +381,21 @@ function landingField(parent,plan,kit){
  const ship=add(approach,'approach-ship',cargoLander(origin,kit,false,true))
  const engines=exhaust(approach,(...a)=>kit.mesh(...a))
  let detailed,nearShip
+ const parked=()=>detailed??=add(lander,'supply-detail',cargoLander(origin,kit,true))
+ const inbound=()=>nearShip??=add(approach,'approach-detail',cargoLander(origin,kit,true,true))
+ // Both L27s share the shell. Keep new cuts hidden until the normal
+ // 144 m approach, preserving the 174 m exit distance on re-entry.
+ lander.userData.visitGeometry=()=>{
+  if(!detailed)parked().visible=false
+  if(!nearShip)inbound().visible=false
+ }
  return (eye,g,focus,time)=>{
   for(const a of list){
    a.group.position.z=a.p.z-drop(a.p,focus)
    const d=distance(a.p,eye),close=d<(a.fine?.visible?465:410)
    a.markers(d)
    a.dirt.visible=!close
-   if(close&&!a.fine)a.fine=add(a.group,'berm-detail',berm(a.p,kit.terrain,true))
-   if(a.fine)a.fine.visible=close
+   if(close||a.fine)closeBerm(a).visible=close
   }
   lander.position.z=list[origin.pad].group.position.z
   floods.visible=distance(p,eye)<520
@@ -389,12 +413,10 @@ function landingField(parent,plan,kit){
   const pods=kit.terrain.userData.pods?.value
   if(pods)for(let i=0;i<2;i++)pods[i].copy(cargo.children[i].position)
   hull.visible=!close
-  if(close&&!detailed)detailed=add(lander,'supply-detail',cargoLander(origin,kit,true))
-  if(detailed)detailed.visible=close
+  if(close||detailed)parked().visible=close
   const high=g.density>0&&hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z-state.height)<(nearShip?.visible?174:144)
   ship.visible=!high
-  if(high&&!nearShip)nearShip=add(approach,'approach-detail',cargoLander(origin,kit,true,true))
-  if(nearShip)nearShip.visible=high
+  if(high||nearShip)inbound().visible=high
   const active=high?nearShip:ship
   active.userData.flight(state.t,state.height)
  }
@@ -462,6 +484,21 @@ function massDriver(parent,plan,kit){
  // Build the batches before the shuttle brakes. The desktop
  // observers use this same stationary curvature origin.
  const runs=joinRails(root,blocks)
+ function sections(b){
+  return b.parts??=Array.from({length:10},(_,i)=>({s:b.s+10*i,p:at(b.s+10*i+5),meshes:[]}))
+ }
+ // The guideway continues for kilometres beyond the two drives.
+ // Reserve only spans reachable in the 123 m overlap, allowing 12 m
+ // for both seat positions, tracking and spacing of the survey points.
+ // Give each block its own upload-queue turn, behind the waiting sign.
+ for(const b of blocks)b.mesh.userData.visitGeometry=()=>{
+  const close=q=>(q.x-b.p.x)**2+(q.y-b.p.y)**2<(123+12)**2
+  if(!plan.route.some(close)&&!drives.some(d=>d.line.some(close)))return
+  for(const a of sections(b))for(const l of [0,1])if(!a.meshes[l]){
+   const m=a.meshes[l]=span(a.s,a.s+10,l)
+   m.visible=false
+  }
+ }
  return (eye,g,focus,stopped)=>{
   bay.position.z=d.z-drop(d,focus)
   for(const b of blocks){
@@ -469,8 +506,7 @@ function massDriver(parent,plan,kit){
    m.position.z=-drop(b.p,focus)
    m.visible=b.coarse=dist>(b.coarse?112:123)
    if(m.visible&&!b.parts)continue
-   b.parts??=Array.from({length:10},(_,i)=>({s:b.s+10*i,p:at(b.s+10*i+5),meshes:[]}))
-   for(const a of b.parts){
+   for(const a of sections(b)){
     const r=distance(a.p,eye)
     a.lod=g.density>1&&r<(a.lod===2?26:22)?2:r<85?1:0
     if(!m.visible)a.meshes[a.lod]??=span(a.s,a.s+10,a.lod)

@@ -306,14 +306,18 @@ function site(parent,name,p,kit,make,limit){
  if(make===yard)ageJackets(low.geometry,false)
  low.castShadow=false
  let high
+ function assembly(){
+  if(high)return
+  high=fixture(root,'assembly',kit.mesh(()=>make(true)))
+  if(make===yard)ageJackets(high.geometry,true)
+  high.visible=false
+ }
+ root.userData.visitGeometry=assembly
  function update(eye,g,dz){
   const d=hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)
   const detail=g.density>0&&d<(high?.visible?limit*1.14:limit)
   root.position.z=p.z-dz
-  if(detail&&!high){
-   high=fixture(root,'assembly',kit.mesh(()=>make(true)))
-   if(make===yard)ageJackets(high.geometry,true)
-  }
+  if(detail&&!high)assembly()
   if(high)high.visible=detail
   low.visible=!detail
   return d

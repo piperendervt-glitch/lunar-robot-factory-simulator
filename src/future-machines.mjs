@@ -213,6 +213,13 @@ function dress(geometry,m,l){
 }
 // A batch per profile and distance band. No per-frame geometry or
 // material rebuild. Far machines omit grilles, thin ties and bolt heads.
+function visitLevels(root,levels,model){
+ const previous=root.userData.visitGeometry
+ root.userData.visitGeometry=()=>{
+  previous?.()
+  for(const l of [0,1])if(!levels[l])model(l).visible=false
+ }
+}
 function batch(root,kit,name,sites,draw){
  const poses=sites.map(m=>new T.Matrix4().makeRotationZ(m.yaw).setPosition(m.x,m.y,m.z-sink(m)))
  const levels=[],band=new Int8Array(sites.length).fill(-1)
@@ -238,6 +245,7 @@ function batch(root,kit,name,sites,draw){
   }
   return levels[l]
  }
+ visitLevels(root,levels,model)
  let first=0
  return (eye,g,start=0,lod=1,camera,volume)=>{
   lens=camera
@@ -300,6 +308,7 @@ function roverFleet(root,kit,plan){
   unit.add(body)
   return levels[l]=body
  }
+ visitLevels(unit,levels,rollingCabin)
  return (eye,frame,g,lod=1,camera,volume)=>{
   const p=roverAt(plan,(frame.elapsed??rideDuration())-rideDuration())
   unit.visible=p.s>0

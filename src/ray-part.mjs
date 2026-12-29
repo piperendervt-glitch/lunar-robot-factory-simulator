@@ -18,7 +18,12 @@ export function shade(a){
  }
  return i=>{
   let [r,g,b]=a.tint,metal=a.metal,rough=a.rough,glow=0
-  if(a.color){r*=a.color[3*i];g*=a.color[3*i+1];b*=a.color[3*i+2]}
+  if(a.color){
+   const light=a.clothLight?.[i]??1
+   r*=Math.fround(a.color[3*i]*light)
+   g*=Math.fround(a.color[3*i+1]*light)
+   b*=Math.fround(a.color[3*i+2]*light)
+  }
   if(a.surf){metal=a.surf[3*i];rough=a.surf[3*i+1];glow=a.surf[3*i+2]}
   const dust=a.dust?a.dust[i]:0
   if(dust>0){

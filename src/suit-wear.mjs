@@ -132,9 +132,24 @@ export function wearSuit(root,person,links){
  }
  loose.set(root,wearParts(root.children[0].geometry,person,links))
 }
+// The hidden yarn sees only part of the hemisphere. Embedded fines
+// fill those recesses, so the visible fraction of the mixture is
+// ((1-t)*light*yarn + t*soil) / ((1-t)*yarn + t*soil).
+// Keep its hue. Choose a float visibility that round-trips all three
+// channels through the vertex shader exactly, including the last bit.
+function foldedReturn(color,i,clothLight,yarn,soil,t){
+ const {fround}=Math
+ const r=color.getX(i),g=color.getY(i),b=color.getZ(i)
+ let v=fround(g/blend(yarn,soil,t))
+ const same=c=>fround(fround(c/v)*v)===c
+ while(v<1&&!(same(r)&&same(g)&&same(b)))v=fround(v+2**-24)
+ clothLight.setX(i,v)
+ color.setXYZ(i,r/v,g/v,b/v)
+}
+
 function wearParts(mesh,person,links){
  const beltHeight=links.find(l=>l.name==='hut')?.offset[2]
- const {position,normal,surf,color,clothUV}=mesh.attributes
+ const {position,normal,surf,color,clothUV,clothLight}=mesh.attributes
  const wear=new BufferAttribute(new Int16Array(4*position.count),4,true)
  mesh.setAttribute('wear',wear)
  // Keep the leg weights (-1 to .45) separate from the jacket (.51 to
@@ -421,6 +436,7 @@ function wearParts(mesh,person,links){
    // the diffuse return on the white panels without lifting the seam.
    const lining=part==='hut'&&r===940?1+.17*step(green,.16,.45):1
    color.setXYZ(i,blend(lining*color.getX(i),grey,t),blend(lining*green,grey,t),blend(lining*color.getZ(i),grey,t))
+   if(r===940&&clothLight.getX(i)<1)foldedReturn(color,i,clothLight,green/clothLight.getX(i),grey,t)
   }
  }
  return additions
