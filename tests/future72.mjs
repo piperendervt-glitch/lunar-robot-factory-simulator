@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {plan as p,rideAt} from '../src/future-plan.mjs'
-import {rideState,rideDuration,grain,speed,traffic} from '../src/future-ride.mjs'
+import {rideState,rideDuration,grain,speed,traffic,yardZero,convoyStart} from '../src/future-ride.mjs'
 import {MOON} from '../src/physics.mjs'
 import './future72-site.mjs'
 import './future-vehicle.mjs'
@@ -19,13 +19,13 @@ assert.equal(p.hall.height-p.hall.thickness,28)
 assert.deepEqual(dims(p.factory),[66,180,25])
 assert.equal(p.factory.aisle,20)
 assert.deepEqual([p.airlock.diameter,p.airlock.length],[8,20])
-for(const [name,total] of Object.entries({cars:4,stages:4,homes:12,greenhouses:8,towers:610,pads:4,
+for(const [name,total] of Object.entries({cars:4,stages:6,homes:12,greenhouses:8,towers:610,pads:4,
  cranes:8,carriers:8,heads:40,excavators:6,pavers:4,shops:12,rovers:6}))assert.equal(p[name].length,total,name)
 for(const q of p.homes)assert.deepEqual(dims(q),[16,46,13])
 for(const q of p.greenhouses)assert.deepEqual([...dims(q),q.diameter],[16,56,13,8])
 for(const q of p.rovers)assert.deepEqual(dims(q),[4.85,6.24,4.85])
 assert.equal(p.homes.filter(q=>q.building).length,1)
-assert.deepEqual(p.stages.map(s=>s.shops.length),[0,0,1,4])
+assert.deepEqual(p.stages.map(s=>s.shops.length),[0,0,1,0,2,4])
 for(const q of p.shops){
  const x=Math.abs(q.x-p.factory.x),y=Math.abs(q.y-p.factory.y)
  assert.ok(x-q.width/2>=10&&x+q.width/2<33&&y+q.length/2<90)
@@ -56,18 +56,19 @@ assert.ok(!ride.frame.seated)
 ride.sit()
 assert.ok(ride.frame.seated)
 const duration=rideDuration()
-assert.ok(duration>240&&duration<300)
+assert.ok(duration>290&&duration<325)
 let closest=Infinity,emission=false,passing=false,x=0
 for(let i=0;i<11000;i++){
- const {lead,heavy,car,dust,elapsed}=ride.advance(.1)
+ const {lead,column,car,dust,elapsed}=ride.advance(.1)
  assert.ok(car.s>=x&&car.s-x<=speed*.1+1e-5)
  x=car.s
  closest=Math.min(closest,Math.hypot(lead.x-car.x,lead.y-car.y))
- assert.ok(Math.hypot(heavy.x-car.x,heavy.y-car.y)>9)
+ // One metre between the two bodies where the car overtakes on the ramp.
+ for(const q of column)assert.ok(Math.hypot(q.x-car.x,q.y-car.y)>=(4.4+2.64)/2+1)
  if(dust.some(q=>q.source==='lead'))emission=true
- if(elapsed>duration&&Math.abs(heavy.y-car.y)<.03&&dust.some(q=>q.source==='heavy'))passing=true
+ if(elapsed<duration&&column.some(q=>q.v>0&&Math.abs(q.x-car.x)<5&&Math.abs(q.y-car.y)<.3))passing=true
 }
-assert.ok(closest>14&&emission&&passing)
+assert.ok(closest>8.5&&emission&&passing)
 const ramp=p.roads[1]
 assert.equal(ride.frame.column.length,3)
 assert.ok(ride.frame.stopped)
@@ -84,8 +85,8 @@ for(const [i,q] of ride.frame.column.entries()){
  near(q.v,0)
  for(const key of ['x','y','z','s'])near(q[key],stop[key])
 }
-assert.ok(traffic(duration).column.every(q=>q.v>0))
-assert.ok(traffic(duration-111).heavy.y<p.factory.y+90)
+assert.ok(traffic(yardZero).column.every(q=>q.v>0))
+assert.ok(traffic(convoyStart-1).heavy.y<p.factory.y+90)
 for(const mark of [2,3,4])assert.ok(rideState(p.car,mark).frame.seated)
 for(const [v,t,h] of [[4,4.9,4.9],[5,6.2,7.7],[6,7.4,11.1]]){
  near(2*v/MOON.g,t,.055)

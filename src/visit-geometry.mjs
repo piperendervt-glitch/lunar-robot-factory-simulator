@@ -3,9 +3,17 @@
 // No camera, vehicle or clock is moved to discover a future viewpoint.
 import * as T from 'three'
 
+// A second visit on the same day shares the scene. Traverse hidden
+// cuts too, except for branches reserved for a different visit.
+export function visitObjects(o,fn){
+ if(o.userData.skipVisit)return
+ fn(o)
+ for(const child of o.children)visitObjects(child,fn)
+}
+
 export function* uploadVisit(renderer,scene,camera,target,additional){
  const session=renderer.xr.getSession(),work=new Set(),stock=new Set()
- scene.traverse(o=>{
+ visitObjects(scene,o=>{
   if(o.userData.visitGeometry)work.add(o.userData.visitGeometry)
   if(o.geometry?.userData.visitGeometry)work.add(o.geometry.userData.visitGeometry)
  })
@@ -18,11 +26,46 @@ export function* uploadVisit(renderer,scene,camera,target,additional){
  let start=performance.now()
  for(const prepare of work){
   if(session&&session!==renderer.xr.getSession())return
-  for(const g of prepare(session)||[])stock.add(g)
+  for(const g of prepare(session)||[]){
+   stock.add(g)
+   if(performance.now()-start>6){
+    yield
+    if(session&&session!==renderer.xr.getSession())return
+    start=performance.now()
+   }
+  }
   if(performance.now()-start>6){yield;start=performance.now()}
  }
- for(const o of additional)if(o.geometry)stock.add(o.geometry)
- scene.traverse(o=>{if(o.geometry)stock.add(o.geometry)})
+ // A link alone leaves signs, room displays and the bones of hidden
+ // crew without storage. Include uniforms added by onBeforeCompile,
+ // but leave live render targets and the strip-based scan loader alone.
+ const images=new Set(),materials=new Set()
+ function picture(t){
+  if(t?.isTexture&&!t.isRenderTargetTexture&&!t.isDepthTexture&&t.source.dataReady&&t.image)images.add(t)
+ }
+ function collect(o){
+  if(o.geometry)stock.add(o.geometry)
+  if(o.skeleton){
+   if(!o.skeleton.boneTexture)o.skeleton.computeBoneTexture()
+   picture(o.skeleton.boneTexture)
+  }
+  if(o.material)for(const m of [o.material].flat())materials.add(m)
+ }
+ for(const o of additional)collect(o)
+ visitObjects(scene,collect)
+ for(const m of materials){
+  for(const v of Object.values(m))picture(v)
+  const uniforms=renderer.properties?.get(m).uniforms||m.uniforms
+  if(uniforms)for(const u of Object.values(uniforms)){
+   if(Array.isArray(u?.value))u.value.forEach(picture)
+   else picture(u?.value)
+  }
+ }
+ for(const t of images){
+  if(session&&session!==renderer.xr.getSession())return
+  renderer.initTexture(t)
+  if(performance.now()-start>6){yield;start=performance.now()}
+ }
 
  // Three r180 transfers attributes before checking material.visible,
  // but indices only in bindingStates.setup. For those submit zero

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {prepareView} from './prepare-view.mjs'
-import {uploadVisit} from './visit-geometry.mjs'
+import {uploadVisit,visitObjects} from './visit-geometry.mjs'
 
 // Capture the cuts outside the closed vessel as well as the current
 // draws. A depth pass can see casters that neither eye can see.
@@ -8,7 +8,7 @@ import {uploadVisit} from './visit-geometry.mjs'
 export function collectVisit(job,scene,camera,target,additional){
  job.upload=renderer=>uploadVisit(renderer,scene,camera,target,additional)
  const shadow=[],depth=new Map()
- scene.traverse(o=>{
+ visitObjects(scene,o=>{
   if(!o.material||!o.geometry)return
   // In XR the boarder is always first person. Its outward-facing film
   // is a monitor-only draw. Queue the two seated films in its place.
@@ -34,25 +34,26 @@ export function collectVisit(job,scene,camera,target,additional){
  job.collect(scene,camera,target,additional.concat(shadow))
 }
 
-// Finish on a real XR frame so that both eyes, the wrist displays and
+// Finish on a real XR frame so that both eyes, the visor displays and
 // native MSAA attachments are ready before the waiting sign comes down.
-export function* prepareVisit(view,u,wait,rooms){
+export function* prepareVisit(view,u,wait,rooms,firstRoom){
  const {renderer,detector}=view.host
  const passes=detector.link(true)
  passes.next()
  const extra=prepareView(renderer,true)
  // The trial can start on any yield of the card. Submit visible and
  // hidden cuts together, with the same lights and just one final wait.
- if(rooms)yield* view.prepare(u,null,null,extra)
+ if(rooms||u.walker)yield* view.prepare(u,null,null,extra)
  else view.collectVisit(extra,u)
  yield* extra.submit(function*(){
-  if(rooms){
-   yield* rooms
-   yield* view.prepareLighting()
-  }
+  if(rooms)yield* rooms
+  if(rooms||u.walker)yield* view.prepareLighting()
   if(u.graphics?.tourVR&&extra.upload)yield* extra.upload(renderer)
  })
  yield* passes
+ // A change of date already runs on tracked frames behind the fade.
+ if(!wait)return
+ if(firstRoom)yield* firstRoom()
  // A suspended session may not deliver any frames until it resumes.
  // The QA single-step driver can withhold the first frame until entry.
  if(__QA__&&!wait())return

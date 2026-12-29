@@ -15,7 +15,7 @@ import {seatedEye} from './future-car.mjs'
 import {truckAt} from './future-haul.mjs'
 import {trainAt} from './future-rail.mjs'
 import {roverAt} from './future-machine-spec.mjs'
-import {drives} from './trial-path.mjs'
+import {drives,approach} from './trial-path.mjs'
 
 const ease=t=>clamp(t)**2*(3-2*clamp(t))
 export const lockTimes={noise:7,vent:17,open:5}
@@ -59,7 +59,8 @@ function clearTime(drive,from){
 
 export function trialState({free=()=>true}={}){
  let clock=0,base=-before,stage='lock',waited=0,ready=false,opened=0
- // leg 0 is the approach road, 1 out to the pad, 2 back to the stop.
+ // leg 0 is the first ride to the lookout. Then round and round: 1 down
+ // to the pad, 2 to the stop before the works, 3 up to the lookout.
  let leg=0,run=null,lap=0,parked=0,job=null,cue=0
  const events=[]
  const frame={time:0,elapsed:0,door:0,seated:false,stopped:false,boarding:null,dust:[],fade:0,pressure:1}
@@ -97,12 +98,12 @@ export function trialState({free=()=>true}={}){
    run=Math.min(duration(),run+dt)
    const now=Math.max(0,run)
    if(was<0&&run>=0)tell('depart',{leg})
-   if(leg)for(const list=drives[leg-1].cues;cue<list.length&&list[cue].t<=now;cue++)tell('say',{id:list[cue].id})
+   for(const list=leg?drives[leg-1].cues:approach;cue<list.length&&list[cue].t<=now;cue++)tell('say',{id:list[cue].id})
    if(was<duration()&&run>=duration()){parked=0;tell('arrive',{leg})}
    if(run>=duration()){
     parked+=dt
-    // Halfway round, the driver waits a while for a visitor who stays.
-    if(leg===1&&parked>45&&!job)start()
+    // On the way round, the driver waits a while for a visitor who stays.
+    if((leg===1||leg===2)&&parked>45&&!job)start()
    }
   }
   compose()
@@ -125,7 +126,7 @@ export function trialState({free=()=>true}={}){
  // Begin the next leg from the present pose, wheels still.
  function start(){
   if(run!==null&&run>=duration()){
-   leg=leg===1?2:1
+   leg=leg%3+1
    if(leg===1||!lap)lap++
   }
   if(!leg)base=-settle

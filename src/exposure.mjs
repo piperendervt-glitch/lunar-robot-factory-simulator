@@ -47,13 +47,20 @@ export function exposureTarget(bins,disc=0){
 // the illuminance on an ideal white Lambertian card (E = pi L).
 // In a dim field retain a lower midtone on the same print curve.
 // A broad bright area, not an isolated fitting, restores the day meter.
+// Against a low Sun, narrow sunlit streaks lie across deep shade. There
+// the streaks are the subject: print the upper decile well up the curve
+// and allow the film its full speed.
+export const filmLimit={plain:512,streaks:2896}
 export function printAim(dayEV,midLux,brightLux){
  if(midLux<=0||brightLux>=3000)return dayEV
+ let streaks=clamp((Math.log2(brightLux/midLux)-4)/2.5)
+ streaks*=streaks*(3-2*streaks)
  const key=clamp(.14+.05*Math.log10(midLux/300),.09,.19)
  // High-contrast fields need a highlight reading. Protect the upper
  // decile at the white-card level, without metering isolated glints.
  const contrast=clamp((brightLux/midLux-2)/6)
- const limit=2*key+(Math.min(.19,2*key)-2*key)*contrast
+ const dim=2*key+(Math.min(.19,2*key)-2*key)*contrast
+ const limit=dim+(.75-dim)*streaks
  const ev=Math.min(dayEV,Math.log2(key*Math.PI*136000/midLux),
   Math.log2(limit*Math.PI*136000/brightLux))
  const t=clamp(Math.log10(brightLux/2400)/Math.log10(3000/2400))
@@ -61,7 +68,7 @@ export function printAim(dayEV,midLux,brightLux){
  // the existing 512x ceiling smoothly. Blend the noise floor in
  // quadrature, fading it out for flat fields and daylight.
  const reserve=clamp(Math.log2(brightLux/midLux)-1)
- const limited=-Math.log2(Math.hypot(2**-ev,reserve/512))
+ const limited=-Math.log2(Math.hypot(2**-ev,reserve/(filmLimit.plain+(filmLimit.streaks-filmLimit.plain)*streaks)))
  return limited+(dayEV-limited)*t*t*(3-2*t)
 }
 // A lit room has its own key: the luminance in cd/m² that is printed as

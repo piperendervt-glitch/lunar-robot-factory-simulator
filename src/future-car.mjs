@@ -815,6 +815,7 @@ export function tourCar(spec,kit,lead=false){
  let full,seat,active
  function closeUp(ride=null){
   const close=car(spec,kit,true,ride?ride.rideCab:true,true,lead,ride)
+  close.root.userData.skipVisit=!ride
   if(!lead)carDepth(root,close.root,!!ride)
   close.root.traverse(o=>{
    fixtureLight(o)
@@ -843,6 +844,7 @@ export function tourCar(spec,kit,lead=false){
  }
  function prepareSeat(g){
   if(!lead&&g.tourVR&&(g.rideCab||g.rideCrew))seat??=closeUp(g)
+  if(seat)seat.root.userData.skipVisit=!(g.rideCab||g.rideCrew)
  }
  function select(g,eye,lod=1){
   const d=eye.distanceTo(root.position)*lod

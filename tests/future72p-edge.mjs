@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import {Vector3,Euler,Quaternion,Mesh,Ray} from 'three'
 import {pack} from '../src/assemblies.mjs'
 import {SUN_RADIUS} from '../src/physics.mjs'
-import {rideCar} from '../src/future-ride.mjs'
 import {car,carSpec} from '../src/future-car.mjs'
 import {plan} from '../src/future-plan.mjs'
 import {lunarSky} from '../src/future-sky.mjs'
@@ -64,15 +63,18 @@ for(let i=0;i<position.count;i+=3){
  if(tri.every(p=>p.x>1.017&&p.x<1.167&&p.y>.063&&p.y<.727&&p.z>1.238&&p.z<1.356))triangles.push(tri)
 }
 assert.ok(triangles.length>0)
+// Attitude of a car half way round a left-hand bend over half a second,
+// from the survey of the first course.
+const bend=t=>({roll:-.106809+t*(.006168-.001316*t),pitch:.156442-.000134*t,yaw:-2.465722-t*(.020736-.002816*t)})
 const q=V(1.087,.016040809,1.260895182),ray=new Ray(q),hit=V()
 const sky=lunarSky(plan.utc),sun=V(sky.x,sky.y,sky.z)
 const inv=p=>new Quaternion().setFromEuler(new Euler(p.roll,-p.pitch,p.yaw,'ZYX')).invert()
-const L=sun.clone().applyQuaternion(inv(rideCar(159.3)))
+const L=sun.clone().applyQuaternion(inv(bend(0)))
 const X=V(-L.y,L.x,0).normalize(),Y=V().crossVectors(L,X)
 const samples=256
 let last,maximum=0,error=0
 for(let step=0;step<=48;step++){
- const d=sun.clone().applyQuaternion(inv(rideCar(159.3+step/96)))
+ const d=sun.clone().applyQuaternion(inv(bend(step/96)))
  const value=light(q,d,.09)
  let open=0
  for(let i=0;i<samples;i++){

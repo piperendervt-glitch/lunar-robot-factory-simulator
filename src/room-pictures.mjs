@@ -4,6 +4,9 @@ import {plan,futureGround} from './future-plan.mjs'
 import {truckAt} from './future-haul.mjs'
 import {trainAt} from './future-rail.mjs'
 import {seenUtc} from './future-date.mjs'
+// The approach that is being flown, for the screens in the shuttle and at
+// the bridge. Written by trial-arrival.mjs.
+export const descent={height:0,fall:0,speed:0,t:0,landed:true,docked:1}
 
 const {sin,cos,PI,floor,max,min}=Math
 const pad=(n,k=2)=>String(floor(n)).padStart(k,'0')
@@ -115,6 +118,44 @@ MAP(c,w,h,t){
  TON5:sign('#2a2c2b','5 t'),HEAT:sign('#b1331c','HOT WORK. FACE SHIELD AND COAT.'),WORKSIGN:sign('#1d4a7c','OXYGEN PLANT'),
  CELLS(c,w,h,t){panel(c,w,h,'MELT CELLS');for(let i=0;i<4;i++){const x=w*(.04+.24*i),v=[1612,1597,1608,1604][i]+3*sin(t*.11+i);text(c,'CELL '+(i+1),x,h*.24,h*.055,soft);text(c,v.toFixed(0),x,h*.38,h*.12,i===1?amber:ink,'bold');text(c,'°C',x+w*.15,h*.38,h*.05,soft);c.fillStyle='#173039';c.fillRect(x,h*.46,w*.2,h*.36);c.fillStyle='#d9702a';const k=[.62,.35,.78,.5][i];c.fillRect(x,h*(.46+.36*(1-k)),w*.2,h*.36*k);c.fillStyle='#6d6a66';c.fillRect(x,h*.80,w*.2,h*.02);text(c,(k*4.8).toFixed(1)+' t',x,h*.92,h*.06,ink)}return 1},
  GASES(c,w,h,t){panel(c,w,h,'OXYGEN LINE');gauge(c,w*.05,h*.16,w*.42,h*.3,'FLOW',(36.4+wave(t,.4,0,.4)).toFixed(1),'g/s',.62,'#8fc7ff');gauge(c,w*.53,h*.16,w*.42,h*.3,'PURITY','99.6','%',.996,'#8fc7ff');chart(c,w*.05,h*.54,w*.9,h*.36,x=>.55+.2*sin(x*9+t*.05)+.05*sin(x*47),'#8fc7ff');return 1},
+ // The shuttle, its bridge and the hall at pad 3.
+ S04:sign('#1d4a7c','S04   CREW SHUTTLE'),TOPAD:sign('#1d4a7c','OUTSIDE   ·   PAD 3'),HOMESIGN:sign('#0f6b40','HOMES 1 – 12'),
+ TOBASE(c,w,h){plate(c,w,h,'#0a3f86');c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';fit(c,'↑   HOMES  ·  WORKS  ·  GLASSHOUSES',w/2,h*.54,h*.44,w*.9)},
+ TOGATE(c,w,h){plate(c,w,h,'#0a3f86');c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';fit(c,'↑   GATE 3   SHUTTLE S04',w/2,h*.54,h*.44,w*.9)},
+ GATE(c,w,h){c.fillStyle='#06141c';c.fillRect(0,0,w,h);c.fillStyle='#0a3f86';c.fillRect(0,0,w,h*.30);c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';fit(c,'GATE',w/2,h*.16,h*.17,w*.8);fit(c,'3',w/2,h*.60,h*.46,w*.8);c.fillStyle=teal;fit(c,'SEAL TIGHT',w/2,h*.90,h*.085,w*.86)},
+ DESCENT(c,w,h,t){
+  const q=descent,tall=h>w;panel(c,w,h,tall?'S04':'S04 APPROACH')
+  text(c,'HEIGHT',w*.07,h*.21,h*.055,soft);text(c,q.height<100?q.height.toFixed(q.landed?0:1):q.height.toFixed(0),w*.07,h*.35,h*.135,ink,'bold');text(c,'m',w*.93,h*.35,h*.07,soft,'600','right')
+  text(c,'DOWN',w*.07,h*.46,h*.055,soft);text(c,q.fall.toFixed(1),w*.07,h*.58,h*.11,ink,'bold');text(c,'m/s',w*.93,h*.58,h*.06,soft,'600','right')
+  text(c,'FORWARD',w*.07,h*.68,h*.055,soft);text(c,q.speed.toFixed(1),w*.07,h*.80,h*.11,ink,'bold');text(c,'m/s',w*.93,h*.80,h*.06,soft,'600','right')
+  c.fillStyle=q.landed?'#0f6b40':q.height<60?'#8a5510':'#123240';c.fillRect(0,h*.87,w,h*.13);text(c,q.landed?'ON THE PAD':q.height<60?'STAY SEATED':'PAD 3',w/2,h*.955,h*.07,'#fff','bold','center');return .1
+ },
+ DOCK(c,w,h,t){
+  panel(c,w,h,'BRIDGE 3');const X=w*.36,Y=h*.60,k=h*.030
+  c.strokeStyle='#30505b';c.lineWidth=h*.008;for(let r=1;r<4;r++){c.beginPath();c.arc(X,Y,r*k*4.2,0,7);c.stroke()}
+  c.fillStyle='#24424c';c.beginPath();c.arc(X,Y,k*5.2,0,7);c.fill();c.strokeStyle=ink;c.stroke()
+  c.save();c.translate(X,Y);c.rotate(-.38);c.fillStyle=teal;c.fillRect(k*5.2,-k*1.1,k*4,k*2.2);c.rotate(.68);c.restore()
+  c.strokeStyle=teal;c.lineWidth=k*2.6;c.beginPath();c.moveTo(X+k*9.2*cos(.38),Y-k*9.2*sin(.38));c.lineTo(w*.98,Y+h*.02);c.stroke()
+  ;[['SEAL','56.0 kPa'],['BRIDGE','DOCKED'],['HATCH','CLOSED']].forEach(([a,b],i)=>{text(c,a,w*.62,h*(.23+.24*i),h*.055,soft);text(c,b,w*.62,h*(.31+.24*i),h*.075,teal,'bold')})
+ },
+ ARRIVALS(c,w,h,t){
+  c.fillStyle='#04090b';c.fillRect(0,0,w,h);const y=h*.23,rows=[['06:02','S04','NEARSIDE STATION','GATE 3','ON THE PAD',teal],['09:40','L27','CARGO  40 t','PAD 3','UNLOADING',amber],['14:15','S02','LOW LUNAR ORBIT','GATE 3','EXPECTED',ink]]
+  text(c,'ARRIVALS',w*.015,h*.19,h*.15,amber,'bold');text(c,clock(t).slice(0,5)+' UTC',w*.985,h*.19,h*.15,ink,'bold','right')
+  rows.forEach((r,i)=>{const Y=y+h*.245*(i+1)-h*.05;c.fillStyle=i%2?'#0a161c':'#0d1c23';c.fillRect(w*.01,Y-h*.175,w*.98,h*.225);[.02,.12,.22,.58,.76].forEach((x,j)=>text(c,r[j],w*x,Y,h*.155,j===4?r[5]:ink,j<2||j===4?'bold':'600'))});return 20
+ },
+ BASEMAP(c,w,h,t){
+  panel(c,w,h,'WELCOME TO THE BASE');const at=chartOfBase(c,w*.01,h*.125,w*.98,h*.865,[60,-2480,1240,-1240],t)
+  for(const [s,x,y] of [['CONTROL',110,-1225],['MASS DRIVER',470,-1480],['WORKS',700,-2400],['HOMES',760,-2010],['GLASSHOUSES',440,-2170],['LOOKOUT',960,-1560]])text(c,s,...at(x,y),h*.030,'#ffffff','bold')
+  const [x,y]=at(277,-1377);c.fillStyle=red;c.beginPath();c.arc(x,y,h*.014,0,7);c.fill();text(c,'YOU ARE HERE',x+h*.025,y+h*.012,h*.036,red,'bold');return 2
+ },
+ MOONBASE(c,w,h){
+  // The base under the low Earth, printed on enamel.
+  const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#04070d');g.addColorStop(1,'#122033');c.fillStyle=g;c.fillRect(0,0,w,h)
+  const e=c.createRadialGradient(w*.70,h*.27,h*.01,w*.72,h*.29,h*.15);e.addColorStop(0,'#d9ecf5');e.addColorStop(.5,'#5b9bd0');e.addColorStop(.97,'#1d4a86');e.addColorStop(1,'#1d4a8600');c.fillStyle=e;c.beginPath();c.arc(w*.72,h*.29,h*.15,0,7);c.fill()
+  for(let k=0;k<4;k++){c.fillStyle=['#5e646b','#7d8084','#a3a29f','#c9c4ba'][k];c.beginPath();c.moveTo(0,h);for(let i=0;i<=90;i++){const x=i/90;c.lineTo(w*x,h*(.60+.085*k-.05*sin(x*(4+2*k)+k*1.9)-.012*sin(x*(23+7*k)+k)))}c.lineTo(w,h);c.fill()}
+  c.fillStyle='#f3f1e8';for(let i=0;i<5;i++){const x=w*(.12+.095*i),y=h*(.80+.02*sin(i*2));c.beginPath();c.ellipse(x,y,w*.036,h*.055,0,PI,0);c.fill();c.fillStyle='#ffcf7a';c.fillRect(x-w*.006,y-h*.028,w*.012,h*.02);c.fillStyle='#f3f1e8'}
+  c.fillStyle='#fff';c.textAlign='left';c.textBaseline='alphabetic';c.font='300 '+h*.10+'px '+sans;c.fillText('Welcome',w*.06,h*.19);c.font='600 '+h*.040+'px '+sans;c.fillText('96 people live here. Now it is one more.',w*.062,h*.255)
+ },
  // A slow view over a lake at home on Earth, painted, not a photograph.
  WINDOW(c,w,h,t){
   const g=c.createLinearGradient(0,0,0,h*.62);g.addColorStop(0,'#3f6f9c');g.addColorStop(.7,'#c9d6d6');g.addColorStop(1,'#f0d9b5');c.fillStyle=g;c.fillRect(0,0,w,h)

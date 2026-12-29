@@ -1,4 +1,4 @@
-import {setSeen} from './future-date.mjs'
+import {rideDay,setSeen} from './future-date.mjs'
 import {rideState,speed} from './future-ride.mjs'
 import {plan,futureGround,rideAt} from './future-plan.mjs'
 import {headsetPictures} from './vr-demo.mjs'
@@ -29,9 +29,9 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
 
  function card(){
   const label=D('Tour the base about 13 years from now','約 13 年後の基地を見学する')
-  const steps=[D('Cargo airlock','貨物用エアロック'),D('Growing factories','育つ工場'),D('Assembly hall','工場棟'),D('The stop','振り返る場所')]
+  const steps=[D('Cargo airlock','貨物用エアロック'),D('Assembly works','組立工場'),D('First lander','最初の着陸機'),D('Lookout','展望の丘')]
   return [label,'<div class="vrCard"><p>'+D('This is a projection. These facilities cannot yet be built in play.','計算で見積もった将来の姿です。まだ遊びでは建てられません')+'</p>'+
-   '<small>'+D('Choose a starting point. Your driver takes about four minutes. You control where you look.','出発する所を選びます。運転は運転手に任せ、約4分、自由に見回せます。')+'</small>'+
+   '<small>'+D('Choose a starting point. Your driver takes about five minutes. You control where you look.','出発する所を選びます。運転は運転手に任せ、約5分、自由に見回せます。')+'</small>'+
    '<div class="row wrap">'+steps.map((x,i)=>button('future:'+(i+1),(i+1)+'　'+x,mark===i+1?'sel':'')).join('')+'</div>'+
    '<div class="row wrap">'+button('future:blur',D('Motion blur · screen only','走行時のぼけ・画面のみ')+' '+(blur?'ON':'OFF'),blur?'sel':'')+
    button('future:filmTone',D('Film colour','映画の色調')+' '+(filmTone?'ON':'OFF'),filmTone?'sel':'')+'</div>'+
@@ -108,7 +108,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
    active=true;chosen=false
    document.getElementById('home').inert=true
    reset();dialog('future')
-   setSeen(null)
+   setSeen(__QA__&&globalThis.filmDay||rideDay)
    if(stage.excursion)warm=prepare()
    return
   }

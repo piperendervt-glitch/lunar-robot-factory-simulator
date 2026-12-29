@@ -12,7 +12,6 @@ import {parkView,panels,frame as mastFrame} from './park-view.mjs'
 import {solarSkin,arrayBraces} from './future-solar.mjs'
 import {tower,chassis} from './park-geometry.mjs'
 import {guideway,loadingBay} from './driver-view.mjs'
-import {drives} from './trial-path.mjs'
 import {driverAxis} from './driver-profile.mjs'
 import {cargoLander,unloading} from './cargo-lander.mjs'
 import {exhaust} from './lander-exhaust.mjs'
@@ -81,9 +80,62 @@ function arrays(parent,plan,kit){
   o.setMatrixAt(i,m)
   o.instanceMatrix.array[i*16+14]-=dz
  }
- let previous='',plug,leads
+ let previous='',plug,leads,stock
+ function cable(t){
+  return kit.mesh(()=>{
+   const {deck}=rows[t.id-1]
+   for(const side of both){
+    const a=new T.Vector3(.084*side,1.203,.367).applyMatrix4(deck)
+    let start=a.toArray()
+    for(let i=1;i<=3;i++){
+     const x=t.x+.059*side,y=t.y+1.203+i,z=kit.ground(x,y)
+     const cable=[x,y,z+.061]
+     R(start,cable,Math.sqrt(5/PI)*.001,'bdc4c8',6)
+     C(x,y,z+.03,.007,.068,'d0c1aa',6)
+     start=cable
+    }
+    C(start[0],start[1],start[2]-.05,.008,.102,'586574',6)
+   }
+  },false).geometry
+ }
+ function connect(t){
+  if(stock){
+   const g=leads.geometry
+   for(const [name,values] of Object.entries(stock.get(t))){
+    g.attributes[name].array.set(values)
+    g.attributes[name].needsUpdate=true
+   }
+   g.boundingBox=g.boundingSphere=null
+  }else{
+   if(leads){
+    leads.removeFromParent()
+    leads.geometry.dispose()
+    leads.material.dispose()
+   }
+   const jacket=new T.MeshStandardMaterial({color:0xaca9a1,roughness:.76,transparent:true,depthWrite:false})
+   leads=add(root,'tower-leads',new T.Mesh(cable(t),jacket))
+  }
+  plug=t
+ }
+ function prepareVisit(walking){
+  // The 18 m reaches of neighbouring towers never intersect. Use one
+  // uploaded mesh, with the exact surveyed leads for each possible plug.
+  if(walking&&!leads){connect(first);leads.visible=false}
+  if(!leads)return
+  leads.userData.skipVisit=!walking
+  if(walking&&!stock)leads.userData.visitGeometry=function*(){
+   const next=new Map()
+   for(const {t} of rows){
+    const {position,normal}=cable(t).attributes
+    next.set(t,{position:position.array,normal:normal.array})
+    if(t.id%32===0)yield leads.geometry
+   }
+   stock=next
+   delete leads.userData.visitGeometry
+  }
+ }
  const under=new T.Matrix4()
- return (eye,g,origin)=>{
+ function update(eye,g,origin){
   const key=[Math.floor(eye.x/6),Math.floor(eye.y/6),Math.floor(eye.z/6),
    Math.round(origin.x/10),Math.round(origin.y/10),g.density,g.tourVR].join()
   if(previous!==key){
@@ -123,34 +175,11 @@ function arrays(parent,plan,kit){
    if(leads)leads.visible=false
    return
   }
-  if(plug!==t){
-   if(leads){
-    leads.removeFromParent()
-    leads.geometry.dispose()
-    leads.material.dispose()
-   }
-   plug=t
-   const geometry=kit.mesh(()=>{
-    const {deck}=rows[t.id-1]
-    for(const side of both){
-     const a=new T.Vector3(.084*side,1.203,.367).applyMatrix4(deck)
-     let start=a.toArray()
-     for(let i=1;i<=3;i++){
-      const x=t.x+.059*side,y=t.y+1.203+i,z=kit.ground(x,y)
-      const cable=[x,y,z+.061]
-      R(start,cable,Math.sqrt(5/PI)*.001,'bdc4c8',6)
-      C(x,y,z+.03,.007,.068,'d0c1aa',6)
-      start=cable
-     }
-     C(start[0],start[1],start[2]-.05,.008,.102,'586574',6)
-    }
-   },false).geometry
-   const jacket=new T.MeshStandardMaterial({color:0xaca9a1,roughness:.76,transparent:true,depthWrite:false})
-   leads=add(root,'tower-leads',new T.Mesh(geometry,jacket))
-  }
+  if(plug!==t)connect(t)
   leads.visible=true
   leads.material.opacity=clamp((16-distance(t,eye))/11)
  }
+ return {prepareVisit,update}
 }
 
 // The inside and outside toes of the berm overlap the graded apron.
@@ -380,16 +409,20 @@ function landingField(parent,plan,kit){
  const approach=add(apron,'approach')
  const ship=add(approach,'approach-ship',cargoLander(origin,kit,false,true))
  const engines=exhaust(approach,(...a)=>kit.mesh(...a))
- let detailed,nearShip
+ let detailed,nearShip,reserved
  const parked=()=>detailed??=add(lander,'supply-detail',cargoLander(origin,kit,true))
  const inbound=()=>nearShip??=add(approach,'approach-detail',cargoLander(origin,kit,true,true))
  // Both L27s share the shell. Keep new cuts hidden until the normal
  // 144 m approach, preserving the 174 m exit distance on re-entry.
  lander.userData.visitGeometry=()=>{
   if(!detailed)parked().visible=false
-  if(!nearShip)inbound().visible=false
+  if(!reserved&&!nearShip)inbound().visible=false
  }
- return (eye,g,focus,time)=>{
+ return (eye,g,focus,time,shuttle)=>{
+  // The pad is kept clear of cargo ships while the shuttle uses it.
+  reserved=!!shuttle
+  if(nearShip)nearShip.userData.skipVisit=reserved
+  if(shuttle)time=460
   for(const a of list){
    a.group.position.z=a.p.z-drop(a.p,focus)
    const d=distance(a.p,eye),close=d<(a.fine?.visible?465:410)
@@ -405,7 +438,15 @@ function landingField(parent,plan,kit){
   spray(state)
   engines.visible=!!state.thrust
   const {spread,lux}=plumeLight(state)
-  kit.terrain.userData.plume?.value.set(spread,lux/136000,truck.cart.position.y,state.t<160?state.height:0)
+  const {plume,plumeAt}=kit.terrain.userData
+  plume?.value.set(spread,lux/136000,truck.cart.position.y,state.t<160?state.height:0)
+  plumeAt?.value.set(0,0)
+  if(shuttle&&plume){
+   // The light of its jet on the paving, and its feet on the ground.
+   const {x,y,height,push}=shuttle.p
+   plume.value.set(9+.39*height,push?.9*push/136000*2600/((9+.39*height)/9)**2:0,truck.cart.position.y,1e3)
+   plumeAt.value.set(x-p.x,y-p.y)
+  }
   const close=g.density>0&&distance(origin,eye)<(detailed?.visible?174:144)
   unload(time,close)
   // Both cranes use the same schedule. The two delivered boxes stay
@@ -487,25 +528,46 @@ function massDriver(parent,plan,kit){
  function sections(b){
   return b.parts??=Array.from({length:10},(_,i)=>({s:b.s+10*i,p:at(b.s+10*i+5),meshes:[]}))
  }
- // The guideway continues for kilometres beyond the two drives.
- // Reserve only spans reachable in the 123 m overlap, allowing 12 m
- // for both seat positions, tracking and spacing of the survey points.
+ // Walkers can follow the entire guideway. Keep the survey positions
+ // and normals, but share byte-identical stock attributes across spans.
+ const templates=new Map()
+ function share(g){
+  const n=g.attributes.position.count
+  if(!templates.has(n)){templates.set(n,g.attributes);return}
+  const sample=templates.get(n)
+  for(const [name,a] of Object.entries(g.attributes)){
+   if(name==='position'||name==='normal')continue
+   const x=sample[name].array,y=a.array
+   let i=0
+   while(i<y.length&&x[i]===y[i])i++
+   if(i===y.length)g.setAttribute(name,sample[name])
+  }
+ }
+ function prepareVisit(walking){
+  for(const b of blocks){
+   // A seat-only excursion cannot leave the first drive. Allow 12 m
+   // for both seat positions, tracking and survey-point spacing.
+   b.skip=!walking&&!plan.route.some(q=>(q.x-b.p.x)**2+(q.y-b.p.y)**2<(123+12)**2)
+   for(const a of b.parts||[])a.meshes.forEach((o,i)=>{o.userData.skipVisit=b.skip||i===2})
+  }
+ }
  // Give each block its own upload-queue turn, behind the waiting sign.
  for(const b of blocks)b.mesh.userData.visitGeometry=()=>{
-  const close=q=>(q.x-b.p.x)**2+(q.y-b.p.y)**2<(123+12)**2
-  if(!plan.route.some(close)&&!drives.some(d=>d.line.some(close)))return
+  if(b.skip)return
   for(const a of sections(b))for(const l of [0,1])if(!a.meshes[l]){
    const m=a.meshes[l]=span(a.s,a.s+10,l)
+   share(m.geometry)
    m.visible=false
   }
  }
- return (eye,g,focus,stopped)=>{
+ function update(eye,g,focus,stopped){
   bay.position.z=d.z-drop(d,focus)
   for(const b of blocks){
    const m=b.mesh,dist=distance(b.p,eye)
    m.position.z=-drop(b.p,focus)
    m.visible=b.coarse=dist>(b.coarse?112:123)
-   if(m.visible&&!b.parts)continue
+   if(m.visible&&!b.active)continue
+   b.active=!m.visible
    for(const a of sections(b)){
     const r=distance(a.p,eye)
     a.lod=g.density>1&&r<(a.lod===2?26:22)?2:r<85?1:0
@@ -515,6 +577,7 @@ function massDriver(parent,plan,kit){
   }
   runs(stopped,focus)
  }
+ return {prepareVisit,update}
 }
 
 export function field(plan,kit){
@@ -522,11 +585,14 @@ export function field(plan,kit){
  root.name='field'
  const power=arrays(root,plan,kit),land=landingField(root,plan,kit),rail=massDriver(root,plan,kit)
  const stores=depot(root,plan,kit,drop)
- return {root,update(eye,frame,g,goal=eye){
+ return {root,prepareVisit(walking){
+  power.prepareVisit(walking)
+  rail.prepareVisit(walking)
+ },update(eye,frame,g,goal=eye){
   const time=(frame.elapsed??rideDuration())-rideDuration()+arrivalLead
-  power(eye,g,goal)
-  land(eye,g,goal,time)
+  power.update(eye,g,goal)
+  land(eye,g,goal,time,frame.arrival)
   stores(eye,g,goal,time)
-  rail(eye,g,goal,frame.stopped)
+  rail.update(eye,g,goal,frame.stopped)
  }}
 }

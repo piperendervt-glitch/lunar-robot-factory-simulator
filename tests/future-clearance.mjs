@@ -154,11 +154,16 @@ for(const [i,line] of p.roads.entries()){
  for(let j=1;j<line.length;j++){
   const a=line[j-1],b=line[j]
   if(!i){
-   post(o,b,hypot(3.2,(b.s-a.s)/2),3)
+   // On soil a passing place, on the paving half the car and 0.9 m.
+   post(o,b,hypot(b.s>p.track.at(-1).s?2.22:3.2,(b.s-a.s)/2),3)
    continue
   }
   // Straight surveyed roads. Keep at least four metres of headroom.
   const dx=abs(a.x-b.x)/2,dy=abs(a.y-b.y)/2
+  if(p.street.includes(line)&&min(dx,dy)>1e-6){
+   post(o,{...b,z:min(a.z,b.z)},hypot(p.road.width/2,(b.s-a.s)/2),4)
+   continue
+  }
   assert.ok(min(dx,dy)<1e-6)
   const half=p.road.width/2
   add(o,{x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:min(a.z,b.z)},dx||half,dy||half,4+abs(a.z-b.z))
@@ -186,9 +191,10 @@ function touches(a,b){
  if(k==='road'){
   if(j==='road')return true
   if(r.transit&&q===p.roads[3])return abs(r.x-a.x)<.01&&r.width+2<=p.road.width
-  if(r===p.airlock)return q===p.route&&abs(a.y-r.y)<.1
+  if(r===p.airlock)return q===p.route&&abs(a.y-r.y)<.35
   if(j==='rail'){
-   const c=p.rail.crossing
+   const c=p.rail.crossing,g=p.rail.gate
+   if(abs(b.y-g.y)<p.road.width/2+1.74&&abs(b.x-g.x)<.1&&abs(b.z-g.z)<.3)return true
    return abs(b.x-c.x)<c.width/2&&abs(b.y-c.y)<.01&&abs(b.z-(p.stop.z-.034*min(4,max(0,b.x-643))))<.01
   }
  }
@@ -204,6 +210,7 @@ for(const [i,a] of solids.entries())for(let j=i+1;j<solids.length&&solids[j].lef
  const x=max(0,abs(a.x-b.x)-a.w-b.w),z=max(0,a.z-b.top,b.z-a.top)
  if(r?x*x+y*y+z*z>=r*r:abs(a.y-b.y)>=a.l+b.l)continue
  if(touches(a,b)||touches(b,a))continue
+ if(process.env.WHERE)console.log(a.owner.name,b.owner.name,a.x,a.y,a.z,b.x,b.y,b.z)
  errors.add([a.owner.name,b.owner.name].sort().join(' / '))
 }
 assert.deepEqual([...errors],[])

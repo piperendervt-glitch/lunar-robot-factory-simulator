@@ -7,7 +7,7 @@ import {futureGround} from './future-plan.mjs'
 import {suitFit} from './suit-model.mjs'
 import {scanLevel} from './scan-assets.mjs'
 import {SENSOR} from './exposure.mjs'
-import {rideDuration} from './future-ride.mjs'
+import {yardZero} from './future-ride.mjs'
 import {trainAt} from './future-rail.mjs'
 import {truckAt} from './future-haul.mjs'
 import {roverAt} from './future-machine-spec.mjs'
@@ -410,7 +410,7 @@ export function streetlights(plan,kit){
   // mode here so that the very first frame also has the posed shadows.
   const precise=scanLevel(g)
   if(!precise)for(const p of walkers)p.setScalar(1e5)
-  const t=(id===undefined?frame.elapsed:id/36)-rideDuration(),train=trainAt(plan,t),walk=crewAt(plan,t),van=truckAt(plan,t)
+  const t=(id===undefined?frame.elapsed:id/36)-yardZero,train=trainAt(plan,t),walk=crewAt(plan,t),van=truckAt(plan,t)
   ctx.clearRect(0,0,2*span,2*span)
   for(const [i,a] of lights.entries()){
    ctx.save()

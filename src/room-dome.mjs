@@ -69,7 +69,7 @@ function panes({mirror,mirrorAt,mirrorLo,mirrorHi,place}){
 export const visitorLight={value:Array.from({length:4},()=>new T.Vector3())}
 // The share of what comes off the sunlit ground: all of it in the open, and
 // a fifth under the glass, where beds, frame and floor are in the way.
-const openGround={value:1}
+export const openGround={value:1}
 export function lightVisitor(m){
  if(!m?.isMeshStandardMaterial||m.userData.visited)return
  m.userData.visited=true
@@ -93,6 +93,7 @@ export function domeRoom(model){
   fragmentShader:'#include <packing>\nvoid main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}'})
  mesh.castShadow=true
  const glass=panes(uniforms),sh=new Float32Array(12)
+ root.add(glass)
  let at=plan.domes[0],view=null,hidden=[]
  const o=()=>[at.x,at.y,at.z+deck]
  const ground={support(x,y,z){const [a,b,c]=o(),h=home.support(x-a,y-b,z-c);return h===null?null:h+c},
@@ -126,7 +127,7 @@ export function domeRoom(model){
     const rig=new T.Scene()
     next.scene.traverseVisible(o=>{if(o.isLight)rig.children.push(o)})
     cast.side=T.BackSide
-    job.collect(rig,new T.PerspectiveCamera(),detector.hdr,[...root.children,glass,new T.Mesh(mesh.geometry,cast)])
+   job.collect(rig,new T.PerspectiveCamera(),detector.hdr,[...root.children,new T.Mesh(mesh.geometry,cast)])
     return
    }
    if(!uniforms.mirror.value){

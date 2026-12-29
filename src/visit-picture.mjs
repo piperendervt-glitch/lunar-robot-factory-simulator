@@ -1,7 +1,7 @@
 // The two eyes share the head's decision, never a distance from an individual pupil.
 const full={sceneScale:1,aa:4}
 export const roomPictures={
- home:full,control:full,works:full,
+ home:full,control:full,works:full,cabin:full,bridge:full,
  dome:{sceneScale:.72,aa:0}
 }
 // The old mirror was 45% of the native viewport even when the scene
@@ -30,8 +30,11 @@ export function outsideSun(eye,lock){
 }
 
 export function outsidePicture(viewport,u,eye,lock,indoor){
- if(indoor)return Object.assign(viewport,roomPictures.dome)
  const f=u.frame
+ // The passenger meters the Moon through the window. The picture size
+ // still belongs to the cabin, even while the outdoor meter is in use.
+ if(f.arrival?.inside)return Object.assign(viewport,roomPictures[f.arrival.inside])
+ if(indoor)return Object.assign(viewport,roomPictures.dome)
  const seated=f.seated&&(!f.boarding||f.boarding.inSeat)
  const enabled=outsideAA(u.outsideAA,seated,eye,lock)
  u.outsideAA=enabled
@@ -73,8 +76,8 @@ export function visitTargets(renderer,make){
   }
  }
  return (viewport,indoor,samples)=>{
-  if(indoor)return room??=make()
   reserve(viewport)
+  if(indoor)return room??=make()
   return samples?multi:single
  }
 }

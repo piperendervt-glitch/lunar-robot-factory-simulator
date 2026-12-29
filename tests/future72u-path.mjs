@@ -2,7 +2,7 @@
 // seconds relative to the rear shuttle stopping.
 import assert from 'node:assert/strict'
 import {plan,cleared,futureGround} from '../src/future-plan.mjs'
-import {rideDuration,rideCar,traffic} from '../src/future-ride.mjs'
+import {yardZero,rideCar,traffic} from '../src/future-ride.mjs'
 import {trainAt} from '../src/future-rail.mjs'
 import {trailStones} from '../src/stones.mjs'
 import {timetable} from '../src/future-sign-state.mjs'
@@ -81,7 +81,7 @@ assert.ok(largest>0&&largest<.09)
 // the person, pack and case plus 2 m to each moving machine.
 assert.ok(dutyPeriod>=600)
 let machine=Infinity,shuttle=Infinity,train=Infinity
-const crossings=[[],[]],jobs=[],stop=rideDuration()
+const crossings=[[],[]],jobs=[],stop=yardZero
 let last,working
 for(let i=ceil(-stop*24);i<=ceil((startWalk+dutyPeriod)*24);i++){
  const t=i/24,now=stop+t,people=crewAt(plan,t).filter(p=>p.task==='carry')
@@ -98,8 +98,8 @@ for(let i=ceil(-stop*24);i<=ceil((startWalk+dutyPeriod)*24);i++){
    if(q.x<plan.stop.x&&p.x>=plan.stop.x){
     const a=abs(cos(p.yaw-plan.stop.yaw))
     assert.ok(a<=sin(PI/12)+1e-8&&p.speed>.70)
-    assert.equal(rear.v,0)
-    assert.equal(lead.v,0)
+    // The shuttles have left for the growth street, 100 m and more away.
+    assert.ok(Math.min(hypot(p.x-rear.x,p.y-rear.y),hypot(p.x-lead.x,p.y-lead.y))>100)
     crossings[j].push(t)
    }
   }

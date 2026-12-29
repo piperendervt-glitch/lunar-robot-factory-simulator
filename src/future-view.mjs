@@ -8,7 +8,7 @@ import {boarding,boardSeconds} from './future-board.mjs'
 import {terrainState} from './terrain.mjs'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {bounceField} from './future-bounce.mjs'
-import {SENSOR} from './exposure.mjs'
+import {SENSOR,filmLimit} from './exposure.mjs'
 import {surfaceSky} from './planets.mjs'
 import {skyMatrix} from './stars.mjs'
 import {solarMaps,groundWindow} from './shadows.mjs'
@@ -37,7 +37,9 @@ import {stationSigns} from './future-signs.mjs'
 import {changeover} from './future-lock-atlas.mjs'
 import {tourCar} from './future-car.mjs'
 import {fixtureLight} from './future-visor.mjs'
+import {lookoutRail} from './future-lookout.mjs'
 import {concourse} from './future-concourse.mjs'
+import {arrivalSite} from './arrival-site.mjs'
 import {streetlights} from './future-lighting.mjs'
 import {railway} from './future-rail.mjs'
 import {haul} from './future-haul.mjs'
@@ -107,7 +109,7 @@ export function openGround(g){
 // outwards. Changing the survey location preserves that index order.
 export function limitTourDepth(terrain,origin,sun){
  const g=terrain.geometry,p=g.attributes.position,all=g.index
- surveyWindow(terrain,origin)
+ const windowIndex=surveyWindow(terrain,origin)
  const {x,y}=origin
  // The larger XR projection reaches hypot(280,240,48) m from the
  // observer. Allow for grid recentering (11 m on each axis) and rounding.
@@ -134,6 +136,9 @@ export function limitTourDepth(terrain,origin,sun){
  }
  selected.copyWithin(size,tail)
  const strip=new T.BufferAttribute(selected.slice(0,size+all.count-tail),1)
+ // The closed lock hides the survey, and the shuttle starts above
+ // the narrow shadow strip. Neither first frame uses both cuts.
+ terrain.userData.visitGeometry=()=>[windowIndex,strip].map(i=>new T.BufferGeometry().setIndex(i))
  // Draw the expensive soil once opaque structures have filled depth.
  terrain.renderOrder=1
  function limitHorizon(renderer,mesh,camera,light){
@@ -365,11 +370,12 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const passages=concourse(plan,kit)
  const sunlight=sunPatches(direction,fieldLight.survey,[
   terraces.root,domes,passages.root,...base.root.children.filter(unit=>unit.isGroup).map(unit=>unit.children[1]),
-  works.root.getObjectByName('stage4'),works.root.getObjectByName('shed')
+  works.root.getObjectByName('stage6'),works.root.getObjectByName('shed')
  ])
  const banks=[]
  const levels=apronLight(fieldLight.survey,plan,sunlight,banks)
  fieldLight.facades(sunlight.patches.concat(banks),levels)
+ let landing
  const bankDisc=firedRoad(ground.terrain,plan,direction,fieldLight.sheets,levels,channel?.takeBeds())
  yield
  const docks=ports(plan,kit)
@@ -381,7 +387,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const depthLimit=limitTourDepth(ground.terrain,ground.origin.value,direction)
  const people=village[1]
  for(const part of village)scene.add(part.root)
- scene.add(base.root,equipment.root,docks.root,power.root)
+ scene.add(base.root,equipment.root,docks.root,power.root,lookoutRail(plan,kit,futureGround))
  scene.add(place(lock.root,plan.airlock),auto.root)
  scene.traverse(finish)
  for(const root of [base.root,signs.root,...traffic.fleet.children.slice(1)])fixedLayout(root)
@@ -398,7 +404,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  camera.userData.sunbreak=plan.factory
  camera.userData.moving=[drive.lead,traffic.dig,models.crew,models.train,models.haul,equipment.root,...works.moving]
  camera.userData.sunBeam=direction
- for(const name of ['stage1','stage2','stage3','stage4','factory']){
+ for(const name of ['stage1','stage2','stage3','stage4','stage5','stage6','factory']){
   models[name]=works.root.getObjectByName(name)
  }
  const start=plan.airlock
@@ -444,11 +450,13 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  }
  function instruments(u,dt){
   const lit=camera.position.distanceToSquared(lock.root.position)<8**2?.12:1
-  helmet.update(u.walker.w,u,camera,dt,u.helmet&&{sun:direction,sunlight:sun.color.toArray(),
+  // The Sun does not reach the visor behind the windows of the shuttle.
+  helmet.update(u.walker.w,u,camera,dt,u.helmet&&{sun:direction,sunlight:u.frame.arrival?.inside?[0,0,0]:sun.color.toArray(),
    around:[.0125,.0123,.0119].map(x=>x*lit)})
   adopt()
  }
- const reachIn=new T.Matrix4(),palm=V()
+ const reachIn=new T.Matrix4(),palm=V(),reachAt=V(),seatRoot=new T.Group()
+ scene.add(seatRoot)
  function layout(u){
   // Per-frame QA traces otherwise outlive every stop and every seek.
   // Keep a bounded window, clearing only the two owned measurements.
@@ -470,7 +478,26 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   camera.position.set(...(flat?.eye||frame.eye||(frame.seated?frame.rear:[entry.x,entry.y,start.z+1.64])))
   const eye=camera.position
   place(auto.root,p)
-  if(frame.boarding?.hip){
+  const chair=!flat&&frame.arrival?.chair
+  if(visitor){
+   const host=chair?seatRoot:auto.root
+   if(visitor.root.parent!==host){host.add(visitor.root);lapFitted=false}
+  }
+  if(chair&&(renderer.xr.isPresenting||u.alt<-.19)){
+   // The same sitting body, on a seat of the shuttle.
+   prepareVisitor()
+   if(visitor.root.parent!==seatRoot){seatRoot.add(visitor.root);warmed(visitor.root)}
+   visitor.root.visible=true
+   seatRoot.rotation.z=chair.yaw
+   seatRoot.position.set(...lap.eye).applyAxisAngle(camera.up,chair.yaw).negate().add(reachAt.set(...frame.rear))
+   seatRoot.updateMatrixWorld()
+   if(u.hands){
+    reachIn.copy(seatRoot.matrixWorld).invert()
+    const local=p=>palm.set(...p).applyMatrix4(reachIn).toArray()
+    visitor.pose({...lap,eye:local(frame.eye),hands:['left','right'].map((k,i)=>u.hands[k]?local(u.hands[k]):lap.hands[i])},true)
+    lapFitted=false
+   }else{if(!lapFitted)visitor.pose(lap,true);lapFitted=true}
+  }else if(frame.boarding?.hip){
    prepareVisitor()
    lapFitted=false
    visitor.root.visible=true
@@ -538,6 +565,12 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   domes.userData.update(eye,frame.time)
 
   docks.update(eye,frame,g)
+  if(frame.arrival&&!landing){
+   kit.finish=o=>o.traverse(finish)
+   landing=arrivalSite(kit);scene.add(landing.root);kit.finish(landing.root)
+   models.arrival=landing.root;camera.userData.moving.push(landing.craft)
+  }
+  landing?.update(eye,frame,g)
   if(flat)camera.lookAt(...flat.target)
   else camera.rotation.set(Math.PI/2+u.alt,0,u.az,'ZXY')
   camera.aspect=u.snapshot?.aspect||innerWidth/innerHeight
@@ -584,7 +617,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   // One meter for the whole excursion. Sight of the solar disc
   // controls flare alone. The same sensitivity limit applies indoors.
   // On a night of the visitor's choice the eye has had time to adapt.
-  camera.userData.maxFilmGain=day.lit<.05?4096:512
+  camera.userData.maxFilmGain=day.lit<.05?4096:filmLimit.streaks
   scene.userData.solarSight=visible?day.lit:0
   scene.userData.distant=eye.z-goal.z>32
   sky.update(camera,direction,false,scene.userData.solarSight)
@@ -875,11 +908,16 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    renderer.getContext().flush()
   }
   auto.prepareSeat(u.graphics)
+  power.prepareVisit(!!u.walker)
   prepareVisitor()
   layout(u)
   const target=detector.hdr
   collectVisit(job,scene,camera,target,exteriorPrograms())
   const passes=[fieldLight.sheets.pass]
+  if(u.frame.arrival){
+   const depth=new T.MeshDepthMaterial({depthPacking:T.RGDepthPacking,side:T.DoubleSide})
+   passes.push(Object.assign(Object.create(guest.root.children[0]),{material:depth}))
+  }
   if(u.walker)for(const m of [windowPass().material,...detector.roomPasses()])passes.push(new T.Mesh(new T.BufferGeometry(),m))
   job.collect(new T.Scene(),camera,target,passes)
   // The cab's depth image is shared by both pupils, including the

@@ -748,9 +748,25 @@ export function sensor(renderer){
  }
  const size=new T.Vector2()
  let ev,target=0,pending=false,age=0,printEV,printTarget,meterRun=0,highlightEV,room,roomEV,roomTarget=0
- const read=()=>{
+ // Whole-frame white-card quantiles for both the film and the headset.
+ // Include sky and unlit pixels, interpolating within the 1/8-stop bins.
+ function whiteCard(bins){
+  bins.fill(0)
+  for(let k=0;k<bytes.length;k+=4)bins[bytes[k]]++
+  return p=>Math.PI*136000*2**(meterRank(bins,p*bytes.length/4)/8-30)
+ }
+ const read=eyeLimit=>{
   target=exposureTarget(histogram(bytes),bytes[1]/255)
   if(room)roomTarget=indoorTarget(bytes,room.key,room.share)
+  // The eye's linear gain is 6 * 2^ev. Meter the same white-card
+  // quantiles as the print in those units, without enabling the
+  // screen's grain, motion integration or film development in XR.
+  if(eyeLimit!=null){
+   const lux=whiteCard(new Uint16Array(256))
+   const base=Math.log2(6)
+   target=Math.min(Math.log2(eyeLimit),printAim(base+target,lux(.5),lux(.9)))-base
+   return
+  }
   if(!uniforms.emulsion.value)return
   // Spot meter the lit foreground, excluding sky, black shadows and
   // specular glints. In darkness fall back to the whole-frame meter.
@@ -770,16 +786,12 @@ export function sensor(renderer){
   if(uniforms.lensHood.value){
    // Bias exposure towards a broad highlight, ignoring glints and small
    // lamps. Use all quadrants of the linear image for the upper 3%.
-   bins.fill(0)
-   for(let k=0;k<bytes.length;k+=4)bins[bytes[k]]++
+   const whiteLux=whiteCard(bins)
    const top=meterRank(bins,bytes.length*.97/4)
    highlightEV=Math.log2(6.4)+30-top/8
-   // Interpolate the quantiles within the 1/8-stop bins. Count
-   // the entire frame, including unilluminated pixels and sky.
-   function whiteLux(p){
-    return Math.PI*136000*2**(meterRank(bins,p*bytes.length/4)/8-30)
-   }
+   const day=printTarget
    printTarget=printAim(printTarget,whiteLux(.5),whiteLux(.9))
+   if(__QA__)globalThis.metered={day,aim:printTarget,mid:whiteLux(.5),bright:whiteLux(.9),target,highlightEV,n}
   }
  }
  function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet,filmSample},manual=false,viewport,lighting,warm){
@@ -806,7 +818,7 @@ export function sensor(renderer){
    aa>1&&aa<8?Math.min(renderer.capabilities.maxSamples,aa):0
   uniforms.fxaa.value=aa===1?1:0
   const xr=renderer.xr.isPresenting&&viewport
-  const hdr=xr&&graphics?.tourVR?visit(viewport,room,samples):screen,sight=xr?eyeSight:screenSight
+  const hdr=xr&&graphics?.tourVR?visit(viewport,scale===1,samples):screen,sight=xr?eyeSight:screenSight
   sight.material.uniforms.solarFrame.value=hdr.texture
   uniforms.zMap.value=hdr.depthTexture
   const lens=camera.projectionMatrix.elements
@@ -893,6 +905,7 @@ export function sensor(renderer){
   age+=dt
   // Reading the meter back waits for the GPU's queue, which a headset feels.
   const every=renderer.xr.isPresenting?.5:.1
+  const eyeLimit=xr&&graphics?.tourVR&&!room&&uniforms.lensHood.value?camera.userData.maxFilmGain:null
   const entry=world.userData.meterEntry&&!viewport?.eye
   // A fixed-step photograph, entry and unsupported devices retain the
   // CPU reference path. No change to normal play or headset metering.
@@ -924,7 +937,7 @@ export function sensor(renderer){
   if(settle){
    meterRun++
    renderer.readRenderTargetPixels(meter,0,0,...meterSize,bytes)
-   read()
+   read(eyeLimit)
    ev??=target
    if(entry){
     ev=target
@@ -951,7 +964,7 @@ export function sensor(renderer){
    age=0;pending=true
    const run=meterRun
    renderer.readRenderTargetPixelsAsync(meter,0,0,...meterSize,bytes).then(()=>{
-    if(run===meterRun)read()
+    if(run===meterRun)read(eyeLimit)
    }).finally(()=>{pending=false})
    // r180 leaves the pack buffer bound while waiting for its fence, then
    // rebinds it for getBufferSubData. Release this binding immediately so

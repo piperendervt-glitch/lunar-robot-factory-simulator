@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import {BufferAttribute,BufferGeometry,DoubleSide,Group,Mesh,MeshPhysicalMaterial,PerspectiveCamera,Scene,Vector3,WebGLRenderTarget} from 'three'
 import {carDepth} from '../src/future-car-depth.mjs'
-import {sensor} from '../src/sensor.mjs'
+import {sensor,meterRank} from '../src/sensor.mjs'
+import {exposureTarget,histogram,indoorTarget,filmLimit,meterSize,printAim,sensorBin} from '../src/exposure.mjs'
 import {headsetPictures} from '../src/vr-demo.mjs'
 import {depthRanges,ranges} from '../src/visit-sun.mjs'
 import {tourShadowMaterials} from '../src/future-shadow.mjs'
 import {outsideSun,outsidePicture,roomPictures,floorScale,visitTargets,revealTime} from '../src/visit-picture.mjs'
 import {plan} from '../src/future-plan.mjs'
+import {passage,between,docking} from '../src/trial-pass.mjs'
 
 const lock=plan.airlock,u={graphics:{aa:4},frame:{seated:false}}
 function eyes(x,y=0,indoor=false){
@@ -39,31 +41,55 @@ for(const k of ['home','works','control']){
  assert.equal(floorScale(roomPictures[k]),.45/.86)
 }
 assert.deepEqual(roomPictures.dome,{sceneScale:.72,aa:0})
-const pass={t:3.1,way:{hold:3.1}}
-const turn=dt=>{pass.t+=dt;return revealTime(pass,dt)}
-for(const dt of [.25,.25,.054,.02])assert.ok(turn(dt)<=0)
-assert.equal(turn(.01),.01)
-const slow={t:3.1,way:{hold:3.1}}
-for(const dt of [.224,.183,.010,.010,.010]){
- slow.t+=dt
- revealTime(slow,dt)
+// The window seat keeps its own dimensions even when metering outdoors.
+// The movable bridge and waiting hall are a single continuous room.
+for(const [inside,indoor] of [['cabin',false],['cabin',true],['bridge',true]]){
+ const arrival={graphics:{aa:4},frame:{arrival:{inside}}}
+ for(const eye of [0,1]){
+  const viewport={eye}
+  outsidePicture(viewport,arrival,lock,lock,indoor)
+  assert.deepEqual(viewport,{eye,...roomPictures[inside]})
+ }
+ assert.deepEqual(roomPictures[inside],{sceneScale:1,aa:4})
+ arrival.frame.arrival.inside=null
+ const viewport={}
+ outsidePicture(viewport,arrival,{x:lock.x+20,y:lock.y},lock,false)
+ assert.deepEqual(viewport,{sceneScale:.72,aa:4})
 }
-assert.equal(slow.pictureTime,.01)
-const regular={t:3.1,way:{hold:3.1}}
-for(let i=1;i<=72;i++){
- regular.t+=1/72
- assert.ok(Math.abs(revealTime(regular,1/72)-(i/72-.4))<1e-12)
+// The first four pictures stay black, even if the swap was delayed
+// until the end of the hold. The same reveal clock runs at each door.
+for(const way of [passage(false,false),passage(false,true),between,docking(false),docking(true)]){
+ for(const t of [way.hold,way.hold+.4]){
+  const pass={t,way}
+  const turn=dt=>{pass.t+=dt;return revealTime(pass,dt)}
+  for(const dt of [.25,.25,.054,.02])assert.ok(turn(dt)<=0)
+  assert.equal(turn(.01),.01)
+  for(let i=2;i<=62;i++)assert.ok(Math.abs(turn(.01)-i/100)<1e-12)
+ }
+ const slow={t:way.hold,way}
+ for(const dt of [.224,.183,.010,.010,.010]){
+  slow.t+=dt
+  revealTime(slow,dt)
+ }
+ assert.equal(slow.pictureTime,.01)
+ const regular={t:way.hold,way}
+ for(let i=1;i<=72;i++){
+  regular.t+=1/72
+  assert.ok(Math.abs(revealTime(regular,1/72)-(i/72-.4))<1e-12)
+ }
 }
 const session=new EventTarget(),allocated=[],released=[]
 const target=visitTargets({xr:{getSession:()=>session},capabilities:{maxSamples:4},
  initRenderTarget(t){allocated.push([t.width,t.height,t.samples])}},
  ()=>({samples:0,setSize(w,h){this.width=w;this.height=h},dispose(){released.push(this)}}))
 const rect={width:1651,height:1766}
+// Landing can start with a full-size room, before either outdoor draw.
+const room=target(rect,true,4)
+assert.deepEqual(allocated,[[1189,1272,0],[1189,1272,4]])
 const single=target(rect,false,0),multi=target(rect,false,4)
 assert.notEqual(single,multi)
-assert.deepEqual(allocated,[[1189,1272,0],[1189,1272,4]])
-const room=target(rect,true,4)
 assert.notEqual(room,multi)
+assert.equal(target(rect,true,4),room)
 assert.equal(target(rect,false,4),multi)
 assert.equal(target(rect,false,0),single)
 assert.equal(allocated.length,2)
@@ -189,14 +215,46 @@ try{
   assert.match(src,/clearPane=1\.-edge\.a;[\s\S]*clearPane\*solarImage\(\)\*veil/)
   assert.equal(v.wideLens.value,false)
  }
+ const viewport={...rect,x:0,y:0,target,eye:0,...roomPictures.dome}
+ // A field of thin lit strips covers one sixth of the meter. Feed its
+ // actual eighth-stop bins into the entry draw for each eye. The day
+ // reading, the two film regimes and the camera ceiling must all apply
+ // with emulsion, vignetting and grain still off.
+ const n=meterSize[0]*meterSize[1],bytes=new Uint8Array(4*n),white=Math.PI*136000
+ renderer.readRenderTargetPixels=(_rt,x,y,w,h,out)=>out.set(bytes)
+ scene.userData.meterEntry=true
+ for(const [mid,high,kind,limit=filmLimit.streaks] of [
+  [1700,5100,'day'],[140,560,'plain'],[1,100,'streaks'],[.1,.12,'cap'],[.1,.12,'cap',2048]
+ ]){
+  camera.userData.maxFilmGain=limit
+  const bins=new Uint16Array(256)
+  for(let i=0;i<n;i++){
+   bytes[4*i]=sensorBin((i%6?mid:high)/white)
+   bins[bytes[4*i]]++
+  }
+  const lux=q=>white*2**(meterRank(bins,n*q)/8-30)
+  const day=Math.log2(6)+exposureTarget(histogram(bytes))
+  const gain=2**printAim(day,lux(.5),lux(.9))
+  if(kind==='day')assert.equal(gain,2**day)
+  if(kind==='plain')assert.ok(gain<2**day&&gain<filmLimit.plain)
+  if(kind==='streaks')assert.ok(gain>filmLimit.plain&&gain<limit)
+  if(kind==='cap')assert.ok(gain>limit)
+  for(const eye of [0,1]){
+   detector.draw(scene,camera,sun,1,0,{graphics},true,{...viewport,eye,x:eye*rect.width})
+   const v=draws.at(-1).uniforms
+   assert.ok(Math.abs(v.gain.value-Math.min(limit,gain))<1e-8,kind+' gain '+v.gain.value)
+   assert.equal(v.emulsion.value,false)
+   assert.equal(v.grain.value,0)
+  }
+ }
  // The visor switch still works with grading off, and taking the helmet
  // off indoors overrides both the visor and the peripheral darkening.
- const viewport={...rect,x:0,y:0,target,eye:0,...roomPictures.dome}
  for(const off of [false,true]){
-  scene.userData.room=off
+  scene.userData.room=off?{key:26,share:.35}:null
   const helmet={off,visor:true,stable:false}
   detector.draw(scene,camera,sun,1,.01,{graphics:{...graphics,filmTone:off},helmet},true,viewport)
   const v=draws.at(-1).uniforms
+  assert.equal(v.indoor.value,off?2**indoorTarget(bytes,26,.35):0)
   assert.equal(v.visor.value,off?0:2)
   assert.equal(v.comfort.value,0)
   assert.equal(v.filmTone.value,0)

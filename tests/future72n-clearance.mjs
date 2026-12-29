@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {plan,rideAt} from '../src/future-plan.mjs'
-import {rideCar,rideDuration,traffic} from '../src/future-ride.mjs'
+import {rideCar,rideDuration,traffic,convoyStart} from '../src/future-ride.mjs'
 import {localFrame} from '../src/future-suspension.mjs'
 import {EXCAVATOR} from '../src/heavy.mjs'
 import {motionBoxes} from './helpers/future72n-motion.mjs'
@@ -110,7 +110,9 @@ function sample(t){
   last=t
  }
  for(const a of [front,rear])for(const b of machines)
-  record(crossing?'crossing':'approach/pass',a,b,gap(a,b),t,crossing?8:5)
+  // The two cars overtake the excavator at the head of the convoy on the
+  // ramp, a lane apart. The others keep well clear of the crossing.
+  record(crossing?'crossing':'approach/pass',a,b,gap(a,b),t,b===machines.at(-1)?.9:crossing?8:5)
  for(const [i,a] of moving.entries()){
   seen.add(a.id)
   for(let j=0;j<i;j++)check(a,moving[j],t)
@@ -129,39 +131,23 @@ console.log({samples,fixed:fixed.length,moving:seen.size,first,last,nearest})
 const faults=[...issues.values()].flat()
 if(faults.length)console.table(faults)
 assert.equal(faults.length,0,'clearance violations')
-assert.ok(first<227.5&&last>232.5)
+assert.ok(first<100&&last>126,first+' '+last)
 for(const id of ['car','lead','excavator0','excavator1','excavator2','tanker','rover',
  'carry0','carry1','signal2','signal3','door1','door-1','tug','welder','inspection',
  'supply','approach','hallLoad','factoryDrum','crane0Tile'])assert.ok(seen.has(id),id)
 for(let i=0;i<=plan.rail.cars;i++)assert.ok(seen.has('train'+i))
 
-// Independent spot checks in survey metres. At 0.5 m/s after the one
-// second start, distance = (t - 134.920109 - 0.5)/2. Local +X is north.
+// Independent spot checks in survey metres. The convoy covers half a metre
+// a second after its one second start.
 const near=(v,w)=>assert.ok(abs(v-w)<.01,v+' vs '+w)
-for(const [t,id,x,y,travel] of [
- [227.5,'lead',655.484,-2171.998,46.040],
- [232.5,'car',652.735,-2172.678,48.540],
- [stop,'car',640,-2210,54.75]
-]){
- const {lead,column}=traffic(t),p=id==='lead'?lead:rideCar(t)
- near(p.x,x)
- near(p.y,y)
- near(column[1].x,652)
- near(column[1].y,-2268+travel)
- const s=54+travel,r=EXCAVATOR.axle
- const before={...rideAt(s,ramp),pitch:Math.atan((rideAt(s+r,ramp).z-rideAt(s-r,ramp).z)/(2*r))}
- const old=gap(shuttle(id,p),excavator(before,1))
- const now=gap(shuttle(id,p),excavator(column[1],1))
- if(t===227.5){
-  near(y-before.y,7.962)
-  assert.ok(old>0&&old<2&&now>40)
- }else if(t===232.5){
-  near(y-before.y,4.782)
-  assert.ok(old<0&&now>39)
- }else{
-  // Southbound: the -0.05178 rad roll moves the top towards the east.
-  near(now,12-1.32*cos(.05178)-2.62*sin(.05178)-2.306)
- }
- console.log('clearance (m)',t,id,{old,now})
+for(const t of [118,121,124]){
+ const {lead,column}=traffic(t),head=column.at(-1),car=rideCar(t)
+ near(head.x,652)
+ near(head.y,ramp[0].y+plan.excavators[2].s+(t-convoyStart-.5)*EXCAVATOR.speed)
+ near(lead.x,647.4)
+ // Straight ahead on the ramp: 4.6 m between the axes, less half of both.
+ const d=gap(shuttle('lead',lead),excavator(head,2)),abreast=abs(lead.y-head.y)<4
+ if(abreast)near(d,4.6-1.32*cos(lead.roll)-2.306-2.62*abs(sin(lead.roll)))
+ console.log('overtaking on the ramp (m)',t,d,lead.y-head.y,car.y-head.y)
 }
 console.log('PASS tour traffic, pedestrian margins and fixed obstacles')

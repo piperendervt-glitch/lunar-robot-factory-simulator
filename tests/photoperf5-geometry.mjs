@@ -3,6 +3,9 @@ import * as T from 'three'
 import {field} from '../src/future-field.mjs'
 import {plan,futureGround} from '../src/future-plan.mjs'
 import {drives} from '../src/trial-path.mjs'
+import {arrivalState} from '../src/trial-arrival.mjs'
+import {rideDuration} from '../src/future-ride.mjs'
+import {arrivalLead,touchdown} from '../src/future-flight.mjs'
 import {pack} from '../src/assemblies.mjs'
 import {withDetail} from '../src/mesh.mjs'
 import {uploadVisit} from '../src/visit-geometry.mjs'
@@ -13,7 +16,7 @@ import {distantRelief} from '../src/winter-relief.mjs'
 import {heavyView} from '../src/heavy-view.mjs'
 import {initializeChassis} from '../src/heavy.mjs'
 
-// Around 203 seconds the ground's fractures start casting from their
+// Near the eastern slope the ground's fractures cast from their
 // front faces. The loose fines using the same material still cast from
 // the back. Both programs must be queued while the batch is hidden.
 {
@@ -22,7 +25,13 @@ import {initializeChassis} from '../src/heavy.mjs'
  brokenBlocks(scene,{terrain:{geometry},origin,stoneMaterial},new T.Vector3(1,0,.02))
  const field=scene.getObjectByName('ejecta')
  field.visible=false
+ const retired=new T.Group(),old=new T.Mesh()
+ old.castShadow=true
+ retired.userData.skipVisit=true
+ retired.add(old)
+ scene.add(retired)
  const job={collect(s,c,t,objects){
+  assert.ok(!objects.includes(old))
   const shadows=objects.filter(o=>o.material.isMeshDepthMaterial)
   assert.equal(shadows.length,field.children.length)
   for(const o of field.children){
@@ -42,18 +51,34 @@ import {initializeChassis} from '../src/heavy.mjs'
 // failed transfer must restore even an indexed cut's partial range.
 for(const fail of [false,true]){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),session=new EventTarget()
- const hidden=new T.Mesh(new T.BoxGeometry()),late=new T.Mesh(new T.SphereGeometry())
+ const hidden=new T.Mesh(new T.BoxGeometry()),late=new T.SkinnedMesh(new T.SphereGeometry())
+ late.skeleton=new T.Skeleton([new T.Bone()])
  const other=new T.PlaneGeometry().toNonIndexed(),extra=new T.Mesh(new T.PlaneGeometry())
+ // A sign, a shader map, and a uniform installed by onBeforeCompile.
+ // Don't send depth buffers, live targets or incomplete scans as images.
+ const sign=new T.CanvasTexture({}),screen=new T.CanvasTexture({}),detail=new T.DataTexture()
+ const scan=new T.DataTexture(),rt=new T.WebGLRenderTarget(),images=[]
+ scan.source.dataReady=false
+ hidden.material.map=sign
+ late.material=new T.ShaderMaterial({uniforms:{screen:{value:screen},prior:{value:rt.texture}}})
+ const compiled={uniforms:{maps:{value:[detail,sign,new T.DepthTexture(),scan]}}}
  let n=0,freed=0
  other.addEventListener('dispose',()=>freed++)
  hidden.geometry.setDrawRange(3,15)
  hidden.visible=false
  const prepare=s=>{assert.equal(s,session);n++;scene.add(late);return [other,hidden.geometry]}
  hidden.userData.visitGeometry=hidden.geometry.userData.visitGeometry=prepare
- scene.add(hidden)
+ // A previous visit can leave a hidden subtree with its own uploads.
+ const dormant=new T.Group(),old=new T.Mesh()
+ dormant.userData.skipVisit=true
+ old.userData.visitGeometry=()=>assert.fail('prepared a different visit')
+ old.material.map=new T.CanvasTexture({})
+ dormant.add(old)
+ scene.add(hidden,dormant)
  const target={},previous={},seen=new Set()
  let current=previous
  const renderer={autoClear:true,sortObjects:true,xr:{enabled:true,getSession:()=>session},
+  properties:{get:m=>m===extra.material?compiled:{}},initTexture:t=>images.push(t),
   getRenderTarget:()=>current,setRenderTarget:t=>{current=t},
   render(batch,cam){
    assert.equal(cam,camera)
@@ -76,6 +101,8 @@ for(const fail of [false,true]){
  if(fail)assert.throws(run,/interrupted/)
  else run()
  assert.equal(n,1)
+ assert.equal(images.length,4)
+ assert.deepEqual(new Set(images),new Set([sign,screen,detail,late.skeleton.boneTexture]))
  assert.deepEqual(seen,new Set([hidden.geometry,other,late.geometry,extra.geometry]))
  assert.deepEqual(hidden.geometry.drawRange,{start:3,count:15})
  assert.equal(hidden.visible,false)
@@ -154,30 +181,54 @@ for(const fail of [false,true]){
  assert.ok(visible().includes('heavy-1-chassis0'))
  assert.equal(scene.children.length,count)
 }
-// The second half of the guided drive passes the mass driver, solar
-// towers, depot and landing apron. A stop at 100 s misses all of them.
+// Every leg, including the first climb and the full loop. Align the
+// cargo ship with touchdown so both L27 cuts can be seen at the pad.
 {
  const session=new EventTarget(),kit={
   terrain:new T.MeshStandardMaterial(),metal:new T.MeshStandardMaterial(),ground:futureGround,
   mesh(fn,fine){return new T.Mesh(fine?withDetail(()=>pack(fn)):pack(fn),this.metal)}
  }
- const {root,update}=field(plan,kit)
- const show=p=>update(new T.Vector3(p.x,p.y,futureGround(p.x,p.y)+1.65),{elapsed:500},{density:1,tourVR:true})
+ const {root,update,prepareVisit}=field(plan,kit)
+ const elapsed=rideDuration()-arrivalLead+touchdown
+ const show=(p,arrival)=>update(new T.Vector3(p.x,p.y,futureGround(p.x,p.y)+1.65),{elapsed,arrival},{density:1,tourVR:true})
+ // The shuttle reserves the pad. Keep the parked L27, but reserve no
+ // detailed incoming hull until switching to the guided visit.
+ show(plan.route[0],arrivalState().frame.arrival)
+ root.getObjectByName('lander').userData.visitGeometry(session)
+ assert.ok(root.getObjectByName('supply-detail'))
+ assert.equal(root.getObjectByName('approach-detail'),undefined)
  show(plan.route[0])
+ prepareVisit(true)
  const ready=new Set(),work=new Set()
  root.traverse(o=>{if(o.userData.visitGeometry)work.add(o.userData.visitGeometry)})
  for(const make of work)for(const g of make(session)||[])ready.add(g)
  root.traverse(o=>{if(o.geometry)ready.add(o.geometry)})
  const used=new Set()
- for(const drive of drives)for(let i=0;i<drive.line.length;i+=30){
-  show(drive.line[i])
+ const check=p=>{
+  show(p)
   root.traverseVisible(o=>{
    if(o.geometry)assert.ok(ready.has(o.geometry),o.name)
    used.add(o.name)
   })
  }
- for(const name of ['supply-detail','berm-detail','park-base1','rail-0-1','assembly','cargo-0'])
+ for(const {line} of [{line:plan.route},...drives]){
+  for(let i=0;i<line.length;i+=30)check(line[i])
+  check(line.at(-1))
+ }
+ for(const name of ['supply-detail','approach-detail','berm-detail','park-base1','rail-0-1','assembly','cargo-0'])
   assert.ok(used.has(name),name)
+ // A pedestrian can switch between towers and follow the guideway
+ // past the end of the driving route, all with the uploaded geometry.
+ const leads=root.getObjectByName('tower-leads').geometry
+ for(const tower of plan.towers.slice(0,2)){
+  check(tower)
+  const mesh=root.getObjectByName('tower-leads')
+  assert.ok(mesh.visible)
+  assert.equal(mesh.geometry,leads)
+  assert.ok(Math.abs(leads.attributes.position.getX(0)-tower.x)<1)
+ }
+ check(plan.driver.track.at(-30))
+ assert.ok(used.has('rail-'+(plan.driver.length-100)+'-1'))
  session.dispatchEvent(new Event('end'))
 }
 

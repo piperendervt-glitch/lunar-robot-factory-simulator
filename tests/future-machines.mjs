@@ -4,7 +4,7 @@ import {pack} from '../src/assemblies.mjs'
 import {plan,futureGround} from '../src/future-plan.mjs'
 import {hoist,machines} from '../src/future-machines.mjs'
 import {digger} from '../src/future-digger.mjs'
-import {traffic,heavyTravel,rideDuration} from '../src/future-ride.mjs'
+import {traffic,heavyTravel,yardZero} from '../src/future-ride.mjs'
 import {roverAt} from '../src/future-machine-spec.mjs'
 import {rolling} from '../src/heavy.mjs'
 
@@ -125,7 +125,7 @@ for(const [t,d] of [[8,0],[12,1.8],[16,3.6],[30,3.6],[34,1.8],[38,0],[84,1.8]]){
  const p=roverAt(plan,t)
  near(p.s,d)
  near(p.y,dock.y-d)
- rig.update(t===12?dock:plan.stop,{time:t,elapsed:t+rideDuration()},{density:t===30?1:3})
+ rig.update(t===12?dock:plan.stop,{time:t,elapsed:t+yardZero},{density:t===30?1:3})
  assert.equal(unit.visible,d>0)
  let parked=0
  rig.root.traverseVisible(o=>{if(o.name==='rovers')parked+=o.count})

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {graphicsPanel,manualLevels,preferences,preset} from '../src/graphics.mjs'
 import {excursionDesk} from '../src/future-ui.mjs'
+import {seenUtc,setSeen} from '../src/future-date.mjs'
 import {writeMission} from '../src/save.mjs'
 import {init,SAVE_VERSION} from '../src/sim.mjs'
 
@@ -16,6 +17,7 @@ assert.equal(preferences(null).filmTone,false)
 assert.equal(preferences({level:'high',preset:'custom'}).filmTone,false)
 assert.equal(preferences({level:'high',filmTone:'true'}).filmTone,false)
 const saved=new Map()
+const previousDay=seenUtc()
 const temporary=(k,value)=>{
  saved.set(k,Object.getOwnPropertyDescriptor(globalThis,k))
  Object.defineProperty(globalThis,k,{configurable:true,value})
@@ -113,6 +115,7 @@ try{
  assert.equal(draws,1)
  desk.stop()
 }finally{
+ setSeen(previousDay)
  for(const [key,old] of saved){
   if(old)Object.defineProperty(globalThis,key,old)
   else delete globalThis[key]

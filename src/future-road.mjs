@@ -243,7 +243,7 @@ function wornSurface(plan,levels,beds){
  const ridge=`
   float intactBed(vec2 p){
    float east=p.x-${gradedApron.x+gradedApron.halfWidth+3}.;
-   float end=min(p.y-(${Math.max(...plan.stages.map(s=>s.y+s.length/2))}.),${plan.towers[0].y-10}.-p.y);
+   float end=min(p.y+2177.,${plan.towers[0].y-10}.-p.y);
    vec2 lockEdge=abs(p-vec2(${plan.airlock.x}.,${plan.airlock.y}.))-vec2(11.,5.5);
    return smoothstep(0.,14.,min(east,end))*smoothstep(0.,5.,max(lockEdge.x,lockEdge.y));
   }
@@ -1170,6 +1170,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
  map.needsUpdate=true
  const material=terrain.material,apply=material.onBeforeCompile
  const plume=material.userData.plume={value:new T.Vector4(9,0,0,0)}
+ const plumeAt=material.userData.plumeAt={value:new T.Vector2()}
  const arrivals=material.userData.arrivals=passageDeposits(plan)
  const pods=material.userData.pods={value:[new T.Vector3(),new T.Vector3()]}
  material.customProgramCacheKey=()=>'fired-road'
@@ -1180,6 +1181,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
   shader.uniforms.highlands={value:hills}
   shader.uniforms.earlyBed={value:early.texture}
   shader.uniforms.plume=plume
+  shader.uniforms.plumeAt=plumeAt
   shader.uniforms.arrivals=arrivals
   shader.uniforms.pods=pods
   shader.uniforms.bankHorizon={value:horizon}
@@ -1208,7 +1210,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
    #ifdef BROAD_BANKS
     varying float bankDisc;
    #endif
-   uniform vec4 plume; uniform vec3 pods[2],arrivals[2]; uniform sampler2D routeBed,earlyBed;
+   uniform vec4 plume; uniform vec2 plumeAt; uniform vec3 pods[2],arrivals[2]; uniform sampler2D routeBed,earlyBed;
    ${early.soles}
    ${early.ridge}
   `+broadRelief(shader.fragmentShader)
@@ -1243,7 +1245,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
      // Local loss of the surrounding lights beneath either deck.
      vec2 deck=vec2(${(plan.lander.x-active.x).toFixed(2)},${(plan.lander.y-active.y).toFixed(2)});
      vec2 parked=apronXY-deck;
-     vec2 arriving=apronXY;
+     vec2 arriving=apronXY-plumeAt;
      float gap=max(0.,(plume.x-9.)/.39);
      vec2 hull=max(vec2(length(parked),length(arriving))-4.21,0.);
      vec2 shadow=.74/(1.+(hull*hull+vec2(0.,gap*gap))*.18);
@@ -1278,7 +1280,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
      float cover=.14+.68*smoothstep(8.,35.,rSite);
      reflectedLight.directDiffuse+=vec3(.995,1.,1.008)*material.diffuseColor*
       (access*apronPower*mix(1.,rough,cover));
-     float beam=1.+dot(apronXY,apronXY)/(plume.x*plume.x);
+     float beam=1.+dot(arriving,arriving)/(plume.x*plume.x);
      reflectedLight.directDiffuse+=vec3(1.,.93,.82)*material.diffuseColor*
       (${(SENSOR/Math.PI).toFixed(4)}*plume.y*apron)/(beam*beam);
     }`).replaceAll('1.-.53*tr','(1.-.53*max(tr,compacted))')

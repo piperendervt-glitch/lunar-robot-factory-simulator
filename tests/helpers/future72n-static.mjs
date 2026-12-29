@@ -8,7 +8,7 @@ import {landingFlood,padMarkers} from '../../src/future-lighting.mjs'
 import {deliveries} from '../../src/future-ports.mjs'
 import {lockLoads,halfDoor} from '../../src/future-airlock-spec.mjs'
 import {inspection} from '../../src/future-factory.mjs'
-import {inspectionBays,inspectionPoint,deliveryPoint} from '../../src/future-stages.mjs'
+import {plotOffsets,blocks} from '../../src/future-stages.mjs'
 import {jigs,dispatchYaw} from '../../src/future-room-light.mjs'
 import {columns} from '../../src/heavy-shop-view.mjs'
 import {lineIds} from '../../src/machines.mjs'
@@ -204,40 +204,52 @@ export function staticBoxes(){
  }
  for(const [x,y] of [[-3.76,57.24],[-3.864,-4.14],[14,82.73]])tender(f,x,y,PI)
  tender(hall,-5.3,-26.61,1.36)
- // Each relocated tender stays put. Include both trays, the full arm
- // sweep and the pitch/bank allowance, including the off-centre camera.
- for(const q of inspectionBays.map(inspectionPoint))
-  add('tender',at(q,.25*cos(q.yaw),.25*sin(q.yaw),-.23),2.14,1.66,1.79,q.yaw)
+ // A box in the frame of a workshop or of the plot of one site.
+ const inside=(q,name,x,y,l,w,h,z=0,yaw=0,group)=>{
+  const a=q.yaw??0,c=cos(a),s=sin(a)
+  add(name,at(q,x*c-y*s,x*s+y*c,z),l,w,h,a+yaw,group)
+ }
  for(const [i,q] of [...p.stages.flatMap(s=>s.shops),...p.shops].entries()){
   for(const s of sides){
-   for(const x of columns)add('shop column',at(q,x,s*5.61),.68,.67,7)
-   add('shop track',at(q,0,s*5.61,6.65),18,.47,.73,0,'shop'+i)
+   for(const x of columns)inside(q,'shop column',x,s*5.61,.68,.67,7)
+   inside(q,'shop track',0,s*5.61,18,.47,.73,6.65,0,'shop'+i)
   }
-  add('furnace',at(q,4.6,0),4,4,5)
-  add('mill',at(q,-3,0),10,9.8,3.5)
+  inside(q,'furnace',4.6,0,4,4,5)
+  inside(q,'mill',-3,0,10,9.8,3.5)
  }
+ const plot=(i,name,x,y,...rest)=>inside(p.stages[i],name,x+plotOffsets[i][0],y+plotOffsets[i][1],...rest)
  for(const [i,[x,y,l]] of [[-9.31,-.31,5],[-5.5,1,12],[-4.76,7.42,9]].entries())
-  add('service rail',at(p.stages[i],x+(l-1)/2,y),l,.96,.944,0,'fitter'+i)
- // The first lander's low bridge extends past the nose towards the rail.
- const [first,second,third,fourth]=p.stages
- add('nose',at(first,-4.705,-.32,.627),1.034,2.638,.565)
- add('first lander',at(first,.54,-.2),9.46,5.68,6.1)
- for(const [q,x,ys] of [[first,8,[-6,-2,2,6]],[second,8,[-5.6,-1.6,2.4,6.4]],[third,12,[-4,0,4]]])
-  for(const y of ys)add('array',at(q,x,y),2.4,3.6,4)
- for(const y of [-6,6])add('trolley',at(fourth,0,y),10,4.612,3.49,half)
+  plot(i,'service rail',x+(l-1)/2,y,l,.96,.944,0,0,'fitter'+i)
+ plot(0,'nose',-4.705,-.32,1.034,2.638,.565,.627)
+ plot(0,'first lander',.54,-.2,9.46,5.68,6.1)
+ for(const [i,x,ys] of [[0,6.35,[-8.6,-5.2,-1.8,1.6]],[2,12,[-4,0,4]]])
+  for(const y of ys)plot(i,'array',x,y,2.4,3.4,4)
+ for(const x of [-5.43,-3.27])plot(0,'part rack',x,5.79,1.8,1.216,1,0,-.49)
+ plot(0,'bar rack',2.1,3.98,3.88,1.36,.748)
  for(const s of sides){
-  add('wheel rack',at(fourth,s*4.893,16.13),3.43,2.17,2.526)
-  add('frame rack',at(second,s*2.6,5.73),4.52,1.21,1.23)
-  add('line trestle',at(second,s*5.27,4.48),2.8,1.5,5.75)
+  plot(1,'frame rack',s*2.6,5.73,4.52,1.21,1.23)
+  plot(1,'line trestle',s*5.27,4.48,2.8,1.5,5.75)
  }
- add('frame lifting rail',at(second,0,4.48,5.265),10.01,.374,.338,0,'lineHoist')
- for(const x of [5.77,8.02])add('drive bench',at(third,x,7.56),2.073,1.54,1.391,.32)
- add('mandrel',at(third,-3.28,9.62),2.954,1.35,1.37)
- add('shop trusses',at(third,0,5.982,4.425),17.2,.28,.902)
- for(const x of [-5.43,-3.27])add('part rack',at(first,x,5.79),1.8,1.216,1,-.49)
- const delivery=deliveryPoint()
- add('part rack',at(delivery,0,0,-.18),2,1.6,1.38,delivery.yaw)
- add('bar rack',at(first,2.1,3.98),3.88,1.36,.748)
+ plot(1,'frame lifting rail',0,4.48,10.01,.374,.338,5.265,0,'lineHoist')
+ plot(1,'delivered plates',-3.1,6.55,1.8,1.216,1)
+ for(const x of [5.77,8.02])plot(2,'drive bench',x,7.56,2.073,1.54,1.391,0,.32)
+ plot(2,'mandrel',-3.28,9.62,2.954,1.35,1.37)
+ plot(2,'shop trusses',0,5.982,17.2,.28,.902,4.425)
+ // Site four: the trays with their rails, pallets, screen and heaps.
+ plot(3,'block trays',0,.76,7.3,13.2,.6,0,0,'blocks')
+ for(const [x,y,n] of [[-5.55,7.2,4],[5.55,7.2,5],[5.55,3.6,5],[-5.55,3.7,2]])plot(3,'block pallet',x,y,2.5,2.6,.33+.35*n)
+ plot(3,'soil screen',0,-8,4.1,3.1,5)
+ plot(3,'soil belt',0,-6.85,1.1,2.1,1.5)
+ for(const [x,y,r] of [[-5.05,-8.15,2.1],[5.1,-8.35,2]])plot(3,'soil heap',x,y,2*r,2*r,1.1)
+ plot(3,'switchgear',-6.2,-3.4,.9,1.8,1.4)
+ // Site five: the paver on its trestles, two racks and the jib's post.
+ plot(4,'first paver',-1.7,12.35,7.6,5,4)
+ plot(4,'wheel crib',-9.4,10.9,2.3,2.4,2.4)
+ plot(4,'head crib',9.2,14.2,3,3,3)
+ plot(4,'jib post',6.9,10.5,2.1,2.1,5.1,0,0,'jib')
+ // Site six: the chassis between the rails and the two wheel racks.
+ for(const y of [-6,6])plot(5,'trolley',0,y,10,4.612,3.49,0,half)
+ for(const s of sides)plot(5,'wheel rack',s*4.893,16.13,3.43,2.17,2.526)
  // Stage two. The rotating wrist can pass over the tray but must clear
  // the plant above it. Use all triangles crossing the split height.
  for(const [i,id] of lineIds.entries()){
@@ -249,12 +261,12 @@ export function staticBoxes(){
    edge=max(edge,-g.getY(j),-g.getY(j+1),-g.getY(j+2))
    top=max(top,h)
   }
-  add('plant base',at(second,x,0),.916,.916,1.33)
-  add('plant head',at(second,x,(edge-.458)/2,1.33),.916,edge+.458,top-.4)
+  plot(1,'plant base',x,0,.916,.916,1.33)
+  plot(1,'plant head',x,(edge-.458)/2,.916,edge+.458,top-.4,1.33)
  }
  for(const x of [-4,0,4]){
-  add('bench post',at(second,x,-.44,.889),.14,.14,2.62)
-  add('bench light',at(second,x,.2,3.29),1.1,1.47,.23)
+  plot(1,'bench post',x,-.44,.14,.14,2.62,.889)
+  plot(1,'bench light',x,.2,1.1,1.47,.23,3.29)
  }
  for(const x of [-9.5,-3.25,3]){
   add('tank',at(p.tanks,x,3),5,6,16)

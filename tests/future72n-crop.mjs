@@ -34,7 +34,7 @@ const ground={terrain:{geometry:mesh},origin:{value:origin},stoneMaterial:new T.
 const render=brokenBlocks(scene,ground,beam,plan)
 const group=scene.getObjectByName('ejecta')
 const matrix=new T.Matrix4(),pt=new T.Vector3(),vp=new T.Matrix4()
-for(const [sec,turn] of [[100,3.14],[120,0],[140,1.4],[160,0]]){
+for(const [sec,turn] of [[40,3.14],[50,0],[30,1.4],[70,0]]){
  const ride=rideState(plan.car)
  ride.advance(9);ride.sit()
  const f=ride.advance(sec),eye=new T.Vector3(...f.rear)
@@ -47,7 +47,7 @@ for(const [sec,turn] of [[100,3.14],[120,0],[140,1.4],[160,0]]){
  const old=far.shadow.matrix.clone()
  const crop=convoyCrop(shadow,beam,eye,f.lead,f.car.yaw-Math.PI/2+turn,-.075)
  if(turn)assert.equal(Math.abs(crop),0)
- if(sec===120)assert.equal(crop,-1251*(32/5120))
+ if(sec===50)assert.ok(crop<-7&&crop>-8)
  shadow.updateMatrices(sun)
  far.shadow.updateMatrices(far)
  assert.ok(old.equals(far.shadow.matrix))

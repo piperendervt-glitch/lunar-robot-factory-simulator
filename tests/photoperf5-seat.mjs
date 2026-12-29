@@ -3,7 +3,8 @@ import * as T from 'three'
 import {pack} from '../src/assemblies.mjs'
 import {tourCar,carSpec} from '../src/future-car.mjs'
 import {headsetPictures} from '../src/vr-demo.mjs'
-import {rideState} from '../src/future-ride.mjs'
+import {rideState,rideDuration} from '../src/future-ride.mjs'
+import {drives} from '../src/trial-path.mjs'
 import {withDetail} from '../src/mesh.mjs'
 import {visitTargets} from '../src/visit-picture.mjs'
 import {indexedSkin} from '../src/future-skin.mjs'
@@ -36,6 +37,11 @@ const light=auto.root.children[0],frame=root=>root.children.find(o=>o.isMesh)
 const size=m=>(m.geometry.index||m.geometry.attributes.position).count/3
 const linked=r=>Object.fromEntries(r.userData.links.map(l=>[l.name,(l.end-l.first)/3]))
 auto.select(g,rear)
+assert.equal(auto.root.children.length,1)
+// There is no boarding on the shuttle visit, even when standing by a car.
+const landing=headsetPictures.smooth('visit',true)
+auto.prepareSeat(landing)
+auto.select(landing,rear)
 assert.equal(auto.root.children.length,1)
 auto.prepareSeat(g)
 auto.prepareSeat(g)
@@ -126,11 +132,15 @@ function reflection(eye){
 }
 ride.sit()
 let maximum=0
-for(const t of [-1.7,0,50,58,100,155,240]){
- const p=ride.advance(7.5+t-ride.frame.time).car
+// The first drive uses the excursion's clock. Each further leg starts
+// its own clock for the suspension, hand signals and head movements.
+const first={duration:rideDuration(),car:t=>ride.advance(7.5+t-ride.frame.time).car}
+for(const drive of [first,...drives])for(const t of drive===first?
+ [-1.7,0,50,58,100,155,drive.duration]:[-1.7,drive.duration/2,drive.duration]){
+ const p=drive.car(t)
  auto.roll(p.s,0,p)
  auto.root.updateMatrixWorld()
- if(t===50){
+ if(drive===first&&t===50){
   const [left,right]=[-1,1].map(s=>reflection(rear.clone().add(V(.032*s,0,0))))
   const mm=left.distanceTo(right)*1000
   assert.ok(mm>1&&mm<10,mm)
@@ -169,6 +179,13 @@ auto.select(g,V(30,0,0))
 assert.equal(light.visible,true)
 auto.select(g,rear)
 assert.deepEqual(geometry(),initial)
+auto.prepareSeat(landing)
+auto.select(landing,rear)
+assert.equal(light.visible,true)
+assert.equal(seat.visible,false)
+assert.equal(seat.userData.skipVisit,true)
+auto.prepareSeat(g)
+assert.equal(seat.userData.skipVisit,false)
 const lead=tourCar(carSpec,kit,true)
 lead.prepareSeat(g)
 lead.select(g,rear)

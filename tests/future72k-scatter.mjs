@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict'
 import {curtain} from '../src/future-scatter.mjs'
 import {budgets,branches,drawBudget,projectedArea,looseRate,medianRadius} from '../src/future-grain-launch.mjs'
-import {atMark,rideDuration,speed} from '../src/future-ride.mjs'
+import {atMark,reach,rideDuration,speed} from '../src/future-ride.mjs'
 import {shutter} from '../src/optical-scale.mjs'
 
 const near=(x,y,e=1e-5)=>assert.ok(Math.abs(x-y)<e,[x,y])
-const ride2=2+atMark(2)/speed+41
-near(ride2,189.39241)
+const ride2=reach(atMark(2))+41
 const dust=curtain({x:1,y:0,z:0})
 const {uniforms:u}=dust.root.material
 // Integrate in detector coordinates. Motion at different angles

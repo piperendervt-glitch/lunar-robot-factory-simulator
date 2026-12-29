@@ -1,13 +1,17 @@
-// Work in progress on the four existing demonstration pads. Coordinates
+// Work in progress on the six sites where the factory grew. Coordinates
 // are local metres. The same patterns go from the rack onto the next jig.
 import * as T from 'three'
-import {group,tilt,along,box as B,cyl as C,rod as R,sheet} from './mesh.mjs'
-import {beam,ring,both,dark,steel,edge,rim,alloy,seal,cable} from './heavy-geometry.mjs'
+import {group,tilt,along,lathe,loft,box as B,cyl as C,rod as R,sheet} from './mesh.mjs'
+import {beam,ring,both,dark,steel,edge,rim,alloy,seal,foil,cable} from './heavy-geometry.mjs'
 import {wheel} from './excavator-shapes.mjs'
 import {columns} from './heavy-shop-view.mjs'
 import {roverBody,tire} from './hardware.mjs'
 import {scoopAt} from './assemblies.mjs'
-import {rideAt,futureGround} from './future-plan.mjs'
+import {futureGround} from './future-plan.mjs'
+import {courierLanes} from './future-growth.mjs'
+import {sinterHead,paver} from './future-machines.mjs'
+import {incandescence} from './metal-view.mjs'
+import {SENSOR} from './exposure.mjs'
 import {EXCAVATOR} from './heavy.mjs'
 import {MOON} from './physics.mjs'
 
@@ -220,9 +224,224 @@ function wheelLoad(){
  tilt([0,0,-radius],half,()=>wheel(1))
 }
 
-// Survey marks on the industrial side of the existing route. Each
-// parked tender relocates from its pad to the incoming inspection point.
-export const inspectionBays=[[676,14],[745,11.5],[799.5,14.5],[868,10]]
+// The fourth site bakes soil. Blocks lie in trays under a travelling
+// head, five across and nine along. The same head, turned over, made the
+// sinter train of the road paver on the next site.
+export const blocks={across:5,along:9,pitch:[1.12,1.34],size:[1,1.2,.34],bed:.52,first:-4.6,hot:1440}
+const blockAt=(i,j)=>[(i-2)*blocks.pitch[0],blocks.first+j*blocks.pitch[1]]
+const fired=['8b857c','938c82','7f7a73','9a9388']
+function block(x,y,z,k){
+ const [w,l,h]=blocks.size
+ B(x,y,z,w,l,h,fired[k%4],.045,.02)
+}
+export function blockYard(){
+ run(-1.1,8.35,2,.457,.144,'56534e',.05)
+ // Steel trays on a plinth of the first, crooked blocks.
+ for(const s of both){
+  B(s*3.3,.76,.16,.62,13.2,.32,'6f6b64',.05)
+  B(s*3.3,.76,.365,.2,13.1,.09,rim)
+  for(let i=-3;i<=3;i++)B(s*3.3,.76+i*2.1,.34,.52,.3,.07,dark)
+ }
+ for(let i=0;i<blocks.across;i++)for(let j=0;j<blocks.along;j++){
+  const [x,y]=blockAt(i,j)
+  B(x,y,.19,1.09,1.31,.18,dark)
+  B(x,y,.29,1.06,1.27,.05,steel)
+  block(x,y,blocks.bed-blocks.size[2]/2+.02,i*7+j*3)
+ }
+ // Four pallets of finished blocks beside the road, broken bond.
+ for(const [x,y,n] of [[-5.55,7.2,4],[5.55,7.2,5],[5.55,3.6,5],[-5.55,3.7,2]]){
+  crib(x,y,2.5,2.6)
+  for(let k=0;k<n;k++)for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+   const turn=k%2,u=(i-.5)*(turn?1.23:1.04),v=(j-.5)*(turn?1.04:1.23)
+   if(k===n-1&&n===5&&i+j===2)continue
+   group([x+u,y+v,.326+(k+.5)*.35],turn?half:0,()=>block(0,0,0,i+3*j+5*k))
+  }
+  for(const s of both)B(x+s*1.02,y,.33+n*.35+.012,.06,2.5,.02,char)
+ }
+ // Raw soil is screened behind the trays. Coarse pieces run off the
+ // sloping mesh, the fines fall into the bin and leave on the belt.
+ const y=-8
+ for(const s of both)for(const t of both){
+  R([s*1.75,y+t*1.25,0],[s*1.45,y+t*1.05,2.7],.09,steel,8)
+  B(s*1.78,y+t*1.27,.06,.5,.5,.12,dark)
+ }
+ for(const t of both)beam([-1.6,y+t*1.15,1.1],[1.6,y+t*1.15,2.2],.1,.1,edge)
+ const ringOf=(a,b,z)=>[[-a,y-b,z],[a,y-b,z],[a,y+b,z],[-a,y+b,z]]
+ loft([ringOf(.42,.36,1.35),ringOf(1.65,1.25,2.75),ringOf(1.65,1.25,3.15)],alloy)
+ loft([ringOf(1.52,1.12,2.9),ringOf(1.1,.8,3.35),ringOf(.3,.2,3.52)],'716e68')
+ for(const s of both)B(s*1.68,y,3.17,.08,2.66,.1,orange)
+ for(const t of both)B(0,y+t*1.29,3.17,3.36,.08,.1,orange)
+ tilt([0,y-.1,3.95],-.42,()=>{
+  for(const s of both)B(s*1.5,0,0,.09,3.1,.16,primer)
+  for(let i=-7;i<=7;i++)B(i*.2,0,0,.03,3,.03,rim)
+  for(let j=-4;j<=4;j++)B(0,j*.36,-.03,3,.035,.035,steel)
+ })
+ for(const s of both)for(const t of both)R([s*1.5,y+t*1.2,3.15],[s*1.5,y+t*1.2,3.95+t*.5],.05,steel,6)
+ // Belt from under the bin to the end of the trays.
+ beam([0,y+.2,1.02],[0,blocks.first-1.3,1.18],.86,.12,dark)
+ beam([0,y+.2,1.1],[0,blocks.first-1.3,1.26],.62,.05,'69665f')
+ for(const s of both)beam([s*.47,y+.2,1.08],[s*.47,blocks.first-1.3,1.24],.05,.22,yellow)
+ for(const v of [y+.6,blocks.first-1.5])for(const s of both)R([s*.44,v,0],[s*.44,v,1.05],.045,steel,6)
+ // Two heaps: rejected lumps and screened fines waiting for the bin.
+ mound(-5.05,-8.15,1.7,.93,1,true)
+ mound(5.1,-8.35,1.62,.83,4)
+ // Switchgear, and the line that hangs along the east rail.
+ B(-6.2,-3.4,.74,.86,1.7,1.3,'777f82',.05,.03)
+ for(let i=0;i<4;i++)B(-5.76,-4+i*.4,.86,.02,.3,.7,edge)
+ cable([[-5.7,-3.4,.2],[-4.4,-3.4,.05],[-3.72,-3.2,.1],[-3.72,6.9,.12]],.05,seal)
+}
+// The travelling head. Wheels on the two rails, a cable reel, a skirt
+// that keeps the heat on the tray below and the head itself.
+// Soil tipped in several loads: slopes near the angle of repose, a blunt
+// crown off the middle and an uneven toe that runs out on the floor.
+function mound(x,y,r,h,seed,coarse){
+ const n=80,m=24,rows=[],tone='6a6761'
+ const wave=a=>1+.09*Math.sin(2*a+seed)+.055*Math.sin(3*a-2.1*seed)+.03*Math.sin(7*a+seed*seed)+.012*Math.sin(17*a+3*seed)
+ // Clods of a few centimetres, without a direction along the rings.
+ const cell=(i,j)=>{const q=Math.sin(i*127.1+j*311.7+seed*74.7)*43758.5453;return q-Math.floor(q)-.5}
+ const clods=(u,v)=>{
+  const i=Math.floor(u),j=Math.floor(v),a=(u-i)**2*(3-2*(u-i)),b=(v-j)**2*(3-2*(v-j))
+  return (cell(i,j)*(1-a)+cell(i+1,j)*a)*(1-b)+(cell(i,j+1)*(1-a)+cell(i+1,j+1)*a)*b
+ }
+ // The flank runs out into a thin skirt instead of ending in a kerb.
+ const height=q=>{
+  const f=1.0045-Math.sqrt(q*q+.0081)-.085*Math.sin(Math.PI*Math.min(1,q*1.15))
+  return .5*(f+Math.sqrt(f*f+.0022))
+ }
+ for(let j=0;j<=m;j++)rows.push(Array.from({length:n+1},(_,i)=>{
+  const a=2*Math.PI*(i%n)/n,q=1.16*(1-j/m),d=r*q*(1+(wave(a)-1)*Math.min(1,1.6*q))
+  const u=d*Math.cos(a),v=d*Math.sin(a)
+  const grit=.075*clods(u*2.3,v*2.3)+.034*clods(u*6.1+9,v*6.1)+.012*clods(u*13,v*13+5)
+  const lean=.16*r*Math.max(0,1-q),z=h*height(q)
+  return [x+u+lean*Math.cos(seed),y+v+lean*Math.sin(seed),j?Math.max(.004,z+(j<m?grit*Math.min(1,z/.12):0)):-.03]
+ }))
+ sheet(rows,tone)
+ for(let i=0;i<(coarse?34:9);i++){
+  const u=(i*.618034+seed*.37)%1,a=2*Math.PI*((i*.7548777+seed*.21)%1)
+  const q=.3+.86*Math.sqrt(u),s=(coarse?.05:.03)+.085*((i*.41)%1)**2
+  group([x+q*r*Math.cos(a)+.16*r*Math.max(0,1-q)*Math.cos(seed),y+q*r*Math.sin(a)+.16*r*Math.max(0,1-q)*Math.sin(seed),
+   h*Math.max(0,height(q))+s*.3],a*3,()=>B(0,0,0,s*1.7,s*1.25,s,tone,s*.4,s*.3))
+ }
+}
+function blockGantry(){
+ for(const s of both){
+  B(s*3.3,0,.62,.32,2.5,.36,primer,.05)
+  for(const t of both)R([s*3.42,t*.95,.56],[s*3.18,t*.95,.56],.16,dark,14)
+  for(const t of both)beam([s*3.3,t*.85,.7],[s*3.3,t*.35,3.05],.2,.2,orange)
+  B(s*3.3,0,3.1,.42,1.3,.34,dark,.04)
+  R([s*3.52,-.2,2.2],[s*3.52,.2,2.2],.42,steel,20)
+  B(s*3.52,0,.62,.05,1.6,.12,yellow)
+ }
+ for(const t of both)beam([-3.3,t*.42,3.22],[3.3,t*.42,3.22],.22,.36,orange)
+ for(let i=-4;i<=4;i++)B(i*.72,0,3.26,.1,.8,.12,steel)
+ // Three heads abreast cover the width of the trays.
+ for(let i=-1;i<=1;i++){
+  group([i*1.86,0,.72],0,()=>sinterHead(1))
+  for(const s of both)R([i*1.86,s*.3,2.2],[i*1.86,s*.34,3.1],.06,alloy,8)
+ }
+ for(const t of both)B(0,t*.93,.74,5.7,.05,.36,foil)
+ cable([[3.4,0,2.6],[2.4,.1,2.75],[1.86,0,2.3]],.05)
+ cable([[-3.4,0,2.6],[-2.4,.1,2.75],[-1.86,0,2.3]],.05)
+}
+const gantryPeriod=126
+// Centre of the head along the trays, and the seconds since it last
+// stood over a given place.
+export function gantryY(t){
+ const u=((t/gantryPeriod)%1+1)%1,span=blocks.pitch[1]*(blocks.along-1)
+ return blocks.first+span*(u<.5?2*u:2-2*u)
+}
+function sinceHead(y,t){
+ const span=blocks.pitch[1]*(blocks.along-1),v=clampTo((y-blocks.first)/span)/2
+ const u=((t/gantryPeriod)%1+1)%1
+ return gantryPeriod*Math.min((u-v+1)%1,(u-1+v+1)%1)
+}
+const clampTo=x=>Math.min(1,Math.max(0,x))
+// Radiation alone cools the crust of a block: dT/dt = -k T^4.
+export const blockHeat=age=>blocks.hot/Math.cbrt(1+age/9)
+
+// The fifth site puts the first road paver together, in front of the two
+// workshops that made its parts.
+export function paverBay(){
+ run(-8.2,13.2,2.5,.457,.144,'4a4845',.07)
+ group([-1.7,12.35,0],0,()=>paver(1))
+ // Trestles under the frame, spare wheels and the next sinter shoe.
+ for(const x of [-3.5,.1])for(const s of both){
+  B(x,12.35+s*.7,.3,.5,.4,.6,yellow,.03)
+  B(x,12.35+s*.7,.06,.9,.7,.12,dark)
+ }
+ crib(-9.4,10.9,2.3,2.4)
+ for(const u of both)tilt([-9.4,10.9+u*.62,1.42],half,()=>wheel(1))
+ crib(9.2,14.2,2.6,1.5)
+ group([9.2,14.2,.33],0,()=>sinterHead(1))
+ // Foot of the slewing crane.
+ B(6.9,10.5,.2,2.1,2.1,.4,'6f6b64',.2)
+ C(6.9,10.5,2.7,.27,4.8,primer,16)
+ C(6.9,10.5,.55,.5,.34,dark,16)
+ for(let i=0;i<4;i++)group([6.9,10.5,.4],i*half,()=>beam([.62,0,0],[.2,0,1.1],.08,.3,orange))
+}
+const jib={x:6.9,y:10.5,z:5.1,arm:4.6}
+export const jibYaw=t=>2.12+.36*Math.sin(.085*t)
+function jibCrane(){
+ C(0,0,.18,.4,.42,dark,16)
+ beam([-1.3,0,.5],[jib.arm+.5,0,.5],.26,.36,orange)
+ beam([0,0,1.7],[jib.arm*.8,0,.68],.07,.07,steel)
+ beam([0,0,1.7],[-1.2,0,.68],.07,.07,steel)
+ B(0,0,1.1,.3,.3,1.3,primer)
+ B(-1.25,0,.35,.7,.8,.6,dark,.05)
+ B(jib.arm,0,.2,.5,.42,.26,yellow)
+ R([jib.arm,0,.1],[jib.arm,0,-1.5],.03,rim,6)
+ group([jib.arm,0,-2.42],.4,()=>{
+  for(const s of both)R([0,0,.92],[s*.61,0,.66],.025,rim,6)
+  winch()
+ })
+}
+
+// Three couriers keep the sites supplied along the edge of the street and
+// one inspector works at the gate of the largest. Each has its own load,
+// distance and pause, so their spacing never repeats.
+const cruise=.5,pivotRate=.42
+export const errands=[
+ {path:courierLanes[0],load:14,unload:19,offset:21},
+ {path:courierLanes[1],load:23,unload:11,offset:58},
+ {path:courierLanes[2],load:17,unload:26,offset:9},
+ {path:courierLanes[3],yaw:1.9,load:1,unload:1,offset:0}
+]
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+const programmes=errands.map(({path,load,unload,yaw=0})=>{
+ if(path.length===1)return {parts:[{wait:1e9,x:path[0][0],y:path[0][1],yaw,s:0,full:true}],period:1e9}
+ const parts=[]
+ let clock=0,s=0,turned=0,facing
+ function leg(line,full){
+  for(let i=1;i<line.length;i++){
+   const [x,y]=line[i-1],[u,v]=line[i],d=Math.hypot(u-x,v-y),to=Math.atan2(v-y,u-x)
+   if(facing!==undefined){
+    const by=wrap(to-facing),dt=Math.abs(by)/pivotRate
+    if(dt>1e-6)parts.push({t:clock,dt,x,y,yaw:facing,by,s,turned,full})
+    clock+=dt;turned+=by
+   }
+   parts.push({t:clock,dt:d/cruise,x,y,u,v,yaw:to,s,d,turned,full})
+   clock+=d/cruise;s+=d;facing=to
+  }
+ }
+ function wait(dt,[x,y],full){parts.push({t:clock,dt,wait:true,x,y,yaw:facing,s,turned,full});clock+=dt}
+ const back=path.slice().reverse(),first=Math.atan2(path[1][1]-path[0][1],path[1][0]-path[0][0])
+ leg(path,true);wait(unload,back[0],false);leg(back,false)
+ // Turn round while the next lot is made ready.
+ const by=wrap(first-facing)
+ parts.push({t:clock,dt:Math.abs(by)/pivotRate,x:path[0][0],y:path[0][1],yaw:facing,by,s,turned,full:false})
+ clock+=Math.abs(by)/pivotRate;facing=first;turned+=by
+ wait(load,path[0],false)
+ return {parts,period:clock,s,turned}
+})
+// Place, heading, metres run and radians turned of one courier.
+export function errandAt(i,t){
+ const {parts,period}=programmes[i],u=((t+errands[i].offset)%period+period)%period
+ let a=parts[0]
+ for(const p of parts)if(p.t<=u)a=p
+ const w=a.wait?0:Math.min(1,(u-a.t)/a.dt)
+ return {x:a.d?a.x+(a.u-a.x)*w:a.x,y:a.d?a.y+(a.v-a.y)*w:a.y,yaw:a.yaw+(a.by||0)*w,
+  s:a.s+(a.d||0)*w,turned:a.turned+(a.by||0)*w,full:a.full,v:a.d?cruise:0,busy:!!a.wait}
+}
 function seat(x,y,yaw,u,v){
  const c=Math.cos(yaw),d=Math.sin(yaw),z=futureGround(x,y)
  const h=(a,b)=>futureGround(x+a*c-b*d,y+a*d+b*c)
@@ -230,23 +449,14 @@ function seat(x,y,yaw,u,v){
  const bank=Math.atan((h(0,v)-h(0,-v))/(2*v)*Math.cos(pitch))
  return {x,y,z,yaw,pitch,bank}
 }
-export function inspectionPoint([s,v]){
- const r=rideAt(s)
- return seat(r.x-v*Math.sin(r.yaw),r.y+v*Math.cos(r.yaw),r.yaw,.418,.457)
-}
-export function deliveryPoint(){
- // The first pad is below the intervening ridge. One of its three
- // racks has been delivered to the incoming inspection point.
- const r=inspectionPoint(inspectionBays[0]),c=Math.cos(r.yaw),d=Math.sin(r.yaw)
- return seat(r.x+4.4*c+.2*d,r.y+4.4*d-.2*c,-.49,.702,.565)
-}
+// The contents of a plot may sit off its centre, clear of the arrays.
+export const plotOffsets=[[.95,1.4],[-1.3,2],[-2,0],[0,0],[0,0],[0,0]]
 export const transferX=t=>1.5*Math.cos(.196*t)
 const omega=.141
 export const wheelY=t=>9.85+2.89*Math.sin(omega*t)
 const pivot=[.29,-.13,.635]
 function inspectionCar(){
  roverBody({width:0})
- for(const s of both)for(const x of [-.418,0,.418])tilt([x,s*.457,.18],half,tire)
  // A portable twin tray on short legs, under the articulated gripper.
  for(const s of both){
   const y=-.13+s*.269
@@ -287,36 +497,84 @@ function gauge(){
   B(.937,-.13,.49,.042,.106,.042,yellow)
  })
 }
-export function stageHandling(root,stations,part){
- const rack=part(root,()=>plateRack(1)),site=deliveryPoint()
+export function stageHandling(root,stations,part,kit){
+ // One of the three racks of the first site has reached the second.
+ const rack=part(stations[1],()=>plateRack(1))
  rack.name='deliveredPlates'
- rack.position.copy(site)
- rack.rotation.set(site.bank,-site.pitch,site.yaw,'ZYX')
- const bridge=part(stations[3],liftBridge),beam=part(stations[1],beamLift)
+ rack.position.set(-3.1,6.55,0)
+ const bridge=part(stations[5],liftBridge),beam=part(stations[1],beamLift)
  const load=part(bridge,wheelLoad)
  load.name='wheelLoad'
  load.position.z=top
  bridge.name='wheelBridge';beam.name='frameTrolley'
- const moving=[beam,bridge],arms=[]
- for(const [i,bay] of inspectionBays.entries()){
-  const {x,y,z,yaw,pitch,bank}=inspectionPoint(bay)
-  const car=i?arms[0].parent.clone(false):part(root,inspectionCar,false,.81)
+ const gantry=part(stations[3],blockGantry),slew=part(stations[4],jibCrane)
+ gantry.name='blockGantry';slew.name='jibCrane'
+ slew.position.set(jib.x,jib.y,jib.z)
+ // Glow of the crust of each block, seen through the gaps of the skirt
+ // and along the whole row behind the head.
+ const n=blocks.across*blocks.along,[w,l]=blocks.size
+ const crust=new T.InstancedMesh(new T.PlaneGeometry(w-.09,l-.09),
+  new T.MeshBasicMaterial({transparent:true,blending:T.AdditiveBlending,depthWrite:false}),n)
+ crust.name='hotBlocks'
+ const at=new T.Matrix4(),tint=new T.Color()
+ for(let k=0;k<n;k++){
+  const [x,y]=blockAt(k%blocks.across,Math.floor(k/blocks.across))
+  crust.setMatrixAt(k,at.makeTranslation(x,y,blocks.bed+.026))
+  crust.setColorAt(k,tint.setRGB(0,0,0))
+ }
+ stations[3].add(crust)
+ const moving=[beam,bridge,gantry,slew],arms=[],cars=[]
+ const tyre=part(root,()=>tilt([0,0,0],half,tire),false,.7)
+ root.remove(tyre)
+ for(let i=0;i<errands.length;i++){
+  const car=i?cars[0].car.clone(false):part(root,inspectionCar,false,.81)
   car.name='stageTender'+(i+1)
-  car.rotation.set(bank,-pitch,yaw,'ZYX')
-  car.position.set(x,y,z).add(new T.Vector3(0,0,-.024).applyQuaternion(car.quaternion))
   if(i)root.add(car)
   const arm=i?arms[0].clone():part(car,gauge,false,.41)
   if(i)car.add(arm)
   arm.name='gauge'+(i+1)
   arm.position.set(...pivot)
-  part(car,()=>lot(i),false,.27).name='lot'+(i+1)
-  arms.push(arm);moving.push(arm)
+  const goods=part(car,()=>lot(i),false,.27)
+  goods.name='lot'+(i+1)
+  const hubs=new T.InstancedMesh(tyre.geometry,tyre.material,6)
+  hubs.castShadow=hubs.receiveShadow=true
+  hubs.frustumCulled=false
+  car.add(hubs)
+  arms.push(arm);moving.push(car);cars.push({car,goods,hubs})
  }
- function update(t){
-  for(const [i,arm] of arms.entries()){
-   const angle=.32*t+i*half
-   // 315 mrad puts the coupon's low edge on the 270 mm tray.
-   arm.rotation.set(0,.315*Math.cos(2*angle),.42*Math.cos(angle),'ZYX')
+ const lift=new T.Vector3(),hub=new T.Matrix4(),low=new T.Vector3(0,0,-.024)
+ function errand(i,t){
+  const p=errandAt(i,t),{car,goods,hubs}=cars[i],q=seat(p.x,p.y,p.yaw,.418,.457)
+  car.rotation.set(q.bank,-q.pitch,q.yaw,'ZYX')
+  car.position.set(q.x,q.y,q.z).add(lift.copy(low).applyQuaternion(car.quaternion))
+  goods.visible=p.full
+  let k=0
+  for(const s of both)for(const x of [-.418,0,.418]){
+   hub.makeRotationY((p.s-s*.457*p.turned)/.16).setPosition(x,s*.457,.18)
+   hubs.setMatrixAt(k++,hub)
+  }
+  hubs.instanceMatrix.needsUpdate=true
+  // The arm works at both ends and is stowed over the deck on the way.
+  const swing=p.busy?1:.12,angle=.32*t+i*half
+  // 315 mrad puts the coupon's low edge on the 270 mm tray.
+  arms[i].rotation.set(0,.315*Math.cos(2*angle)*swing,.42*Math.cos(angle)*swing,'ZYX')
+ }
+ let started=false
+ function update(t,frame,eye){
+  for(let i=0;i<cars.length;i++){
+   const [x,y]=errands[i].path[0]
+   if(!started||!eye||(eye.x-x)**2+(eye.y-y)**2<240**2)errand(i,t)
+  }
+  started=true
+  gantry.position.y=gantryY(t)
+  slew.rotation.z=jibYaw(t)
+  if(!eye||(eye.x-355)**2+(eye.y+2090)**2<300**2){
+   for(let j=0;j<blocks.along;j++){
+    const T0=blockHeat(sinceHead(blockAt(0,j)[1],t))
+    tint.setRGB(...[650,550,450].map(nm=>SENSOR*incandescence(T0,nm)))
+    for(let i=0;i<blocks.across;i++)crust.setColorAt(i+j*blocks.across,tint)
+   }
+   crust.instanceColor.needsUpdate=true
   }
   beam.position.set(transferX(t),4.48,0)
   bridge.position.y=wheelY(t)

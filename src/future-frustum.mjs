@@ -114,4 +114,5 @@ export function surveyWindow(terrain,origin){
   g.setIndex(all)
   g.setDrawRange(0,Infinity)
  }
+ return kept
 }

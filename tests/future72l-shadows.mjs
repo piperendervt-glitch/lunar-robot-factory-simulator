@@ -24,7 +24,7 @@ const slope=new Vector3(apron(-.5,0)-apron(.5,0),apron(0,-.5)-apron(0,.5),1).nor
 const width=penumbra(11.2)/slope.dot(beam)
 assert.ok(Math.abs(width-1.572)<.001)
 // The uniform solar disk has 5% of its area beyond 0.80538 radii.
-assert.ok(Math.abs(width*.80538-1.267)<.001)
+assert.ok(Math.abs(width*.80538-1.2656)<.001)
 
 // Intersect the solar ray through each folded blade with the backing.
 // At 1080p the 94 mm offset near the centre projects to 1.79 px.

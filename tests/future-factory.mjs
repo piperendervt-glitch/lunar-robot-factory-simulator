@@ -37,8 +37,8 @@ for(const p of [...plan.stages,plan.factory]){
  const built=new T.Box3().setFromObject(group,true)
  assert.ok(built.min.z<=p.z)
  for(const x of [built.min.x,built.max.x])for(const y of [built.min.y,built.max.y]){
-  assert.ok(Math.abs(x-p.x)<=p.width/2+.001)
-  assert.ok(Math.abs(y-p.y)<=p.length/2+.001)
+  assert.ok(Math.abs(x-p.x)<=p.width/2+.001,[p.stage,'x',x-p.x,p.width/2])
+  assert.ok(Math.abs(y-p.y)<=p.length/2+.001,[p.stage,'y',y-p.y,p.length/2])
   near(futureGround(x,y),p.z,.015)
  }
  const slots=group.children.filter(o=>o.name==='workshop')
@@ -47,9 +47,10 @@ for(const p of [...plan.stages,plan.factory]){
  assert.equal(slots.length,planned.length)
  for(const [i,m] of slots.entries()){
   const b=planned[i]
-  near(m.position.x+group.position.x,b.x)
-  near(m.position.y+group.position.y,b.y)
-  near(m.position.z+group.position.z,b.z+.17)
+  const at=m.position.clone().applyMatrix4(group.matrix)
+  near(at.x,b.x)
+  near(at.y,b.y)
+  near(at.z,b.z+.17)
   const stock=bounds(m.children[0])
   // Full-size bay on screw jacks. The three feeder sockets protrude
   // beyond the working rectangle. Their open end is at Y + 6.247 m.

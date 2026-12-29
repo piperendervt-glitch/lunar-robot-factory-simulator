@@ -3260,9 +3260,9 @@ async function openYard(){
 // To find what a button does, search for cmd==='name'.
 function carryOut(key){
  if(developer)return
- if(!w&&!openDesk()&&(key==='future'||key==='trial')){
+ if(!w&&!openDesk()&&(key==='future'||key==='trial'||key==='arrival')){
   preparingGraphics?.return();preparingGraphics=null;preparationMessage()
-  return (key==='trial'?visitDesk:tourDesk).action()
+  return key==='future'?tourDesk.action():visitDesk.action(key==='arrival'?'arrive':undefined)
  }
  const desk=openDesk()
  if(desk){
@@ -5238,6 +5238,7 @@ readout();if(!w){home(true);photosReady.then(drawHome)}else loading.close(true)
 // The VR launcher opens the page at the trial itself.
 if(!w&&location.hash==='#moonwalk')photosReady.then(()=>{if($('home'))launch({baseStart:'moonwalk'})})
 if(!w&&location.hash==='#visit')photosReady.then(()=>{if($('home'))dispatch('trial')})
+if(!w&&location.hash==='#arrival')photosReady.then(()=>{if($('home'))dispatch('arrival')})
 if(!w&&location.hash==='#testyard')photosReady.then(()=>{if($('home'))dispatch('testyard')})
 if(!w&&location.hash==='#debug')photosReady.then(openDeveloper)
 if(checks&&!w&&location.hash==='#checks')Promise.all([photosReady,checks.ready]).then(()=>{if($('home')&&!checks.run)dialog('checks')})

@@ -5,6 +5,8 @@ const {abs,hypot,PI,sin,cos,max,min}=Math
 export function freightLine(stop,factory){
  // Tangent track and a 26 m quarter circle into the receiving bay.
  const points=[],piers=[],crossing={x:646,y:-2189,z:stop.z-.136,width:26}
+ // The visitors' road comes in across the straight beside the court.
+ const gate={x:684,y:-2219,z:stop.z-.136,width:10}
  const arc=26*PI/2,straight=238,south=crossing.y-26
  const end=straight+arc+south-(factory.y+factory.length/2)
  // Integrate the western parabola. Chainage s is distance along the
@@ -12,12 +14,14 @@ export function freightLine(stop,factory){
  const k=.00352
  const run=u=>(u*hypot(1,k*u)+Math.asinh(k*u)/k)/2
  const offset=run(171)-171,length=end+offset
- const rise=(x,q)=>1.16*clamp((abs(x-crossing.x)-14)/19)*clamp((end-q)/20)
- // Dip under the light line on the outside of the bend. A level shelf
- // carries the heavy lane. Recover the shop datum over the final 62 m.
- const low=282,drop=.136+.03696*(low-239)
- const height=q=>stop.z-.037*max(0,203-q)-.034*clamp(q-223,0,4)
-  -.03696*clamp(q-239,0,low-239)+drop*clamp((q-low)/(end-low))
+ // Piers carry the quarry end. Between the two crossings the track lies
+ // on sleepers in the yard, with its rails at the level of the paving.
+ const rise=(x,q)=>{
+  if(x<crossing.x)return 1.16*clamp((crossing.x-x-14)/19)
+  const past=abs(q-straight-arc-(south-gate.y))
+  return .24*clamp((min(x-crossing.x-14+max(0,q-straight),past-5.5))/3)*clamp((end-q)/12)
+ }
+ const height=q=>stop.z-.037*max(0,203-q)-.034*clamp(q-223,0,4)+.136*clamp((q-end)/16+1)
  function centre(q){
   const a=clamp((q-straight)/26,0,PI/2),u=max(0,171-q)
   const x=420+min(q,straight)+26*sin(a)
@@ -51,7 +55,7 @@ export function freightLine(stop,factory){
   const span=.55*max(0,d-2.7)
   return clamp(z,h-span,h+span)
  }
- return {points,piers,length,crossing,bed,height,sample,offset,cars:6,tonnes:20,engine:36}
+ return {points,piers,length,crossing,gate,bed,height,sample,offset,cars:6,tonnes:20,engine:36}
 }
 
 export function utilities(p,ground){
@@ -107,7 +111,7 @@ export function utilities(p,ground){
   [583,-2005],[607,-1959],[667,-1953],[779,-1980],[427,-1982],
   [458,-1929],[550,-2000],[690,-1931],[754,-1930],[602,-1894],
   [452,-1866],[519,-1860],[567,-1891],[634,-1868],[712,-1860],[774,-1857],
-  [560,-2109],[497,-2109],[424,-2109],[361,-2060],[361,-1976],[361,-1810],
+  [560,-2109],[497,-2109],[418.5,-2086],[361,-2059],[361,-1976],[361,-1810],
   [361,-1669],[326,-1541],[181,-1494]])mast(x,y)
  // The signal crew stand above the break in the southern slope,
  // clear of both the return lane and the railway curve.

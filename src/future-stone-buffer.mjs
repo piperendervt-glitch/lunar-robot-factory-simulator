@@ -7,10 +7,10 @@ export function reserveStones(tiles,make){
  const free=[]
  function reserve(g){
   const count=g.attributes.position?.count||0
-  // Across both drives, counting even buried facets and allowing 4 m
-  // from the samples gives at most 31,752 vertices in a tile. Retain
-  // normal growth for free exploration beyond that corridor.
-  const capacity=Math.max(count,32768)
+  // Counting even buried facets at full size across the surveyed
+  // ground and shuttle path gives at most 46,140 vertices in a tile.
+  // Retain normal growth for exploration beyond the survey.
+  const capacity=Math.max(count,49152)
   if(count)g.dispose()
   for(const name of ['position','normal','color','bed']){
    const Type=name==='bed'?Int16Array:Float32Array

@@ -9,7 +9,7 @@ import {wearer} from './suit-optics.mjs'
 import {fixtureLight} from './future-visor.mjs'
 import {box,rod} from './mesh.mjs'
 import {edge,rim,alloy,safety,seal,steel} from './heavy-geometry.mjs'
-import {rideDuration} from './future-ride.mjs'
+import {yardZero} from './future-ride.mjs'
 
 const {sin,cos,PI,atan2,acos,hypot,min,max}=Math
 const sides=[-1,1],smooth=t=>T.MathUtils.smoothstep(t,0,1)
@@ -213,7 +213,7 @@ export function crew(plan,kit,install){
   const detailed=!g.tourVR&&g.density>=2&&closeUp()
   root.visible=plan.pairs.some(p=>Math.hypot(eye.x-p.x,eye.y-p.y)<(g.density<2?180:760))
   if(!root.visible)return
-  const t=frame.elapsed-rideDuration()
+  const t=frame.elapsed-yardZero
   for(const [i,p] of crewAt(plan,t).entries()){
    const range=Math.hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)
    // At the crossing the two walkers use the passengers' full suit

@@ -5,26 +5,41 @@ import {suspension,localFrame} from './future-suspension.mjs'
 import {seatedEye} from './future-car.mjs'
 import {riderMotion} from './future-rider-motion.mjs'
 import {boarding,boardSeconds,fadeSeconds} from './future-board.mjs'
+import {cruise,launch,timed} from './future-drive.mjs'
 
-export const speed=15/3.6
-export const convoyLead=110
+export const speed=cruise
 const ease=t=>clamp(t)**2*(3-2*clamp(t))
 const length=()=>plan.route.at(-1).s
-// Four seconds of uniform acceleration at each end. Positions depend
-// only on elapsed time, including after seeking to a filming mark.
-export function travel(t){
- const dt=4,end=length()/speed+dt
- t=clamp(t,0,end)
- return t<dt?.5*speed*t*t/dt:t>end-dt?length()-.5*speed*(end-t)**2/dt:speed*(t-dt/2)
+// Chainage of the course nearest a place beside it.
+export function chainAt(x,y){
+ return plan.route.reduce((a,b)=>Math.hypot(a.x-x,a.y-y)<Math.hypot(b.x-x,b.y-y)?a:b).s
 }
+// Two short halts, in front of the open hall and beside the first lander.
+// Positions depend only on elapsed time, also after seeking to a mark.
+export const halts=[{by:[636,-2118],wait:7},{by:[434,-2118],wait:9}]
+ .map(h=>({s:chainAt(...h.by),wait:h.wait}))
+const clock=timed(plan.route,halts,launch)
+export const travel=t=>clock.at(t).s
+export const reach=s=>s<=0?0:clock.when(s)
+export const rideDuration=()=>clock.duration
 export function atMark(n){
- if(n===1)return 0
- if(n===4)return length()
- const p=n===2?plan.stages[0]:plan.factory
- const near=plan.route.reduce((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)<Math.hypot(b.x-p.x,b.y-p.y)?a:b)
- return Math.max(0,near.s-(n===2?70:25))
+ return n===1?0:n===4?length():n===2?chainAt(704,-2218):chainAt(462,-2118)
 }
-export const rideDuration=()=>length()/speed+4
+// The escort waits outside the airlock and stays 18 m ahead. It has its
+// own clock, since it slows for each bend before the visitors reach it.
+const lag=18,first=plan.cars[1].s
+const ahead=(()=>{
+ const line=[{...rideAt(first)},...plan.route.filter(p=>p.s>first+.01)],a=line.at(-1)
+ for(let d=.5;d<=lag;d+=.5)line.push({...a,k:0,s:a.s+d,x:a.x+d*Math.cos(a.yaw),y:a.y+d*Math.sin(a.yaw)})
+ return timed(line,halts.map(h=>({s:h.s+lag,wait:h.wait})),launch)
+})()
+const leadStart=(first-lag)/speed
+// The yard runs to its own timetable. Its zero is nine seconds after the
+// visitors have cleared the level crossing: the freight train is then
+// about to enter it. The machines left the works in time for the last
+// of them to be overtaken on the ramp.
+export const yardZero=reach(chainAt(652,-2189))+9
+export const convoyStart=reach(chainAt(plan.passing,-2164))-84.5
 export const grain=(v,t)=>v*t-MOON.g*t*t/2
 // Integrate rim travel once per grade interval. The rolling resistance
 // and contact shear use the same wheel solver as a driven excavator.
@@ -76,25 +91,18 @@ function convoyMember(home,i,elapsed){
  p.pitch=Math.atan((rideAt(s+EXCAVATOR.axle,ramp).z-rideAt(s-EXCAVATOR.axle,ramp).z)/(2*EXCAVATOR.axle))
  return p
 }
-export function leadPosition(t){
- const start=plan.cars[1].s,leadTime=t-(start-18)/speed
- const q=travel(leadTime)+start
- const distance=length()+18
- const braking=distance-2*speed
- return q<braking?q:distance-2*speed*clamp(1-(q-braking)/(4*speed))**2
-}
+export const leadPosition=t=>ahead.at(t-leadStart).s
 export function traffic(t){
- const start=plan.cars[1].s,leadTime=t-(start-18)/speed,distance=length()+18
- const s=leadPosition(t)
+ const {s,v}=ahead.at(t-leadStart)
  const lead=suspension(s)
- lead.metres=s-start
- lead.v=s<=start||s>=distance?0:Math.min(1,leadTime/4,Math.sqrt((distance-s)/(2*speed)))*speed
- const column=returning.map((home,i)=>convoyMember(home,i,t-rideDuration()+convoyLead))
+ lead.metres=s-first
+ lead.v=v
+ const column=returning.map((home,i)=>convoyMember(home,i,t-convoyStart))
  return {lead,heavy:column[0],column}
 }
 export function rideCar(t){
- const car=suspension(travel(t))
- car.v=speed*clamp(Math.min(t,rideDuration()-t)/4)
+ const {s,v}=clock.at(t),car=suspension(s)
+ car.v=v
  return car
 }
 export function emitters({lead,heavy,car},spec){
@@ -121,9 +129,9 @@ export function emitters({lead,heavy,car},spec){
  return out
 }
 const occupants=riderMotion(travel,rideDuration())
-const outriders=riderMotion(leadPosition,rideDuration(),(plan.cars[1].s-18)/speed,true)
+const outriders=riderMotion(leadPosition,rideDuration(),leadStart,true)
 export function rideState(spec,mark=1){
- let clock=mark===1?0:9,start=mark===1?null:clock-(mark===4?rideDuration():2+atMark(mark)/speed)
+ let clock=mark===1?0:9,start=mark===1?null:clock-(mark===4?rideDuration():reach(atMark(mark)))
  let seated=mark!==1,approach=null
  const frame={time:0,door:0,car:null,driver:null,rear:null,dust:[],seated,stopped:false}
  function advance(dt){

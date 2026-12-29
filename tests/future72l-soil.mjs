@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {deposits,wornImpact} from '../src/future-road.mjs'
 import {packedSole,soleStrip,soleRange} from '../src/future-dressing.mjs'
-import {plan} from '../src/future-plan.mjs'
+import {plan,rideAt} from '../src/future-plan.mjs'
 import {rideState} from '../src/future-ride.mjs'
 import {updateTracks} from '../src/future-tracks.mjs'
 import {recentTracks} from '../src/wheel-marks.mjs'
@@ -54,14 +54,17 @@ for(const mark of [1,4]){
  const ride=rideState(plan.car,mark)
  updateTracks(site,ride.advance(mark===4?43:0))
  if(mark===4){
+  const q=rideAt(plan.length),c=Math.cos(q.yaw),d=Math.sin(q.yaw)
   for(const dt of [0,50]){
    updateTracks(site,ride.advance(dt))
    const {marks}=recentTracks.get(site.terrain.pressure)
    assert.ok(marks.length<=12288)
    for(const s of [-1,1]){
-    const tyre=plan.stop.x+s*1.075
-    const row=marks.filter(p=>Math.abs(p.x-tyre)<.15&&p.y>plan.stop.y+3&&p.y<plan.stop.y+6)
-    assert.ok(row.length>=26)
+    const row=marks.filter(p=>{
+     const u=(p.x-q.x)*c+(p.y-q.y)*d,v=(p.y-q.y)*c-(p.x-q.x)*d
+     return Math.abs(v-s*1.075)<.15&&u>-6&&u<-3
+    })
+    assert.ok(row.length>=26,[s,dt,row.length,marks.length].join(' '))
    }
   }
  }

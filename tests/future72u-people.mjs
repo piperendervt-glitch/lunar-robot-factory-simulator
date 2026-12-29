@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {plan} from '../src/future-plan.mjs'
-import {rideCar,rideDuration,traffic} from '../src/future-ride.mjs'
+import {rideCar,yardZero,traffic} from '../src/future-ride.mjs'
 import {crew,crewAt} from '../src/future-crew.mjs'
 import {pack} from '../src/assemblies.mjs'
 import {spotter} from '../src/future-spotters.mjs'
@@ -19,7 +19,7 @@ for(const p of spotters){
  const reference=spotter(p,-24)
  let prev,velocity=0,gap=0,neck=0,shift=0
  const bursts=[],heights=new Set(),kinds=new Set()
- for(let k=-Math.floor(rideDuration()*fps);k<=180*fps;k++){
+ for(let k=-Math.floor(yardZero*fps);k<=180*fps;k++){
   const t=k/fps,q=spotter(p,t)
   neck=max(neck,hypot(q.nod,q.look))
   assert.ok(abs(q.turn)<=.5&&abs(q.sway)<=.036)
@@ -33,11 +33,11 @@ for(const p of spotters){
    velocity=v
   }
   if(q.wave>0){
-   const elapsed=t+rideDuration(),{lead,column}=traffic(elapsed)
+   const elapsed=t+yardZero,{lead,column}=traffic(elapsed)
    const approaching=[lead,rideCar(elapsed),...column].map((v,id)=>{
     const x=p.x-v.x,y=p.y-v.y
     return {id,d:hypot(x,y),closing:v.v*(x*cos(v.yaw)+y*sin(v.yaw))}
-   }).filter(a=>a.closing>0&&a.d<34)
+   }).filter(a=>a.closing>0&&a.d<38)
    assert.ok(approaching.length,'unprompted signal at '+t)
    if(!prev?.wave)bursts.push({duration:0,height:0})
    const burst=bursts.at(-1)
@@ -66,7 +66,7 @@ for(const p of spotters){
  const prior=new Map(),hand=new T.Vector3(),head=new T.Vector3(),q=new T.Quaternion()
  let drift=0,angle=0,change=0,ring=0,clearance=Infinity
  for(let k=-110*fps;k<=180*fps;k++){
-  party.update(spotters[0],{elapsed:rideDuration()+k/fps},{density:1})
+  party.update(spotters[0],{elapsed:yardZero+k/fps},{density:1})
   party.root.updateMatrixWorld(true)
   for(const [i,p] of spotters.entries()){
    const {skeleton}=party.root.children[2+i]

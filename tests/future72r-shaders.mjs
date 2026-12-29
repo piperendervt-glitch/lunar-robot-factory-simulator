@@ -6,6 +6,7 @@ import {cabLight,cabWidth,cabHeight,cabPitch} from '../src/future-cab-light.mjs'
 import {plan,rideAt} from '../src/future-plan.mjs'
 import {localFrame,suspension} from '../src/future-suspension.mjs'
 import {lunarSky} from '../src/future-sky.mjs'
+import {seenUtc,setSeen} from '../src/future-date.mjs'
 import {signLayout} from '../src/future-signs.mjs'
 import {roomFunctions,workshopFunctions,vesselFunctions} from '../src/future-room-light.mjs'
 import {chamber} from '../src/future-print.mjs'
@@ -54,13 +55,13 @@ assert.ok(Math.abs(board.y-plan.factory.y)>101)
 assert.ok(Math.abs(board.y-plan.hall.y)>56)
 const across=Math.hypot(cabWidth*cabPitch/2-.05,cabHeight*cabPitch/2-.05)
 const reachX=3*Math.abs(beam.x)+across*Math.hypot(beam.y,beam.z)
-const edgeX=board.x-.36*Math.abs(Math.cos(board.yaw))-(.06+board.w/2)*Math.abs(Math.sin(board.yaw))
+const half=.36*Math.abs(Math.cos(board.yaw))+(.06+board.w/2)*Math.abs(Math.sin(board.yaw))
 let gap=Infinity
 for(let s=0;s<=plan.route.at(-1).s+18;s+=.1){
  const p=rideAt(s)
  if(Math.hypot(p.x-board.x,p.y-board.y)>10&&s<plan.route.at(-1).s)continue
  const centre=localFrame(suspension(s,false))(.06,0,1.45)
- if(Math.abs(centre.y-board.y)<7)gap=Math.min(gap,edgeX-centre.x-reachX)
+ if(Math.abs(centre.y-board.y)<7)gap=Math.min(gap,Math.abs(board.x-centre.x)-half-reachX)
 }
 assert.ok(Number.isFinite(gap)&&gap>.2)
 
@@ -118,6 +119,8 @@ const globals={__QA__:false,window:{addEventListener(){}},document:{getElementBy
  createElement:()=>output,body:{append(o){o.shown=true}}},
  requestAnimationFrame:callback=>queueMicrotask(()=>callback(0))}
 const saved=Object.keys(globals).map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])
+// Opening the card also selects the ride day for the tracking arrays.
+const previousDay=seenUtc()
 try{
  Object.assign(globalThis,globals)
  for(const path of ['cold','ready','vr']){
@@ -153,6 +156,7 @@ try{
   desk.stop()
  }
 }finally{
+ setSeen(previousDay)
  for(const [key,d] of saved)if(d)Object.defineProperty(globalThis,key,d)
  else delete globalThis[key]
 }

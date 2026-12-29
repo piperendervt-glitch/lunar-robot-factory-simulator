@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {atStation} from './helpers/station.mjs'
 import * as T from 'three'
 import {MOON} from '../src/physics.mjs'
 import {filmDensity} from '../src/exposure.mjs'
@@ -8,24 +9,27 @@ import {flight,plumeLight} from '../src/future-flight.mjs'
 import {rimLaunch} from '../src/future-field.mjs'
 import {lunarSky} from '../src/future-sky.mjs'
 import {sunGrid} from '../src/future-sun-grid.mjs'
-import {rideDuration,rideState} from '../src/future-ride.mjs'
+import {rideDuration,yardZero,convoyStart} from '../src/future-ride.mjs'
 import {trainAt} from '../src/future-rail.mjs'
 import {signState} from '../src/future-sign-state.mjs'
+import {setSeen} from '../src/future-date.mjs'
 import {padMarkers,rimLight,taxiLight,landingFlood,luxStep} from '../src/future-lighting.mjs'
 
 const {PI,abs,hypot}=Math
+// An earlier test may have opened the ride, which has a day of its own.
+setSeen(plan.utc)
 const near=(a,b,t=1e-6)=>assert.ok(abs(a-b)<t,`${a} ≠ ${b}`)
 const stamp=t=>new Date(Date.parse(plan.utc)+1000*t).toISOString().slice(11,16)
-const at=t=>rideState(plan.car,4).advance(t)
+const at=t=>atStation().advance(t)
 // 110 s convoy lead. The cargo ship passes 250 m 12 s before arrival
 // at the stop. The return train heads back to the quarry after unloading.
-for(const t of [-200,-110,-109,-13,-12,0,12,67.99,68,90,170,820,830,1900,2240]){
+for(const t of [-120,-88,-87,-13,-12,0,12,67.99,68,90,170,820,830,1900,2240]){
  const frame=at(t),board=signState(plan,frame),[train,road,pad]=board.rows
- const loco=trainAt(plan,t)[0],ship=flight(t+12)
+ const loco=trainAt(plan,t)[0],ship=flight(frame.elapsed-rideDuration()+12)
  assert.equal(board.clock,stamp(frame.elapsed))
  assert.equal(board.heavyMoving,frame.column.some(q=>q.v>0))
  assert.equal(road.status==='ON TIME',board.heavyMoving)
- assert.equal(road.time,stamp(rideDuration()-110))
+ assert.equal(road.time,stamp(convoyStart))
  assert.equal(train.status,loco.v?'ON TIME':'HOLD')
  if(loco.v)assert.equal(train.destination,loco.v>0?'WORKS':'QUARRY')
  assert.equal(board.landing,ship.speed>0&&ship.height<=250?3:0)
@@ -33,10 +37,10 @@ for(const t of [-200,-110,-109,-13,-12,0,12,67.99,68,90,170,820,830,1900,2240]){
  if(board.landing)assert.equal(pad.time,stamp(frame.elapsed-ship.t+80))
 }
 const board=signState(plan,at(12))
-assert.equal(board.clock,'23:49')
-assert.deepEqual(board.rows.map(q=>q.time),['23:46','23:47','23:50'])
-assert.equal(signState(plan,at(1900)).clock,'00:20')
-assert.equal(signState(plan,at(1900)).rows[0].time,'00:20')
+assert.equal(board.clock,'23:47')
+assert.deepEqual(board.rows.map(q=>q.time),['23:44','23:45','23:51'])
+assert.equal(signState(plan,at(1900)).clock,'00:18')
+assert.equal(signState(plan,at(1900)).rows[0].time,'00:18')
 let watts=0
 for(const p of plan.pads){
  const {rim,lane}=padMarkers(p,futureGround)

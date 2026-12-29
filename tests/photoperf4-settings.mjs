@@ -4,6 +4,7 @@ import {headsetPictures,vrCard} from '../src/vr-demo.mjs'
 import {vrOptions,vrFilmTone,loadWalk,chooseWalk} from '../src/vr-options.mjs'
 import {trialDesk} from '../src/trial-desk.mjs'
 import {excursionDesk} from '../src/future-ui.mjs'
+import {seenUtc,setSeen} from '../src/future-date.mjs'
 import {prepareVisit} from '../src/visit-warm.mjs'
 
 const ui={D:(en,ja)=>ja,button:(k,s)=>'<button data-key="'+k+'">'+s+'</button>'}
@@ -14,6 +15,7 @@ const globals={__QA__:true,window:{addEventListener(){}},document:{
  addEventListener(){},getElementById:()=>({}),body:{classList:{remove(){}}}
 }}
 const saved=Object.keys(globals).map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])
+const previousDay=seenUtc()
 try{
  Object.assign(globalThis,globals)
  const visit=()=>headsetPictures.smooth('visit')
@@ -21,6 +23,8 @@ try{
  const plain=headsetPictures.smooth()
  assert.equal(plain.filmTone,false)
  assert.deepEqual(visit(),{...plain,tourVR:true,reach:8,aa:4,shadow:2,soft:true,filmTone:true,rideCab:true,rideCrew:true})
+ const arrival=()=>headsetPictures.smooth('visit',true)
+ assert.deepEqual(arrival(),{...visit(),rideCab:false,rideCrew:false})
  assert.equal(vrOptions.mode,'arms')
  assert.doesNotMatch(vrCard(ui,{}),/vrWalk:filmTone/)
  assert.match(vrCard(ui,{more:true}),/ヘッドセットの絵.*vrWalk:filmTone.*映画の色調 · 入/)
@@ -47,6 +51,11 @@ try{
  assert.equal(vrOptions.bare,true)
  assert.equal(visit().filmTone,false)
  assert.match(trial.card()[1],/室内でヘルメットを外す · 入/)
+ trial.stop()
+ await trial.action('arrive')
+ assert.deepEqual(trial.u.graphics,{...visit(),rideCab:false,rideCrew:false})
+ assert.equal(trial.u.frame.arrival.inside,'cabin')
+ assert.equal(trial.u.graphics.filmTone,false)
  trial.stop()
 
  // The first cabin link cannot release a live headset during exterior preparation.
@@ -99,6 +108,7 @@ try{
  read()
  assert.equal(visit().filmTone,true)
 }finally{
+ setSeen(previousDay)
  loadWalk(k=>original[k])
  for(const [k,d] of saved)if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k]
 }

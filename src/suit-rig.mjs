@@ -251,6 +251,13 @@ export function suitRig(root,{firstPerson=false}={}){
  mesh.castShadow=mesh.receiveShadow=true
  weights(mesh.geometry,links,firstPerson)
  const lining=firstPerson&&inside(mesh,links)
+ // A first-person suit always uses the skeleton, even standing still.
+ // Make it available for linking before the seated visitor first stands.
+ if(firstPerson){
+  if(glass)root.remove(glass)
+  root.remove(original);root.add(mesh)
+  if(glass)root.add(glass)
+ }
  if(glass&&firstPerson)glass.visible=false
  const restPole={}
  for(const s of [-1,1]){

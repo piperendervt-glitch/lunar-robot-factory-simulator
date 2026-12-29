@@ -3,7 +3,7 @@
 import * as T from 'three'
 import {unzlibSync} from 'three/examples/jsm/libs/fflate.module.js'
 import {plan} from './future-plan.mjs'
-import {speed,rideDuration} from './future-ride.mjs'
+import {speed} from './future-ride.mjs'
 import {flightGLSL} from './future-grain-flight.mjs'
 
 export function contactStrip(input){
@@ -50,7 +50,8 @@ export const fineLimit=.000149
 export const grainRadius=q=>Math.min(fineLimit,medianRadius*2**(5*(q-.5)))
 export const projectedArea=(mass,r)=>3*mass/(4*solidDensity*r)
 const {radius,tread}=plan.car,head=plan.cars[1].s
-const end=plan.route.at(-1).s
+// Sintered paving sheds no soil. The tyres run clean from the crossing on.
+const end=plan.track.at(-1).s
 export const launchGLSL=`
  uniform sampler2D grainTrack,grainFloor;
  uniform float now,grainShare;
@@ -80,11 +81,11 @@ export const launchGLSL=`
  float pick(uint k){return float(permute(k)>>8u)/16777216.;}
  const float cruise=${speed};
  float rideChain(float t,out float velocity,out float drive){
-  float tail=${rideDuration()}-t;
-  float ramp=clamp(min(t,tail)*.25,0.,1.);
+  // The first halt lies beyond the soil, so one launch ramp is enough.
+  float ramp=clamp(t*.25,0.,1.);
   velocity=cruise*ramp;
-  drive=t<4.?1.:(tail<4.?-1.:0.);
-  return t<4.?2.*cruise*ramp*ramp:(tail<4.?${end}-2.*cruise*ramp*ramp:cruise*(t-2.));
+  drive=t<4.?1.:0.;
+  return t<4.?2.*cruise*ramp*ramp:cruise*(t-2.);
  }
  bool eject(int slot,out vec3 p,out vec3 velocity,out float r,out float area,out float carID){
   // Extra ranges map onto the fourth group of each 32 slots. Keep all
@@ -115,12 +116,7 @@ export const launchGLSL=`
   grainAge=age;
   float v,drive;
   chain=rideChain(birth-carID*${(head-18)/speed},v,drive)+carID*${head.toFixed(3)};
-  if(carID>.5&&chain>${end+18-2*speed}){
-   float u=clamp((${end+18+2*speed}-chain)/(4.*cruise),0.,1.);
-   chain=${end+18}-2.*cruise*u*u;
-   drive=-1.;v=u*cruise;
-  }
-  if(v<.015||chain<8.)return false;
+  if(v<.015||chain<8.||chain>${end.toFixed(3)})return false;
   vec4 base=lane(chain,0),grade=lane(chain,1);
   launchCentre=base.xy;launchDirection=normalize(base.zw);
   vec2 left=vec2(-launchDirection.y,launchDirection.x);

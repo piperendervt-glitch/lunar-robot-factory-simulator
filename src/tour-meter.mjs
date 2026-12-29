@@ -3,7 +3,7 @@
 // does not stop getBufferSubData from waiting for later queued frames.
 import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
-import {meterSize,maxEV} from './exposure.mjs'
+import {meterSize,maxEV,filmLimit} from './exposure.mjs'
 
 const [w,h]=meterSize
 // One point per sample, additive blending into one pixel per bin.
@@ -39,10 +39,11 @@ const develop=`
   if(mid<=0.||bright>=3000.)return day;
   float key=clamp(.14+.05*log2(mid/300.)/log2(10.),.09,.19);
   float contrast=clamp((bright/mid-2.)/6.,0.,1.);
-  float limit=mix(2.*key,min(.19,2.*key),contrast);
+  float streaks=smoothstep(4.,6.5,log2(bright/mid));
+  float limit=mix(mix(2.*key,min(.19,2.*key),contrast),.75,streaks);
   float ev=min(day,log2(${Math.PI*136000}*min(key/mid,limit/bright)));
   float reserve=clamp(log2(bright/mid)-1.,0.,1.);
-  float limited=-log2(length(vec2(exp2(-ev),reserve/512.)));
+  float limited=-log2(length(vec2(exp2(-ev),reserve/mix(${filmLimit.plain}.,${filmLimit.streaks}.,streaks))));
   return mix(limited,day,smoothstep(0.,log2(1.25),log2(bright/2400.)));
  }
  void main(){

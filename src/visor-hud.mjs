@@ -273,7 +273,9 @@ export function visorHud(){
     else if(v.guide&&eye){v.guide.at??=eye.clone();if(v.guide.at.distanceTo(eye)>1)v.guide=null}
     const ease=(k,to)=>{state[k]=(state[k]||0)+(to-(state[k]||0))*(1-Math.exp(-dt/.09));return state[k]}
     const clear=1-Math.min(1,fade*1.6)
-    const day=ease('day',v.panel?1:0),menu=Math.max(ease('menu',v.guide&&!v.panel?1:0),v.panel?0:down)*(1-day)
+    // Upload the list at entry, but leave the shuttle window clear
+    // even if the passenger looks down or presses the stick.
+    const day=ease('day',v.panel?1:0),menu=v.waitForBridge?0:Math.max(ease('menu',v.guide&&!v.panel?1:0),v.panel?0:down)*(1-day)
     if(v.guide)state.sheet=v.pages?.[v.guide.page-1]||null
     else if(menu<.02||down)state.sheet=null
     if(menu>.01||upload)state.sheet?words(state.sheet):controls(v)

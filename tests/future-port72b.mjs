@@ -4,7 +4,7 @@ import {plan as p,futureGround} from '../src/future-plan.mjs'
 import {rideDuration} from '../src/future-ride.mjs'
 import {field} from '../src/future-field.mjs'
 import {cargoPose,ENGINES} from '../src/cargo-lander.mjs'
-import {haul,truckAt,truckHubs} from '../src/future-haul.mjs'
+import {haul,truckAt,headStart,truckHubs} from '../src/future-haul.mjs'
 import {haulSpec} from '../src/future-machine-spec.mjs'
 import {dishSites,inspectAt,platform} from '../src/future-depot.mjs'
 import {inventory,descent,flight,hoist,horizon,portCycle} from '../src/future-flight.mjs'
@@ -78,13 +78,15 @@ near(horizon(40),11789.55,.01)
 const arm=inspectAt(24)
 near(arm.y+1.75+1.45*(cos(arm.first)+cos(arm.last)),-2.96)
 near(1.9+1.45*(sin(arm.first)+sin(arm.last)),1.23)
-const q=truckAt(p,12)
+// At the zero of the yard the truck is well on its way. It took the
+// street of the first factories long before the visitors get there.
+const q=truckAt(p,12-headStart)
 near(q.x,604)
 near(q.y,-2118)
 assert.ok(q.v>0&&cos(q.yaw)<0)
 let quay=false,pump=false,returning=false,travel=0,previous
 for(let i=0;i<=11000;i++){
- const truck=truckAt(p,i/10)
+ const truck=truckAt(p,i/10-headStart)
  if(previous){
   const d=hypot(truck.x-previous.x,truck.y-previous.y)
   assert.ok(d<=haulSpec.speed/10+1e-6)
@@ -110,7 +112,7 @@ for(let i=0;i<=11000;i++){
   near(truck.z+a.u*sin(truck.pitch)+(a.h-haulSpec.D/2)*cos(truck.pitch),futureGround(a.x,a.y)-.005)
  }
 }
-assert.ok(returning&&pump&&quay&&travel<.25)
+assert.ok(returning&&pump&&quay&&travel<.25,[returning,pump,quay,travel])
 const kit={terrain:new T.MeshStandardMaterial(),metal:new T.MeshStandardMaterial(),ground:futureGround,
  mesh(fn,fine=true){return new T.Mesh(fine?withDetail(()=>pack(fn)):pack(fn),this.metal)}}
 const pads=kit.terrain.userData
