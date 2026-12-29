@@ -12,9 +12,12 @@ import {sunGrid} from '../src/future-sun-grid.mjs'
 import {rideDuration,yardZero,convoyStart} from '../src/future-ride.mjs'
 import {trainAt} from '../src/future-rail.mjs'
 import {signState} from '../src/future-sign-state.mjs'
+import {setSeen} from '../src/future-date.mjs'
 import {padMarkers,rimLight,taxiLight,landingFlood,luxStep} from '../src/future-lighting.mjs'
 
 const {PI,abs,hypot}=Math
+// An earlier test may have opened the ride, which has a day of its own.
+setSeen(plan.utc)
 const near=(a,b,t=1e-6)=>assert.ok(abs(a-b)<t,`${a} ≠ ${b}`)
 const stamp=t=>new Date(Date.parse(plan.utc)+1000*t).toISOString().slice(11,16)
 const at=t=>atStation().advance(t)

@@ -13,7 +13,7 @@ import {passage} from './trial-pass.mjs'
 import {headsetPictures} from './vr-demo.mjs'
 import {walkOptions,vrOptions,helmetOption,modeName} from './vr-options.mjs'
 import {preset} from './graphics.mjs'
-import {setSeen,seenUtc} from './future-date.mjs'
+import {rideDay,setSeen,seenUtc} from './future-date.mjs'
 import {dateBoard,dateCard,describe,drawSky,presets,shiftDate,fields,iso} from './trial-date.mjs'
 import {feel} from './trial-touch.mjs'
 import {doors,nearDoor} from './trial-doors.mjs'
@@ -50,7 +50,9 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  const kept=job=>{let q;return {next:()=>q?.done?q:q=job.next(),return:()=>job.return()}}
 
  // Day under choice, and the way through the dark to it.
- let day=0,field=2,choosing=false,move=null,change=null,board,stickHeld=0
+ // The first visit opens on the day of the ride, later ones on the day
+ // the visitor chose.
+ let day=0,dated=false,field=2,choosing=false,move=null,change=null,board,stickHeld=0
  // The room the visitor is in, {door, scene}, and the way through a lock.
  let inside=null,pass=null
  const rooms=new Map(),greeted=new Set()
@@ -119,6 +121,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(!active){
    active=true;more=false
    document.getElementById('home').inert=true
+   if(!dated)setSeen(__QA__&&globalThis.filmDay||rideDay)
+   dated=true
    reset();dialog('trial')
    if(stage.excursion)warm=prepare()
    log.arm()
