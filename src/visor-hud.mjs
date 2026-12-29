@@ -7,6 +7,7 @@ import * as T from 'three'
 import {vrOptions,modeName} from './vr-options.mjs'
 import {SUIT} from './eva-physics.mjs'
 import {ink,type,smoke,lit,put,hair,box,cap,page} from './visor-ink.mjs'
+import {suitDetails} from './visor-suit.mjs'
 
 const AWAY=1.6,deg=Math.PI/180
 export const look={down:-28*deg,up:-20*deg,wait:.5,faint:.62,lag:.07,slack:5*deg,tape:17*deg}
@@ -141,13 +142,25 @@ export function visorHud(){
  }
  function controls(v){
   const rows=keys(v.visit),j=v.ja?1:2
-  paint('list',list,v.ja+rows.map(r=>r[0]+r[j]).join(),ctx=>{
-   page(ctx,1200,700,v.ja?'操作':'CONTROLS')
-   const step=Math.min(68,550/rows.length)
+  // A moving vehicle can cross many tenths of a metre between frames.
+  // Sample the coordinates four times a second. Warnings run independently.
+  const sample=Math.floor(v.tracking.time*4)
+  if(state.sample!==sample||!state.details){
+   state.sample=sample;state.details=suitDetails(data,v)
+  }
+  const [title,...values]=state.details
+  paint('list',list,v.ja+rows.map(r=>r[0]+r[j]).join()+state.details.join(),ctx=>{
+   page(ctx,1200,700,v.ja?'操作':'CONTROLS',title)
+   const step=Math.min(63,442/rows.length)
+   lit(ctx,()=>{
+    type(ctx,30)
+    values.forEach((value,i)=>put(ctx,value,54+276*(i%4),137+44*(i>>2),ink.bright,'left',260))
+    hair(ctx,[[54,204],[1146,204]])
+   })
    lit(ctx,()=>{for(const [i,r] of rows.entries()){
-    const y=146+step*i
+    const y=249+step*i
     let x=54
-    for(const k of r[0])x=cap(ctx,k,x,y)+12
+    for(const k of r[0])x=cap(ctx,k,x,y,25)+12
     type(ctx,v.ja?33:31);put(ctx,r[j],372,y,ink.bright,'left',774)
    }})
   })
@@ -160,7 +173,8 @@ export function visorHud(){
   const late=!endless&&q?.remaining-q?.back<600
   const cells=[['O2','oxygen'],['BATT','kwh'],['H2O','water']].map(([n,k])=>[n,endless?'--':Math.round(100*share(k))+'%',endless?1:share(k),!endless&&share(k)<.2])
   if(q)cells.push(['KPA',q.pressure.toFixed(1),+(q.pressure/40).toFixed(2),!endless&&q.pressure<20])
-  const low=late||cells.some(c=>c[3]),times=q&&!endless&&!data.inside?[[v.ja?'残り':'LEFT',clockOf(q.remaining,late)],[v.ja?'帰り':'HOME',clockOf(q.back,late)]]:[]
+  const low=late||cells.some(c=>c[3]),full=late||state.menu>.01||state.shown>.01
+  const times=q&&!endless&&(!data.inside||full)?[[v.ja?'残り':'LEFT',clockOf(q.remaining,full)],[v.ja?'帰り':'HOME',clockOf(q.back,full)]]:[]
   paint('strip',strip,JSON.stringify([cells,times,late,v.ja]),ctx=>{
    ctx.clearRect(0,0,1320,140);smoke(ctx,0,0,1320,140,.55,44)
    lit(ctx,()=>{
@@ -179,7 +193,8 @@ export function visorHud(){
     }
     hair(ctx,[[746,30],[746,112]]);hair(ctx,[[1050,30],[1050,112]])
     cap(ctx,'R STICK PUSH',1072,60,22)
-    type(ctx,26,1);put(ctx,v.ja?'操作の一覧':'CONTROLS',1072,102,ink.mid,'left',200)
+    const warning=late?(v.ja?'帰還注意':'RETURN NOW'):(v.ja?'残量・圧力注意':'LOW RESERVE')
+    type(ctx,26,1);put(ctx,low?warning:v.ja?'操作の一覧':'CONTROLS',1072,102,low?ink.amber:ink.mid,'left',200)
    })
   })
   return low

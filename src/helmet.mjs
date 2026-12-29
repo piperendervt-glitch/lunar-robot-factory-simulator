@@ -8,13 +8,14 @@ import {stick,yaw} from './xr-controls.mjs'
 import {LEAN} from './vr-gait.mjs'
 import {walkOverlay,walkEye} from './vr-walk-view.mjs'
 import {evaStatus} from './eva.mjs'
-import {SUIT,stride} from './eva-physics.mjs'
+import {SUIT} from './eva-physics.mjs'
 import {propagation} from './remote-clock.mjs'
 import {SENSOR} from './exposure.mjs'
 import {helmetAirView} from './helmet-air-view.mjs'
 import {suitMotion,handTargets,usingTool} from './suit-motion.mjs'
 import {suitButtons} from './vr-buttons.mjs'
 import {visorHud,nextPage} from './visor-hud.mjs'
+import {suitJob} from './visor-suit.mjs'
 
 const white='f2f0e6',metal='bdc4c8',seal='242d38',trim='586574'
 const radians=Math.PI/180
@@ -31,8 +32,7 @@ export function lean(anchor,{x,y,z}){
  anchor.y=Math.min(y+LEAN.down,Math.max(y-LEAN.up,anchor.y))
  return new T.Vector3(x-anchor.x,y-anchor.y,z-anchor.z)
 }
-// The arms belong to the body. It follows a head turned beyond a comfortable
-// angle, so a wearer who turns round in the room keeps the wrist display.
+// The arms belong to the body. It follows a head turned beyond a comfortable angle.
 export function bodyYaw(body,head,limit=65*radians){
  const d=wrap(head-body)
  return Math.abs(d)>limit?wrap(head-Math.sign(d)*limit):body
@@ -146,14 +146,14 @@ function wrist(scene){
  const print=(x,y,text,n=34,color='#b3cdcf')=>{
   ctx.font='bold '+n+'px Consolas,monospace';ctx.fillStyle=color;ctx.fillText(text,x,y)
  }
- return (w,eye,u,q,xr,body,dt=0)=>{
+ return (w,eye,u,q,body,dt=0)=>{
+  if(!q){box.visible=tool.visible=warning.visible=false;return}
   // Made to be read in the sun, the instrument is turned down indoors.
   const room=scene.userData.room
   screen.material.color.setScalar(room?SENSOR*4*room.key/136000:SENSOR/5)
-  box.visible=!!q&&!u.helmet.debug?.aiming
-  tool.visible=!!q&&usingTool(w.crew.eva)
+  box.visible=!u.helmet.debug?.aiming
+  tool.visible=usingTool(w.crew.eva)
   warning.visible=false
-  if(!q)return
   const e=w.crew.eva,s=e.suit,v=u.helmet,endless=e.unlimited&&!w.status
   const assignment=tapes[(e.person-1)%tapes.length]
   if(e.person!==person){
@@ -166,8 +166,8 @@ function wrist(scene){
   }
   left.children[0].soil(s.grit??0)
   if(tool.visible)tool.children[0].soil(s.grit??0)
-  const scale=(v.stereo||xr)?.84:1
-  const a=u.az+(xr?v.body||0:0)
+  const scale=v.stereo?.84:1
+  const a=u.az
   tool.position.copy(eye);tool.rotation.z=a;tool.scale.setScalar(scale)
   tracked.visible=!!body?.display
   left.visible=!tracked.visible
@@ -189,8 +189,7 @@ function wrist(scene){
    box.rotation.set(Math.PI/2-.45,0,a+.045,'ZXY')
    box.scale.setScalar(scale)
   }
-  const target=q.target?.replace(/^rover(\d+)$/,(_,id)=>'ROVER '+String(Number(id)+1).padStart(2,'0')).replace('habitat','HAB ')
-  const label=e.fallen?'RISE':e.task?.action==='replace'?'FIT '+(1+e.task.stage)+'/3':e.task?.action||e.auto||target||'EVA'
+  const label=suitJob(e,q)
   const delay=propagation(w.teleop,w.radio?.mbps===4)
   // No finer than the display can show, or it is painted in every frame.
   const state=[delay.toFixed(2),...['oxygen','kwh','water'].flatMap(k=>[s[k].toFixed(2),Math.floor(100*s[k]/SUIT[k])]),q.remaining|0,q.back|0,q.remaining-q.back<600,Math.round(q.grip),q.pressure.toFixed(1),Math.round(10*e.x),Math.round(10*e.y),e.visor,v.off,label,w.radio?.mbps].join()
@@ -251,8 +250,15 @@ function guideBoard(scene){
   texture.needsUpdate=true
  }
 }
+// The outdoor scene and all rooms use the same helmet. Retain the visor
+// sheets prepared on entry as the wearer moves between these scenes.
+const overlays=new WeakMap()
+function visorLayers(v){
+ let layers=overlays.get(v)
+ if(!layers)overlays.set(v,layers={cues:walkOverlay(),menus:visorHud()})
+ return layers
+}
 export function helmetView(scene,renderer){
- const cues=walkOverlay(),menus=visorHud()
  const motion=suitMotion()
  let body
  let hud,board,air,last={},stepped
@@ -292,21 +298,26 @@ export function helmetView(scene,renderer){
   return stepped.clone()
  }
  function update(w,u,cam,dt=0,light){
-  if(u.helmet)hud??=wrist(scene)
-  // Seated in a vehicle the arms belong to the seated body.
+  // The flat view owns both raised arms. Hide an existing pair on entry to
+  // XR and skip the entire instrument update, including its canvas.
+  if(u.helmet&&!xr.isPresenting)hud??=wrist(scene)
   const seated=w.crew.eva?.phase==='seat',state=u.helmet?w.status?.()??evaStatus(w):null
-  hud?.(w,cam.position,u,seated?null:state,xr.isPresenting,body,dt)
+  hud?.(w,cam.position,u,seated||xr.isPresenting?null:state,body,dt)
   if(u.helmet?.guide&&u.helmet.debug)board??=guideBoard(scene)
   board?.(cam.position,u,xr.isPresenting)
   if(!u.helmet){stepped=null;air?.hide();return}
   const eva=w.crew.eva
-  menus.tell({eva,suit:eva.suit,person:eva.person,endless:eva.unlimited&&!w.status,state,seated,inside:!!w.room,radio:w.radio,marks:u.helmet.marks})
+  if(xr.isPresenting){
+   // During a ride the walking origin stays at the boarding point.
+   const pos=seated?cam.position:eva,home=state.entrance
+   const info=seated&&home&&state.speed>0?{...state,back:Math.hypot(pos.x-home.x,pos.y-home.y)/state.speed}:state
+   visorLayers(u.helmet).menus.tell({eva,pos,suit:eva.suit,person:eva.person,endless:eva.unlimited&&!w.status,
+    state:info,seated,inside:!!w.room,radio:w.radio,teleop:w.teleop,marks:u.helmet.marks})
+  }
   if(u.helmet.off){air?.hide();return}
   air??=helmetAirView(scene)
-  const e=w.crew.eva,{flow=0,active=true}=u.helmet.breath||{}
-  const feet=xr.isPresenting&&u.helmet.tracking?.feet
-  air.update(dt,{light,flow,active,eva:e,stride:stride(e.exertion,e.sample).length,
-   landing:feet?!!feet.landing:undefined})
+  const {flow=0,active=true}=u.helmet.breath||{}
+  air.update(dt,{light,flow,active})
   if(typeof __QA__!=='undefined'&&__QA__)globalThis.helmetAir=air
  }
  function draw(u,cam,render){
@@ -379,8 +390,11 @@ export function helmetView(scene,renderer){
     const m=view.projectionMatrix
     camera.fov=2*Math.atan(1/m[5])/radians
     camera.near=m[14]/(m[10]-1);camera.far=m[14]/(m[10]+1)
-    render(camera,{x,y,width,height,target,eye:i})
+    const p=view.transform.matrix,r=pose.transform.matrix
+    const pupil=(p[12]-origin.x)*r[0]+(p[13]-origin.y)*r[1]+(p[14]-origin.z)*r[2]
+    render(camera,{x,y,width,height,target,eye:i,pupil})
     if(v.tracking){
+     const {menus,cues}=visorLayers(v)
      menus.draw(renderer,camera,v,rig,pose,{first:!i,fade:u.frame?.fade||0,eye:cam.position})
      const start=typeof __QA__!=='undefined'&&__QA__&&performance.now()
      cues(renderer,camera,v,rig,pose)

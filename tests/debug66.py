@@ -282,7 +282,7 @@ def warp_vr(page, tag, step, picture, press, key):
     assert math.cos(landed['angle']-aimed['angle']) > .99999, landed
     assert math.isclose(landed['body'], -.12) and landed['anchor'] == dict(x=.26, y=1.24, z=-.13)
     picture('landed', warp_out)
-    assert page.evaluate('()=>rtScene.scene.children.some(o=>o.userData.debugArm&&o.visible)')
+    assert page.evaluate('()=>rtScene.scene.children.every(o=>!o.userData.debugArm||!o.visible)')
     press(1, 3)
     step()
     assert page.evaluate("""()=>{

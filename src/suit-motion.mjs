@@ -18,9 +18,13 @@ export function handTargets(s,eye,az,pose){
  // Same local reference space and same cyclopean origin as helmet.draw.
  const p=s.viewer.transform.position,c=Math.cos(az),d=Math.sin(az)
  for(const side of ['left','right']){
-  const g=s.grips[side]?.position
+  const grip=s.grips[side],g=grip?.position
   const at=g=>new T.Vector3(eye.x+c*(g.x-p.x)-d*(p.z-g.z),eye.y+d*(g.x-p.x)+c*(p.z-g.z),eye.z+g.y-p.y)
   const actual=g&&at(g),lock=s.feet?.locks[side]??s.releasing?.[side]
+  // WebXR +Y is up and -Z forward. Rotate the grip into the same world
+  // basis as its position, leaving the native pose for walking and picking.
+  if(actual&&grip.orientation)actual.orientation=new T.Quaternion()
+   .setFromEuler(new T.Euler(Math.PI/2,0,az,'ZXY')).multiply(new T.Quaternion().copy(grip.orientation))
   if(!lock||!pose){hands[side]=actual||null;continue}
   // The hand is busy as a boot. Its arm hangs at the side of the suit.
   const held=hangingPalm(side==='left'?-1:1,pose)
@@ -87,7 +91,7 @@ export function suitMotion(){
   }
   remember(e,ladder||fallen||e.drop!=null?[]:pose.landings)
   prev={x,y,z,person,tick,distance,fallen,replay:v?.debug?.replay}
-  return {pose,firstPerson:!!v,hidden:!!v?.debug?.replay,tool:usingTool(e),
+  return {pose,firstPerson:!!v,headset,hidden:!!v?.debug?.replay,tool:!headset&&usingTool(e),
    headYaw:wrap(head-pose.yaw),headPitch:gaze?Math.asin(T.MathUtils.clamp(gaze.y,-1,1)):v?-u.alt:0}
  }
 }

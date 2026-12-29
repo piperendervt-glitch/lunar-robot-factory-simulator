@@ -18,7 +18,7 @@ assert.equal(hold(s,{pitch:-24*deg},1),1)
 assert.equal(hold(s,{pitch:-10*deg},.4),0)
 // Between the two angles it does not come by itself.
 assert.equal(hold({},{pitch:-24*deg},2),0)
-// Reading the wrist, or reaching for a handrail, is not a call for the list.
+// Looking at the raised glove or reaching for a handrail keeps the list away.
 assert.equal(hold({},{pitch:-35*deg,wrist:10*deg},2),0)
 assert.equal(hold({},{pitch:-35*deg,busy:true},2),0)
 // Hidden and shown in steps, never beyond the ends.

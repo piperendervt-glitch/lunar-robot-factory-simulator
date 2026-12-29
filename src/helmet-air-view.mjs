@@ -1,11 +1,9 @@
-// Draws the film on the clear shell and the motes in front of the eyes. Both
-// are lit by the same Sun as the ground, through the shell, and are drawn into
-// the linear picture before the visor's filter and the eye's response.
+// The film on the clear shell is lit by the same Sun as the ground and
+// drawn into the linear picture before the visor's filter and eye response.
 import * as T from 'three'
 import {SENSOR} from './exposure.mjs'
-import {FILM,MOTES,haze,shellPoint,visorFilm,helmetMotes,sunlit,wrap} from './helmet-air.mjs'
+import {FILM,haze,shellPoint,visorFilm,wrap} from './helmet-air.mjs'
 
-const clip=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x))
 // Equipment that shades the wearer shades the helmet. The edge of a shadow
 // from metres away is wider than the shell, so one value serves all of it.
 const shade=`
@@ -87,101 +85,31 @@ function filmMesh(shared){
   map.needsUpdate=true
  }}
 }
-function moteMesh(shared){
- const g=new T.InstancedBufferGeometry()
- g.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3))
- g.setIndex([0,1,2,0,2,3])
- const at=new T.InstancedBufferAttribute(new Float32Array(4*MOTES),4),lit=new T.InstancedBufferAttribute(new Float32Array(MOTES),1)
- at.setUsage(T.DynamicDrawUsage);lit.setUsage(T.DynamicDrawUsage)
- g.setAttribute('at',at);g.setAttribute('lit',lit)
- g.instanceCount=MOTES
- const material=new T.ShaderMaterial({lights:true,transparent:true,depthWrite:false,toneMapped:false,
-  blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,
-  uniforms:{...lights(),...shared},
-  vertexShader:shade+`
-   attribute vec4 at;attribute float lit;
-   varying vec2 vAt;varying vec3 vLight;
-   uniform vec3 toSun,sunlight,around;
-   void main(){
-    vec4 worldPosition=modelMatrix*vec4(at.xyz,1.);
-    vec3 ray=worldPosition.xyz-cameraPosition;
-    float d=length(ray);
-    // An eye that looks at the ground cannot focus a hand's breadth away. A
-    // pupil of 2.2 mm turns each speck into a soft disc, as bright as its
-    // light spread over that disc.
-    float blur=.0011*max(0.,1./d-.6),r=length(vec2(at.w/d,blur));
-    float c=dot(ray/d,toSun),phase=.0509/pow(1.36-1.2*c,1.5)+.03;
-    float share=at.w*at.w/(d*d*r*r);
-    vLight=(sunlight*open()*lit*phase*5.+around)*share*smoothstep(.055,.085,d);
-    vAt=position.xy;
-    vec4 view=viewMatrix*worldPosition;
-    view.xy+=position.xy*r*d;
-    gl_Position=at.w>0.?projectionMatrix*view:vec4(2.,2.,2.,1.);
-   }`,
-  fragmentShader:`
-   varying vec2 vAt;varying vec3 vLight;
-   void main(){
-    float r=length(vAt),disc=(1.-smoothstep(.72,1.,r))*(.85+.3*r*r);
-    gl_FragColor=vec4(vLight*disc*${SENSOR.toFixed(1)},0.);
-   }`})
- const mesh=new T.Mesh(g,material)
- mesh.renderOrder=61
- return {mesh,put(air,sun){
-  const {pos,size,up}=air
-  let n=0
-  for(let k=0;k<MOTES;k++)if(up[k]){
-   const p=[pos[3*k],pos[3*k+1],pos[3*k+2]]
-   at.setXYZW(n,...p,size[k]);lit.setX(n,sunlit(p,sun));n++
-  }
-  for(let k=n;k<MOTES;k++)at.setW(k,0)
-  at.needsUpdate=lit.needsUpdate=true
- }}
-}
 
 export function helmetAirView(scene){
  const shared={toSun:{value:new T.Vector3(1,0,0)},sunlight:{value:new T.Vector3()},around:{value:new T.Vector3()},centre:{value:new T.Vector3()}}
- const box=new T.Group(),film=visorFilm(),motes=helmetMotes(),glass=filmMesh(shared),specks=moteMesh(shared)
- for(const {mesh} of [glass,specks]){mesh.frustumCulled=false;mesh.receiveShadow=true;box.add(mesh)}
- scene.add(box)
- const local=new T.Vector3(),up=new T.Vector3(0,0,1)
- let last,strides=0,fallen=false,since=1
+ const film=visorFilm(),glass=filmMesh(shared),{mesh}=glass
+ mesh.frustumCulled=false;mesh.receiveShadow=true
+ scene.add(mesh)
+ let yaw,pitch,since=1
  // The helmet stays with the head's position and the torso's heading.
  function place(position,heading,headYaw,headPitch){
-  box.position.copy(position);box.rotation.z=heading
+  mesh.position.copy(position);mesh.rotation.z=heading
   shared.centre.value.copy(position)
-  last??={heading,yaw:headYaw,pitch:headPitch,spin:0,nod:0,turn:0}
-  Object.assign(last,{nextHeading:heading,nextYaw:headYaw,nextPitch:headPitch})
+  yaw=wrap(headYaw-heading);pitch=headPitch
  }
- function update(dt,{light,flow=0,active=true,eva,stride=1,landing}={}){
-  box.visible=true
+ function update(dt,{light,flow=0,active=true}={}){
+  mesh.visible=true
   if(light){
    shared.toSun.value.copy(light.sun)
    shared.sunlight.value.set(...light.sunlight);shared.around.value.set(...light.around)
   }
-  if(!last||!active||!(dt>0))return
+  if(yaw===undefined||!active||!(dt>0))return
   dt=Math.min(dt,.1)
-  const dh=wrap((last.nextHeading??last.heading)-last.heading),dy=wrap((last.nextYaw??last.yaw)-last.yaw),dp=(last.nextPitch??last.pitch)-last.pitch
-  Object.assign(last,{heading:last.nextHeading,yaw:last.nextYaw,pitch:last.nextPitch})
-  // The view turns by 30 degrees at once when a stick is pushed. The gas is
-  // carried along with it, and only shaken a little.
-  const snap=Math.abs(dh)>.3
-  if(snap)motes.jolt(.25)
-  const spin=clip(dy/dt,-8,8),nod=clip(dp/dt,-8,8),turn=snap?0:clip(dh/dt,-8,8)
-  if(eva){
-   // Each landing of a stride, and a fall, shakes the neck ring.
-   const n=Math.floor((eva.distance||0)/stride)
-   if(landing??(n!==strides&&Math.abs(n-strides)<4))motes.jolt(.42)
-   strides=n
-   if(eva.fallen&&!fallen)motes.jolt(1.2)
-   fallen=!!eva.fallen
-  }
-  film.step(dt,flow,wrap(last.yaw-last.heading),last.pitch)
-  motes.step(dt,{flow,spin:spin-turn,nod,turn,grit:eva?.suit?.grit||0,film})
+  film.step(dt,flow,yaw,pitch)
   since+=dt
   // The film changes over tenths of a second. Every other picture is enough.
   if(since>.02){glass.put(film.mass);since=0}
-  local.copy(shared.toSun.value).applyAxisAngle(up,-last.heading)
-  specks.put(motes,local.toArray())
  }
- return {place,update,film,motes,hide(){box.visible=false;last=null},get visible(){return box.visible}}
+ return {place,update,film,hide(){mesh.visible=false;yaw=undefined},get visible(){return mesh.visible}}
 }

@@ -2357,3 +2357,6 @@ await import('./rover-bridge.mjs')
 // Run the comparison requiring the original survey after the self-contained
 // checks. Missing or mismatched survey data still fails the entire suite.
 await import('./ryugu-shape.mjs')
+await import('./photoperf-f1-opening.mjs')
+await import('./photoperf-f1-arms.mjs')
+await import('./photoperf-f1-hud.mjs')

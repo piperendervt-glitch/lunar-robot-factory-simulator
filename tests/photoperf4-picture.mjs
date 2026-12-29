@@ -185,8 +185,9 @@ try{
   assert.doesNotMatch(src,/float ghost=|float glint=/)
   assert.equal(src.match(/if\(visor>1\.5\)colour\*=/g)?.length,1)
   assert.match(src,/colour=filmColour\(colour\);[\s\S]*if\(visor>0\.\)\{[\s\S]*comfort\*\.45\*smoothstep\(\.52,\.99,d\)/)
-  assert.match(src,/float seal=smoothstep\(1\.036,1\.048,d\);[\s\S]*d-1\.062[\s\S]*d-1\.11[\s\S]*colour=mix\(colour,rim,seal\);/)
-  assert.match(src,/clearPane=1\.-seal;[\s\S]*clearPane\*solarImage\(\)\*veil/)
+  assert.doesNotMatch(src,/float seal=|d-1\.062|d-1\.11/)
+  assert.match(src,/clearPane=1\.-edge\.a;[\s\S]*clearPane\*solarImage\(\)\*veil/)
+  assert.equal(v.wideLens.value,false)
  }
  // The visor switch still works with grading off, and taking the helmet
  // off indoors overrides both the visor and the peripheral darkening.

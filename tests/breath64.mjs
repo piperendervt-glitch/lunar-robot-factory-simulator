@@ -1,8 +1,8 @@
-// Breath in the helmet: the calculated breath, the film on the shell, the
-// motes, and the sound chain with its guard against howling. A real headset
+// Breath in the helmet: calculated breath, the film on the shell, and
+// the sound chain with its guard against howling. A real headset
 // microphone and the look through lenses are not covered.
 import assert from 'node:assert/strict'
-import {breathing,ventilation,visorFilm,helmetMotes,haze,shellHit,shellPoint,sunlit,moteCount,MOTES,FILM,SHELL} from '../src/helmet-air.mjs'
+import {breathing,ventilation,visorFilm,haze,shellHit,shellPoint,FILM} from '../src/helmet-air.mjs'
 import {helmetVoice} from '../src/helmet-voice.mjs'
 import {heardFlow,pickMicrophone,suitBreath,breathControls,breathModes} from '../src/breath.mjs'
 
@@ -46,23 +46,6 @@ for(const activity of ['rest','walk','work']){
  }
  assert.ok(low<.05&&high>.15&&high<.65,activity+' '+low+' '+high)
 }
-
-// Motes: they sink when nothing moves, steps and turns raise them, and none
-// leaves the shell or reaches the eyes' side of the head.
-const motes=helmetMotes(random),airborne=()=>motes.up.reduce((a,b)=>a+b,0)
-const run=(s,o,every)=>{let n=0;for(let i=0;i<s*72;i++){if(every&&i%every===0)motes.jolt(.42);motes.step(1/72,{film,...o});n+=airborne()
- for(let k=0;k<MOTES;k++)if(motes.up[k]){
-  const [x,y,z]=motes.pos.subarray(3*k,3*k+3),h=z-SHELL.eye
-  assert.ok((x/SHELL.x)**2+((y+SHELL.slope*h)/SHELL.y)**2+(h/SHELL.z)**2<.98)
-  assert.ok(Math.hypot(x,y+.075,z+.01)>.098)
- }}return n/(s*72)}
-run(20,{})
-const still=run(5,{}),walk=run(12,{flow:.4},115)
-run(12,{})
-const calm=run(5,{}),look=run(4,{spin:2})
-assert.ok(still<4&&calm<6&&walk>8&&look>8,[still,walk,calm,look]+'')
-assert.equal(moteCount(1),MOTES);assert.ok(moteCount(0)<MOTES/2)
-assert.equal(sunlit([0,.08,0],[0,1,0]),1);assert.equal(sunlit([0,.08,0],[0,-1,0]),0)
 
 // Sound. Shaped noise as breath: loud and low out, softer and bright in.
 const rate=48000,B=128
@@ -128,4 +111,4 @@ await breath.set('off');assert.equal(breath.tick(.02,{eva:{}}).flow,0)
 await breath.set('mic');assert.equal(breath.state.mode,'auto');assert.equal(breath.state.error,'sound')
 breath.close()
 console.warn=warn
-console.log('PASS 64 · breath: film clears between breaths, motes',still.toFixed(0),'still /',walk.toFixed(0),'walking /',look.toFixed(0),'turning, loop guard holds')
+console.log('PASS 64 · breath: film clears between breaths, loop guard holds')
