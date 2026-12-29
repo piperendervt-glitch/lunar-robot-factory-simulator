@@ -324,7 +324,7 @@ const clearCode=fragment.replace(/void main\(\)\{[\s\S]*$/,`void main(){
    vec3 g=textureGrad(stockMaps,vec3(m*2.1,GREASE),mx*2.1,my*2.1).rgb;
    film=clamp(.10+.9*(g.g-.25),0.,.5)*use.y;
   }
-  float nv=max(.02,dot(n,V)),F=(.04+.96*pow(1.-nv,5.))*(A.a<.045?.25:1.);
+  float nv=max(.02,dot(n,V)),F=(.04+.96*pow(1.-nv,5.))*(A.a<.045?.12:1.);
   vec3 image=plain?vec3(0.):around(reflect(-V,n),.8+4.*film).rgb;
   vec3 E=pow(max(vG.rgb,vec3(0.)),vec3(2.6))*top*${LUX.toFixed(8)};
   gl_FragColor=vec4(F*image+E*.05*film,mix(A.r,.55,pow(1.-nv,3.))*(1.-F)*(1.-.25*film));

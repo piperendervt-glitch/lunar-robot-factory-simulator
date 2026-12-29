@@ -307,6 +307,10 @@ export function shuttle(kit,fine=false){
  for(const k of ['lower','upper','glass']){
   const mesh=new T.Mesh(parts[k],finish(kit,'crew'))
   mesh.name=k;mesh.castShadow=mesh.receiveShadow=true;root.add(mesh)
+  // Seen from inside, the baked cabin stands in for the hull. Its shadow stays,
+  // that of the panes too: the blinds are shut on the side of the Sun.
+  mesh.onBeforeShadow=()=>mesh.geometry.setDrawRange(0,Infinity)
+  mesh.onAfterShadow=()=>{if(mesh.userData.unseen)mesh.geometry.setDrawRange(0,0)}
  }
  root.userData={lamps:parts.lamps,triangles:parts.triangles}
  return root

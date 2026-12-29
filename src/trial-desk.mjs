@@ -197,8 +197,9 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    // Recorded breath also fogs the visor. It is not played back, and no
    // other breath is, or the microphone would hear that one too.
    breath?.set(log.stream?'mic':'auto',log.stream)
-   // The controls, on the visor until the first steps.
-   if(vr)u.helmet.guide={}
+   // The controls, on the visor until the first steps. Aboard the shuttle
+   // they would hang in the window, so there they wait for the bridge.
+   if(vr&&!landing)u.helmet.guide={}
    if(!landing)sound.say('lock-start',japanese()?'ja':'en')
   }catch(e){
    error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
@@ -376,6 +377,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(out){inside=null;walk.put(u,pass.back||door.out)}
   else{
    trial.stand?.()
+   if(vr&&pass.at==='landing')u.helmet.guide={}
    inside={door,scene};scene.enter(view,door.dome);walk.put(u,scene.door?.(pass.at??door.dome)||scene.room.door)
   }
   aboard()

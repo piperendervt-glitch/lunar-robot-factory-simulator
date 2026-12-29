@@ -269,6 +269,12 @@ export function arrivalSite(kit){
  const ports=put(root,'tube-ports',glow(()=>route.links.forEach(q=>barrel(q,false,true)),.143))
  const craft=put(root,'craft',new T.Group()),models=[]
  craft.rotation.z=craftYaw
+ // The hull is one skin, whose faces towards the Sun are left out of shadow
+ // maps. For the passenger behind it, a drum that is never seen casts it.
+ const drum=put(craft,'drum',new T.Mesh(new T.CylinderGeometry(3.7,3.7,2.8,32).rotateX(PI/2),new T.MeshStandardMaterial({side:T.DoubleSide,shadowSide:T.DoubleSide})),0,0,shuttleSpec.floor+1.45)
+ drum.castShadow=true;drum.receiveShadow=false;drum.geometry.setDrawRange(0,0)
+ drum.onBeforeShadow=()=>drum.geometry.setDrawRange(0,Infinity)
+ drum.onAfterShadow=()=>drum.geometry.setDrawRange(0,0)
  const fire=flame();put(craft,'fire',fire.root,0,0,.95)
  const dust=blow(kit.grains);put(root,'blow',dust.o,berth.x,berth.y,berth.z)
  const lampGlow=new T.MeshBasicMaterial({color:new T.Color(1,.96,.88).multiplyScalar(.5*SENSOR)})
@@ -299,8 +305,12 @@ export function arrivalSite(kit){
   if(a.prepare&&g.density>0)model(true)
   models.forEach((s,i)=>{s.visible=i===+fine})
   const s=models[+fine],aboard=a.inside==='cabin'
+  drum.visible=aboard
   // The passenger's own cabin stands in for the upper hull.
-  for(const o of s.children)if(o.name==='upper'||o.name==='glass'||o.name==='lamp')o.visible=!aboard
+  for(const o of s.children){
+   if(o.name==='lamp')o.visible=!aboard
+   if(o.name==='upper'||o.name==='glass'){o.userData.unseen=aboard;o.geometry.setDrawRange(0,aboard?0:Infinity)}
+  }
   fire.set(p.push?.7+.2*p.push/2+.04*sin(a.t*41):0,p.height)
   dust.set(a.t,p.push?max(0,1-p.height/38)**1.5:max(0,1-(a.t-(a.landed??a.t))/3)*(a.landed?1:0))
   const back=drawBack*(1-(a.bridge??1)),close=g.density>0&&near([origin.x+20,origin.y-6,origin.z])<130
