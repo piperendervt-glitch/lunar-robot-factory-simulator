@@ -677,10 +677,22 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  function* prepare(u,desktop,entryReady,visit){
   // The suit, the driver and the cars take a second or two each to build.
   if(u.walker){walk(u,0);yield}
-  if(u.walker||!u.frame.seated){prepareVisitor();yield}
+  const boarding=u.walker||!u.frame.seated
+  if(boarding)prepareVisitor()
+  // Same seated mesh on later visits. Reset the key before collecting
+  // any reused scene, including a return to the ordinary road tour.
+  if(visitor)photoFlag(visitor.root.children[0].material,'TOUR_SHUTTLE_SEAT',!!(visit&&u.frame.arrival))
+  if(boarding)yield
   if(u.walker)walk(u,0)
   layout(u)
-  if(u.walker)instruments(u,0)
+  if(visit&&u.frame.arrival)fieldLight.terminal(landing.root)
+  if(u.walker){
+   // The trial card collects before XR starts, without drawing.
+   // Avoid building the monitor's raised arms or linking its walking
+   // material. Each entrance still prepares its own instruments.
+   if(entryReady&&u.graphics.tourVR&&!u.cabinPreview&&!renderer.xr.isPresenting)guest.light(true,lightWalker)
+   else instruments(u,0)
+  }
   yield
   layout(u)
   detector.configure(scene,u.graphics)

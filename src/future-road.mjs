@@ -215,9 +215,19 @@ function wornSurface(plan,levels,beds){
  const f=footprint,u=w-f.w,v=start+64
  const shoes=v+f.h+32
  soleStrip(data,w,shoes,true)
- for(let j=0;j<f.h;j++)for(let i=0;i<f.w;i++){
-  const k=4*(u+i+w*(v+j)),q=Math.min(65535,Math.round(levels[i+j*f.w]*2))
-  data[k]=q>>8;data[k+1]=q&255
+ function writeLux({w:cols,h:rows},row,lux){
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+   const k=4*(u+i+w*(row+j)),q=Math.min(65535,Math.round(lux[i+j*cols]*2))
+   data[k]=q>>8;data[k+1]=q&255
+  }
+ }
+ writeLux(f,v,levels)
+ // The terminal is built separately during the arrival wait. Its
+ // receivers fit in the empty rows before the station's first sample.
+ const {terminalGrid}=levels
+ if(terminalGrid)levels.writeTerminal=lux=>{
+  writeLux(terminalGrid,start,lux)
+  texture.needsUpdate=true
  }
  // Only the excess of the local 2 m survey over its coarse component.
  if(levels.rims)for(let k=0;k<levels.rims.length;k++){
@@ -228,6 +238,13 @@ function wornSurface(plan,levels,beds){
  const lighting=`
    vec2 stationGrid=clamp((vWorld.xy-vec2(${f.x}.,${f.y}.))/${f.step}.,vec2(0.),vec2(${f.w-1}.,${f.h-1}.));
    vec2 energyUV=(stationGrid+vec2(${u+.5},${v+.5}))/vec2(${w}.,${h}.);
+   ${terminalGrid?`
+   #ifdef TOUR_SOFT_SUN
+    if(terminalReturn&&vWorld.y>${terminalGrid.y-1}.){
+     vec2 local=clamp(vWorld.xy-vec2(${terminalGrid.x}.,${terminalGrid.y}.),vec2(0.),vec2(${terminalGrid.w-1}.,${terminalGrid.h-1}.));
+     energyUV=(local+vec2(${u+.5},${start+.5}))/vec2(${w}.,${h}.);
+    }
+   #endif`:''}
    reflectedSolar=vec3(dot(textureLod(earlyBed,energyUV,0.).rg,vec2(65280.,255.))*${(SENSOR/(2*136000*Math.PI)).toFixed(9)});
    vec2 rimUV=(stationGrid*4.+vec2(.5,${bankRows+.5}))/vec2(${w}.,${h}.);
    float rimLux=dot(textureLod(earlyBed,rimUV,0.).rg,vec2(65280.,255.))/32.;

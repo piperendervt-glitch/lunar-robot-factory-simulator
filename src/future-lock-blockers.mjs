@@ -10,6 +10,9 @@ const boxes=[
  [.145,.548,1.445],[.25,.247,.673],[-1.14,.485,1.645],[.25,.247,.673],
  ...lockLoads.flatMap(([x,s,n])=>[[x,2.679*s,.085+.332*n],[.987,.4,.332*n]])
 ]
+// The centre and half-size of each obstruction occupy consecutive
+// entries. Keep the two ranges independent when pallets are moved.
+export const lockBoxEnds=new Int32Array([boxes.length-2*lockLoads.length,boxes.length])
 const array=items=>'vec3['+items.length+']('+items.map(p=>'vec3('+p.map(num)+')').join()+')'
 
 // Intersect cones in the local lock frame. Radius is at the source,
@@ -46,7 +49,15 @@ export const lockBlockers=`
  float boxShade(vec3 p,vec3 d,vec3 centre,vec3 halfSize,float radius){
   return boxTransmission(p,d,centre,halfSize,vec3(radius));
  }
- const vec3 boxes[16]=${array(boxes)};
+ const vec3 boxes[${boxes.length}]=${array(boxes)};
+ // D3D inlines the full silhouette for each box at a fixed count.
+ // Keep this faster path on the shell and deck, which fill the view.
+ // For the smaller receivers a loop saves substantial link time.
+ #if defined(TOUR_SOFT_SUN) && !defined(SURFACE_SCANS) && !defined(LOCK_TYRE)
+  uniform ivec2 lockBoxEnds;
+ #else
+  const ivec2 lockBoxEnds=ivec2(${lockBoxEnds.join()});
+ #endif
  float movingPath(vec3 p,vec3 emitter,vec2 spanLight){
   vec3 d=emitter-p;
   vec3 car=p-vec3(lockCar,0.,0.);
@@ -79,19 +90,23 @@ export const lockBlockers=`
     }
    }
   #endif
-  if(truck)for(int i=0;i<8;i+=2)v=min(v,boxTransmission(car,d,boxes[i],boxes[i+1],spanLight.xyy));
+  if(truck)for(int i=0;i<lockBoxEnds.x;i+=2)v=min(v,boxTransmission(car,d,boxes[i],boxes[i+1],spanLight.xyy));
   return v;
  }
  float fittingPath(vec3 p,vec3 emitter,float radius){
   vec3 d=emitter-p;
   float v=1.;
   bool pallets=p.z<1.65&&abs(p.y)>1.5;
-  if(pallets)for(int i=8;i<16;i+=2)v=min(v,boxShade(p,d,boxes[i],boxes[i+1],radius));
+  if(pallets)for(int i=lockBoxEnds.x;i<lockBoxEnds.y;i+=2)v=min(v,boxShade(p,d,boxes[i],boxes[i+1],radius));
   float side=p.y>0.?1.:-1.;
   vec3 q=vec3(p.x,abs(p.y),p.z),r=vec3(d.x,d.y*side,d.z);
   // Service trays project radially from the shell. Project the cone
   // into their two local cross-sections, including the cable crowns.
   float wall=length(q.yz-vec2(0.,2.24));
+  // The highest deck vertex is at zero. Even with the 6 mm normal
+  // offset it never reaches either the trays or the pipe bank. Keep
+  // the radial rib test below: the bottom corners can reach its rim.
+  #if !defined(LOCK_TYRE) || !defined(TOUR_SOFT_SUN)
   if(wall>3.4&&q.z>3.8&&abs(q.x)<9.36){
    for(int i=0;i<2;i++){
     vec2 axis=i==0?vec2(.76219,.64727):vec2(.22875,.97348);
@@ -101,6 +116,7 @@ export const lockBlockers=`
      v*=runShade(a*vec2(1.,.6),u*vec2(1.,.6),vec2(3.664,0.),.118,radius);
    }
   }
+  #endif
   // The first crossed stiffener screens the grazing rays. Beyond
   // it the same straight ray is already inside the clear aperture.
   if(wall>3.72&&abs(r.x)>.001){
@@ -120,9 +136,11 @@ export const lockBlockers=`
     for(int i=0;i<2;i++)
      v=min(v,boxShade(q,r,vec3(.83+1.72*float(i),3.006,2.04),vec3(.613,.074,.213),radius));
    }
+   #if !defined(LOCK_TYRE) || !defined(TOUR_SOFT_SUN)
    if(p.z>2.1&&p.z<4.5&&abs(p.x)<9.36){
     for(int i=0;i<5;i++)v*=runShade(q.yz,r.yz,lockRuns[i].xy,lockRuns[i].z,radius);
    }
+   #endif
    float bracket=clamp(2.*round(.5*p.x),-8.,8.);
    v=min(v,boxShade(q,r,vec3(bracket,3.31,.756),vec3(.074,.177,.799),radius));
    float rack=q.x< -1.73?-7.36:3.9;

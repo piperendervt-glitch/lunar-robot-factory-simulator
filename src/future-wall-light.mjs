@@ -6,6 +6,8 @@ import {SENSOR} from './exposure.mjs'
 import {roofGrid} from './future-sun-grid.mjs'
 import {shedWatts,efficiency} from './future-task-lights.mjs'
 import {serviceCourt,inspection,inspectionRows} from './future-terraces.mjs'
+import {footprint,shoulderHeight} from './future-apron-light.mjs'
+import {terminalGrid} from './future-terminal-light.mjs'
 
 const x0=256,y0=-2152,z0=-216,pitch=8,X=75,Y=48,Z=15
 const {min,max,abs,PI,ceil,floor}=Math
@@ -159,16 +161,70 @@ export const wallSpots=`
 `
 export const wallShader=`
  uniform highp sampler3D walls;
+ #ifdef TOUR_WALK_FIELD
+ uniform bool terminalReturn;
+ #endif
  vec3 wallReturn(vec3 p,vec3 n){
+  #ifdef TOUR_WALK_FIELD
+   // Near the road, interpolate in height *above the surveyed ground*.
+   // The two positive and the two negative slices are adjacent, with
+   // one duplicated border row between the south and north strips.
+   float high=smoothstep(${shoulderHeight},5.5,surveyHeight);
+   float low=0.;
+   if(high<1.){
+    vec2 cell=(p.xy-vec2(${footprint.x}.,${footprint.y}.))/${footprint.step}.;
+    float strip=step(${Y-1}.,cell.y);
+    bool inside=all(greaterThanEqual(cell,vec2(0.)))&&all(lessThan(cell,vec2(${footprint.w-1}.,${footprint.h-1}.)));
+    cell.y-=strip*${Y-1}.;
+    if(terminalReturn&&p.y>${terminalGrid.y-1}.){
+     cell=p.xy-vec2(${terminalGrid.x}.,${terminalGrid.y}.);
+     strip=2.;
+     inside=all(greaterThanEqual(cell,vec2(0.)))&&all(lessThan(cell,vec2(${terminalGrid.w-1}.,${terminalGrid.h-1}.)));
+    }
+    if(inside){
+     float layer=${Z+1}.+4.*strip+min(1.,surveyHeight/${shoulderHeight});
+     vec3 uv=(vec3(cell,layer)+.5)/vec3(${2*X}.,${Y}.,${2*Z}.);
+     vec3 a=textureLod(walls,uv,0.).rgb;
+     vec3 b=textureLod(walls,uv+vec3(0.,0.,2./${2*Z}.),0.).rgb;
+     low=dot(n*n,mix(b,a,step(vec3(0.),n)));
+     if(high==0.)return vec3(low);
+    }else high=1.;
+   }
+  #endif
   // Offset to the free side of the wall. Interpolate six cosine
   // integrals instead of interpolating normal-independent brightness.
   vec3 uv=((p+3.*n-vec3(${x0}.,${y0}.,${z0}.))/${pitch}.+.5)/vec3(${X}.,${Y}.,${Z}.);
-  if(any(greaterThanEqual(abs(uv-.5),vec3(.5))))return vec3(0.);
-  uv.x*=.5;
-  vec3 a=textureLod(walls,uv,0.).rgb;
-  vec3 b=textureLod(walls,uv+vec3(.5,0.,0.),0.).rgb;
-  return vec3(dot(n*n,mix(b,a,step(vec3(0.),n))));
+  float flux=0.;
+  if(all(lessThan(abs(uv-.5),vec3(.5)))){
+   uv.xz*=.5;
+   vec3 a=textureLod(walls,uv,0.).rgb;
+   vec3 b=textureLod(walls,uv+vec3(.5,0.,0.),0.).rgb;
+   flux=dot(n*n,mix(b,a,step(vec3(0.),n)));
+  }
+  #ifdef TOUR_WALK_FIELD
+   flux=mix(low,flux,high);
+  #endif
+  return vec3(flux);
  }`
+
+// One existing sampler and upload. Keep the legacy volume in exactly
+// the same texels. Doubling the depth preserves its sample coordinates.
+export function storeReturn(volume,lux,terminal=false){
+ const {w,h}=terminal?terminalGrid:footprint
+ const {data}=volume.image
+ for(let s=terminal?2:0;s<(terminal?3:2);s++){
+  const first=terminal?0:s*(Y-1)
+  for(let j=0;j<Y&&j+first<h;j++)for(let i=0;i<w;i++){
+   for(let l=0;l<2;l++)for(let side=0;side<2;side++){
+    const at=6*(i+w*(first+j+l*h))+3*side
+    const layer=Z+1+4*s+2*side+l
+    const dst=4*(i+2*X*(j+Y*layer))
+    for(let k=0;k<3;k++)data[dst+k]=T.DataUtils.toHalfFloat(lux.axes[at+k]*SENSOR/136000)
+   }
+  }
+ }
+ volume.needsUpdate=true
+}
 
 // A small fraction of the light on the inside floors and walls escapes
 // through open shutters. For a mixed diffuse enclosure the escape fraction
@@ -273,9 +329,9 @@ export function* bakeWalls(plan,patches,survey){
     }
    }
  }
- const packed=new Uint16Array(light.length)
+ const packed=new Uint16Array(2*light.length)
  for(let i=0;i<light.length;i++)if(light[i])packed[i]=T.DataUtils.toHalfFloat(light[i])
- const result=new T.Data3DTexture(packed,X*2,Y,Z)
+ const result=new T.Data3DTexture(packed,X*2,Y,2*Z)
  result.type=T.HalfFloatType
  result.minFilter=result.magFilter=T.LinearFilter
  result.needsUpdate=true

@@ -7,6 +7,7 @@ import {tapes,walkingMaterial} from './suit-material.mjs'
 import {indexedSkin} from './future-skin.mjs'
 import {SENSOR} from './exposure.mjs'
 import {handles} from './trial.mjs'
+import {wearerPose} from './trial-neck.mjs'
 
 // The two passes share one skeleton and one registration. Keep the exact
 // old caster (including the helmet) at the end of the new colour index.
@@ -35,6 +36,7 @@ export function ownSuit(person=1){
  root.name='wearer'
  soilSuit(root,.12)
  const rig=suitRig(root,{firstPerson:true})
+ const pose=wearerPose(root,rig)
  const mesh=root.children[0],coarse=mesh.geometry,screen=mesh.material
  const anchor=rig.joints.helmet.position.clone().applyMatrix4(rig.joints.hut.matrixWorld.clone().invert())
  let close,lit
@@ -60,7 +62,7 @@ export function ownSuit(person=1){
   root.visible=!!body
   if(!body)return
   mesh.geometry=body.headset&&close||coarse
-  body.display=rig.pose(body.pose,body).display
+  body.display=pose(body).display
   // Follow the actual yoke in the colour pass, including its recession
   // under the binocular aperture. The tracked eye itself does not recede.
   if(body.headset&&lit)lit.userData.head.value.copy(anchor).applyMatrix4(rig.joints.hut.matrixWorld)

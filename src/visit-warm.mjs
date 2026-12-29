@@ -43,12 +43,34 @@ export function* prepareVisit(view,u,wait,rooms,firstRoom){
  const extra=prepareView(renderer,true)
  // The trial can start on any yield of the card. Submit visible and
  // hidden cuts together, with the same lights and just one final wait.
- if(rooms||u.walker)yield* view.prepare(u,null,null,extra)
- else view.collectVisit(extra,u)
- yield* extra.submit(function*(){
-  if(rooms)yield* rooms
+ if(rooms||u.walker){
+  // The first two steps install the walking and seated materials.
+  // Issue each as soon as it exists, before assembling the shuttle.
+  // The full queue collects the same programs and waits for both.
+  const early=rooms&&u.walker&&renderer.extensions.has('KHR_parallel_shader_compile')?['wearer','visitor']:[]
+  for(const step of view.prepare(u,null,null,extra)){
+   yield step
+   if(!early.length||!renderer.xr.isPresenting)continue
+   const suit=view.scene.getObjectByName(early.shift())?.children[0]
+   if(suit?.material.defines.TOUR_SOFT_SUN){
+    detector.prime(view.scene,renderer.xr.getCamera(),[suit])
+    renderer.getContext().flush()
+   }
+  }
+ }else view.collectVisit(extra,u)
+ function* surfaces(){
   if(rooms||u.walker)yield* view.prepareLighting()
   if(u.graphics?.tourVR&&extra.upload)yield* extra.upload(renderer)
+ }
+ yield* extra.submit(function*(){
+  const indoor=rooms&&(yield* rooms)
+  if(!indoor)return yield* surfaces()
+  // Submit both sets of links before waiting for either. Both fences
+  // and the preview below still precede the end of the loading sign.
+  yield* indoor.submit(function*(){
+   yield* indoor.upload()
+   yield* surfaces()
+  })
  })
  yield* passes
  // A change of date already runs on tracked frames behind the fade.
