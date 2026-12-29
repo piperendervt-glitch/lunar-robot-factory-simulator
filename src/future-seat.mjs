@@ -2,7 +2,7 @@
 // passenger's far grip. Keep every flexible seam. For rigid parts the
 // GPU need not skin triangles facing away from the entire eye region.
 import * as T from 'three'
-import {indexedSkin} from './future-skin.mjs'
+import {indexedSkin,copySkin} from './future-skin.mjs'
 
 const V=(...xyz)=>new T.Vector3(...xyz)
 const Z=V(0,0,1)
@@ -10,18 +10,14 @@ const Z=V(0,0,1)
 // Give each part a local vertex table. Its many different index
 // ranges can then address the same skin with 16 bits per corner.
 function localSkin(out,source,ids){
- const remap=new Int32Array(source.attributes.position.count),vertices=[]
+ const remap=new Uint32Array(source.attributes.position.count),vertices=new Uint32Array(ids.length)
+ let used=0
  for(let j=0;j<ids.length;j++){
   const i=ids[j]
-  if(!remap[i])remap[i]=vertices.push(i)
+  if(!remap[i]){vertices[used]=i;remap[i]=++used}
   ids[j]=remap[i]-1
  }
- for(const [name,{itemSize:n,array,normalized}] of Object.entries(source.attributes)){
-  const data=new array.constructor(n*vertices.length)
-  for(let i=0;i<vertices.length;i++)
-   for(let j=0;j<n;j++)data[i*n+j]=array[vertices[i]*n+j]
-  out.setAttribute(name,new T.BufferAttribute(data,n,normalized))
- }
+ copySkin(out,source,vertices,used)
 }
 
 // In the bind pose, d is the signed distance from a reference eye to a
@@ -44,11 +40,13 @@ function ranges(g,ids,centre,eye,head,passenger){
  radius=Math.sqrt(radius)
  const axis=eye.clone().sub(centre),distance=axis.length()
  const right=V().crossVectors(axis,Z).normalize()
- // Allow the head to turn independently and to bow over the controls.
- const limit=head?9:4,first=passenger&&head?-12:-limit,levels=96,step=distance/160
+ // A coarser grid keeps fewer copies of each index. The distance
+ // bound below includes the angular error, so gaps between directions
+ // only increase the number of triangles drawn. Heads turn further.
+ const limit=head?6:2,first=passenger&&head?-8:-limit,levels=96,step=distance/160
  const directions=[]
- for(let yaw=first;yaw<=limit;yaw++)for(let pitch=-2;pitch<=2;pitch++){
-  const dir=axis.clone().applyAxisAngle(right,pitch*.19).applyAxisAngle(Z,yaw*.2)
+ for(let yaw=first;yaw<=limit;yaw++)for(let pitch=-1;pitch<=1;pitch++){
+  const dir=axis.clone().applyAxisAngle(right,pitch*.27).applyAxisAngle(Z,yaw*.3)
   directions.push(dir.clone().multiplyScalar(passenger&&yaw>0?1.28:1))
   if(passenger&&yaw<=0)directions.push(dir.clone().multiplyScalar(.63))
  }
@@ -100,7 +98,7 @@ function ranges(g,ids,centre,eye,head,passenger){
    if(error<r){best=entry;r=error}
   }
   const k=Math.floor(r/step)
-  if(k>=levels)g.setDrawRange(0,ids.length)
+  if(k>=levels)g.setDrawRange(0,count*3)
   else g.setDrawRange(best.start,best.ends[k]-best.start)
  }
  return {select,sphere}
@@ -158,7 +156,7 @@ export function seatRanges(rider,rear,shadow){
   cut.userData.cabCaster=false
   const inverse=new T.Matrix4(),point=V()
   cut.onBeforeRender=(renderer,scene,camera)=>{
-   if(open)return part.setDrawRange(0,ids.length)
+   if(open)return part.setDrawRange(0,cut.userData.seatCount)
    inverse.multiplyMatrices(cut.matrixWorld,joint.matrixWorld).invert()
    select(point.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse).applyMatrix4(rest))
   }

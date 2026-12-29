@@ -4,6 +4,18 @@
 // open boxes, and leaves the rest of the view clear. Amber is kept for what
 // has gone wrong. Only that manner is followed; the pages are our own.
 export const ink={bright:'#cdff6e',mid:'#9fd348',dim:'#7aa53c',hair:'rgba(159,211,72,.55)',amber:'#ffbe5c',dark:'#0a1204'}
+// Hidden materials only prepare vertex attributes. On the first preview
+// eye, submit zero triangles to bind indices, programs and textures too.
+export function drawSheets(renderer,scene,cam,prepare){
+ const hidden=prepare&&prepare.filter(o=>!o.visible)
+ if(hidden)for(const o of hidden){o.visible=true;o.geometry.setDrawRange(0,0)}
+ const clear=renderer.autoClear
+ renderer.autoClear=false
+ try{renderer.render(scene,cam)}finally{
+  renderer.autoClear=clear
+  if(hidden)for(const o of hidden){o.visible=false;o.geometry.setDrawRange(0,Infinity)}
+ }
+}
 const face='"Cascadia Mono",Consolas,"BIZ UDGothic","Yu Gothic",Meiryo,monospace'
 export const type=(ctx,px,space=0,weight=700)=>{ctx.font=weight+' '+px+'px '+face;ctx.letterSpacing=space+'px'}
 // Smoke behind the light: a real one would be read against the sun shade.

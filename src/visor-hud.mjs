@@ -6,7 +6,7 @@
 import * as T from 'three'
 import {vrOptions,modeName} from './vr-options.mjs'
 import {SUIT} from './eva-physics.mjs'
-import {ink,type,smoke,lit,put,hair,box,cap,page} from './visor-ink.mjs'
+import {ink,type,smoke,lit,put,hair,box,cap,page,drawSheets} from './visor-ink.mjs'
 import {suitDetails} from './visor-suit.mjs'
 
 const AWAY=1.6,deg=Math.PI/180
@@ -276,7 +276,7 @@ export function visorHud(){
     const day=ease('day',v.panel?1:0),menu=Math.max(ease('menu',v.guide&&!v.panel?1:0),v.panel?0:down)*(1-day)
     if(v.guide)state.sheet=v.pages?.[v.guide.page-1]||null
     else if(menu<.02||down)state.sheet=null
-    if(menu>.01)state.sheet?words(state.sheet):controls(v)
+    if(menu>.01||upload)state.sheet?words(state.sheet):controls(v)
     if(v.panel)paint('card',card,v.panel.stamp,ctx=>{ctx.clearRect(0,0,1200,720);ctx.drawImage(v.panel.canvas,0,0)})
     m.fromArray(pose.transform.matrix).premultiply(rig).decompose(place,turn,size)
     group.position.copy(place)
@@ -291,19 +291,12 @@ export function visorHud(){
     strip.mesh.material.opacity=v.off?0:clear*Math.max(low?.98:look.faint,.95*open)
     band.mesh.material.opacity=clock.mesh.material.opacity=idle;digits.mesh.material.opacity=tape.material.uniforms.opacity.value=out
     for(const f of flags)f.mesh.material.opacity=f.on?out:0
-    for(const o of [list,card,strip,band,digits,clock,...flags]){
-     // Transfer hidden sheets too on the first tracked preview. Their
-     // material still suppresses the draw until the normal threshold.
-     o.mesh.material.visible=o.mesh.material.opacity>.01
-     o.mesh.visible=upload||o.mesh.material.visible
-    }
+    for(const o of [list,card,strip,band,digits,clock,...flags])o.mesh.visible=o.mesh.material.opacity>.01
     tape.visible=out>.01
     // The notice moves out of the way of an open list.
     v.hudOpen=open
    }
-   const clear=renderer.autoClear
-   renderer.autoClear=false
-   try{renderer.render(scene,cam)}finally{renderer.autoClear=clear}
+   drawSheets(renderer,scene,cam,upload&&group.children)
   }
  }
 }

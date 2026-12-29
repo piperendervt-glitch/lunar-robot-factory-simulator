@@ -16,7 +16,6 @@ import {printUV} from './future-polish.mjs'
 import {panelStock} from './future-panel-stock.mjs'
 import {seatedRig,seatShadow} from './future-rider-rig.mjs'
 import {seatRanges} from './future-seat.mjs'
-import {seatEdge} from './future-seat-edge.mjs'
 import {indexRiderMotion} from './future-motion.mjs'
 import {soilReceiver} from './future-deposit.mjs'
 
@@ -840,7 +839,6 @@ export function tourCar(spec,kit,lead=false){
    const roll=close.roll
    close.roll=(...args)=>{roll(...args);for(const update of bounds)update()}
   }
-  if(ride)seatEdge(close.root,light.root,ride.rideCab,ride.rideCrew)
   return close
  }
  function prepareSeat(g){

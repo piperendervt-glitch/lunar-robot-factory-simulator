@@ -35,11 +35,26 @@ const eva={person:1,suit,x:8,y:-7,task:{action:'replace',stage:1},phase:'outside
 const state={remaining:3661,back:1500,entrance:{x:5,y:-11},grip:126,pressure:SUIT.pressure}
 const w={crew:{eva},status:()=>state,radio:{mbps:4},teleop:{delay:true,path:'mars',minutes:3,processing:.25,relay:.5}}
 const xr={enabled:true,isPresenting:true,getFrame:()=>frame,getCamera:()=>({cameras:views.map(()=>({viewport:new Vector4(0,0,1651,1766)}))})}
-let seen
+// Three binds indices and textures only for a visible material. A zero
+// draw range still binds both, but contributes no triangles to either eye.
+const buffers=new Set(),maps=new Map(),transfers=[],materials=new Set()
+let seen,visited
 const renderer={xr,shadowMap:{autoUpdate:true},getRenderTarget(){},setRenderTarget(){},render(scene){
  scene.traverseVisible(o=>{
-  const image=o.material?.map?.image
-  if(image)seen.push({image,opacity:o.material.opacity})
+  if(!o.isMesh)return
+  const g=o.geometry
+  for(const a of Object.values(g.attributes))buffers.add(a)
+  if(!o.material.visible)return
+  materials.add(o.material)
+  if(g.index)buffers.add(g.index)
+  const map=o.material.map||o.material.uniforms?.map?.value
+  if(!map)return
+  visited.push(map.image)
+  if(maps.get(map)!==map.version){
+   maps.set(map,map.version)
+   transfers.push(map.image)
+  }
+  if(g.drawRange.count>0)seen.push({image:map.image,opacity:o.material.opacity})
  })
 }}
 const scene=new Scene(),helmet=helmetView(scene,renderer)
@@ -48,7 +63,7 @@ const sheet=width=>canvases.find(c=>c.width===width)
 function draw(view=helmet){
  tracking.time+=.3
  view.update(w,u,camera)
- seen=[]
+ seen=[];visited=[]
  view.draw(u,camera,()=>{})
 }
 function warning(text){
@@ -67,11 +82,29 @@ try{
  assert.equal(sheet(840),undefined)
  assert.ok(!scene.children.some(o=>o.userData.debugArm))
  assert.ok(!seen.some(o=>o.image===list))
+ assert.equal(visited.filter(c=>c===list).length,1,'first preview eye only')
+ const uploads=()=>transfers.filter(c=>c===list).length
+ assert.equal(uploads(),1)
+ assert.ok(has(list,'CONTROLS'),'preview uploads the painted list')
+ const resources=()=>[buffers.size,maps.size,materials.size]
+ const prepared=resources(),initial=list.paints,notice=sheet(1024)
+ assert.equal(transfers.filter(c=>c===notice).length,1)
+ assert.ok(!seen.some(o=>o.image===notice))
  assert.ok(has(strip,'100%')&&has(strip,'29.6')&&has(strip,'01:01'))
+ draw()
+ assert.ok(!visited.includes(list),'closed sheet skipped in both eyes after preview')
+ assert.equal(list.paints,initial)
+ assert.ok(!visited.includes(notice))
+ Object.assign(tracking,{notice:'LOCK',until:tracking.time+1,dim:.5})
+ draw()
+ assert.equal(seen.filter(o=>o.image===notice).length,2)
+ assert.deepEqual(resources(),prepared,'first notice and contact shading reuse preview resources')
+ tracking.until=tracking.dim=0
  v.guide={page:0}
  tracking.grips={left:{position:new Vector3(-.2,0,-.4)}}
  draw()
  assert.equal(seen.filter(o=>o.image===list).length,2)
+ assert.equal(uploads(),1,'opening with unchanged data reuses the preview texture')
  for(const text of ['CONTROLS','FIT 2/3   /   VISOR DOWN','O2 1.20 kg','BATT 1.20 kWh','H2O 4.00 kg',
   'GRIP 126 N','X 8.0 m','Y -7.0 m','LOCK 5.0 m','LINK 180.75s / 0s','R STICK PUSH'])assert.ok(has(list,text),text)
  assert.ok(has(strip,'01:01:01')&&has(strip,'00:25:00'))
@@ -90,9 +123,13 @@ try{
   suit[key]=SUIT[key]
  }
  state.pressure=19.9;draw();warning('LOW RESERVE')
+ assert.ok(!visited.includes(list),'closed after fading out')
+ const closed=uploads(),closedPaints=list.paints
  state.pressure=SUIT.pressure
  state.remaining=state.back+600;draw();assert.ok(!has(strip,'RETURN NOW'))
  state.remaining-=1;draw();warning('RETURN NOW')
+ assert.equal(uploads(),closed)
+ assert.equal(list.paints,closedPaints)
  eva.phase='seat';v.ja=true;v.guide={page:0};w.radio.mbps=0
  camera.position.set(8,-15,1.57)
  state.speed=1;state.remaining=604
@@ -106,6 +143,7 @@ try{
  draw(indoors);warning('帰還注意')
  assert.ok(has(list,'LOCK 1.0 m')&&has(list,'FIT 2/3   /   日よけ 上'))
  assert.equal(canvases.length,count,'same visor sheets across scenes')
+ assert.deepEqual(resources(),prepared,'no new HUD buffers, textures or materials after entry')
  v.off=true;draw(indoors)
  assert.ok(!seen.some(o=>o.image===strip))
  assert.ok(has(list,'FIT 2/3   /   ヘルメットなし'))

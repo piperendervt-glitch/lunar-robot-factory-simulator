@@ -6,6 +6,21 @@ import {headsetPictures} from '../src/vr-demo.mjs'
 import {rideState} from '../src/future-ride.mjs'
 import {withDetail} from '../src/mesh.mjs'
 import {visitTargets} from '../src/visit-picture.mjs'
+import {indexedSkin} from '../src/future-skin.mjs'
+
+// A run can include an identical corner, an attribute seam, and a hash
+// collision. The same low byte in two 16-bit samples isn't a match.
+{
+ const skin=new T.BufferGeometry()
+ const x=[-0,0,0,0,0,0,2,0,0]
+ skin.setAttribute('position',new T.Float32BufferAttribute(x.flatMap(a=>[a,0,0]),3))
+ skin.setAttribute('weather',new T.Uint16BufferAttribute([1,1,1,257,257,257,257,257,257],1,true))
+ skin.setAttribute('skinIndex',new T.Uint8BufferAttribute([1,1,1,1,2,2,2,2,2],1))
+ indexedSkin(skin)
+ assert.deepEqual([...skin.index.array],[0,0,0,1,2,2,3,4,4])
+ assert.deepEqual([...skin.attributes.weather.array],[1,257,257,257,257])
+ assert.ok(skin.attributes.weather.normalized&&Object.is(skin.attributes.position.getX(0),-0))
+}
 
 const V=(...a)=>new T.Vector3(...a)
 const kit={mesh(fn,fine){
@@ -34,35 +49,27 @@ assert.ok(frame(seat).userData.depthPrograms)
 assert.equal(size(seat.getObjectByName('steering lever')),364)
 assert.equal(size(seat.children[3]),size(light.children[3]))
 for(const o of auto.moving.slice(2,6))assert.equal(size(o),2732)
-// The opaque helmet edge samples the old car's depth even with MSAA.
-// Both targets must support the mask and both cuts must restore state.
+// The whole viewport uses one car. Only the shadow passes may reuse
+// the distant occupants. Both eye targets use ordinary depth textures.
 {
- const session=new EventTarget(),eye=new T.PerspectiveCamera(75,1,.055,13000)
+ const session=new EventTarget(),distant=new Set()
+ light.traverse(o=>{if(o.isMesh)distant.add(o.geometry)})
+ seat.traverse(o=>{
+  if(!o.isMesh)return
+  assert.ok(!distant.has(o.geometry))
+  assert.equal(o.material.stencilWrite,false)
+ })
  const buffers=visitTargets({xr:{getSession:()=>session},capabilities:{maxSamples:4},initRenderTarget(){}},
   ()=>new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1)}))
- const mask=seat.children.find(o=>o.material?.stencilZPass===T.ReplaceStencilOp)
- const inside=frame(seat),outside=inside.children.find(o=>o.geometry===frame(light).geometry)
  for(const samples of [0,4]){
   const target=buffers({width:1651,height:1766},false,samples)
-  assert.equal(target.depthTexture.format,T.DepthStencilFormat)
-  assert.equal(target.depthTexture.type,T.UnsignedInt248Type)
-  assert.ok(target.stencilBuffer&&!target.resolveStencilBuffer)
-  const renderer={getRenderTarget:()=>target}
-  mask.onBeforeRender(renderer,null,eye)
-  const x=V(1,0,0).applyMatrix4(mask.matrixWorld).project(eye).x
-  assert.ok(x*.91<1.048-24*.91/target.width&&x*.91>1)
-  for(const o of [inside,outside]){
-   const m=o.material
-   const args=[renderer,{userData:{}},eye,o.geometry,m]
-   o.onBeforeRender(...args)
-   assert.ok(m.stencilWrite)
-   assert.equal(m.stencilRef,Number(o===inside))
-   o.onAfterRender(...args)
-   assert.equal(m.stencilWrite,false)
-  }
+  assert.equal(target.samples,samples)
+  assert.equal(target.depthTexture.format,T.DepthFormat)
+  assert.equal(target.stencilBuffer,false)
  }
  session.dispatchEvent(new Event('end'))
 }
+let seatIndexBytes=0
 for(const name of ['EVA','passenger']){
  const rider=seat.getObjectByName(name),[suit,film]=rider.children
  const before=light.getObjectByName(name),cut=linked(rider)
@@ -76,6 +83,11 @@ for(const name of ['EVA','passenger']){
  assert.equal(suit.userData.cabCaster,before.children[0].geometry)
  assert.equal(suit.castShadow,false)
  const proxy=suit.children.find(o=>o.castShadow)
+ for(const part of suit.children)if(part.userData.seatCount){
+  const indices=part.geometry.index.array
+  assert.ok(indices instanceof Uint16Array)
+  seatIndexBytes+=indices.byteLength
+ }
  assert.equal(proxy.geometry.attributes.position,suit.userData.cabCaster.attributes.position)
  assert.equal(proxy.skeleton,suit.skeleton)
  assert.equal(film.material.defines.SEATED_FOIL,1)
@@ -85,6 +97,7 @@ for(const name of ['EVA','passenger']){
  assert.equal(sh.uniforms.mirrorCar.value,seat.matrixWorld)
  assert.equal(sh.uniforms.mirrorSeat.value[1],seat.children[1].matrix)
 }
+assert.ok(seatIndexBytes>0&&seatIndexBytes<=40*1024*1024,seatIndexBytes)
 const geometry=()=>{
  const ids=[]
  auto.root.traverse(o=>{if(o.geometry)ids.push(o.geometry.id)})
