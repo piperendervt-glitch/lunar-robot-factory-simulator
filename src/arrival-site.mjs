@@ -304,14 +304,24 @@ export function arrivalSite(kit){
   model(fine)
   // Everything is made before the way down begins, not on it.
   if(a.prepare&&g.density>0)model(true)
-  models.forEach((s,i)=>{s.visible=i===+fine})
-  const s=models[+fine],aboard=a.inside==='cabin'
+  // During the waiting card, submit even the hidden cut and the lamp
+  // faces to the live colour pass. A zero draw range binds their buffers
+  // and program without drawing a second hull over the passenger room.
+  const aboard=a.inside==='cabin',warming=!!a.prepare
   drum.visible=aboard
-  // The passenger's own cabin stands in for the upper hull.
-  for(const o of s.children){
-   if(o.name==='lamp')o.visible=!aboard
-   if(o.name==='upper'||o.name==='glass'){o.userData.unseen=aboard;o.geometry.setDrawRange(0,aboard?0:Infinity)}
-  }
+  models.forEach((s,i)=>{
+   const active=i===+fine
+   s.visible=active||warming
+   if(!s.visible)return
+   for(const o of s.children){
+    const lamp=o.name==='lamp',hidden=!active||(aboard&&o.name!=='lower')
+    o.visible=!lamp||warming||!aboard
+    o.frustumCulled=!warming
+    o.castShadow=active&&!lamp
+    o.userData.unseen=hidden
+    o.geometry.setDrawRange(0,hidden?0:Infinity)
+   }
+  })
   fire.set(p.push?.7+.2*p.push/2+.04*sin(a.t*41):0,p.height)
   dust.set(a.t,p.push?max(0,1-p.height/38)**1.5:max(0,1-(a.t-(a.landed??a.t))/3)*(a.landed?1:0))
   const back=drawBack*(1-(a.bridge??1)),close=g.density>0&&near([origin.x+20,origin.y-6,origin.z])<130
