@@ -91,7 +91,12 @@ export function prepareView(renderer,around=false){
   let sent=0,most=1
   const tell=()=>{most=Math.max(most,pending.size);made('light',sent*(2-pending.size/most),2*total)}
   // pop() the longest links first. A lander uses two projection sets.
-  const weight=o=>o.isInstancedMesh&&o.material?.userData?.hardware?4:
+  // Submit the long pressure-shell, deck and walking-suit links in
+  // the first XR batch, while later rooms and skins are being built.
+  const xr=renderer.xr?.isPresenting
+  const weight=o=>xr&&o.material?.userData?.head?5:
+   xr&&o.geometry?.attributes.lockChart&&o.material?.isMeshStandardMaterial?6:
+   o.isInstancedMesh&&o.material?.userData?.hardware?4:
    o.geometry?.attributes.reference1?3:o.geometry?.attributes.reference0?2:
    o.material?.userData?.hardware&&o.material.isMeshPhysicalMaterial?1:0
   // A program that reports itself linked still has the rest of the queue

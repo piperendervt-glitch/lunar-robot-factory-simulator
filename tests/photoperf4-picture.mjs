@@ -20,19 +20,18 @@ function eyes(x,y=0,indoor=false){
  assert.equal(l.aa,r.aa)
  return l.aa
 }
-assert.deepEqual([0,8,9.9,10,11.9,12,11.8,11.1,10.9,11.1,12].map(x=>eyes(x)),[0,0,0,0,0,4,4,4,0,0,4])
+for(const x of [0,8,9.9,10,11.9,12,11.8,11.1,10.9,11.1,12])assert.equal(eyes(x),4)
 const sunlight=x=>outsideSun({x:lock.x+x,y:lock.y},lock)
-assert.deepEqual([0,10,11,11.5,12,13,-11.5].map(sunlight),[0,0,0,.5,1,1,.5])
-assert.ok(sunlight(11.01)<.001&&sunlight(11.99)>.999)
-assert.equal(outsideSun({x:lock.x,y:lock.y+lock.diameter/2+1.5},lock),.5)
-assert.equal(eyes(-9),0)
+for(const x of [0,10,11,11.01,11.5,11.99,12,13,-11.5])assert.equal(sunlight(x),1)
+assert.equal(outsideSun({x:lock.x,y:lock.y+lock.diameter/2+1.5},lock),1)
+assert.equal(eyes(-9),4)
 assert.equal(eyes(-13),4)
-assert.equal(eyes(0,4),0)
+assert.equal(eyes(0,4),4)
 assert.equal(eyes(0,6),4)
 u.frame.seated=true
 assert.equal(eyes(0),4)
 u.frame.boarding={inSeat:false}
-assert.equal(eyes(0),0)
+assert.equal(eyes(0),4)
 u.frame.boarding.inSeat=true
 assert.equal(eyes(0),4)
 assert.equal(eyes(100,100,true),0)

@@ -8,26 +8,9 @@ export const roomPictures={
 // was at 86%. Enlarge both images by the same linear ratio.
 export const floorScale=picture=>.45*picture.sceneScale/.86
 
-function clearance(eye,lock){
- return Math.max(Math.abs(eye.x-lock.x)-lock.length/2,Math.abs(eye.y-lock.y)-lock.diameter/2)
-}
-
-export function outsideAA(previous,seated,eye,lock){
- // The outer sill is 10 m from the centre, beyond the 8 m lighting
- // boundary. Keep a metre of clearance on return, two going out.
- const d=clearance(eye,lock)
- return seated||(previous?d>1:d>=2)
-}
-
-// Retire this exception with the pressure shell's surface work.
-// Crossfade the two visibility results between the AA thresholds.
-// Shrinking the disc instead would change which blockers are found.
-const lightLock=true
-export function outsideSun(eye,lock){
- if(!lightLock)return 1
- const t=Math.max(0,Math.min(1,clearance(eye,lock)-1))
- return t*t*(3-2*t)
-}
+// The same solar disc and multisample target now cover the whole
+// approach, including the pressure shell and both sides of the sill.
+export const outsideSun=()=>1
 
 export function outsidePicture(viewport,u,eye,lock,indoor){
  const f=u.frame
@@ -35,11 +18,8 @@ export function outsidePicture(viewport,u,eye,lock,indoor){
  // still belongs to the cabin, even while the outdoor meter is in use.
  if(f.arrival?.inside)return Object.assign(viewport,roomPictures[f.arrival.inside])
  if(indoor)return Object.assign(viewport,roomPictures.dome)
- const seated=f.seated&&(!f.boarding||f.boarding.inSeat)
- const enabled=outsideAA(u.outsideAA,seated,eye,lock)
- u.outsideAA=enabled
  viewport.sceneScale=.72
- viewport.aa=u.primeAA??(enabled?u.graphics.aa:0)
+ viewport.aa=u.primeAA??u.graphics.aa
 }
 
 // Keep the first four draws behind the hatch while uploads drain.

@@ -14,6 +14,7 @@ import {lockSun,panelLight} from './future-lock-light.mjs'
 import {vesselSun} from './future-vessel-sun.mjs'
 import {embeddedLock,embeddedDirect} from './future-lock-atlas.mjs'
 import {lockFinish} from './future-lock-finish.mjs'
+import {fixedUniforms} from './future-lock-fixed.mjs'
 import {sunGrid} from './future-sun-grid.mjs'
 import {returnApron} from './future-apron-light.mjs'
 import {bakeWalls,wallShader,wallSpots,exits,courtShader,courtLight} from './future-wall-light.mjs'
@@ -21,7 +22,7 @@ import {serviceRows} from './future-terraces.mjs'
 import {bays} from './future-retaining.mjs'
 import {grainLight,dustOcclusion} from './future-dust.mjs'
 import {cargoLighting} from './future-lighting.mjs'
-import {workLightVolume,roomInput,roomTexture,roomFunctions,workshopFunctions,vesselFunctions,arcOutput,shutter,trolleyX,bridgeY} from './future-room-light.mjs'
+import {workLightVolume,roomInput,roomTexture,roomFunctions,workshopFunctions,vesselFunctions,fixedVessel,arcOutput,shutter,trolleyX,bridgeY} from './future-room-light.mjs'
 
 // One diffuse return from the nearby sunlit patches. Use their actual
 // pose and the solar depth map, never the visibility of the observer.
@@ -357,6 +358,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  uniforms.lockAtlas={value:embeddedLock()}
  uniforms.lockDirect={value:embeddedDirect()}
  uniforms.stripCount={value:3}
+ const fixtures=fixedUniforms(scene,plan.airlock)
  const grains=grainLight(sun,far,lookup,uniforms),sheets=dustOcclusion(direction,renderer)
  // The card preparation can be interrupted. Retain the partially
  // integrated grid, and resume only when a desktop view needs it.
@@ -383,6 +385,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   lockCar.value=metres
   const fullRoom=!g.tourVR&&g.density>=2
   const nearLock=Math.abs(eye.x-plan.airlock.x)<13&&Math.abs(eye.y-plan.airlock.y)<7
+  fixtures.update(nearLock&&g.tourVR)
   if(!workshop.value&&(fullRoom||nearLock))advance(fullRoom?3:1)
   workLights.value=(fullRoom||nearLock)&&!!workshop.value
   const cells=g.tourVR?40:64
@@ -552,7 +555,8 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   if(cabReceiver)cabin.bind(shader)
   else if(road)cabin.bind(shader,true)
   const cab=cabReceiver?'#define CAB_GROUND\nuniform bool cabEnabled;uniform vec3 cabCentre;uniform mat3 cabAxes;\n':''
-  const rooms=pressure?panelLight+(industrial?roomFunctions:vesselFunctions):industrial?workshopFunctions:''
+  const fixed=shell&&(liner||shader.defines.LOCK_TYRE)
+  const rooms=pressure?panelLight+(fixed?fixedVessel:industrial?roomFunctions:vesselFunctions):industrial?workshopFunctions:''
   shader.fragmentShader=cab+field+rooms+'\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`$&
    {
     vec3 viewRay=reflect(-geometryViewDir,geometryNormal);
@@ -607,6 +611,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
     radiance+=vec3(skyReturn.a*RECIPROCAL_PI);
    }`)
   if(liner)lockFinish(shader)
+  if(fixed)fixtures.bind(shader,!!shader.defines.LOCK_TYRE)
  }
  const used=new WeakSet()
  function install(m){

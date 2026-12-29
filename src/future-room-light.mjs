@@ -199,6 +199,7 @@ const roomBody=`
   return vec4(light,gloss);
  }
 `
-export const vesselFunctions=roomHead+lockShader(row,Y,Z,158)
+export const vesselFunctions=roomHead+lockShader()
+export const fixedVessel=roomHead+lockShader(true)
 export const roomFunctions=vesselFunctions+roomBody
 export const workshopFunctions=roomHead+roomBody

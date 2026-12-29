@@ -170,8 +170,13 @@ async function upload(renderer,texture,tour){
  try{
   for(const [k,name] of layers.entries()){
    if((name==='Fabric019')!==tour)continue
-   for(const [j,file] of [stock[name].A,stock[name].B].entries()){
-    const source=await scanTexture(renderer,file,{resizeWidth:1024,resizeHeight:1024})
+   const pair=await Promise.all([stock[name].A,stock[name].B].map(file=>
+    scanTexture(renderer,file,{resizeWidth:1024,resizeHeight:1024})))
+   // The two scans share the exact UV, mip footprint and linear filter.
+   // Carry photographed albedo in the unused alpha of slope/roughness.
+   // Build all four mip chains together, leaving the original RGB intact.
+   packFinish(pair[0].image.data,pair[1].image.data)
+   for(const [j,source] of pair.entries()){
     try{
      await uploadScan(renderer,source)
      let level=0
@@ -182,6 +187,9 @@ async function upload(renderer,texture,tour){
    }
   }
  }finally{gl.deleteFramebuffer(fb)}
+}
+export function packFinish(slope,paint){
+ for(let i=0;i<slope.length;i+=4)slope[i+3]=paint[i]
 }
 const sets=new WeakMap()
 export function scanSet(renderer){

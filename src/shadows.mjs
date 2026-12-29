@@ -606,7 +606,11 @@ export function solarShader(sh,soil=false){
  sh.uniforms.rowOffset=rowOffset
  sh.uniforms.sunBlendCentre=blendCentre
  Object.assign(sh.uniforms,rayUniforms)
- sh.fragmentShader=rayDeclarations+sh.fragmentShader
+ // The two headset visits never trace the Sun. On the skinned suit a
+ // runtime test of rayTile would still reserve a seventeenth texture
+ // unit including the bones. Leave the separate foil vertex path alone.
+ const tourSuit=sh.defines?.TOUR_SOFT_SUN&&sh.defines.SUIT_CONTACT_SHADOW&&!sh.defines.PHOTO_RAYS
+ sh.fragmentShader=(tourSuit?'':rayDeclarations)+sh.fragmentShader
   .replace('#include <shadowmap_pars_fragment>','$&\n'+windows)
   .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin)
   .replace(/directLight\.color \*= .*getShadow\( directionalShadowMap.*;/,`
@@ -616,7 +620,7 @@ export function solarShader(sh,soil=false){
     #endif
     if(receiveShadow)directLight.color*=solarVisibility();
    #endif`)
-  .replace('getDirectionalLightInfo( directionalLight, directLight );',`$&
+  .replace('getDirectionalLightInfo( directionalLight, directLight );',tourSuit?'$&':`$&
    #if UNROLLED_LOOP_INDEX == 0
     if(rayTile.w>0.&&rayMode.y>0.&&receiveShadow)directLight.color*=texelFetch(rayAtlas,ivec2(gl_FragCoord.xy),0).r;
    #endif`)

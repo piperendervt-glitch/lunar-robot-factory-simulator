@@ -2,6 +2,7 @@
 // Rendering uses the full-geometry light maps and directional probes.
 import {axis,halfDoor,travel,diffusers,lockPipes,lockLoads} from './future-airlock-spec.mjs'
 import {lockBlockers} from './future-lock-blockers.mjs'
+import {fixtureFunctions,fixturePaths} from './future-lock-fixed.mjs'
 import {liveOptics,whiteNits} from './future-lock-fixtures.mjs'
 import {SENSOR} from './exposure.mjs'
 
@@ -236,7 +237,7 @@ export function* lockVolume(data,row,height,start,lock){
   yield
  }
 }
-export const lockShader=()=>`
+export const lockShader=(fixed=false)=>`
  ${lockBlockers}
  uniform highp sampler3D lockAtlas;
  uniform sampler2D lockDirect;
@@ -261,8 +262,10 @@ export const lockShader=()=>`
   return abs(length(r)-3.881)<.009&&dot(n.yz,r)<-3.5;
  }
  bool deckMap(vec3 p,vec3 n){return abs(p.z)<.003&&n.z>.9;}
+ ${fixed?fixtureFunctions:''}
  void lockPaths(vec3 p,vec3 n,out vec4 v,out vec3 visible){
   vec3 a=p+.006*n;
+  ${fixed?fixturePaths:`
   bool mapped=liningMap(p,n)||deckMap(p,n);
   v=vec4(1.);
   for(int i=0;i<stripCount;i++){
@@ -273,6 +276,7 @@ export const lockShader=()=>`
    visible[i]=moving*fittingPath(a,lamp,.0875);
    v[i+1]=mapped?moving:visible[i];
   }
+  `}
  }
  // Integrate both 73 mm strips on moving parts and receivers with
  // no surface chart. Four midpoint samples per strip, in square metres.
@@ -303,12 +307,12 @@ export const lockShader=()=>`
   // Direct white strips have a directional specular response.
   vec3 E;
   float direct;
-  if(liningMap(p,n)){
+  if(${fixed?'response==2':'liningMap(p,n)'}){
    float h=.5+atan(-radial.x,radial.y)/4.4;
    vec2 uv=vec2((p.x+10.)*25.6,clamp(432.*h,.5,431.5));
    E=lockSample(uv,fraction);
    direct=stripDirect(uv,v.yzw);
-  }else if(deckMap(p,n)){
+  }else if(${fixed?'receiver==3':'deckMap(p,n)'}){
    vec2 uv=vec2((p.x+10.)*25.6,clamp(516.+26.25*p.y,432.5,599.5));
    E=lockSample(uv,fraction);
    direct=stripDirect(uv,v.yzw);
@@ -316,7 +320,7 @@ export const lockShader=()=>`
    vec3 q=clamp(2.*(p+.14*n+vec3(10.,4.,0.)),vec3(.5),vec3(39.5,15.5,12.5));
    float z=q.z-.5;
    E=mix(probeSlice(q.xy,floor(z),n,fraction),probeSlice(q.xy,ceil(z),n,fraction),fract(z))*v.x;
-   direct=whiteIrradiance(p,n,v.yzw);
+   direct=${fixed?'receiver!=0?fixtureDirect(p,n,v.yzw):':''}whiteIrradiance(p,n,v.yzw);
   }
   return vec4(E+direct,dot(E,vec3(.2126,.7152,.0722)));
  }

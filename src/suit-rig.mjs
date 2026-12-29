@@ -102,8 +102,9 @@ function weights(g,links,firstPerson){
 // Put the inside of the collar and the backpack outside the colour pass
 // without cutting holes into the shadow. In a single index buffer, the
 // jacket and legs sit between the independently tracked arms.
-function inside(mesh,links){
- const g=mesh.geometry,batches=[[],[],[],[]]
+export function insideSkin(root){
+ const {links,distant}=root.userData,g=root.children[0].geometry,batches=[[],[],[],[]]
+ weights(g,links,true)
  for(const {first,end,name} of links){
   const batch=/^(shoulder|helmet|head|hatch|plss)/.test(name)?3:
    /^(arm|elbow|forearm|hand)/.test(name)?(name.endsWith('-1')?0:2):1
@@ -112,18 +113,24 @@ function inside(mesh,links){
  // Back the open neck with the last woven course. The helmet normally
  // closes it. Looking down the far edge of a wide XR frustum can reveal
  // the back of the neck even after turning the yoke under.
- const [columns,rows]=cloth.hut00,far=g.attributes.position.count<12000*3
+ const [columns,rows]=cloth.hut00,far=distant.hut
  const n=far?16:columns,m=far?Math.ceil(rows/5):rows
  const edge=links.find(l=>l.name==='hut').first+6*n*(m-1)+5
  for(let j=1;j<n-1;j++)batches[1].push(edge,edge+6*j,edge+6*(j+1))
  g.setIndex(batches.flat())
+ g.userData.ranges=batches.map(b=>b.length)
+ return g
+}
+function inside(mesh){
  let start=0,count=0
- mesh.onBeforeShadow=()=>g.setDrawRange(0,Infinity)
- mesh.onAfterShadow=()=>g.setDrawRange(start,count)
+ mesh.onBeforeShadow=()=>mesh.geometry.setDrawRange(mesh.geometry.userData.shadowStart||0,Infinity)
+ mesh.onAfterShadow=()=>mesh.geometry.setDrawRange(start,count)
  const offset=mesh.material.userData.liningOffset={value:vector()}
+ const palmShift=mesh.userData.palmShift=vector()
  function draw(left,right){
-  start=left?0:batches[0].length
-  count=batches[1].length+(left?batches[0].length:0)+(right?batches[2].length:0)
+  const g=mesh.geometry,[a,b,c]=g.userData.ranges
+  start=left?0:a
+  count=b+(left?a:0)+(right?c:0)
   g.setDrawRange(start,count)
  }
  function place(eye,consoleAt,headYaw,headPitch){
@@ -135,7 +142,7 @@ function inside(mesh,links){
   // eyes together. The cuff, glove and sole keep their tracked pose.
   const side=smoothstep(Math.abs(headYaw),.67,1.14)*smoothstep(headPitch,-.87,-.12)
   offset.value.set(eye.x,eye.y-consoleAt.y-.118,Math.min(0,eye.z-consoleAt.z-.305)-.34*side)
-  return offset.value.clone().multiplyScalar(sleeveShift)
+  return palmShift.copy(offset.value).multiplyScalar(sleeveShift)
  }
  return {draw,place}
 }
@@ -249,8 +256,9 @@ export function suitRig(root,{firstPerson=false}={}){
  mesh.bind(skeleton,new T.Matrix4())
  mesh.boundingSphere=new T.Sphere(vector(0,0,1),1.58)
  mesh.castShadow=mesh.receiveShadow=true
- weights(mesh.geometry,links,firstPerson)
- const lining=firstPerson&&inside(mesh,links)
+ if(firstPerson)insideSkin(root)
+ else weights(mesh.geometry,links,false)
+ const lining=firstPerson&&inside(mesh)
  // A first-person suit always uses the skeleton, even standing still.
  // Make it available for linking before the seated visitor first stands.
  if(firstPerson){

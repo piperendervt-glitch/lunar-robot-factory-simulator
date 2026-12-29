@@ -150,7 +150,7 @@ function material(clear,raised,optical,film){
      float excess=luminance(reflectedLight.indirectDiffuse)/limit;
      reflectedLight.indirectDiffuse*=mix(1.,inversesqrt(1.+excess*excess),smoothstep(0.,1.,beam));
      #endif
-     #ifdef EVA_WRIST
+     #if defined(EVA_WRIST) && !defined(TOUR_IRRADIANCE)
       // In the helmet view, account for the diffuse return from the
       // white jacket on nearby fabric, the cuff and seal.
       if(vSuit.y>.6){
@@ -340,7 +340,9 @@ function material(clear,raised,optical,film){
      }
     #endif
     #endif
-    #if NUM_DIR_LIGHTS > 0 && !(defined(OPAQUE) && defined(EVA_FILM))
+    // The wearer looks out from inside the shell. Its mirror charts
+    // are not receivers in the inside colour pass.
+    #if NUM_DIR_LIGHTS > 0 && !(defined(OPAQUE) && defined(EVA_FILM)) && !(defined(EVA_WRIST) && defined(TOUR_IRRADIANCE))
      if(vSuit.x>.95||vSuit.y<.085){
       vec3 ray=reflect(-normalize(vViewPosition),normal);
       vec3 world=inverseTransformDirection(ray,viewMatrix);
@@ -698,6 +700,40 @@ function material(clear,raised,optical,film){
   if(!clear&&!raised)sh.fragmentShader=sh.fragmentShader.replace('if(d<=.004)return 1.;',
    'if(d<=.004 && !(abs(vSuit.y-.406)<.001 && vCut.z<.01))return 1.;')
   localLight(sh,m)
+ }
+ return m
+}
+
+// Keep the monitor's shader when returning from an excursion in XR.
+export function walkingMaterial(screen){
+ const m=material(false,true,screen.userData.optical,false)
+ m.userData.liningOffset=screen.userData.liningOffset
+ m.userData.room='rider'
+ // Both eyes see the same yoke and chin. The two discs integrate the
+ // existing triangles in suit axes (logs/p6/body-return.mjs). Their flux
+ // vectors sum normal * area * diffuse reflectance * ground view factor.
+ // Use the surveyed downward irradiance. The top of the controls sees
+ // these surfaces even when it sees no lunar soil directly.
+ const head=m.userData.head={value:new T.Vector3()},cloth=m.onBeforeCompile
+ m.onBeforeCompile=(sh,r)=>{
+  cloth(sh,r)
+  sh.uniforms.suitEye=head
+  sh.fragmentShader=`
+   uniform vec3 suitEye;
+   float suitReturn(vec3 d,vec3 n,vec3 flux,float area){
+    float r2=dot(d,d);
+    return max(0.,dot(n,d))*max(0.,-dot(flux,d))/(max(r2,1.e-6)*(area+3.14159265*r2));
+   }
+  `+sh.fragmentShader.replace('#include <lights_fragment_end>',`
+   if(!inLock&&openGround>0.){
+    vec3 eye=(vViewPosition+mat3(viewMatrix)*(suitEye-cameraPosition))*normalMatrix;
+    vec3 n=geometryNormal*normalMatrix;
+    float f=suitReturn(eye+vec3(-.001,-.007,-.245),n,vec3(-.00027,.01994,-.00306),.06395)
+           +suitReturn(eye+vec3(.002,-.022,-.109),n,vec3(.00015,.00684,-.00316),.09774);
+    vec3 down=vec3(0.,0.,-1.);
+    irradiance+=f*incident(suitEye,down,down,1.).rgb;
+   }
+   $&`)
  }
  return m
 }

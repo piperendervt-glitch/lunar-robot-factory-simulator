@@ -13,6 +13,7 @@ import {localLight} from './photo-light.mjs'
 
 import {axis,halfDoor,travel,diffusers,lockPipes,lockLoads,dryJoint} from './future-airlock-spec.mjs'
 import {fitVisibility} from './future-lock-atlas.mjs'
+import {prepareShell,aislePaths} from './future-lock-fixed.mjs'
 import {liveOptics,whiteNits,amberNits,stripImage} from './future-lock-fixtures.mjs'
 import {digits} from './panel-layout.mjs'
 const lining=[white,'d4d6d6','d7dad9','dcdddb','e0dfdb']
@@ -248,10 +249,11 @@ function sill(e,kit){
      if(abs(q.y)>1.35&&abs(q.y)<3.005){
       const vec3 emission=vec3(${new T.Color(amberGlass).multiplyScalar(SENSOR*amberNits/136000).toArray().join()});
       const float area=.068*.327;
+      ${sh.defines?.TOUR_SOFT_SUN?aislePaths:`
       for(int i=-4;i<=4;i++){
        vec3 lamp=vec3(2.*float(i),3.005*lane,.579);
        if(abs(lamp.x-q.x)>5.)continue;
-       float visible=lockPath(vWorld+vec3(0.,0.,.006),lamp,.096);
+       float visible=lockPath(vWorld+vec3(0.,0.,.006),lamp,.096);`}
        for(int j=0;j<2;j++){
         vec3 delta=lamp-vWorld;
         delta.z+=(j==0?-.5:.5)*.327/sqrt(3.);
@@ -822,6 +824,7 @@ export function airlock(spec,kit){
   axial(axis,()=>C(0,0,-e+.144,r-.03,.261,edge,32))
  },false)
  distant.visible=false
+ prepareShell(hull,floor.o,leaves,distant)
  root.add(distant)
  function open(fraction,distance=0,far=false){
   hull.visible=!far

@@ -175,8 +175,9 @@ export function visorHud(){
   if(q)cells.push(['KPA',q.pressure.toFixed(1),+(q.pressure/40).toFixed(2),!endless&&q.pressure<20])
   const low=late||cells.some(c=>c[3]),full=late||state.menu>.01||state.shown>.01
   const times=q&&!endless&&(!data.inside||full)?[[v.ja?'残り':'LEFT',clockOf(q.remaining,full)],[v.ja?'帰り':'HOME',clockOf(q.back,full)]]:[]
-  paint('strip',strip,JSON.stringify([cells,times,late,v.ja]),ctx=>{
-   ctx.clearRect(0,0,1320,140);smoke(ctx,0,0,1320,140,.55,44)
+  const hint=!v.waitForBridge
+  paint('strip',strip,JSON.stringify([cells,times,late,v.ja,hint]),ctx=>{
+   ctx.clearRect(0,0,1320,140);smoke(ctx,0,0,hint||low?1320:1060,140,.55,44)
    lit(ctx,()=>{
     for(const [i,[name,value,f,bad]] of cells.entries()){
      const x=48+176*i,w=142,c=bad?ink.amber:ink.bright
@@ -191,8 +192,10 @@ export function visorHud(){
      type(ctx,25,2);put(ctx,name,772,y,late?ink.amber:ink.dim)
      type(ctx,31,1);put(ctx,value,862,y,late?ink.amber:ink.bright)
     }
-    hair(ctx,[[746,30],[746,112]]);hair(ctx,[[1050,30],[1050,112]])
-    cap(ctx,'R STICK PUSH',1072,60,22)
+    hair(ctx,[[746,30],[746,112]])
+    if(!hint&&!low)return
+    hair(ctx,[[1050,30],[1050,112]])
+    if(hint)cap(ctx,'R STICK PUSH',1072,60,22)
     const warning=late?(v.ja?'帰還注意':'RETURN NOW'):(v.ja?'残量・圧力注意':'LOW RESERVE')
     type(ctx,26,1);put(ctx,low?warning:v.ja?'操作の一覧':'CONTROLS',1072,102,low?ink.amber:ink.mid,'left',200)
    })
@@ -202,7 +205,8 @@ export function visorHud(){
  // The top line: who, where and how long, with the bearing between them.
  function above(v,heading){
   const lost=data.radio&&!data.radio.mbps
-  const left='EV'+(data.person||1),where=lost?(v.ja?'通信なし':'NO SIGNAL'):data.seated?'LTV':data.inside?'CABIN':'EVA',time=clockOf(since)
+  const vehicle=v.waitForBridge?'S04':'LTV'
+  const left='EV'+(data.person||1),where=lost?(v.ja?'通信なし':'NO SIGNAL'):data.seated?vehicle:data.inside?'CABIN':'EVA',time=clockOf(since)
   paint('band',band,left+where+!!data.inside,ctx=>{
    ctx.clearRect(0,0,1700,150)
    smoke(ctx,0,34,330,84,.55,34);smoke(ctx,1350,34,350,84,.55,34);if(!data.inside)smoke(ctx,360,0,980,150,.45,70)

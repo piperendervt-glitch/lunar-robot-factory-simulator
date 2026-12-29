@@ -438,9 +438,17 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   adopt()
   warmed(guest.root)
  }
+ // MeshStandardMaterial has no .lights flag. Wire the XR suit directly
+ // to the same fixtures, enclosure and soil as the passengers.
+ function lightWalker(mesh){
+  fixtureLight(mesh)
+  install(mesh.material)
+  lightVisitor(mesh.material)
+ }
  function walk(u,dt){
   if(!u.walker){worn=null;guest?.wear(null);if(guest)guest.grips.root.visible=guest.doors.root.visible=false;return}
   hostGuest()
+  guest.light(renderer.xr.isPresenting,lightWalker)
   worn=helmet.step(u.walker.w,u,dt)
   if(worn)u.frame.eye=helmet.position(u.walker.w,u).toArray()
   guest.wear(worn)
@@ -452,7 +460,9 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   const lit=camera.position.distanceToSquared(lock.root.position)<8**2?.12:1
   // The Sun does not reach the visor behind the windows of the shuttle.
   helmet.update(u.walker.w,u,camera,dt,u.helmet&&{sun:direction,sunlight:u.frame.arrival?.inside?[0,0,0]:sun.color.toArray(),
-   around:[.0125,.0123,.0119].map(x=>x*lit)})
+   // In the headset let the shadow-tested beam illuminate the film.
+   // A constant daylight estimate also glowed behind the terminal.
+   around:renderer.xr.isPresenting?[0,0,0]:[.0125,.0123,.0119].map(x=>x*lit)})
   adopt()
  }
  const reachIn=new T.Matrix4(),palm=V(),reachAt=V(),seatRoot=new T.Group()

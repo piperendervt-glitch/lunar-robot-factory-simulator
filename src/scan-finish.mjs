@@ -72,7 +72,7 @@ const basis=tour=>`
 const layer=name=>String(2*layers.indexOf(name)+1)+'.'
 // Build once per program family. IDs 17–23 and the upper paint flag
 // occur only on the excursion. The workshop in play still uses bit 64.
-const finish=(tour,heavy)=>`
+const finish=(tour,heavy,lock=false)=>`
  {
  ${basis(tour)}
  if(stockReady&&${tour?'(id!=19.||strapReady)&&':''}id>=1.&&id<=24.&&vSurf.z==0.){
@@ -87,6 +87,21 @@ const finish=(tour,heavy)=>`
   // change breaks repetitions without doubling seams in quilted fabric.
   float blendWeight=.5+.46*sin(1.23*pos.x+.87*pos.y+id)*cos(.79*pos.y-.36*pos.x);
   vec2 st=pos+fract(vec2(.7161,.3779)*id);
+  ${lock?`
+  // On the fixed liner the base photograph, two fine slopes and GGX
+  // width come from a single footprint. Only the projecting cabinet
+  // corners and movable stock use the separate chip channel.
+  bool paired=vFinish.x>=128.&&stockPoint.x<9.56&&
+    !(abs(abs(stockPoint.y)-3.24)<=.065&&abs(stockPoint.x-3.9)<=.43);
+  vec4 scan=textureGrad(stockMaps,vec3(st,spec.x),dxS,dyS);
+  vec3 a=scan.xyz;
+  vec3 b=paired?vec3(scan.w,0.,.5):stockTap(spec.x+1.,st,dxS,dyS);
+  if(!woven&&pitchS<.03){
+   vec2 shift=vec2(.421,.627);
+   vec4 other=textureGrad(stockMaps,vec3(st+shift,spec.x),dxS,dyS);
+   a=mix(a,other.xyz,blendWeight);
+   b=mix(b,paired?vec3(other.w,0.,.5):stockTap(spec.x+1.,st+shift,dxS,dyS),blendWeight);
+  }`:`
   vec3 a=stockTap(spec.x,st,dxS,dyS);
   vec3 b=stockTap(spec.x+1.,st,dxS,dyS);
   if(!woven&&pitchS<.03){
@@ -94,6 +109,7 @@ const finish=(tour,heavy)=>`
    a=mix(a,stockTap(spec.x,st+shift,dxS,dyS),blendWeight);
    b=mix(b,stockTap(spec.x+1.,st+shift,dxS,dyS),blendWeight);
   }
+  `}
   float resolved=1.-smoothstep(.004,.036,pitchS);
   vec2 slopes=(2.*a.xy-1.)*resolved;
   ${heavy?'float heightS=b.b-.5;':''}
@@ -336,9 +352,10 @@ const finish=(tour,heavy)=>`
  }
 `
 const tourFinish=finish(true,true),heavyFinish=finish(false,true),stockFinish=finish(false,false)
+const linerFinish=finish(true,true,true)
 export function scanFinish(sh,set,tour,heavy){
  install(sh,set,tour)
- const code=tour?tourFinish:heavy?heavyFinish:stockFinish
+ const code=tour?(sh.defines?.TOUR_SOFT_SUN?linerFinish:tourFinish):heavy?heavyFinish:stockFinish
  sh.fragmentShader=sh.fragmentShader.replace('vec3 across=cross(normal,tbn[0]);',code+'\n$&')
  if(tour)sh.fragmentShader=sh.fragmentShader
   .replace('material.clearcoat = ','material.clearcoat = id==17.?.12*(1.-coating):')
