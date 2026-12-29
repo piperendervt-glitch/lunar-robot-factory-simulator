@@ -5,6 +5,8 @@ import {existsSync,readFileSync} from 'node:fs'
 import {trialState,lockTimes,ventPressure,reach} from '../src/trial.mjs'
 import {drives,approach} from '../src/trial-path.mjs'
 import {vorbisSeconds} from '../tools/voice-length.mjs'
+import {gunzipSync} from 'node:zlib'
+import {trialGround,readGround} from '../src/trial-ground.mjs'
 import {captions} from '../src/trial-script.mjs'
 import {doors,nearDoor,doorReach} from '../src/trial-doors.mjs'
 import {seenUtc,setSeen,daylightAt} from '../src/future-date.mjs'
@@ -61,6 +63,14 @@ run(120);assert.equal(t.frame.leg,3,'the round ends there')
   const from=d.line[0],last=(drives[i-1]||drives[2]).line.at(-1)
   assert.ok(Math.hypot(from.x-last.x,from.y-last.y)<1.5&&Math.abs(Math.sin((from.yaw-last.yaw)/2))<1e-6)
   for(const p of d.line)assert.ok(Math.hypot(p.x-lead.x,p.y-lead.y)>8)
+ }
+}
+// Nothing baked into the map of walls stands where the tender drives.
+{
+ const map=trialGround(readGround(new Uint8Array(gunzipSync(readFileSync('src/tex/trial-ground.bin')))))
+ for(const line of [plan.route,...drives.map(d=>d.line)])for(const p of line)for(const a of [-1.9,0,1.9])for(const b of [-1.25,0,1.25]){
+  const c=Math.cos(p.yaw),s=Math.sin(p.yaw),x=p.x+a*c-b*s,y=p.y+a*s+b*c
+  assert.ok(!map.solid(x,y,map.support(x,y),.1),x.toFixed(1)+' '+y.toFixed(1))
  }
 }
 // Every recording ends before the guide starts on the next one.

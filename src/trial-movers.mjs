@@ -16,7 +16,7 @@ export function trialMovers(state){
   const t=f.elapsed-yardZero
   list=[box(f.car,4.3,2.5,2.6),box(f.lead,4.3,2.5,2.6),box(truckAt(plan,t),haulSpec.length,haulSpec.width,4),
    box(roverAt(plan,t),roverSpec.length,roverSpec.width,4.8),
-   ...f.column.map(p=>box(p,10,4.4,5)),
+   ...f.column.map(p=>box(p,11,4.4,5)),
    ...trainAt(plan,t).map(p=>box(p,6.7,2.7,2.6)),
    ...crewAt(plan,t).map(p=>box(p,.5,.6,1.9,0))]
   return list
