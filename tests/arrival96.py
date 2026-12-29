@@ -25,7 +25,7 @@ STEPS = [
  ('sign', "{const o=T.arrivalDoor.out;T.walk.put(T.u,{x:o.x-.8*Math.cos(o.yaw),y:o.y-.8*Math.sin(o.yaw),z:o.z,yaw:o.yaw+Math.PI});await run(.4)}"),
  ('in', "await press(1,4);if(!await until(()=>T.inside&&!T.pass))throw Error('back in');await run(.3);seen.push(T.inside.door.room)"),
  ('tube', "room(0,76.6,0);await run(.3)"),
- ('home', "await run(.8,()=>{src(0).gamepad.axes[3]=-1});src(0).gamepad.axes[3]=0;await press(1,4);if(!await until(()=>T.inside?.door.room==='home'&&!T.pass))throw Error('home');await run(.3);seen.push(T.inside.door.room)"),
+ ('home', "await run(2,()=>{src(0).gamepad.axes[3]=-1});src(0).gamepad.axes[3]=0;await press(1,4);if(!await until(()=>T.inside?.door.room==='home'&&!T.pass))throw Error('home '+JSON.stringify([at(),T.inside?.door.room,T.pass&&T.pass.t,T.jobs().length,T.u.frame.prompt]));await run(.3);seen.push(T.inside.door.room)"),
  ('moon', "{const g=T.inside.scene.room.grip;T.walk.put(T.u,{x:g[0]-.6,y:T.walk.e.y,z:T.walk.e.z});await run(.3);await press(1,4);if(!await until(()=>!T.inside&&!T.pass))throw Error('home door');seen.push('moon')}"),
 ]
 errors, began = [], time.time()

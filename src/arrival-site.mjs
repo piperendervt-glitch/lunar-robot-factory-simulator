@@ -13,7 +13,7 @@ import {shuttleSpec} from './shuttle-spec.mjs'
 import {shuttle} from './shuttle.mjs'
 import {bridgeDoor} from './trial-arrival.mjs'
 import {sleeves as gripSleeves,sleeve as gripLight,board} from './trial-doors.mjs'
-import {origin,turn,craftYaw,cab,toWorld,sleeves,bridgeWindows,pane,hall,tube,lift,tubeRoute} from './arrival-spec.mjs'
+import {origin,turn,craftYaw,cab,toWorld,toLocal,sleeves,bridgeWindows,pane,hall,tube,lift,tubeRoute} from './arrival-spec.mjs'
 
 const {cos,sin,PI,max,min,abs,hypot}=Math
 const paint=white,shade='c3c5c1',orange='bc5928',ground=-shuttleSpec.floor
@@ -260,7 +260,9 @@ export function arrivalSite(kit){
  const glow=(draw,flux)=>{const m=kit.mesh(draw,false);m.material=new T.MeshBasicMaterial({color:new T.Color(0xffd9a8).multiplyScalar(flux*SENSOR)});m.castShadow=m.receiveShadow=false;return m}
  put(made[4].g,'lit',within());put(made[4].g,'lamps',glow(lamps,.05))
  const route=tubeRoute()
- const pipes=put(root,'tube',kit.mesh(()=>{route.links.slice(1).forEach(q=>barrel(q,false,false));legs({feed:[],hubs:[],supports:route.supports,elevation:kit.ground});for(const e of route.elbows.slice(1))C(e.x,e.y,e.z,1.75,3.5,dark,20,.2)},false))
+ // The second stretch starts inside the elbow, clear of the hatch before it.
+ const second=(({a,b,length:l})=>{const k=1.6/l;return {a:{x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z:a.z+(b.z-a.z)*k},b,length:l-1.6}})(route.links[1])
+ const pipes=put(root,'tube',kit.mesh(()=>{[second,...route.links.slice(2)].forEach(q=>barrel(q,false,false));legs({feed:[],hubs:[],supports:route.supports,elevation:kit.ground});for(const e of route.elbows.slice(1))C(e.x,e.y,e.z,1.75,3.5,dark,20,.2)},false))
  // The first stretch has its room inside, so nothing may close its bore.
  const first=put(root,'tube-first',hollow(kit.mesh(()=>barrel(route.links[0],true,false),false),route.links[0]))
  const bend=put(root,'tube-bend',kit.mesh(()=>{const e=route.elbows[0];C(e.x,e.y,e.z,1.75,3.5,dark,32,.2)},false))
@@ -310,7 +312,7 @@ export function arrivalSite(kit){
    // Inside the bridge and the hall their baked rooms take over.
    q.g.visible=a.inside!=='bridge'||q.i===3
   }
-  pipes.visible=ports.visible=first.visible=true;bend.visible=a.inside!=='bridge'
+  pipes.visible=ports.visible=first.visible=true;bend.visible=a.inside!=='bridge'||toLocal(eye.x,eye.y,eye.z)[1]<66
   grips.visible=!a.inside;grips.material.color.copy(gripLight(a.t,6000))
   root.updateMatrixWorld(true)
  }}
