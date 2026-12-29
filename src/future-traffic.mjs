@@ -55,7 +55,7 @@ export function distantDiggers(group,capacity,prepare){
  })
  return {
   restore(){
-   for(const o of hidden)o.visible=true
+   for(const o of hidden){o.visible=true;o.userData.batched=false}
    hidden.length=0
   },
   show(active){
@@ -69,6 +69,7 @@ export function distantDiggers(group,capacity,prepare){
       n+=o.count
      }else mesh.setMatrixAt(n++,o.matrix)
      hidden.push(o)
+     o.userData.batched=true
      o.visible=false
     }
     if(!n)continue

@@ -148,6 +148,7 @@ function distantStock(parent,parts,cell,metal){
  g.setAttribute('stowed',sky)
  g.computeVertexNormals()
  const o=add(parent,new T.Mesh(finish(g,.66),metal))
+ o.name='distantStock'
  o.castShadow=o.receiveShadow=true
  return o
 }

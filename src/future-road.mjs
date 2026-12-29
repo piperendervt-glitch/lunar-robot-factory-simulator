@@ -6,6 +6,8 @@ import {SENSOR} from './exposure.mjs'
 import {panelLight} from './future-lock-light.mjs'
 import {poolWeight,servicePools,screenedAlbedo,firedTile} from './future-sun-grid.mjs'
 import {ENGINES,FEET} from './cargo-lander.mjs'
+import {craftYaw} from './arrival-spec.mjs'
+import {shuttleSpec} from './shuttle-spec.mjs'
 import {timetable} from './future-sign-state.mjs'
 import {walkingPath} from './future-crew.mjs'
 import {soleStrip,soleShader,passageMap} from './future-dressing.mjs'
@@ -1269,7 +1271,16 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
      // The shoes are 816 mm in radius at contact. At grazing angles
      // their upturned rims also cut off light from distant towers.
      vec2 foot=vec2(${FEET[0][0].toFixed(5)});
-     vec2 edge=vec2(length(abs(parked)-foot),length(abs(arriving)-foot));
+     // Only the passenger flight has a berth offset. Rotate the ground
+     // into its own leg frame before folding the four quadrants.
+     vec2 localFoot=arriving;
+     vec2 toe=foot;
+     if(dot(plumeAt,plumeAt)>0.){
+      vec2 axis=vec2(${Math.cos(craftYaw)},${Math.sin(craftYaw)});
+      localFoot=vec2(dot(arriving,axis),dot(arriving,vec2(-axis.y,axis.x)));
+      toe=vec2(${shuttleSpec.feet*Math.SQRT1_2});
+     }
+     vec2 edge=vec2(length(abs(parked)-foot),length(abs(localFoot)-toe));
      vec2 shade=1.-smoothstep(vec2(.816),vec2(1.43),edge+vec2(0.,gap));
      vec2 openSky=(1.-shadow)*(1.-shade);
      float access=openSky.x*openSky.y;

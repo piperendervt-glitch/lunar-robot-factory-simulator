@@ -1,4 +1,6 @@
 import {Matrix4,Vector3,VSMShadowMap} from 'three'
+import {sunSurvey} from './future-ground-sun.mjs'
+import {daylightAt,seenUtc} from './future-date.mjs'
 import {sunLayers} from './future-sun-cache.mjs'
 import {photoFlag} from './photo-light.mjs'
 
@@ -105,7 +107,7 @@ function identical(o,entry){
  const g=o.geometry,m=o.material,p=g.attributes.position,b=g.attributes.bladeST
  const side=m.shadowSide??m.side
  if(Array.isArray(m)||m.clipShadows||m.displacementMap||m.alphaTest||m.alphaHash||
-    o.morphTargetInfluences||(o.customDepthMaterial&&!b))return false
+    o.morphTargetInfluences||(o.customDepthMaterial&&!b&&!o.customDepthMaterial.userData?.surveyed))return false
  const same=poses(o,entry)&&entry.geometry===g&&entry.position===p&&entry.epoch===p.version&&
   entry.index===g.index&&entry.topology===g.index?.version&&entry.count===o.count&&
   entry.first===g.drawRange.start&&entry.size===g.drawRange.count&&entry.side===side&&
@@ -174,6 +176,7 @@ function windowState(scene,light){
 
 export function tourShadowCache(scene,near,far){
  scene.userData.staggerSun=true
+ if(typeof __SURVEY_WORKER__!=='undefined')scene.userData.sunSurvey=sunSurvey(daylightAt(seenUtc()))
  const windows=[windowState(scene,near),windowState(scene,far)],lights=[near,far]
  const before=scene.onBeforeRender,after=scene.onAfterRender,reused=[]
  const layers=sunLayers(scene,far,identical)

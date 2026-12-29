@@ -1,0 +1,150 @@
+import * as T from 'three'
+import {plan} from './future-plan.mjs'
+import {tourWorker} from './future-survey.mjs'
+import {surveySun} from './future-sun-survey.mjs'
+import {bakeSun,coordinates} from './future-sun-bake.mjs'
+import {sunStock,rockStock} from './future-sun-stock.mjs'
+
+// RGB still holds all 24 bits of hardware depth. Mark the survey in
+// the otherwise fractional low byte, away from the exact binary fractions
+// produced by normal depth packing. All off-ground receivers continue
+// to read both maps, including cached and restored wide-map texels.
+function surveyedDepth(side,map,rovers){
+ const m=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side,map})
+ m.userData.surveyed=true
+ m.customProgramCacheKey=()=>rovers?'survey:parked':'survey'
+ m.onBeforeCompile=sh=>{
+  if(rovers){
+   const {x,y}=plan.rovers[0]
+   sh.vertexShader='varying float parked;\n'+sh.vertexShader.replace('#include <project_vertex>',
+    `$&\n parked=float(distance(instanceMatrix[3].xy,vec2(${x},${y}))>.1);`)
+   sh.fragmentShader='varying float parked;\n'+sh.fragmentShader
+  }
+  sh.fragmentShader=sh.fragmentShader.replace('packDepthToRGBA( fragCoordZ );',
+   '$& '+(rovers?'if(parked>.5)':'')+'gl_FragColor.a=1./255.;')
+ }
+ return m
+}
+export function groundReceiver(sh,texture){
+ sh.uniforms.surveyLight=texture
+ // The same material covers the berms and the lock's roof. Only the
+ // surveyed ground has an identity world transform.
+ sh.vertexShader='varying float gradePlane;\n'+sh.vertexShader.replace('#include <worldpos_vertex>',
+  '$&\n gradePlane=float(all(equal(modelMatrix[3].xyz,vec3(0.))));')
+ // The factory ray pass is never submitted by the visit. Reuse that
+ // sampler slot, including on implementations with a 16 unit limit.
+ // The 50 cm viewer-centred horizon otherwise clamps this map a
+ // second time, leaving moving stair steps on graded ramp shoulders.
+ const fragment=sh.fragmentShader.replace('min(bankDisc,1.-grainShadow)',
+  `min(inSurvey(${coordinates})?1.:bankDisc,1.-grainShadow)`).replace(
+  'if(rayTile.w>0.&&rayMode.y>0.&&receiveShadow)directLight.color*=texelFetch(rayAtlas,ivec2(gl_FragCoord.xy),0).r;','')
+ const start=fragment.indexOf('uniform vec4 sunDisk,'),end=fragment.indexOf('float worldVisibility();')
+ if(start<0||end<start)throw Error('Solar projection missing from the survey material')
+ const filters=fragment.slice(start,end)
+  .replaceAll('unpackRGBAToDepth(','casterDepth(')
+  .replace('if(flatDisc>=0.)','if(flatDisc>=0.&&(!onGrade||flatDisc==1.))')
+ sh.fragmentShader=fragment.slice(0,start)+`
+  uniform highp sampler2D surveyLight;
+  varying float gradePlane;
+  bool onGrade=false;
+  bool inSurvey(vec2 uv){
+   return gradePlane>.5&&max(abs(uv.x-.5),abs(uv.y-.5))<.5&&textureSize(surveyLight,0).x>1;
+  }
+  float casterDepth(vec4 z){
+   return onGrade&&abs(z.a-1./255.)<.5/255.?1.:unpackRGBAToDepth(z);
+  }
+ `+filters+fragment.slice(end).replace('if(receiveShadow)directLight.color*=solarVisibility();',`
+  if(receiveShadow){
+   vec2 siteUV=${coordinates};
+   onGrade=inSurvey(siteUV);
+   float daylight=onGrade?texture2D(surveyLight,siteUV).r:1.;
+   directLight.color*=daylight>0.?min(daylight,solarVisibility()):0.;
+   onGrade=false;
+  }`)
+}
+
+// Start as soon as the visit creates its solar cameras. The horizon
+// survey runs alongside the site assembly and the first material links.
+export function sunSurvey(day){
+ const {sky,edge}=day,len=Math.hypot(sky.x,sky.y)
+ const light={u:sky.x/len,v:sky.y/len,el:sky.el,edge}
+ let worker,surface
+ function stop(){worker?.terminate();worker=null}
+ const start=performance.now(),report={}
+ if(day.lit>0&&typeof __SURVEY_WORKER__!=='undefined'&&typeof Worker!=='undefined'){
+  try{
+   worker=tourWorker({name:'tour-sun'})
+   worker.onerror=worker.onmessageerror=stop
+   worker.onmessage=e=>{surface=e.data;report.surveyMs=performance.now()-start;stop()}
+   worker.postMessage(light)
+  }catch{stop()}
+ }
+ function* get(){
+  while(worker)yield
+  const data=surface??surveySun(light)
+  surface=null
+  return data
+ }
+ return {get,stop,start,report,light}
+}
+
+export function groundSun(scene,renderer,models,terrain,works,day){
+ const {sky}=day
+ const {get,stop,start,report,light}=scene.userData.sunSurvey??sunSurvey(day)
+ if(typeof __QA__!=='undefined'&&__QA__)scene.userData.bakeStats=report
+ const texture={value:null},depths=new Map()
+ const material=terrain.material,compile=material.onBeforeCompile
+ material.onBeforeCompile=(sh,r)=>{
+  compile.call(material,sh,r)
+  groundReceiver(sh,texture)
+ }
+ let atlas,collection,terminal
+ function tag(o){
+  const m=o.material,side=o.userData.visitShadowSide??m.shadowSide??[T.BackSide,T.FrontSide,T.DoubleSide][m.side]
+  const rovers=o.name==='rovers'&&!!o.isInstancedMesh
+  const key=side+':'+(m.map?.id??'')+':'+rovers
+  if(!depths.has(key))depths.set(key,surveyedDepth(side,m.map||null,rovers))
+  o.customDepthMaterial=depths.get(key)
+ }
+ function collect(){
+  if(day.lit<=0)return
+  // A scene can be reused for another visit on the same date. Only
+  // the arrival has the terminal and the fixed end of its jetway.
+  const arrival=!!models.arrival?.visible
+  if(terminal!==arrival){
+   atlas?.dispose()
+   atlas=collection=texture.value=null
+   terminal=arrival
+  }
+  if(!collection&&!atlas)collection=sunStock(scene,models,terrain,works,tag)
+ }
+ function* prepare(){
+  collect()
+  if(atlas||day.lit<=0)return
+  report.beginMs=performance.now()-start
+  const surface=yield* get()
+  rockStock(collection,sky)
+  try{
+   atlas=yield* bakeSun(renderer,collection,surface,light,report)
+  }finally{collection=null}
+  texture.value=atlas.texture
+  report.readyMs=performance.now()-start
+ }
+ material.addEventListener('dispose',()=>{
+  stop()
+  for(const m of depths.values())m.dispose()
+  atlas?.dispose()
+ })
+ scene.userData.tagSunCuts=()=>{
+  if(atlas)sunStock(scene,models,terrain,works,tag,true)
+ }
+ scene.userData.collectSun=()=>{
+  // The nearby tower feet are the only instanced, front-facing soil
+  // in a tour. Include their depth variant in the original link batch.
+  models.field.getObjectByName('towers')?.userData.visitGeometry?.()
+  collect()
+  scene.userData.tagSunCuts()
+ }
+ scene.userData.bakeSun=prepare
+ return {collect,prepare}
+}

@@ -16,7 +16,8 @@ import {carSpec} from './src/future-car.mjs'
 import {suitFit} from './src/suit-model.mjs'
 import {timetable} from './src/future-sign-state.mjs'
 const load=p=>read(p,'utf8')
-const qa=process.argv.includes('--qa')
+const film=process.argv.includes('--film')
+const qa=film||process.argv.includes('--qa')
 const stars=Buffer.from(packCatalogue(load('tools/stars/bsc5.dat'))).toString('base64')
 const visibility={},textures={}
 let total=0,depthBytes=0
@@ -103,13 +104,14 @@ define.__GRAIN_LANE__=JSON.stringify(read('src/tex/grain-lane.bin').toString('ba
 for(const prefix of ['','en/'])console.log('Operator',prefix||'ja/',voiceIds.filter(id=>sounds[prefix+id]).length,'of',voiceIds.length,'takes',
  Object.entries(lengths).filter(([k])=>k.startsWith(prefix+'opening-')))
 // The wave lab imports its styles as text. Mount them only on first use.
-let out=await build({...options,entryPoints:['src/game.mjs'],define,loader:{'.css':'text'}})
+const cinema=film?(await import('./tools/film-build.mjs')).cinema:{entryPoints:['src/game.mjs']}
+let out=await build({...options,...cinema,define,loader:{'.css':'text'}})
 let code=out.outputFiles[0].text.replaceAll('regolith.jpg','data:image/jpeg;base64,'+read('src/regolith.jpg').toString('base64')).replaceAll('relief.jpg','data:image/jpeg;base64,'+read('src/relief.jpg').toString('base64')).replace(/<\/script/gi,'<\\/script')
 let page='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Lunar Robot Factory Simulator</title><style>'+['game','production','console','winter','experiments','elements','works','energy','surface35','construction','controls42','icons','call','easy','vr-options','loading','challenge','sides','checks'].map(name=>load('src/'+name+'.css')).join('\n').replace(/url\(((?:seed|load)-\w+\.webp)\)/g,(_,file)=>'url(data:image/webp;base64,'+read('src/art/'+file).toString('base64')+')')+'</style><body><canvas id="surface"></canvas><div id="hud"></div>'+
  // Shown before the ninety megabytes behind it are read. The game takes it over.
  '<div id="loading" class="base" role="status"><div class="view"></div><article><div class="cap"></div><h2></h2><div class="spread"><p class="step"></p><span class="time"></span></div><div class="bar"><i></i></div><p class="hint"></p><button hidden></button></article></div>'+
  '<script>'+load('src/loading-first.js')+'</script><script>'+code+'</script><template id="licenses">'+load('LICENSE')+load('THIRD-PARTY.txt')+'</template></body></html>'
-mkdirSync('play',{recursive:true});write('play/'+(qa?'qa':'LunarRobotFactorySimulator')+'.html',page)
+mkdirSync('play',{recursive:true});write('play/'+(film?'film':qa?'qa':'LunarRobotFactorySimulator')+'.html',page)
 const size=Buffer.byteLength
 const layers=Object.values(textures).flatMap(Object.values)
 const bytes={photos:layers.reduce((n,t)=>n+t.color.length+(t.rough?.length||0),0),depth:depthBytes,

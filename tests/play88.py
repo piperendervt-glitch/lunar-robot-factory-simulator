@@ -87,10 +87,9 @@ def replay(q, text):
     q.evaluate('()=>{fakeHeadset.manual=true}')
     q.locator('[data-key="trial:vr"]').click()
     q.wait_for_function('()=>lab.trial.entered')
-    r = q.evaluate("""async t=>{const T=lab.trial;return replayVisit(t,{before(f){
-      for(const e of f.events)if(e.name==='test-put')T.walk.put(T.u,e.data)}})}""", text)
+    r = q.evaluate('text=>replayVisit(text)', text)
     print('replayed', r, round(time.time() - began, 1), flush=True)
-    assert r['frames'] == text.count('\n["f",') and r['off'] < 1e-3, r
+    assert r['frames'] == text.count('\n["f",') and r['off'] < 1e-3 and not r['eventMismatch'], r
 
 server = serve()
 errors = []
@@ -99,22 +98,25 @@ with sync_playwright() as sw:
     b = sw.chromium.launch_persistent_context(str(out / ('profile-' + mode)), headless=True, viewport=dict(width=900, height=900), locale='ja-JP',
         channel=os.getenv('PW_CHANNEL', 'chrome'), args=['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu',
         '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])
-    def page(*scripts):
-        p = b.new_page()
+    def page(*scripts, head=None):
+        p = b.pages[0] if b.pages else b.new_page()
         p.set_default_timeout(90000)
         p.on('pageerror', lambda e: errors.append(str(e)[:600]))
         p.on('console', lambda m: errors.append(m.text[:400]) if m.type == 'error' and 'ERR_CONNECTION_REFUSED' not in m.text or m.text.startswith('Microphone') else None)
-        p.add_init_script(path=str(root / 'tests/fake-headset.js'))
-        p.add_init_script('localStorage.clear();fakeHeadset.width=320;fakeHeadset.height=340')
+        p.add_init_script((root / 'tests/fake-headset.js').read_text(encoding='utf8') +
+                          '\nlocalStorage.clear();fakeHeadset.width=320;fakeHeadset.height=340')
         for s in scripts:
             p.add_init_script(s)
-        p.goto(f'http://127.0.0.1:{port}/#visit')
+        if head:
+            p.add_init_script('window.filmDay=' + json.dumps(head.get('utc')))
+        route = 'arrival' if head and head.get('visit') == 'arrival' else 'visit'
+        p.goto(f'http://127.0.0.1:{port}/#{route}')
         p.locator('.playRecord').wait_for()
         return p
     try:
         if mode == 'replay':
             text = Path(sys.argv[2]).read_text(encoding='utf8')
-            replay(page(), text)
+            replay(page(head=json.loads(text.splitlines()[0])), text)
             raise SystemExit
         p = page(*([BEEPS] if mode == 'voice' else []))
         p.wait_for_function("()=>document.getElementById('recordHeard')?.textContent==='マイクに音が届いています。'")
@@ -157,8 +159,9 @@ with sync_playwright() as sw:
         if mode == 'moves':
             # Alone in the browser, so that its share of the GPU is its own.
             (out / 'moves.jsonl').write_text(text, encoding='utf8')
-            p.close()
-            replay(page(), text)
+            p.reload()
+            p.locator('.playRecord').wait_for()
+            replay(p, text)
             assert len(list((temp / 'r').iterdir())) == 1, 'a visit with recording off leaves nothing'
         else:
             v = [int.from_bytes(sound[i:i + 3], 'little', signed=True) for i in range(0, len(sound), 3 * 11)]  # 11: never in step with the beep

@@ -7,6 +7,7 @@ import {uploadVisit,visitObjects} from './visit-geometry.mjs'
 // Use the same packing and face reversal as Three's WebGLShadowMap.
 export function collectVisit(job,scene,camera,target,additional){
  job.upload=renderer=>uploadVisit(renderer,scene,camera,target,additional)
+ scene.userData?.collectSun?.()
  const shadow=[],depth=new Map()
  visitObjects(scene,o=>{
   if(!o.material||!o.geometry)return
@@ -58,9 +59,11 @@ export function* prepareVisit(view,u,wait,rooms,firstRoom){
    }
   }
  }else view.collectVisit(extra,u)
+ if(view.scene?.userData?.bakeSun)yield* view.scene.userData.bakeSun()
  function* surfaces(){
   if(rooms||u.walker)yield* view.prepareLighting()
   if(u.graphics?.tourVR&&extra.upload)yield* extra.upload(renderer)
+  view.scene?.userData?.tagSunCuts?.()
  }
  yield* extra.submit(function*(){
   const indoor=rooms&&(yield* rooms)

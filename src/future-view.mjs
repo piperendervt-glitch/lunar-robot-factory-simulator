@@ -32,6 +32,7 @@ import {attachRecess} from './weathering.mjs'
 import {airlock,cover} from './future-airlock.mjs'
 import {lockBright} from './future-lock-bright.mjs'
 import {tourSurvey} from './future-survey.mjs'
+import {groundSun} from './future-ground-sun.mjs'
 import {gravelLane} from './future-gravel.mjs'
 import {stationSigns} from './future-signs.mjs'
 import {changeover} from './future-lock-atlas.mjs'
@@ -674,6 +675,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   // exterior lighting now. The contact solver alone sets visibility.
   return [...people.programs(),ground.prepareFragments()]
  }
+ const atlas=groundSun(scene,renderer,models,ground.terrain,works.root,day)
  function* prepare(u,desktop,entryReady,visit){
   // The suit, the driver and the cars take a second or two each to build.
   if(u.walker){walk(u,0);yield}
@@ -685,6 +687,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   if(boarding)yield
   if(u.walker)walk(u,0)
   layout(u)
+  if(!visit)yield* atlas.prepare()
   if(visit&&u.frame.arrival)fieldLight.terminal(landing.root)
   if(u.walker){
    // The trial card collects before XR starts, without drawing.
