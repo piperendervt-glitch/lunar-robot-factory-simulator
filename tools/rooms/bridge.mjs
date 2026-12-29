@@ -20,7 +20,7 @@ function face(s,at,a0,a1,z0,z1,holes,m,turned=false,reveal=.14,edge=M.charcoal){
  }
  quad(from,a1,z0,z1)
 }
-const slats=(s,x,a,b,c,d)=>{const n=Math.round((d-c)/.075);for(let k=0;k<n;k++){const z=c+(k+.5)*(d-c)/n;const f=[[a,z-.034,.05],[b,z-.034,.05],[b,z+.034,.085],[a,z+.034,.085]].map(([y,q,t])=>[x+s*t,y,q]);sheet(s>0?[[f[0],f[1]],[f[3],f[2]]]:[[f[1],f[0]],[f[2],f[3]]],M.enamelGrey)}}
+const slats=(s,x,a,b,c,d)=>{const n=Math.round((d-c)/.075);for(let k=0;k<n;k++){const z=c+(k+.5)*(d-c)/n;const f=[[a,z-.034,.05],[b,z-.034,.05],[b,z+.034,.085],[a,z+.034,.085]].map(([y,q,t])=>[x+s*t,y,q]);sheet(s<0?[[f[0],f[1]],[f[3],f[2]]]:[[f[1],f[0]],[f[2],f[3]]],M.enamelGrey)}}
 // ---- Bellows and cab. Towards the hatch is +y in the first group.
 function mouth(){
  const {w,h,r,out,yaw}=cab
@@ -126,7 +126,7 @@ function lounge(){
  const tr=tube.r+.12,top=tube.axis+tr
  wallFace(1,H1-.3,-HW+.3,-tr,rear.filter(f=>f[0]<0),true);wallFace(1,H1-.3,tr,HW-.3,rear.filter(f=>f[0]>0),true)
  // Round mouth of the tube in a square of panel.
- {const n=40,ring=q=>Array.from({length:n+1},(_,i)=>{const a=-PI/2+TAU*i/n,c=cos(a),s=sin(a),k=q?tr/max(abs(c),abs(s)):tube.r;return [k*c,H1-.3,max(0,tube.axis+k*s)]});sheet([ring(1),ring(0)],M.whiteSoft)}
+ {const n=40,ring=q=>Array.from({length:n+1},(_,i)=>{const a=-PI/2+TAU*i/n,c=cos(a),s=sin(a),k=q?tr/max(abs(c),abs(s)):tube.r;return [k*c,H1-.3,max(0,tube.axis+k*s)]});const o=ring(1),q=ring(0);for(let i=0;i<n;i++)if(o[i][2]>0||o[i+1][2]>0)sheet([[o[i],o[i+1]],[q[i],q[i+1]]],M.whiteSoft)}
  sheet([[[-tr,H1-.3,top],[tr,H1-.3,top]],[[-tr,H1-.3,HH],[tr,H1-.3,HH]]],M.whiteSoft)
  lathe2(tube.r+.02,H1-.33)
  for(const s of both){
@@ -176,7 +176,7 @@ function life(){
  picture('ARRIVALS',4.75,H1-.325,3.86,3.6,.62,0,{cd:140,mean:.2});B(4.75,H1-.31,3.86,3.7,.03,.70,M.black,.02)
  picture('TOBASE',0,H1-.45,top()+.32,2.0,.30,0,{cd:120,mean:.35});B(0,H1-.42,top()+.32,2.08,.05,.38,M.charcoal,.02)
  picture('TOGATE',0,H0+.325,3.45,2.0,.30,PI,{cd:120,mean:.35});B(0,H0+.312,3.45,2.08,.02,.38,M.charcoal,.02)
- picture('BASEMAP',-(HW-.325),59.4,1.72,3.0,1.9,PI/2,{cd:70,mean:.2});B(-(HW-.31),59.4,1.72,.03,3.12,2.02,M.black,.03)
+ picture('BASEMAP',-(HW-.345),59.4,1.72,3.0,1.9,PI/2,{cd:70,mean:.2});B(-(HW-.31),59.4,1.72,.03,3.12,2.02,M.black,.03)
  // Lockers for the suits by the way out, helmets on them.
  for(let i=0;i<3;i++){const y=57.0-i*.72;B(HW-.68,y-.0,1.05,.70,.70,2.1,M.enamel,.014,.01);B(HW-1.04,y,1.05,.02,.66,2.02,[M.enamelGrey,M.blue,M.enamelGrey][i],.008,.004);B(HW-1.06,y-.26,1.05,.03,.022,.18,M.steel,.006,.006);for(let k=0;k<5;k++)B(HW-1.053,y,1.8+k*.034,.006,.34,.012,M.black);if(i!==1)helmet(HW-.75,y,2.105,PI+.3*(i-1))}
  // Pressure door in the flank.
@@ -208,9 +208,9 @@ function pipeway(){
  R([.95,y1-.40,.72],[.95,y1-.40,1.42],.018,M.steel,14);for(const z of [.80,1.34])B(.95,y1-.32,z,.05,.16,.05,M.steelDark,.01)
 }
 export const room={
- build(){mouth();gallery();lounge();life();pipeway()},
+ build(){mouth();gallery();lounge();life();pipeway();for(const p of pictures)if(p.cd)p.cd*=2.2},
  bounds:[[-8,-4.4,0],[8,79,4.4]],probes:[1.4,1.45,1.05],texel:.026,map:4096,coarse:1.6,
  levels:[{z:0}],
- data:{key:42,share:.45,door:{x:0,y:.2,yaw:PI/2},grip:[.95,tube.y1-.40,1.07],grit:.0,wear:.4,air:56,floor:'floor',
+ data:{gain:3,key:126,share:.45,door:{x:0,y:.2,yaw:PI/2},grip:[.95,tube.y1-.40,1.07],grit:.0,wear:.4,air:56,floor:'floor',
   envs:[{at:[0,20,1.5],box:[[-1.46,1.5,0],[1.46,46,2.64]]},{at:[-.6,54.0,1.8],box:[[-7.7,46.3,0],[7.7,61.7,4.3]]},{at:[0,70,1.2]}]}
 }

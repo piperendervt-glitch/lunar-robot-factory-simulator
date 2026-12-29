@@ -12,8 +12,8 @@ import {berth} from './arrival-path.mjs'
 import {shuttleSpec} from './shuttle-spec.mjs'
 import {shuttle} from './shuttle.mjs'
 import {bridgeDoor} from './trial-arrival.mjs'
-import {sleeves as gripSleeves,sleeve as gripLight} from './trial-doors.mjs'
-import {origin,turn,craftYaw,cab,sleeves,bridgeWindows,pane,hall,tube,lift,tubeRoute} from './arrival-spec.mjs'
+import {sleeves as gripSleeves,sleeve as gripLight,board} from './trial-doors.mjs'
+import {origin,turn,craftYaw,cab,toWorld,sleeves,bridgeWindows,pane,hall,tube,lift,tubeRoute} from './arrival-spec.mjs'
 
 const {cos,sin,PI,max,min,abs,hypot}=Math
 const paint=white,shade='c3c5c1',orange='bc5928',ground=-shuttleSpec.floor
@@ -174,6 +174,11 @@ function building(fine){
  B(S*x,y,3.05,2.5,2.8,.12,paint,.04,.02)
  for(let z=g+1.6;z<2.6;z+=1.6)for(const b of both){B(S*x,y+b*1.25,z,2.2,.06,.08,steel);if(fine)R([S*x-1.05,y+b*1.25,z-1.55],[S*x+1.05,y+b*1.25,z],.028,rim,6)}
  for(const b of both)for(const z of [.55,1.05])R([S*x-1.1,y+b*1.2,z],[S*x+1.1,y+b*1.2,z],.026,safety,8)
+ // Gate of the cage towards the open side, with a post to call from.
+ for(const b of both){B(S*x+1.1,y+b*.62,g+1.35,.07,1.14,.07,safety,.02);B(S*x+1.1,y+b*.62,g+.62,.05,1.14,.05,safety,.02);if(fine)for(let k=0;k<5;k++)R([S*x+1.1,y+b*(.16+.23*k),g+.4],[S*x+1.1,y+b*(.16+.23*k),g+1.35],.018,rim,8)}
+ B(S*x+1.12,y,g+1.0,.12,.30,.34,paint,.03,.01);B(S*x+1.19,y,g+1.04,.02,.2,.16,'172440')
+ for(const b of both)B(S*x+1.28,y+b*1.02,g+.55,.08,.16,1.1,shade,.03,.01)
+ B(S*x+.9,y,g+2.86,.7,2.6,.12,paint,.03,.01)
  // The platform waits below.
  B(S*x,y,g+.22,1.95,2.2,.12,'736c64',.03,.01);for(const b of both)R([S*x-.9,y+b*1.05,g+1.35],[S*x+.9,y+b*1.05,g+1.35],.026,safety,8)
 }
@@ -191,7 +196,7 @@ function within(){
  for(const [x,y,a,b,z] of [[-4.6,51,.8,4.4,.9],[4.6,51,.8,4.4,.9],[-4.4,58,3.2,.9,1.1]]){const o=new T.Mesh(new T.BoxGeometry(a,b,z),new T.MeshBasicMaterial({color:new T.Color(warm(1,.05)).multiplyScalar(.030*SENSOR)}));o.position.set(x,y,z/2);root.add(o)}
  return root
 }
-function lamps(){for(const s of both){B(s*5,hall.y0-.62,hall.h+.14,3.6,.2,.04,white);B(lift.x,lift.y+s*.6,2.97,1.2,.12,.03,white)}}
+function lamps(){for(const s of both){B(s*5,hall.y0-.62,hall.h+.14,3.6,.2,.04,white);B(lift.x,lift.y+s*.6,2.97,1.2,.12,.03,white);const g=kitGround(lift.x,lift.y);B(lift.x+1.0,lift.y+s*.62,g+2.79,.16,1.0,.03,white);B(lift.x+1.17,lift.y+s*1.25,g+1.5,.02,.05,1.9,white)}}
 // The glowing throat and the jet of the one large engine.
 function flame(){
  const root=new T.Group(),jet=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{power:{value:1},cut:{value:40}},
@@ -232,6 +237,19 @@ function blow(grains){
  return {o,set(time,pulse){o.visible=pulse>.01;uniforms.time.value=time;uniforms.pulse.value=pulse}}
 }
 
+// Leaves out every face that lies square to the run of a tube.
+function hollow(mesh,{a,b}){
+ const g=mesh.geometry,p=g.attributes.position,ix=g.index,n=ix?ix.count:p.count,keep=[]
+ const v=[0,1,2].map(()=>new T.Vector3()),k=new T.Vector3(b.x-a.x,b.y-a.y,b.z-a.z).normalize()
+ for(let i=0;i<n;i+=3){
+  const q=[0,1,2].map(j=>ix?ix.getX(i+j):i+j)
+  q.forEach((j,m)=>v[m].fromBufferAttribute(p,j))
+  v[1].sub(v[0]);v[2].sub(v[0]);v[1].cross(v[2]).normalize()
+  if(abs(v[1].dot(k))<.97)keep.push(...q)
+ }
+ g.setIndex(keep)
+ return mesh
+}
 export function arrivalSite(kit){
  const root=new T.Group();root.name='arrival'
  const local=new T.Group();local.position.set(origin.x,origin.y,origin.z);local.rotation.z=turn;root.add(local)
@@ -242,7 +260,10 @@ export function arrivalSite(kit){
  const glow=(draw,flux)=>{const m=kit.mesh(draw,false);m.material=new T.MeshBasicMaterial({color:new T.Color(0xffd9a8).multiplyScalar(flux*SENSOR)});m.castShadow=m.receiveShadow=false;return m}
  put(made[4].g,'lit',within());put(made[4].g,'lamps',glow(lamps,.05))
  const route=tubeRoute()
- const pipes=put(root,'tube',kit.mesh(()=>{route.links.forEach(q=>barrel(q,false,false));legs({feed:[],hubs:[],supports:route.supports,elevation:kit.ground});for(const e of route.elbows)C(e.x,e.y,e.z,1.75,3.5,dark,20,.2)},false))
+ const pipes=put(root,'tube',kit.mesh(()=>{route.links.slice(1).forEach(q=>barrel(q,false,false));legs({feed:[],hubs:[],supports:route.supports,elevation:kit.ground});for(const e of route.elbows.slice(1))C(e.x,e.y,e.z,1.75,3.5,dark,20,.2)},false))
+ // The first stretch has its room inside, so nothing may close its bore.
+ const first=put(root,'tube-first',hollow(kit.mesh(()=>barrel(route.links[0],true,false),false),route.links[0]))
+ const bend=put(root,'tube-bend',kit.mesh(()=>{const e=route.elbows[0];C(e.x,e.y,e.z,1.75,3.5,dark,32,.2)},false))
  const ports=put(root,'tube-ports',glow(()=>route.links.forEach(q=>barrel(q,false,true)),.143))
  const craft=put(root,'craft',new T.Group()),models=[]
  craft.rotation.z=craftYaw
@@ -257,6 +278,9 @@ export function arrivalSite(kit){
   return models[+fine]=s
  }
  model(false)
+ const sign=board(origin.x,origin.y,origin.z,'TERMINAL   PAD 3',2.5,.42)
+ {const [x,y,z]=toWorld(lift.x+1.27,lift.y,kitGround(lift.x,lift.y)+3.16);sign.position.set(x,y,z);sign.rotation.set(PI/2,0,turn+PI/2,'ZXY')}
+ root.add(sign)
  // The grips of the door at the foot of the lift.
  const grips=gripSleeves(bridgeDoor.rails.map(([x,y,z,k])=>[x-origin.x,y-origin.y,z-origin.z,k]));grips.position.set(origin.x,origin.y,origin.z);root.add(grips)
  for(const p of made){p.low=p.far&&put(p.g,'low',kit.mesh(p.far,false))}
@@ -286,7 +310,7 @@ export function arrivalSite(kit){
    // Inside the bridge and the hall their baked rooms take over.
    q.g.visible=a.inside!=='bridge'||q.i===3
   }
-  pipes.visible=ports.visible=true
+  pipes.visible=ports.visible=first.visible=true;bend.visible=a.inside!=='bridge'
   grips.visible=!a.inside;grips.material.color.copy(gripLight(a.t,6000))
   root.updateMatrixWorld(true)
  }}

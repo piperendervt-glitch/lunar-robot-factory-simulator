@@ -2,6 +2,7 @@
 //   node serve-vr.mjs [port]        the game, by default at port 8080
 //   node serve-vr.mjs 8088 --walk   open the spacewalk trial in Chrome at once
 //   node serve-vr.mjs 8087 --visit  open the visit to the projected base in Chrome
+//   node serve-vr.mjs 8087 --arrival the visit that begins aboard the crew shuttle
 //   node serve-vr.mjs 8087 --visit --record  the same, and keep movements and
 //                                   microphone of a visit in recordings/
 //   node serve-vr.mjs 8090 --rover  open the Earth test yard with a link to a rover;
@@ -26,7 +27,7 @@ const qa=(debug||recording||distant||testing)&&process.argv.includes('--qa')
 const built=readFileSync(qa?new URL('./play/qa.html',import.meta.url):ensurePage())
 // Only a page that comes with the debug saves offers the tests.
 const page=testing?Buffer.from(built.toString('utf8').replace('<meta charset="utf-8">','$&<meta name="debug-saves" content="on">')):built
-const walk=process.argv.includes('--walk'),visit=process.argv.includes('--visit')
+const walk=process.argv.includes('--walk'),arrival=process.argv.includes('--arrival'),visit=arrival||process.argv.includes('--visit')
 const port=Number(process.argv.slice(2).find((a,i,all)=>/^\d+$/.test(a)&&!all[i-1]?.startsWith('--rover-'))||8080)
 const quiet=process.argv.includes('--no-open')
 const launch=!quiet&&(debug||walk||visit||distant||testing)
@@ -50,7 +51,7 @@ const server=createServer((req,res)=>{
 })
 // Windows finds Chrome by its registered name, wherever it is installed.
 function open(){
- const address='http://127.0.0.1:'+(server.address()?.port||port)+'/'+(debug?'#debug':testing?'#checks':visit?'#visit':walk?'#moonwalk':distant?'#testyard':'')
+ const address='http://127.0.0.1:'+(server.address()?.port||port)+'/'+(debug?'#debug':testing?'#checks':arrival?'#arrival':visit?'#visit':walk?'#moonwalk':distant?'#testyard':'')
  console.log('PCVR · '+address)
  if(!launch||process.platform!=='win32')return
  spawn('cmd',['/c','start','','chrome','--new-window',address],{stdio:'ignore',windowsHide:true})

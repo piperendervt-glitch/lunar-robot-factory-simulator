@@ -165,7 +165,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    if(!vr){await painted();if(!active)return}
    if(vr){
     await stage.startXR();feel(stage.session)
-    log.begin({utc:seenUtc(),ja:japanese(),volume:volume(),rate:stage.session?.frameRate||0})
+    log.begin({utc:seenUtc(),visit:landing?'arrival':'tour',ja:japanese(),volume:volume(),rate:stage.session?.frameRate||0})
    }
    else{
     // Its own programs for the settings of this screen.
@@ -680,7 +680,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   get u(){return __QA__?u:null},get ready(){return !!view&&!warm},
   get pass(){return __QA__?pass:null},get inside(){return __QA__?inside:null},
   ...(__QA__?{sound,plan,movers:()=>movers(),futureGround,use,press:action,
-   get landing(){return landing},
+   get landing(){return landing},arrivalDoor:bridgeDoor,
    step(dt=1/60){advance(dt);draw(dt)},
    quiet(dt=1/60){advance(dt)},
    load,doors,go,log,readLog,vrOptions,

@@ -59,10 +59,9 @@ export function arrivalState({free}={}){
 }
 
 // ---- Doors. The names are what the prompt says.
-const down=(x,y)=>futureGround(...toWorld(x,y).slice(0,2))
 const step=toWorld(lift.x+3,lift.y),lawn=lift.x+1.28
 export const bridgeDoor={room:'bridge',at:'lock',name:['Terminal of pad 3','第 3 発着場の待合室'],
- rails:[-1.02,1.02].map(s=>{const [x,y]=toWorld(lawn,lift.y+s);return [x,y,down(lift.x,lift.y)+1.3,2]}),
+ rails:[-1.02,1.02].map(s=>{const [x,y]=toWorld(lawn,lift.y+s);return [x,y,futureGround(x,y)+1.3,2]}),
  out:{x:step[0],y:step[1],z:futureGround(step[0],step[1]),yaw:turn}}
 export const cabinDoor={room:'cabin',at:'hatch',name:['Shuttle S04','連絡艇 S04'],rails:[],out:bridgeDoor.out}
 const c=cos(cab.yaw),s=sin(cab.yaw),mouth=(x,y,z)=>[c*x-s*y,s*x+c*y,z,2]

@@ -36,7 +36,7 @@ export function sleeves(rails,length=.62,r=.046){
 }
 // A lamp box like the numbers of the docks: white letters 4 800 cd/m²
 // through a diffuser, blue enamel glass round them.
-function board(x,y,z,text,w,h){
+export function board(x,y,z,text,w,h){
  const c=document.createElement('canvas');c.width=1024;c.height=Math.round(1024*h/w)
  const g=c.getContext('2d'),k=c.height
  g.fillStyle='#0a3f86';g.fillRect(0,0,c.width,k)
