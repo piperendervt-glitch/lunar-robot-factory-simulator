@@ -7,7 +7,7 @@ export const terrainNote=D=>D(
 
 // The title has three pages: where to begin, what can be looked at without a
 // mission, and everything for those who want to choose more themselves.
-export function departure(resume,{D,button,ico},starts=[],trials=[],page=''){
+export function departure(resume,{D,button,ico},starts=[],trials=[],page='',saves=false){
  const badge='<svg viewBox="0 0 98 72" aria-hidden="true"><path d="M6 57 Q46 -30 92 57 M3 61 H95 M20 69 H76" stroke-width="5"/><path d="M30 56 L47 22 L58 44 L63 34 L76 56 Z" fill="currentColor" stroke="none"/><circle cx="69" cy="10" r="6" fill="currentColor" stroke="none"/></svg>'
  const item=(key,name,note,icon='go',style='')=>button(key,'<span>'+name+(note?'<small>'+note+'</small>':'')+'</span>'+ico(icon),style)
  const has=id=>trials.some(a=>a.id===id)
@@ -31,6 +31,7 @@ export function departure(resume,{D,button,ico},starts=[],trials=[],page=''){
    group(D('Test sites','実験場'),
     item('testyard',D('Earth test yard','地球の試験場'),D('A small rover in real weather and soil','本物の天気と土で、小さなローバーを走らせる')),
     item('luna',D('Wave plate lab','波で判定する板の実験室')),
+    saves&&item('check:list',D('Debug saves','デバッグ用セーブデータ'),D('48 tests with steps and what to look for','48件の試験項目を、手順と合格の条件つきで'),'goal'),
     item('debug',D('Developer mode','開発者モード'),'','settings'))+
    (starts.length?'<p class="homeNote">'+D('The bases above use the Intro setting and were reached by automated play from the first flight.','途中の基地は入門設定です。どれも、初便から自動操作で到達した世界です。')+'</p>':''):
   badge+'<h1>'+D('Lunar Robot<br>Factory <span>Simulator</span>','月面ロボット<br>工場<span>シミュレーター</span>')+'</h1>'+
