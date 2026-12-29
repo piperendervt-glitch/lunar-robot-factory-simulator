@@ -33,6 +33,19 @@ export function trail(at,head,dt){
 export const bearing=(x,y)=>(Math.atan2(x,y)+2*Math.PI)%(2*Math.PI)
 export const onTape=(b,heading)=>{const a=b-heading;return a-2*Math.PI*Math.round(a/(2*Math.PI))}
 
+// The list of controls, then the pages of a system test that is running, then
+// nothing.
+export const nextPage=v=>{const n=v.guide?(v.guide.page||0)+1:0;return n<=(!v.debug&&v.pages?.length||0)?{page:n}:null}
+// Lines of a text that fit the width. Japanese breaks after any letter, a
+// word or a number in Latin letters stays whole.
+function wrap(ctx,text,width){
+ const lines=['']
+ for(const c of text.match(/[\w.,×%/-]+|[^]/g)||[]){
+  if(ctx.measureText(lines.at(-1)+c).width>width&&!'、。）」'.includes(c))lines.push('')
+  lines[lines.length-1]+=c
+ }
+ return lines
+}
 // What each control does: its keys, then the words in both languages.
 export function keys(visit){
  const mode=vrOptions.mode,feet=mode==='feet'
@@ -109,6 +122,23 @@ export function visorHud(){
  }
  // Each sheet is painted again only when its words have changed.
  const paint=(name,q,key,draw)=>{if(drawn[name]===key)return;drawn[name]=key;draw(q.ctx);q.map.needsUpdate=true}
+ function words(q){
+  paint('list',list,q.title+q.rows.join(),ctx=>{
+   page(ctx,1200,700,q.title,q.name)
+   let px=36,rows,step
+   do{px-=2;step=px*1.36;type(ctx,px);rows=q.rows.map(r=>{const [head,...rest]=r.split('　'),x=Math.max(px*1.5,ctx.measureText(head).width+px*.5);return {head,x,lines:wrap(ctx,rest.join('　'),1092-x)}})}
+   while(px>20&&rows.reduce((n,r)=>n+r.lines.length*step+px*.35,0)>560)
+   lit(ctx,()=>{
+    let y=104+step
+    type(ctx,px)
+    for(const r of rows){
+     put(ctx,r.head,54,y,ink.dim)
+     for(const line of r.lines){put(ctx,line,54+r.x,y);y+=step}
+     y+=px*.35
+    }
+   })
+  })
+ }
  function controls(v){
   const rows=keys(v.visit),j=v.ja?1:2
   paint('list',list,v.ja+rows.map(r=>r[0]+r[j]).join(),ctx=>{
@@ -228,7 +258,9 @@ export function visorHud(){
     const ease=(k,to)=>{state[k]=(state[k]||0)+(to-(state[k]||0))*(1-Math.exp(-dt/.09));return state[k]}
     const clear=1-Math.min(1,fade*1.6)
     const day=ease('day',v.panel?1:0),menu=Math.max(ease('menu',v.guide&&!v.panel?1:0),v.panel?0:down)*(1-day)
-    if(menu>.01)controls(v)
+    if(v.guide)state.sheet=v.pages?.[v.guide.page-1]||null
+    else if(menu<.02||down)state.sheet=null
+    if(menu>.01)state.sheet?words(state.sheet):controls(v)
     if(v.panel)paint('card',card,v.panel.stamp,ctx=>{ctx.clearRect(0,0,1200,720);ctx.drawImage(v.panel.canvas,0,0)})
     m.fromArray(pose.transform.matrix).premultiply(rig).decompose(place,turn,size)
     group.position.copy(place)
