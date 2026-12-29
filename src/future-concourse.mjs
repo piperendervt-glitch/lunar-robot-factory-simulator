@@ -13,7 +13,7 @@ const ochre='bc5928',shell='989491'
 // Replaceable jackets, in metre lengths measured between the actual
 // bands. Brushed, blasted and painted stock share the same pressure tube.
 const jackets=['343331','41413e','323438','37393a','454440','343635','484742','3c3935']
-function barrel(link,fine,lit){
+export function barrel(link,fine,lit){
  along(pos(link.a),pos(link.b),l=>{
   const n=fine?32:12
   if(!lit){
@@ -59,7 +59,7 @@ function barrel(link,fine,lit){
   }
  },[0,0,1])
 }
-function legs(plan){
+export function legs(plan){
  // The insulated feed and smaller return lie in saddles on the
  // existing grade. Both lines turn underground before the roads.
  for(const [i,{x,y,z,h,valve}] of plan.feed.entries()){

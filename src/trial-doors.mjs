@@ -18,9 +18,9 @@ const domes=plan.domes.map((d,i)=>({room:'dome',name:['Greenhouse '+(i+9),'温�
  out:{x:d.x,y:d.y-18.4,z:d.z,yaw:down},back:[-.98,.98].map(s=>[d.x+s,d.y-11.59,d.z+1.225,2])}))
 export const doors=[...homes,hatch('control',control.x,control.y,control.z,['Control room','管制室']),works,...domes]
 export const doorReach=1.9
-export const nearDoor=(x,y,z)=>{
+export const nearDoor=(x,y,z,list=doors)=>{
  let best=null,far=doorReach
- for(const d of doors)for(const r of d.rails){const q=Math.hypot(r[0]-x,r[1]-y);if(q<far&&Math.abs(r[2]-z)<2.6){far=q;best=d}}
+ for(const d of list)for(const r of d.rails){const q=Math.hypot(r[0]-x,r[1]-y);if(q<far&&Math.abs(r[2]-z)<2.6){far=q;best=d}}
  return best
 }
 const colour=new T.Color(.30,.94,.86)
@@ -36,7 +36,7 @@ export function sleeves(rails,length=.62,r=.046){
 }
 // A lamp box like the numbers of the docks: white letters 4 800 cd/m²
 // through a diffuser, blue enamel glass round them.
-function board(x,y,z,text,w,h){
+export function board(x,y,z,text,w,h){
  const c=document.createElement('canvas');c.width=1024;c.height=Math.round(1024*h/w)
  const g=c.getContext('2d'),k=c.height
  g.fillStyle='#0a3f86';g.fillRect(0,0,c.width,k)

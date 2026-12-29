@@ -4,7 +4,7 @@ import {Box3,Euler,Matrix4} from 'three'
 import {MOON,clamp} from '../../src/physics.mjs'
 import {rolling} from '../../src/heavy.mjs'
 import {plan,futureGround} from '../../src/future-plan.mjs'
-import {rideDuration} from '../../src/future-ride.mjs'
+import {yardZero} from '../../src/future-ride.mjs'
 import {travel as opening} from '../../src/future-airlock-spec.mjs'
 import {crewAt} from '../../src/future-crew.mjs'
 import {trainAt} from '../../src/future-rail.mjs'
@@ -16,7 +16,7 @@ import {armAt} from '../../src/future-weld.mjs'
 import {inspectAt} from '../../src/future-depot.mjs'
 import {flight,arrivalLead} from '../../src/future-flight.mjs'
 import {cargoPose} from '../../src/cargo-lander-crane.mjs'
-import {transferX,wheelY} from '../../src/future-stages.mjs'
+import {transferX,wheelY,errands,errandAt,gantryY,jibYaw,plotOffsets} from '../../src/future-stages.mjs'
 
 const {sin,cos,abs,sqrt,PI,max,min}=Math
 const shops=[...plan.stages.flatMap(p=>p.shops),...plan.shops]
@@ -27,7 +27,7 @@ const rover=plan.rovers[0],sink=rolling(rover.mass,0,0,rover).z
 export function motionBoxes(t){
  // rideState holds elapsed at zero until departure. The doors, shop
  // equipment and hoists use time since entry at the film's 7.5 s mark.
- const elapsed=max(0,t),time=max(0,t+7.5),stop=elapsed-rideDuration()
+ const elapsed=max(0,t),time=max(0,t+7.5),stop=elapsed-yardZero
  const port=stop+arrivalLead,out=[]
  function add(id,p,l,w,low,high,u=0,v=0,group,turn=0){
   const yaw=p.yaw??0,c=cos(yaw),s=sin(yaw)
@@ -156,9 +156,19 @@ export function motionBoxes(t){
  rotation.makeRotationFromEuler(new Euler(pendulum(runwayRate,7.16,3.6),-x*rate*rate/(MOON.g-7.16*rate*rate),PI/2))
  swing('factoryLines',plan.factory,x,y,18.52,1.63,1.82,0,7.46,'factory')
  swing('factoryDrum',plan.factory,x,y,18.52,2,3.5,7.16,9.53,'factory')
- add('frameHoist',plan.stages[1],4.30,.74,2.18,5.89,transferX(time),4.48,'lineHoist')
- add('wheelBridge',plan.stages[3],12.76,1.78,9.4,11.95,0,wheelY(time),'wheelHoist')
- add('wheelLoad',plan.stages[3],2.2,1.94,3.93,10.11,0,wheelY(time),'wheelHoist')
+ const [ox,oy]=plotOffsets[1]
+ add('frameHoist',plan.stages[1],4.30,.74,2.18,5.89,ox+transferX(time),oy+4.48,'lineHoist')
+ add('wheelBridge',plan.stages[5],12.76,1.78,9.4,11.95,0,wheelY(time),'wheelHoist')
+ add('wheelLoad',plan.stages[5],2.2,1.94,3.93,10.11,0,wheelY(time),'wheelHoist')
+ wheels(add('blockGantry',plan.stages[3],7.4,2.1,.62,3.6,0,gantryY(time),'blocks'),.17)
+ const swingJib=jibYaw(time)
+ add('jib',plan.stages[4],6.6,.6,5.4,7.2,6.9+1.9*cos(swingJib),10.5+1.9*sin(swingJib),'jib',swingJib)
+ add('jibHook',plan.stages[4],1.9,1.9,2.6,5.6,6.9+4.6*cos(swingJib),10.5+4.6*sin(swingJib),'jib')
+ // Couriers between the sites: tray, stowed arm and a banked body.
+ for(let i=0;i<errands.length;i++){
+  const p=errandAt(i,time)
+  wheels(add('courier'+i,{...p,z:futureGround(p.x,p.y)},2.14,1.66,-.05,1.6,.25),p.v)
+ }
  for(const [i,p] of shops.entries()){
   const a=.24*time+i*2.37,u=-4.16+2.283*sin(a),id='shop'+i
   wheels(add(id+'Bridge',p,1.99,11.66,7.31,8.15,u,0,id),.24*2.283*cos(a))
@@ -166,13 +176,13 @@ export function motionBoxes(t){
  }
  for(const [i,[start,v,length]] of fitters.entries()){
   const run=length-2.6,a=time*1.03/run+2.2*i,u=start+.441+run*(.5-.5*cos(a))
-  const turn=.164+.44*cos(a+.7),p=plan.stages[i],id='fitter'+i
-  wheels(add(id,p,.65,.92,.94,1.33,u,v,id),1.03*.5*sin(a))
+  const turn=.164+.44*cos(a+.7),p=plan.stages[i],id='fitter'+i,[ox,oy]=plotOffsets[i]
+  wheels(add(id,p,.65,.92,.94,1.33,u+ox,v+oy,id),1.03*.5*sin(a))
   // The wide wrist collar passes over the plant row. The cassette
   // beneath it is narrower and sweeps just beside the fittings.
   function tool(label,from,to,width,low,high){
    const d=(from+to)/2
-   add(id+label,p,to-from,width,low,high,u+d*cos(turn),v+d*sin(turn),id,turn)
+   add(id+label,p,to-from,width,low,high,u+ox+d*cos(turn),v+oy+d*sin(turn),id,turn)
   }
   tool('Shoulder',-.071,.90,.324,1.246,2.874)
   tool('Arm',.30,1.656,.630,1.680,2.874)

@@ -5,13 +5,15 @@ import {cargoLighting} from './future-lighting.mjs'
 import {blanket,laminate,apron,panels,meridian} from './cargo-lander-weave.mjs'
 
 export const LABELS=['L27','LIFT','LOX','CH4','CAUTION','KEEP CLEAR','01','02']
-function stencil(hydrogen){
+// The crew shuttle has a sheet of its own.
+export const CREW_LABELS=['S04','CREW','CAUTION']
+function stencil(hydrogen,labels=LABELS){
  const c=document.createElement('canvas')
- c.width=512;c.height=128*LABELS.length
+ c.width=512;c.height=128*labels.length
  const ctx=c.getContext('2d')
  ctx.textAlign='center'
  ctx.fillStyle='#fff'
- LABELS.forEach((label,i)=>{
+ labels.forEach((label,i)=>{
   // The ships of the base refuel with lunar hydrogen instead of methane.
   const y=128*i,text=hydrogen&&label==='CH4'?'LH2':label
   ctx.font='900 124px Arial'
@@ -81,7 +83,7 @@ export function finish(kit,load=''){
    'if(d<=.004 && sunDisk.w<1.5)return 1.;')
    .replace('vec2 radius=max(.72/size,sunDisk.z*d/span);',
     'vec2 radius=max(mix(2.12,.72,smoothstep(3.,7.,length(vViewPosition)))/size,sunDisk.z*d/span);')
-  Object.assign(sh.uniforms,entry.maps,{podBase:base})
+  Object.assign(sh.uniforms,entry.maps,{podBase:base},load==='crew'&&{ink:entry.crew??={value:stencil(false,CREW_LABELS)}})
   const shared='varying vec4 vCoat; varying vec3 vLocal; varying vec2 vSheet;\n'
   sh.vertexShader='attribute vec4 coat;'+shared+sh.vertexShader.replace('#include <begin_vertex>',
    '$&\nvCoat=coat; vLocal=position; vSheet=uv;')

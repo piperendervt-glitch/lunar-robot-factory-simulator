@@ -44,6 +44,7 @@ The 3D view needs WebGL 2 with HDR. Without them the game explains why and shows
 - On a [VR spacewalk](docs/walk86.md), press the left stick to switch between Stick, Walk in the room and Swing your arms. You can still use the stick to move in all three modes.
 - [Tour the base about 13 years from now](docs/future72.md) from the title screen. The construction estimate reaches 13 years and 4 months with the two glass greenhouses. Choose one of four starting points on screen or in VR. The tour leaves your saved mission unchanged.
 - [Walk through that base yourself](docs/visit87.md) from "VR trial" on the title screen or with `start-vr-trial.cmd`: leave the airlock, ride the car, follow a spoken tour, go inside a home, the control room, the oxygen plant and the greenhouses, and choose the day to see (details in Japanese). Start it with `start-vr-trial-record.cmd` to [keep your movements and microphone on this PC](docs/record88.md).
+- [Arrive at that base by crew shuttle](docs/arrival96.md) from the same page of the title screen or with `start-vr-arrival.cmd`: watch the Moon from your window seat for the last two minutes, leave through the movable bridge, and walk where you like, with no guide (details in Japanese).
 
 **Challenges** on the title screen offers [ten problems](docs/manual.md#challenges) that start from a base in the middle of its work.
 

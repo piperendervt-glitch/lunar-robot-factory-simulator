@@ -6,7 +6,9 @@ import {captions} from './trial-script.mjs'
 import {vibrate} from './trial-touch.mjs'
 
 const files=typeof __TRIAL_AUDIO__==='undefined'?{}:__TRIAL_AUDIO__
-const loops=['lock','ride','home','control','works','dome']
+const loops=['engine','lock','ride','home','control','works','dome']
+// Rooms that hum like another one.
+const alike={cabin:'home',bridge:'home'}
 const clamp=v=>Math.max(0,Math.min(1,v))
 // Sound power at the ear falls with the density of the air it crosses. The
 // helmet passes mostly the low part, more so as the air thins.
@@ -35,7 +37,7 @@ export function trialSound(){
    air=ctx.createGain();air.gain.value=0;filter.connect(air).connect(out)
    body=ctx.createGain();body.connect(out)
    radio=ctx.createGain();radio.connect(out)
-   for(const id of [...loops,'vent','fill','doors','grab','sit','belt','hatch','helmet-off','helmet-dock','helmet-on'])get(id)
+   for(const id of [...loops,'vent','fill','doors','grab','sit','belt','hatch','helmet-off','helmet-dock','helmet-on','touchdown','contact'])get(id)
   }
   ctx.resume?.()
   on=true;line='';queue=[];until=gap=0;inside=null
@@ -104,6 +106,10 @@ export function trialSound(){
    if(e.type==='release'){once('belt',body,.8);setTimeout(()=>once('sit',body,.6),700)}
    if(e.type==='hatch')once('hatch',e.air?filter:body)
    if(e.type==='fill')once('fill',filter)
+   // Legs on the paving, and the bridge on the hull, through the structure.
+   if(e.type==='touchdown'){once('touchdown',body,1.1);vibrate(.9,160)}
+   if(e.type==='dock'){once('contact',body,.7);vibrate(.4,120)}
+   if(e.type==='latch'){once('doors',body,.5);vibrate(.3,60)}
    if(e.type.startsWith('helmet-')){once(e.type,body);vibrate(.5,40)}
   },
   // room: name of the loop that belongs to the place, pressure: 0 to 1.
@@ -119,10 +125,14 @@ export function trialSound(){
    const p=clamp(pressure)
    air.gain.setTargetAtTime(airGain(p)*(bare?1.35:1)*level/.65,t,bare?.25:.06)
    filter.frequency.setTargetAtTime(bare?20000:airCut(p),t,bare?.25:.06)
-   for(const id of loops)if(id!=='ride')loop(id,room===id&&p>0?1:0,filter)
+   for(const id of loops)if(id!=='ride'&&id!=='engine')loop(id,(alike[room]||room)===id&&p>0?1:0,filter)
    // The pumps still reach the soles through the deck, very faintly.
    const v=stage==='seat'?Math.min(1,Math.abs(frame.car.v||0)/4.2):0
    loop('ride',v?.35+.65*v:0,body)
+   // The one large engine under the floor, felt more than heard.
+   const push=stage==='seat'&&frame.arrival?.p.push||0
+   loop('engine',push?.16+.10*push:0,body)
+   live.get('engine')?.source.playbackRate.setTargetAtTime(.62+.06*push,t,.3)
    const s=live.get('ride')?.source
    if(s)s.playbackRate.setTargetAtTime(.72+.38*v,t,.2)
   }

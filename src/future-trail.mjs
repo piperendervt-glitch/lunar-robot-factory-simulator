@@ -44,15 +44,15 @@ function filter(values,n){
  return values
 }
 const key=(x,y)=>Math.floor(x/6)+4096*Math.floor(y/6)
-export function trail(nodes,start,end){
+export function trail(nodes,start,end,ahead=()=>[]){
  const line=curve(nodes),last=line.at(-1)
- guideRelief(line)
+ guideRelief([...line,...ahead(last)],line)
  const index=new Map()
  const centres=[],slopes=[]
  for(const p of line){
   const {x,y,s,yaw}=p
   const c=cos(yaw),d=sin(yaw)
-  const h=natural(x,y),u=smooth((s-12)/17)*smooth((last.s-s-4)/10)
+  const h=natural(x,y),u=smooth((s-12)/17)*smooth((last.s-s-7)/14)
   centres.push(mix(s<50?start.z:end.z,h,u))
   slopes.push(clamp((natural(x-d,y+c)-natural(x+d,y-c))/2,-.119,.119)*u)
  }
@@ -94,7 +94,9 @@ export function trail(nodes,start,end){
   }
   if(!w)return z
   const fade=smooth((25-closest)/20)
-  return z+clamp(offset/w,-.497,.497)*fade
+  // Over the last wheelbases the soil is banked up to the paving.
+  const reach=.497+.6*smooth((24-hypot(x-last.x,y-last.y))/14)
+  return z+clamp(offset/w,-reach,reach)*fade
  }
  return {line,dress}
 }

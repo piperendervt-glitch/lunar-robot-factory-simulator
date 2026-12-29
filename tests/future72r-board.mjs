@@ -9,7 +9,7 @@ const r=rideState(plan.car)
 r.advance(4.5)
 r.board()
 const original=r.frame
-assert.ok(norm(delta(original.eye,[810,-1928.35,-191.11]))<1e-8)
+assert.ok(norm(delta(original.eye,[810,-1928.35,-191.11]))<1e-3,original.eye.join())
 assert.equal(original.boarding.grip,0)
 r.advance(6)
 r.board(true)

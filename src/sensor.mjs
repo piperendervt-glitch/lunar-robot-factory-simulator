@@ -728,7 +728,9 @@ export function sensor(renderer){
    function whiteLux(p){
     return Math.PI*136000*2**(meterRank(bins,p*bytes.length/4)/8-30)
    }
+   const day=printTarget
    printTarget=printAim(printTarget,whiteLux(.5),whiteLux(.9))
+   if(__QA__)globalThis.metered={day,aim:printTarget,mid:whiteLux(.5),bright:whiteLux(.9),target,highlightEV,n}
   }
  }
  function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet,filmSample},manual=false,viewport,lighting,warm){

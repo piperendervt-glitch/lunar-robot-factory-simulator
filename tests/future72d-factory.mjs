@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {factories} from '../src/future-factory.mjs'
 import {plan} from '../src/future-plan.mjs'
-import {traffic,rideDuration} from '../src/future-ride.mjs'
+import {traffic,convoyStart} from '../src/future-ride.mjs'
 import {pack} from '../src/assemblies.mjs'
 import {withDetail} from '../src/mesh.mjs'
 import {workKW,hallKW} from '../src/future-task-lights.mjs'
@@ -92,7 +92,7 @@ const {root,update}=factories(plan,{metal,terrain:{map:new T.Texture()},mesh(dra
 const find=name=>root.getObjectByName(name)
 const eye=new T.Vector3().copy(plan.stop),load=find('assemblyLoad')
 const trolley=find('assemblyTrolley'),bridge=find('assemblyBridge')
-const frame=traffic(rideDuration())
+const frame=traffic(convoyStart+20)
 const moving=find('dispatchGo'),hold=find('dispatchHold')
 const at=t=>{
  update(eye,{time:t,column:frame.column},{density:2})

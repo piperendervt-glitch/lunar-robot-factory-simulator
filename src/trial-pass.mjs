@@ -10,6 +10,12 @@ const bare={hold:4.2,
  in:[[0,'hatch'],[0,'fill'],[2.25,'helmet-off',true],[2.95,'helmet-dock']],
  out:[[0,'hatch'],[.15,'helmet-on',false],[1.95,'vent']],
  air:(out,t)=>out?1-(t-1.95)/1.8:t/2.2}
+// From one room to the next there is air on both sides. When the bridge comes
+// up to the shuttle, its bellows meet the hull and the latches turn first.
+const full=()=>1
+export const between={hold:1.5,cues:[[0,'hatch']],air:full}
+export const docking=helmet=>({hold:helmet?6.6:5.4,air:full,
+ cues:[[.4,'dock'],[2.6,'latch'],[3.9,'hatch'],...helmet?[[4.7,'helmet-off',true],[5.4,'helmet-dock']]:[]]})
 export function passage(out,helmet){
  const p=helmet?bare:suited
  return {hold:p.hold,cues:out?p.out:p.in,air:t=>Math.max(0,Math.min(1,p.air(out,t)))}

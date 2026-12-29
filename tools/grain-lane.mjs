@@ -6,7 +6,8 @@ import {contactHeight,suspension} from '../src/future-suspension.mjs'
 import {plan} from '../src/future-plan.mjs'
 
 const n=8192,rows=81
-if(plan.route.at(-1).s+18>=(n-1)/8)throw Error('extend contact strip')
+// Beyond the soil the tyres run on fired paving and throw nothing up.
+if(plan.track.at(-1).s+18>=(n-1)/8)throw Error('extend contact strip')
 const bytes=new Uint8Array(n*(4*4*4+rows*2))
 const pose=new Float32Array(bytes.buffer,0,n*16)
 const relief=new Int16Array(bytes.buffer,pose.byteLength)

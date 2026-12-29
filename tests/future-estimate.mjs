@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {atStation} from './helpers/station.mjs'
 import {plan as p,futureGround} from '../src/future-plan.mjs'
 import {ground} from '../src/terrain.mjs'
 import {surveyRadius} from '../src/lola.mjs'
@@ -62,7 +63,7 @@ if(process.argv.includes('--search')){
   assert.ok(p.towers.some(t=>hypot(t.x-a.x,t.y-a.y)<60))
   assert.ok(p.roads.some(line=>line.some(t=>hypot(t.x-a.x,t.y-a.y)<60)))
  }
- const [sx,sy,sz]=rideState(p.car,4).frame.rear
+ const [sx,sy,sz]=atStation().frame.rear
  // Compare alternative sites against the same permanent buildings.
  // Return the elevation required at the target, in metres above the
  // proposed apron. The local berm and movable equipment are excluded.
@@ -116,9 +117,9 @@ console.log('Survey and monthly estimate',JSON.stringify({slopes,earth,base,tota
  length:costs.length,track:costs.track,increase,haul,required,power,daily:run.daily,last}))
 near(earth.cut,earth.fill,1)
 near(earth.moved,min(earth.cut,earth.fill))
-assert.ok(earth.tonnes>0&&earth.tonnes<=1500000)
+assert.ok(earth.tonnes>0&&earth.tonnes<=2100000)
 assert.ok(earth.distance>0&&earth.distance<=300)
-near(base.metal,4718.5,.1);near(base.imports,697.8,.1);near(base.energy,167330,1)
+near(base.metal,4718.5,.1);near(base.imports,697.8,.1);near(base.energy,167403,1)
 near(costs.shellSteel,.595,.001)
 near(haul.gross,180);near(haul.payload,120)
 near(haul.traction,14.616);assert.ok(haul.resistance<haul.traction)
@@ -138,11 +139,11 @@ assert.ok(roofCheck(1e6).minimum>roof.slab)
 const core={...p,towers:p.towers.slice(0,600),domes:[]}
 const before=estimate({...core,terraces:[]},earth)
 const tiered=estimate(core,earth)
-near(before.costs.total.baked,87859.587)
+near(before.costs.total.baked,87943.178)
 near(before.costs.power.operation,3401.524)
 assert.equal(before.months.at(-1).t,137)
-near(earth.cut,946152.725,1)
-near(earth.fill,946152.725,1)
+near(earth.cut,1381577.68,1)
+near(earth.fill,1381577.67,1)
 const {garage,plant,canopy,printed,tubes,domes,extension,control,store}=costs.extra
 // Sum the rectangular volumes of all unpressurised upper sheds.
 near(garage.baked,7385.4)
@@ -215,8 +216,8 @@ near(20+60*last.home+171.5*last.farm+total.kW,power.operation)
 // 610 vertical curtains, integrated width overlap after translating each
 // occluder by the solar rise. The residual tower inclinations are included.
 const instant=tourGeneration(p)
-near(instant.area,517.817139/610,.000001)
-near(instant.output,14.7*.95*517.294738,.002)
+near(instant.area,517.813318/610,.000001)
+near(instant.output,14.7*.95*517.290915,.002)
 const facesKW=Math.PI*((25.2+130+88+57+1.9175+6.097)*4800+23*1.96*.69*500)/100000-.23
 // Two handling floors already have 2 kW each in the construction plan.
 const dockSigns=23*(Math.PI*1.96*.69*500/100000-.01)
@@ -237,7 +238,7 @@ assert.ok(required.diggers<=p.excavators.length&&required.carriers<=p.carriers.l
 assert.equal(required.trains,1)
 assert.ok(required.trips<=haul.trips)
 assert.ok(run.complete)
-assert.equal(last.t,160)
+assert.equal(last.t,161)
 assert.equal(Math.round(last.t/12),13)
 assert.equal(last.home*8,96)
 assert.equal(last.farm,8)

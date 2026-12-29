@@ -3,7 +3,6 @@ import {Vector3,Mesh,Ray,Euler,Quaternion,Matrix3} from 'three'
 import {pack} from '../src/assemblies.mjs'
 import {withDetail} from '../src/mesh.mjs'
 import {car,carSpec} from '../src/future-car.mjs'
-import {rideCar} from '../src/future-ride.mjs'
 import {plan} from '../src/future-plan.mjs'
 import {lunarSky} from '../src/future-sky.mjs'
 import {cabSpread} from '../src/future-cab-light.mjs'
@@ -56,7 +55,11 @@ for(const k of [-1,-.5,0,.5,1]){
 // The former 160F worst point, sampled at 96 Hz. The end bevel of the
 // steering clevis spans the disc at this point on the bend.
 const q=V(1.017500043,.091352793,1.287283134),sun=V().copy(lunarSky(plan.utc))
-// Both silhouettes cross the Sun over the central lid at 245 s.
+// Attitudes from the survey of the first course: half way round a bend,
+// and coming out of the last one, both functions of seconds.
+const bend=t=>({roll:-.106809+t*(.006168-.001316*t),pitch:.156442-.000134*t,yaw:-2.465722-t*(.020736-.002816*t)})
+const straighten=t=>({roll:.000501-.001695*t,pitch:.001421-.0083*t,yaw:-1.605999+.1195*t-.0918*t*t})
+// Both silhouettes cross the Sun over the central lid on the way out.
 // Integrate the open vertical strip between the head and rib end
 // across the upper chord. Compare to the two sets of triangles.
 function combined(p,{x:u,y:v,z:w}){
@@ -75,7 +78,7 @@ function combined(p,{x:u,y:v,z:w}){
 for(const [x,y,steps] of [[1.68867,.2901,[1,2,3,4]],[1.682469,.288303,[15,16,17,18,19]]]){
  const p=V(x,y,1.253)
  for(const i of steps){
-  const body=rideCar(245.125-7.5+i/96)
+  const body=straighten(i/96)
   const rot=new Quaternion().setFromEuler(new Euler(body.roll,-body.pitch,body.yaw,'ZYX')).invert()
   const l=sun.clone().applyQuaternion(rot)
   assert.ok(l.y>.9&&l.z>.02)
@@ -88,7 +91,7 @@ const a=Math.PI/12,x=-Math.sin(a),y=-Math.cos(a)
 const dx=q.x-.778,w=(q.y-.355)*x+(q.z-1.384)*y+.024*y
 let last,maximum=0
 for(let step=0;step<=48;step++){
- const pose=rideCar(159.3+step/96)
+ const pose=bend(step/96)
  const rot=new Quaternion().setFromEuler(new Euler(pose.roll,-pose.pitch,pose.yaw,'ZYX')).invert()
  const l=sun.clone().applyQuaternion(rot)
  const d=(dx*(x*l.y+y*l.z)-w*l.x)/Math.hypot(dx,w)
@@ -102,7 +105,7 @@ const vehicle=car(carSpec,kit,true,true,false)
 const stick=vehicle.root.getObjectByName('steering lever')
 const v=stick.geometry.attributes.position,edge=new Matrix3()
 for(const step of [0,12,24,36,48]){
- const pose=rideCar(159.3+step/96)
+ const pose=bend(step/96)
  vehicle.roll(pose.s,0,pose)
  vehicle.root.updateMatrixWorld()
  const rot=new Quaternion().setFromEuler(new Euler(pose.roll,-pose.pitch,pose.yaw,'ZYX')).invert()

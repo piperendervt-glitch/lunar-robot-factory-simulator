@@ -2,7 +2,7 @@
 // height surveys share a texture with two periodic bands of sub-post
 // structure. This is optical relief only; no working heights are written.
 import {regionalElevation} from './lola.mjs'
-import {distanceFromTrail,natural} from './future-relief.mjs'
+import {distanceFromCourse,natural} from './future-relief.mjs'
 import {MOON,SUN_RADIUS,clamp} from './physics.mjs'
 import {wornImpact} from './future-beds.mjs'
 const {abs,sin,cos,min,max,floor,sqrt,round,PI}=Math
@@ -35,7 +35,7 @@ function survey(data,step,offset,sun,grade){
   const x=840+u*a-v*b,y=-2020+v*a+u*b
   let h=regionalElevation(x,y),strength=1
   if(step<10){
-   const d=distanceFromTrail(x,y)
+   const d=distanceFromCourse(x,y)
    // Protect the road including the interpolation footprint, and taper
    // back to the original material wherever a grader changed the height.
    strength=ramp((d-72)/48)

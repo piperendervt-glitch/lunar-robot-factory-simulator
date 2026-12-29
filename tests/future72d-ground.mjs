@@ -11,9 +11,9 @@ import {soleShadow,crossingOptics} from '../src/future-lighting.mjs'
 import {crewAt,crew,walkingPath} from '../src/future-crew.mjs'
 import {footpathAt} from '../src/future-footpath.mjs'
 import {suitFit} from '../src/suit-model.mjs'
-import {plan,futureGround,cleared} from '../src/future-plan.mjs'
+import {plan,futureGround,cleared,rideAt} from '../src/future-plan.mjs'
 import {lunarSky} from '../src/future-sky.mjs'
-import {rideDuration} from '../src/future-ride.mjs'
+import {yardZero} from '../src/future-ride.mjs'
 import {railway} from '../src/future-rail.mjs'
 import {pack} from '../src/assemblies.mjs'
 import {surveySchedule} from '../src/winter-relief.mjs'
@@ -311,7 +311,7 @@ const limits=[Infinity,-Infinity],lamp=plan.lamps[0]
 const planted=new Map()
 let slip=0,contacts=0
 function checkFeet(t,density,lod){
- walkers.update(eye,{elapsed:rideDuration()+t},{density},lod)
+ walkers.update(eye,{elapsed:yardZero+t},{density},lod)
  walkers.root.updateMatrixWorld(true)
  for(const [i,p] of crewAt(plan,t).entries()){
   const mesh=walkers.root.children[i]
@@ -361,7 +361,7 @@ console.log('PASS planted boots and lamp rays, ground offsets (m)',limits,{conta
 
 // The two walkers borrow the full passenger cut on the platform.
 // They share one indexed template but walk on separate skeletons.
-const frames={elapsed:rideDuration()+43}
+const frames={elapsed:yardZero+43}
 // A crossing flood on the opposite shoulder used to fill the solar
 // shadow entirely. Both shadows should leave the tread together.
 assert.ok(lamp.x-1.04>plan.roads[1][0].x+plan.road.width/2)
@@ -417,7 +417,7 @@ function checkVisor(mesh,visible){
 }
 const crossingEye=new Vector3(plan.pairs[0].x,plan.pairs[0].y,eye.z+1.6)
 for(const t of [37,43,53]){
- walkers.update(crossingEye,{elapsed:rideDuration()+t},{density:3},1)
+ walkers.update(crossingEye,{elapsed:yardZero+t},{density:3},1)
  walkers.root.updateMatrixWorld(true)
  for(const person of [left,right])checkVisor(person,true)
 }
@@ -440,12 +440,17 @@ for(let x=490;x<776;x+=5)for(let y=-2210;y< -2084;y+=4){
 // Existing physical blocks stay cleared. Load only a subset of the
 // 30–90 mm trail population, avoiding the tyre contact.
 let chips=0,candidates=0
-for(let x=626;x<647;x++)for(let y=-2208;y< -2193;y++)for(const s of trailStones(x,y)){
- if(s.d<.09)candidates++
- if(!cleared(s.x,s.y,false,s)){
-  assert.ok(s.d<.09)
-  assert.ok(Math.abs(Math.abs(s.x-640)-1.075)>.23)
-  chips++
+for(let s=60;s<76;s++){
+ const p=rideAt(s),c=Math.cos(p.yaw),d=Math.sin(p.yaw)
+ for(let x=Math.floor(p.x)-9;x<p.x+9;x++)for(let y=Math.floor(p.y)-9;y<p.y+9;y++)for(const q of trailStones(x,y)){
+  const along=(q.x-p.x)*c+(q.y-p.y)*d,across=(q.y-p.y)*c-(q.x-p.x)*d
+  if(along<0||along>=1||Math.abs(across)>7)continue
+  if(q.d<.09)candidates++
+  if(!cleared(q.x,q.y,false,q)){
+   assert.ok(q.d<.09||Math.abs(across)>3)
+   assert.ok(Math.abs(Math.abs(across)-1.075)>.21)
+   if(q.d<.09)chips++
+  }
  }
 }
 assert.ok(chips>.28*candidates&&chips<.63*candidates)
@@ -538,14 +543,18 @@ const world={terrain:terrainState(),treads:{contacts:[]}}
   }
   assert.deepEqual(floor,[9,10,11,12])
  }
- // Independent check on the straight, due south at x = 1052 m.
+ // Independent check on the first straight, 91 to 123 m from the lock.
  // Test the actual vertex heights of each of the four shoulders.
- const lips=wheelLips(105,-186,10),edges=new Set(),crestEdges=new Set()
- assert.ok(lips.length>50&&lips.length<150)
- assert.ok(lips.some(s=>s.d<.06)&&lips.some(s=>s.d>.20))
- for(const s of lips){
+ const mark=rideAt(107),lips=[]
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)lips.push(...wheelLips(Math.floor(mark.x/10)+i,Math.floor(mark.y/10)+j,10))
+ const sideways=s=>(s.y-mark.y)*Math.cos(mark.yaw)-(s.x-mark.x)*Math.sin(mark.yaw)
+ const along=s=>(s.x-mark.x)*Math.cos(mark.yaw)+(s.y-mark.y)*Math.sin(mark.yaw)
+ const straight=lips.filter(s=>Math.abs(along(s))<6),edges=new Set(),crestEdges=new Set()
+ assert.ok(straight.length>60&&straight.length<180,straight.length)
+ assert.ok(straight.some(s=>s.d<.06)&&straight.some(s=>s.d>.20))
+ for(const s of straight){
   assert.ok(!cleared(s.x,s.y,true))
-  const side=s.x-1052,offset=Math.abs(side)-c
+  const side=sideways(s),offset=Math.abs(side)-c
   assert.ok(Math.abs(offset)>.21&&Math.abs(offset)<.37)
   const edge=2*Math.sign(side)+Math.sign(offset)
   edges.add(edge)

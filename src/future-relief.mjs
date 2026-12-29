@@ -5,7 +5,7 @@ import {cubicElevation} from './lola.mjs'
 import {clamp} from './physics.mjs'
 const {sin,cos,floor,ceil,min,max,sqrt,abs,PI}=Math
 const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
-let map,x0,y0,n,m
+let map,soil,x0,y0,n,m
 // The apron swept by the graders joins the station to the first row
 // of workshops. Stones are screened out, fines remain in the dressing.
 export const gradedApron={x:614,y:-2135,halfWidth:178,halfLength:89}
@@ -18,13 +18,12 @@ export function impactSites(){
  return sites
 }
 const key=(x,y)=>floor(x/12)+8192*floor(y/12)
-export function guideRelief(line){
- const X=line.map(q=>q.x),Y=line.map(q=>q.y)
- x0=floor(min(...X))-220;y0=floor(min(...Y))-220
- n=ceil((max(...X)-x0+220)/2);m=ceil((max(...Y)-y0+220)/2)
- map=new Float32Array(n*m).fill(256)
- // This grid carries only the blend weight. Heights and slopes remain
- // continuous functions, evaluated at the actual vertex / contact.
+// `line` is the whole course, `made` the part of it on bare soil. The
+// relief follows the first, the dressing of the soil road the second.
+// Each grid carries only a blend weight. Heights and slopes remain
+// continuous functions, evaluated at the actual vertex / contact.
+function reach(line){
+ const map=new Float32Array(n*m).fill(256)
  let last
  for(const p of line){
   if(last&&(p.x-last.x)**2+(p.y-last.y)**2<3)continue
@@ -35,6 +34,14 @@ export function guideRelief(line){
   }
   last=p
  }
+ return map
+}
+export function guideRelief(line,made=line){
+ const X=line.map(q=>q.x),Y=line.map(q=>q.y)
+ x0=floor(min(...X))-220;y0=floor(min(...Y))-220
+ n=ceil((max(...X)-x0+220)/2);m=ceil((max(...Y)-y0+220)/2)
+ map=reach(line)
+ soil=made===line?map:reach(made)
  basins.clear()
  let seed=7236582
  const draw=()=>((seed=Math.imul(1664525,seed)+1013904223)>>>0)/4294967296
@@ -42,7 +49,7 @@ export function guideRelief(line){
  for(let i=0;i<n*m*.062;i++){
   const x=x0+draw()*n*2,y=y0+draw()*m*2
   const r=.5*(1-(1-30**-1.7)*draw())**(-1/1.7)
-  if(distanceFromTrail(x,y)<5+r*1.4)continue
+  if(distanceFromCourse(x,y)<5+r*1.4)continue
   // Older depressions outnumber fresh ones. Derive the slumping axis
   // from the location, preserving both the surveyed centres and spans.
   const fresh=(1-draw())**4,angle=2.73*x-1.41*y
@@ -57,7 +64,9 @@ export function guideRelief(line){
   }
  }
 }
-export function distanceFromTrail(x,y){
+export const distanceFromTrail=(x,y)=>distance(soil,x,y)
+export const distanceFromCourse=(x,y)=>distance(map,x,y)
+function distance(map,x,y){
  if(!map)return 256
  const a=(x-x0)*.5,b=(y-y0)*.5,i=floor(a),j=floor(b)
  if(i<0||j<0||i+1>=n||j+1>=m)return 256
@@ -65,7 +74,7 @@ export function distanceFromTrail(x,y){
  return (map[k]*(1-u)+map[k+1]*u)*(1-v)+(map[k+n]*(1-u)+map[k+n+1]*u)*v
 }
 export function natural(x,y,raw=ground(x,y)){
- const d=distanceFromTrail(x,y)
+ const d=distanceFromCourse(x,y)
  if(d>=184)return raw
  const a=smooth((d-5)/35),bank=smooth((d-4)/8)
  const cubic=cubicElevation(x,y)-raw

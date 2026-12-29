@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {atStation} from './helpers/station.mjs'
 import {PerspectiveCamera,Vector3} from 'three'
 import {plan} from '../src/future-plan.mjs'
 import {shellGeometry,shells,plateRange} from '../src/future-shell.mjs'
@@ -122,7 +123,7 @@ assert.ok(farRooms.geometry.attributes.position.count<rooms.geometry.attributes.
 
 // Exercise the actual plate mesh from the rear passenger's sprung seat.
 // Start far away so the first approach must also clear the return band.
-const rear=new Vector3(...rideState(plan.car,4).frame.rear)
+const rear=new Vector3(...atStation().frame.rear)
 // The mock headset supplies vertical tangents +1 and -1.43. Test both
 // its advertised resolution and the viewport actually used by the tour.
 for(const [tourVR,projection] of [[false,scale],[false,540*Math.sqrt(3)],[true,2208/2.43],[true,1766/2.43]]){

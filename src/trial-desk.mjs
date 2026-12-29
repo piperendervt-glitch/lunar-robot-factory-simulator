@@ -9,16 +9,19 @@ import {trialGround} from './trial-ground.mjs'
 import {trialMovers} from './trial-movers.mjs'
 import {trialSound} from './trial-sound.mjs'
 import {captions} from './trial-script.mjs'
-import {passage} from './trial-pass.mjs'
+import {passage,between,docking} from './trial-pass.mjs'
 import {headsetPictures} from './vr-demo.mjs'
 import {walkOptions,vrOptions,helmetOption,modeName} from './vr-options.mjs'
 import {preset} from './graphics.mjs'
-import {setSeen,seenUtc} from './future-date.mjs'
+import {rideDay,setSeen,seenUtc} from './future-date.mjs'
 import {dateBoard,dateCard,describe,drawSky,presets,shiftDate,fields,iso} from './trial-date.mjs'
 import {feel} from './trial-touch.mjs'
 import {doors,nearDoor} from './trial-doors.mjs'
 import {roomModel,roomScene} from './room-view.mjs'
 import {domeRoom} from './room-dome.mjs'
+import {liveRoom} from './room-live.mjs'
+import {descent} from './room-pictures.mjs'
+import {arrivalState,arrivalGround,bridgeDoor,cabinDoor,bridgeExits,cabinExits,bridgeAt,cabinAt} from './trial-arrival.mjs'
 import {waitingRoom} from './trial-wait.mjs'
 import {playLog} from './play-log.mjs'
 import {readLog} from './play-lines.mjs'
@@ -28,8 +31,10 @@ const smooth=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8
 const waitWords=[['VR trial','Preparing the base','The first time takes longer. Please keep the headset on.'],
  ['VR 体験版','基地を準備しています','初めての時は少し長くかかります。そのままお待ちください']]
 export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,volume=()=>.65,footstep=()=>{},loading}={}){
- let active=false,entered=false,pending=false,vr=false,first=false,error='',more=false
+ let paved,active=false,entered=false,pending=false,vr=false,first=false,error='',more=false
  let trial,walk,ground,movers,view,warm,wait,u,note,noteText='',caption,drag,keys={},leaving=0,time=0,stockReady=true,veiled=false
+ // Which of the two visits: the tour with its guide, or the landing.
+ let landing=false
  const japanese=()=>D('en','ja')==='ja'
  const sound=trialSound()
  const next=()=>new Promise(requestAnimationFrame)
@@ -50,7 +55,9 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  const kept=job=>{let q;return {next:()=>q?.done?q:q=job.next(),return:()=>job.return()}}
 
  // Day under choice, and the way through the dark to it.
- let day=0,field=2,choosing=false,move=null,change=null,board,stickHeld=0
+ // The first visit opens on the day of the ride, later ones on the day
+ // the visitor chose.
+ let day=0,dated=false,field=2,choosing=false,move=null,change=null,board,stickHeld=0
  // The room the visitor is in, {door, scene}, and the way through a lock.
  let inside=null,pass=null
  const rooms=new Map(),greeted=new Set()
@@ -58,9 +65,18 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(entered)return dateCard({D,button,ja:japanese()},day)
   if(more)return [D('VR trial · detailed settings','VR 体験版の詳細設定'),'<div class="vrCard">'+walkOptions({D,button})+helmetOption({D,button})+
    '<div class="row wrap">'+button('trial:more',D('Done','決定'),'hot')+'</div></div>']
+  if(landing)return [D('VR trial · arriving by shuttle','VR 体験版：連絡艇で月面基地に着く'),'<div class="vrCard"><p>'+
+   D('You sit at a window of the crew shuttle, 900 m over the Moon, two minutes before touchdown. It lands at the port of the base 13 years on. The bridge comes up to the hatch, and from there you walk where you like, indoors and out. There is no guide and no ride. Lit handrails open the doors.',
+    '人を運ぶ定期便の連絡艇の窓ぎわの席から始まります。高さ 900 m から約 2 分で、約 13 年後の基地の宇宙港に着陸します。移動式の通路がつながったら、あとは基地の中も外も自由に歩けます。案内も車もありません。光る手すりを握ると扉が開きます。')+'</p>'+
+   '<div class="row wrap">'+button('trial:vr',D('Enter in VR','VR で入る'),'hot',!stage.excursion)+
+   button('trial:flat',D('Fly in on this screen','この画面で始める'),'',!stage.excursion)+'</div>'+
+   '<small id="trialPreparing" role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small>'+
+   log.card()+button('trial:more',D('VR settings · walking: ','VR の詳細設定 ・ 歩き方：')+modeName(japanese()),'toDetail')+
+   '<small>'+D('Headset: left stick walks, right stick turns, left trigger walks faster. Screen: WASD, Shift to walk faster, drag to look, E to open doors, T outdoors to choose the day, Esc to leave. Your saved mission is kept.',
+    'ヘッドセット：左スティックで歩く、右スティックで向きを変える、左トリガーで速く歩く。画面：WASD で歩く、Shift で速く、ドラッグで見回す、E で扉、外で T を押すと日付、Esc で終わる。保存中の記録は変わりません。')+'</small></div>']
   return [D('VR trial · a day at the base 13 years on','VR 体験版：約 13 年後の基地を歩く'),'<div class="vrCard"><p>'+
-   D('You begin in the airlock. The air is let out, the doors open, and the Moon is yours to walk. Your driver waits. Take the lit handrail to board. After the ride, board once more for a guided tour of the base.',
-    '減圧室から始まります。空気が抜けて扉が開いたら、自由に歩けます。車は待っています。光る手すりを握ると乗れます。到着後にもう一度乗ると、案内付きで基地を一周します。')+'</p>'+
+   D('You begin in the airlock. The air is let out, the doors open, and the Moon is yours to walk. Your driver waits. Take the lit handrail to board. The guide takes you up to the lookout. Board once more there for a round by way of the landing pad and the works.',
+    '減圧室から始まります。空気が抜けて扉が開いたら、自由に歩けます。車は待っています。光る手すりを握ると乗れます。案内を聞きながら丘の展望台まで走ります。そこでもう一度乗ると、着陸場と工場を回って戻ります。')+'</p>'+
    '<div class="row wrap">'+button('trial:vr',D('Enter in VR','VR で入る'),'hot',!stage.excursion)+
    button('trial:flat',D('Walk on this screen','この画面で歩く'),'',!stage.excursion)+'</div>'+
    '<small id="trialPreparing" role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small>'+
@@ -69,16 +85,17 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
     'ヘッドセット：左スティックで歩く、右スティックで向きを変える、左トリガーで速く歩く。画面：WASD で歩く、Shift で速く、ドラッグで見回す、E で乗り降り、T で日付、Esc で終了。いままでの記録には触れません。')+'</small></div>']
  }
  function reset(){
-  ground??=trialGround()
+  ground??=trialGround();paved??=arrivalGround(ground)
   movers=trialMovers(()=>trial.frame)
   inside=pass=null;greeted.clear()
-  const floor=()=>inside?.scene.ground||ground
+  const floor=()=>inside?.scene.ground||(landing?paved:ground)
   walk=moonWalk({support:(...a)=>floor().support(...a),solid:(...a)=>floor().solid(...a),movers:()=>inside?[]:movers()})
-  trial=trialState({free:(x,y,z)=>walk.free(x,y,z)})
+  trial=(landing?arrivalState:trialState)({free:(x,y,z)=>walk.free(x,y,z)})
   leaving=time=0;first=choosing=opened=false;change=null
   u={frame:trial.frame,graphics:smooth(),renderScale:100,alt:-.04,az:-Math.PI/2,walker:walk,grips:false,
    helmet:{ja:japanese(),stable:true,step:false,stereo:false,visit:true,action}}
   walk.put(u,{x:plan.airlock.x-5,y:plan.airlock.y+1.65,z:plan.airlock.z})
+  if(landing){walk.sit();u.az=trial.facing-Math.PI/2;u.alt=-.10;u.frame.eye=trial.frame.rear}
  }
  function stop(){
   active=entered=pending=vr=choosing=veiled=false
@@ -112,13 +129,22 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   stockReady=false;scansWhileWorn(true)
   Promise.resolve(scanSet(view.host.renderer).prepare()).then(()=>{stockReady=true})
   if(view.prepareLighting)yield* view.prepareLighting()
+  // The passenger's cabin is part of the first picture.
+  if(landing){
+   const scene=yield* load('cabin')
+   if(!inside){inside={door:cabinDoor,scene};scene.enter(view)}
+   aboard()
+   scene.update(u,0)
+  }
   yield* view.prepare(u,settings(),()=>{first=true})
   first=true
  }
  async function act(k){
   if(!active){
-   active=true;more=false
+   active=true;more=false;landing=k==='arrive'
    document.getElementById('home').inert=true
+   if(!dated)setSeen(__QA__&&globalThis.filmDay||rideDay)
+   dated=true
    reset();dialog('trial')
    if(stage.excursion)warm=prepare()
    log.arm()
@@ -129,7 +155,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(k==='more'){more=!more;return dialog('trial')}
   if(k.startsWith('record'))return log.press(k)
   pending=veiled=true
-  loading?.open(D('The base 13 years on','約 13 年後の基地'),{scene:'visit',
+  loading?.open(landing?D('Crew shuttle to the base','月面基地行きの連絡艇'):D('The base 13 years on','約 13 年後の基地'),{scene:'visit',
    hint:k==='vr'?D('The headset shows this wait too. Please keep it on.','ヘッドセットの中にも同じ表示が出ます。かぶったままお待ちください。'):
     D('WASD to walk, drag to look, E to board and open doors, Esc to leave','WASD で歩く　ドラッグで見回す　E で乗り降りと扉　Esc で終わる'),
    back(){if(stage.xr)stage.endXR();stop();home()}})
@@ -139,7 +165,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    if(!vr){await painted();if(!active)return}
    if(vr){
     await stage.startXR();feel(stage.session)
-    log.begin({utc:seenUtc(),ja:japanese(),volume:volume(),rate:stage.session?.frameRate||0})
+    log.begin({utc:seenUtc(),visit:landing?'arrival':'tour',ja:japanese(),volume:volume(),rate:stage.session?.frameRate||0})
    }
    else{
     // Its own programs for the settings of this screen.
@@ -171,9 +197,10 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    // Recorded breath also fogs the visor. It is not played back, and no
    // other breath is, or the microphone would hear that one too.
    breath?.set(log.stream?'mic':'auto',log.stream)
-   // The controls, on the visor until the first steps.
-   if(vr)u.helmet.guide={}
-   sound.say('lock-start',japanese()?'ja':'en')
+   // The controls, on the visor until the first steps. Aboard the shuttle
+   // they would hang in the window, so there they wait for the bridge.
+   if(vr&&!landing)u.helmet.guide={}
+   if(!landing)sound.say('lock-start',japanese()?'ja':'en')
   }catch(e){
    error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
    console.warn(e);entered=vr=veiled=false;loading?.close();hud.hidden=false;sound.stop();log.end();dialog('trial');log.arm()
@@ -299,10 +326,12 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  function doorway(){
   if(pass||trial.stage!=='foot'||trial.busy)return null
   const {x,y,z}=walk.e
-  if(!inside)return nearDoor(x,y,z)
+  if(!inside)return nearDoor(x,y,z,landing?[...doors,bridgeDoor]:doors)
+  const own=inside.scene.exits
+  if(own)return own.map(d=>[d,Math.min(...d.rails.map(p=>Math.hypot(p[0]-x,p[1]-y)))]).filter(q=>q[1]<1.5).sort((a,b)=>a[1]-b[1])[0]?.[0]||null
   return rails(inside.door,true).some(p=>Math.hypot(p[0]-x,p[1]-y)<1.7)?inside.door:null
  }
- const rails=(d,from)=>!from?d.rails:d.back||[inside.scene.room.grip]
+ const rails=(d,from)=>!from||d.to!==undefined?d.rails:d.back||[inside.scene.room.grip]
  // Out of the windows and on the screens there is one picture per turn.
  function* outside(s){
   let n=0
@@ -311,14 +340,16 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  // Through a lock. The room is read, drawn once for its mirrors and its
  // programs linked, all behind the black visor and with the boots still.
  function* load(name){
-  if(rooms.has(name)){const s=rooms.get(name);yield* s.outlook?outside(s):s.prepare(view);return s}
+  if(rooms.has(name)){const s=rooms.get(name);if(s.outlook)yield* outside(s);else yield* s.prepare(view);return s}
   let model,failed
   made('build')
   roomModel(name,view.renderer).then(m=>{model=m},e=>{failed=e})
   while(!model){if(failed)throw failed;yield}
   made('light')
-  if(name==='dome'){
-   const s=domeRoom(model)
+  if(name==='dome'||name==='cabin'||name==='bridge'){
+   const s=name==='dome'?domeRoom(model):name==='cabin'?
+    liveRoom(model,{at:()=>cabinAt(trial.frame.arrival.p),doors:cabinExits(model.room),share:.35}):
+    liveRoom(model,{at:bridgeAt,doors:bridgeExits(doors),share:.25})
    yield* s.prepare(view)
    rooms.set(name,s)
    return s
@@ -332,17 +363,35 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  function go(door){
   if(!door||pass)return false
   sound.event({type:'grab'})
-  pass={t:0,cue:0,door,out:!!inside,way:passage(!!inside,inside?u.helmet.off:vrOptions.bare),job:inside?null:kept(load(door.room))}
-  log.mark(inside?'door-out':'door-in',door.room)
+  // to: another room behind this door, null: the Moon. Doors without it
+  // lead from the Moon in, or back out the way one came.
+  const next=door.to||(inside?null:door),out=!next
+  pass={t:0,cue:0,door:next||inside.door,out,back:out&&door.out,at:next?.at||door.from,job:next?kept(load(next.room)):null,
+   way:inside&&next?between:passage(out,inside?u.helmet.off:vrOptions.bare)}
+  log.mark(out?'door-out':'door-in',pass.door.room)
   return true
  }
  function arrive(scene){
   const {door,out}=pass
-  if(out){inside?.scene.leave?.();inside=null;walk.put(u,door.out)}
-  else{inside={door,scene};scene.enter(view,door.dome);walk.put(u,scene.door?.(door.dome)||scene.room.door)}
+  inside?.scene.leave?.()
+  if(out){inside=null;walk.put(u,pass.back||door.out)}
+  else{
+   trial.stand?.()
+   if(vr&&pass.at==='landing')u.helmet.guide={}
+   inside={door,scene};scene.enter(view,door.dome);walk.put(u,scene.door?.(pass.at??door.dome)||scene.room.door)
+  }
+  aboard()
   walk.w.room=!!inside
   u.alt=-.03
-  if(inside&&!greeted.has(door.room)){greeted.add(door.room);pass.line='in-'+door.room}
+  if(inside&&!landing&&!greeted.has(door.room)){greeted.add(door.room);pass.line='in-'+door.room}
+ }
+ // What the site, the screens and the doors of the bridge have to know.
+ function aboard(){
+  const a=trial.frame.arrival
+  if(!a)return
+  a.inside=inside?.door.room==='cabin'||inside?.door.room==='bridge'?inside.door.room:null
+  const {p}=a
+  Object.assign(descent,{height:p.height,fall:p.fall,speed:p.speed,t:a.t,landed:a.landed!==null})
  }
  function passing(dt){
   const was=pass.t,{hold,cues}=pass.way
@@ -439,6 +488,10 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   // Behind the black visor, for as long as the room is not there yet.
   if(pass?.late&&vr)return D('Preparing the room','部屋を準備しています')+percent()
   if(trial.busy||pass)return ''
+  if(landing&&trial.stage==='seat'){
+   if(f.arrival.landed!==null)return D('Pad 3 · the bridge is on its way','第 3 発着場に着きました　通路がつながるまでお待ちください')
+   return f.arrival.t<9?D('Shuttle S04 to the base · touchdown in ','連絡艇 S04　着陸まで ')+Math.ceil(trial.left)+D(' s',' 秒'):''
+  }
   // The list of controls hangs where the notice would.
   if(vr&&u.helmet.guide&&trial.stage==='lock')return ''
   if(trial.stage==='lock')return f.pressure>=1?D('Cargo airlock · suits sealed, doors closed','貨物用エアロック　宇宙服の気密よし、扉は閉鎖中'):
@@ -447,6 +500,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   const door=doorway()
   if(door){
    const name=door.name[japanese()?1:0]
+   if(door.to!==undefined)return name+D(' · ','　')+(vr?D('grip the lit handrail, or press A','光る手すりを握るか、A を押すと進めます'):D('E: go through','E で進む'))
    return inside?vr?D('Grip the lit handrail, or press A, to go out','光る手すりを握るか、A を押すと外へ出ます'):D('E: go outside','E で外へ出る'):
     name+D(' · ','　')+(vr?D('grip the lit handrail, or press A, to go in','光る手すりを握るか、A を押すと中へ入れます'):D('E: go in','E で中へ入る'))
   }
@@ -554,11 +608,12 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    walk.play(u,dt,{xr:vr,keys:input(),fast})
    if(vr)hands()
   }
-  u.grips=!inside&&trial.stage==='foot'&&!trial.busy&&!f.moving
+  u.grips=!landing&&!inside&&trial.stage==='foot'&&!trial.busy&&!f.moving
   if(pass)f.fade=passing(dt)
+  aboard()
   if(breath)v.breath=breath.tick(dt,{eva:walk.e,active:!v.off,volume:log.stream?0:volume()})
   if(log.running&&trial.stage!=='lock'){const line=log.news();if(line)flash=[line,time+4]}
-  v.marks=[{name:'LTV',x:f.car.x,y:f.car.y}]
+  v.marks=landing?[{name:'S04',x:f.arrival.p.x,y:f.arrival.p.y}]:[{name:'LTV',x:f.car.x,y:f.car.y}]
   dayBoard(dt)
   say(choosing?'':prompt())
   sound.update({dt,frame:f,stage:trial.stage,volume:volume(),room:pass?.door.room||inside?.door.room||'lock',pressure:air(),bare:v.off})
@@ -576,17 +631,28 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    if(vr&&v.tracking)v.body=v.yaw
    u.az=trial.frame.car.yaw-Math.PI/2-(vr?v.yaw||0:0)
    u.alt=-.05
-   if(e.leg===1)sound.say('tour-start',japanese()?'ja':'en')
+   if(e.leg<2)sound.say(e.leg?'tour-loop':'tour-start',japanese()?'ja':'en')
   }
+  if(e.type==='chair'){
+   // In the seat by the window, facing out of it.
+   walk.sit()
+   const v=u.helmet
+   v.seat=null
+   if(vr&&v.tracking)v.body=v.yaw
+   u.az=e.yaw-Math.PI/2-(vr?v.yaw||0:0)
+   u.alt=-.10
+  }
+  if(e.type==='dock')pass={t:0,cue:0,door:bridgeDoor,out:false,at:'landing',way:docking(vrOptions.bare),job:kept(load('bridge'))}
   if(e.type==='out')sound.say('lock-open',japanese()?'ja':'en')
   if(e.type==='stand'){walk.put(u,e);u.alt=-.05}
-  if(e.type==='arrive')sound.say(['ride-end','tour-pad-end','tour-stop-end'][e.leg],japanese()?'ja':'en')
+  if(e.type==='arrive')sound.say(['ride-end','tour-pad-end','tour-stop-end','tour-top'][e.leg],japanese()?'ja':'en')
  }
  function draw(dt){
   if(inside?.scene.draw)inside.scene.draw(u,dt)
   else{
    // Under the grow lamps the eye opens as it does in any lit room.
-   view.scene.userData.room=inside?.scene.light||null
+   // A passenger at the window looks out, so the eye is set for the Moon.
+   view.scene.userData.room=landing&&trial.stage==='seat'?null:inside?.scene.light||null
    inside?.scene.update(u,time)
    view.draw(u,dt)
   }
@@ -616,6 +682,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   get u(){return __QA__?u:null},get ready(){return !!view&&!warm},
   get pass(){return __QA__?pass:null},get inside(){return __QA__?inside:null},
   ...(__QA__?{sound,plan,movers:()=>movers(),futureGround,use,press:action,
+   get landing(){return landing},arrivalDoor:bridgeDoor,
    step(dt=1/60){advance(dt);draw(dt)},
    quiet(dt=1/60){advance(dt)},
    load,doors,go,log,readLog,vrOptions,

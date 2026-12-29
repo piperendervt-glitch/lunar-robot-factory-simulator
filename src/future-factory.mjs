@@ -1,5 +1,5 @@
-// Four worksites along the outbound road and the final open assembly shed.
-// All machine geometry is built in metres. +Y faces the arriving vehicle.
+// Six worksites beside the visitors' road and the final open assembly shed.
+// All machine geometry is built in metres. +Y of a site faces the road.
 import * as T from 'three'
 import {group,tilt,along,sheet,box as B,cyl as C,rod as R,withDetail} from './mesh.mjs'
 import {beaconWing} from './future-depot.mjs'
@@ -14,7 +14,7 @@ import * as dig from './excavator-shapes.mjs'
 import {access} from './future-vehicle-visibility.mjs'
 import {firedFloor} from './future-floor.mjs'
 import {lineServices,shopServices,shopStock} from './future-foundry.mjs'
-import {partsRack,frameLine,driveLine,wheelLine,stageHandling} from './future-stages.mjs'
+import {partsRack,frameLine,driveLine,wheelLine,blockYard,paverBay,stageHandling,plotOffsets} from './future-stages.mjs'
 import {moduleRows,solarBox,parkedAssembly} from './future-batches.mjs'
 import {jigs as assembly,bayRows,eaves,arcOutput,weldPoint,dispatchYaw,glass,shutter,visor,
  auxiliary,workBeam,trolleyX,bridgeY,runwayRate,traverseRate} from './future-room-light.mjs'
@@ -30,6 +30,7 @@ import {inspectors} from './future-inspectors.mjs'
 import {MOON} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
 import {lunarSky} from './future-sky.mjs'
+import {seenUtc} from './future-date.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {panelStock} from './future-panel-stock.mjs'
 
@@ -43,7 +44,7 @@ const add=(parent,o,x=0,y=0,z=0,yaw=0)=>{
  return o
 }
 function base(parent,p,name){
- const o=add(parent,new T.Group(),p.x,p.y,p.z)
+ const o=add(parent,new T.Group(),p.x,p.y,p.z,p.yaw)
  o.name=name
  return o
 }
@@ -204,7 +205,8 @@ function works(kit,hot){
  }
  function install(site,parent,p){
   const start=pattern(0)
-  const portal=add(parent,new T.Group(),p.x-site.x,p.y-site.y,.17)
+  const placed=p.u!==undefined,yaw=placed?p.yaw:0
+  const portal=add(parent,new T.Group(),placed?p.u:p.x-site.x,placed?p.v:p.y-site.y,.17)
   portal.name='workshop'
   const fixed=add(portal,new T.Mesh(start.fixed,kit.metal))
   const crane=add(portal,new T.Mesh(start.crane,kit.metal),-4.16)
@@ -214,7 +216,7 @@ function works(kit,hot){
   const rig=stations.get(parent)
   rig.stationary.push(fixed,window)
   rig.bridges.push(crane)
-  stock.push({fixed,crane,centre:V(p.x,p.y,p.z+3.7),mouth:V(p.x+4.6,p.y+1.579,p.z+2.035),
+  stock.push({fixed,crane,centre:V(p.x,p.y,p.z+3.7),mouth:V(4.6,1.579,2.035).applyAxisAngle(V(0,0,1),yaw).add(p),yaw,
    shed:!!site.aisle,level:0})
  }
  function update(eye,t,g){
@@ -244,7 +246,7 @@ function works(kit,hot){
    // In the full room shader each port already lights the hardware,
    // its steel deck and the adjacent sintered floor.
    const full=!g.tourVR&&g.density>=2
-   if(full?!p.shed&&d<144:l)light?.window(eye,p.mouth,hot.material.emissive)
+   if(full?!p.shed&&d<144:l)light?.window(eye,p.mouth,hot.material.emissive,p.yaw)
   }
   for(const {stationary,bridges} of stations.values()){
    for(const o of stationary)o.visible=true
@@ -255,11 +257,12 @@ function works(kit,hot){
  return {install,update}
 }
 
+// `sun` carries the heading of the site beside the azimuth itself.
 function array(x,y,sun){
  group([x,y,.91],0,()=>{
   H.frame(.96)
   H.plant('solar')
-  group([0,0,1.94],pi-sun.az,()=>tilt([0,0,0],half-sun.el,H.wing))
+  group([0,0,1.94],pi-sun.az-sun.yaw,()=>tilt([0,0,0],half-sun.el,H.wing))
  })
 }
 function rail(x,y,length){
@@ -352,13 +355,13 @@ function assemblyStand(stage){
   sheet([row(z-.95),row(z+.95)],tint)
  }
  for(const q of stage.shops){
-  const y=q.y-stage.y
+  const y=q.v
   if(y>0){
    for(let i=2;i<shop.columns.length;i++)
-    foilPanel(q.x-stage.x+shop.columns[i]-2.15,y-halfSpan,4.73,4.3,0,i%2?alloy:'868882')
+    foilPanel(q.u+shop.columns[i]-2.15,y-halfSpan,4.73,4.3,0,i%2?alloy:'868882')
    continue
   }
-  const x=q.x-stage.x+shop.columns.at(-1)+.22
+  const x=q.u+shop.columns.at(-1)+.22
   foilPanel(x,y,h,0,4.3,alloy)
   for(const side of both){
    foilPanel(x,y+side*(2.15+halfSpan)/2,h,0,halfSpan-2.15,'868882')
@@ -1025,12 +1028,12 @@ function illumination(kit,benchSite,hall,bridge,load){
    B(x+s*.351,y-2.39,.541,.262,.017,.56,white)
   }
  })
- const p=V()
+ const p=V(),up=V(0,0,1)
  function aim(i,parent,x,y,z,tx,ty,tz,color,power,angle,range){
   const m=lamps[i]
   p.subVectors(parent.position,kit.lock.position)
-  m.position.set(x,y,z).add(p)
-  m.target.position.set(tx,ty,tz).add(p)
+  m.position.set(x,y,z).applyAxisAngle(up,parent.rotation.z).add(p)
+  m.target.position.set(tx,ty,tz).applyAxisAngle(up,parent.rotation.z).add(p)
   m.color.setHex(color)
   m.intensity=SENSOR*power
   m.angle=angle
@@ -1043,7 +1046,7 @@ function illumination(kit,benchSite,hall,bridge,load){
   // Same 110 W, eighth-power lobe and moving aim as indoorLight.
   for(const [i,s] of both.entries())aimPanel(bridgeLens,i,[load.position.x-3.5*s,-3.27,10-17.31])
   if(lamps.length<3)return
-  const d=eye.distanceTo(benchSite.position)
+  const d=eye.distanceTo(benchSite.parent.position)
   const k=eye.distanceTo(hall.position)
   if(d<85){
    for(let i=0;i<3;i++){
@@ -1087,9 +1090,15 @@ function illumination(kit,benchSite,hall,bridge,load){
 }
 
 export function factories(plan,kit){
- const root=new T.Group(),sun=lunarSky(plan.utc)
+ const root=new T.Group(),sky=lunarSky(seenUtc())
  const stations=plan.stages.map(s=>base(root,s,'stage'+s.stage))
- const [stage1,stage2,stage3,stage4]=stations
+ const suns=plan.stages.map(s=>({...sky,yaw:s.yaw}))
+ const plots=plotOffsets.map(([x,y],i)=>{
+  const o=add(stations[i],new T.Group(),x,y)
+  o.name='plot'+(i+1)
+  return o
+ })
+ const [stage1,stage2,stage3,stage4,stage5,stage6]=plots
  const p=plan.factory,hall=base(root,p,'factory')
  const heat=works(kit,firing(kit))
  const robots=fitter(kit)
@@ -1107,33 +1116,37 @@ export function factories(plan,kit){
  const attendants=[]
  const first=part(stage1,()=>{
   rail(-9.31,-.31,5)
-  for(const y of [-6,-2,2,6])array(8,y,sun)
-  R([7.69,-6,.049],[7.69,6,.049],.042,seal,6)
-  R([7.69,0,.049],[5.14,0,.049],.046,edge,6)
+  for(const y of [-8.6,-5.2,-1.8,1.6])array(6.35,y,suns[0])
+  R([6.04,-8.6,.049],[6.04,1.6,.049],.042,seal,6)
+  R([6.04,0,.049],[5.14,0,.049],.046,edge,6)
   R([5.14,0,.049],[4.629,0,1.52],.045,foil,6)
   partsRack()
  })
- const second=part(stage2,()=>{firstLine(sun);frameLine()})
+ const second=part(stage2,()=>{firstLine(suns[1]);frameLine()})
  for(const s of plan.stages)for(const q of s.shops)heat.install(s,stations[s.stage-1],q)
  const third=part(stage3,()=>{
   rail(-4.76,7.42,9)
-  for(const y of [-4,0,4])array(12,y,sun)
+  for(const y of [-4,0,4])array(12,y,suns[2])
   driveLine()
  })
  robots.install(stage1,-9.31,-.31,5)
  robots.install(stage2,-5.5,1,12)
  robots.install(stage3,-4.76,7.42,9)
- const fourth=part(stage4,()=>{assemblyStand(plan.stages[3]);wheelLine()})
+ const fourth=part(stage4,blockYard),fifth=part(stage5,paverBay)
+ const sixth=part(stage6,()=>{assemblyStand(plan.stages[5]);wheelLine()})
  first.name='spliceRack';second.name='trussLine'
- third.name='driveBench';fourth.name='wheelRack'
- const handling=stageHandling(root,stations,part)
+ third.name='driveBench';fourth.name='blockYard'
+ fifth.name='paverBay';sixth.name='wheelRack'
+ const handling=stageHandling(root,plots,part,kit)
  for(const q of plan.shops)heat.install(p,hall,q)
  const structure=part(hall,()=>shed(p),false,.63,p)
  structure.name='shed'
  const stockViews=[
-  {site:stage1,parts:[origin,first],cell:.092,range:152},
-  {site:stage2,parts:[second],cell:.092,range:152},
-  {site:stage3,parts:[third],cell:.092,range:152},
+  {site:stage1,at:stations[0],parts:[origin,first],cell:.092,range:152},
+  {site:stage2,at:stations[1],parts:[second],cell:.092,range:152},
+  {site:stage3,at:stations[2],parts:[third],cell:.092,range:152},
+  {site:stage4,at:stations[3],parts:[fourth],cell:.092,range:152},
+  {site:stage5,at:stations[4],parts:[fifth],cell:.092,range:152},
   {site:hall,parts:[structure],cell:.214,range:392}
  ]
  const cabinets=part(hall,()=>cubicles(p))
@@ -1188,14 +1201,14 @@ export function factories(plan,kit){
  function update(eye,frame,g){
   const t=frame.time
   for(const v of stockViews){
-   const far=g.density<2&&eye.distanceToSquared(v.site.position)>(v.range-(v.proxy?.visible?14:0))**2
+   const far=g.density<2&&eye.distanceToSquared((v.at||v.site).position)>(v.range-(v.proxy?.visible?14:0))**2
    if(far&&!v.proxy)v.proxy=distantStock(v.site,v.parts,v.cell,kit.metal)
    if(v.proxy)v.proxy.visible=far
    for(const o of v.parts)o.visible=!far
   }
   heat.update(eye,t,g)
   robots.update(t)
-  handling.update(t)
+  handling.update(t,frame,eye)
   // Small-angle pendulum with a moving suspension point. The bridge
   // starts at rest along the runway. The transverse trolley is already
   // cycling, so use the periodic solution of L theta'' + g theta = -x''.

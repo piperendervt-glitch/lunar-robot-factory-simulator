@@ -9,7 +9,7 @@ import {motionShader} from '../src/shutter.mjs'
 
 const plates=legends(signLayout(plan)),art=plates.get('road70')
 assert.deepEqual([art.w,art.h],[650,250])
-assert.deepEqual(art.lines.slice(1),[['0.9 km',407,76,38,110],['RIDGE ROAD',36,196,32]])
+assert.deepEqual(art.lines.slice(1),[['0.4 km',407,76,38,110],['RIDGE ROAD',36,196,32]])
 // Exercise the actual panel attributes and onBeforeCompile callbacks.
 const ctx=new Proxy({},{get:()=>()=>{}})
 const original=globalThis.document
@@ -31,7 +31,7 @@ root.traverse(o=>{
  if(routePanel.getX(0))tagged.push(o.parent.name)
  assert.ok(routePanel.array.every(n=>n===routePanel.getX(0)))
 })
-assert.deepEqual(tagged.sort(),['road690','road70'])
+assert.deepEqual(tagged.sort(),['road230','road70'])
 const sh={...T.ShaderLib.physical,uniforms:{}}
 plate.onBeforeCompile(sh)
 assert.match(sh.fragmentShader,/textureGrad\(map,pointInk,dxInk,dyInk\)/)
@@ -39,7 +39,7 @@ assert.match(sh.fragmentShader,/if\(inkCentre\)gl_FragColor.a=.25;/)
 // Include the inner edge of the white stroke (8 + 4/2) on both
 // boards, with room for the two-pixel reconstruction footprint.
 assert.match(sh.fragmentShader,/card\.x\*\(10\.\/650\.\)\+2\.\*d/)
-for(const key of ['road70','road690'])assert.ok(plates.get(key).w*10/650>=8+4/2)
+for(const key of ['road70','road230'])assert.ok(plates.get(key).w*10/650>=8+4/2)
 const camera=new T.PerspectiveCamera(60,16/9,.055,13000)
 camera.userData.moving=[]
 let code

@@ -18,7 +18,7 @@ const table={
  black:[.6,.6,0,plastic],dim:[.1,.5,0,glaze],glaze:[.15,.25,0,glaze],glazeBlue:[.15,.25,0,glaze],glazeRust:[.15,.25,0,glaze],
  bamboo:[.6,.55,0,wood],bambooDark:[.6,.55,0,wood],laminate:[.5,.55,0,plastic],
  oat:[.3,.6,0,cloth],navy:[.3,.5,0,cloth],moss:[.3,.7,0,cloth],rust:[.3,.5,0,cloth],linen:[.2,.4,0,cloth],quilt:[.3,.5,0,cloth],carpet:[.5,.5,0,cloth],acoustic:[0,.4,0,cloth],
- glass:[0,.3,0,glass]
+ glass:[0,.3,0,glass],glassDark:[0,.3,0,glass],glassClear:[0,.15,0,glass]
 }
 // The second argument is how hard the room is used, 1 for a workshop.
 export const useOf=(name,k=1)=>{const [a,b,c,d]=table[name]||[0,0,0,0];return [a*k,b*Math.min(1,.35+.65*k),c,d]}

@@ -23,7 +23,7 @@
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "ja",
-   "text": "着きました。降りて歩き回れますし、建物の中にも入れます。もう一度乗れば、基地をひと回りしながらご案内します。"
+   "text": "展望台です。右手に、基地の全体が見えます。手前が、最初の着陸機と、六つの小さな工場。その奥が、いまの基地です。日によっては、その上に地球が見えます。降りて、歩いてみてください。もう一度乗れば、着陸場へご案内します。"
   },
   {
    "id": "tour-start",
@@ -31,7 +31,15 @@
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "ja",
-   "text": "では、基地をご案内します。およそ十二分。途中、着陸場でいちど止まります。"
+   "text": "では、基地をご案内します。丘の上の展望台まで、およそ五分です。"
+  },
+  {
+   "id": "tour-slope",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "ja",
+   "text": "月の地面は、とても細かい砂です。空気がないので、車輪がはね上げた砂は、煙のように漂いません。弧を描いて、そのまま落ちます。太陽はいつも低くて、小さな石にも、長い影ができます。"
   },
   {
    "id": "tour-works",
@@ -39,7 +47,7 @@
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "ja",
-   "text": "いまの大きな建物が、組立工場です。長さは百八十メートル。月の鉄で、次の重機を組み立てています。"
+   "text": "正面の大きな建物が、組立工場です。長さは百八十メートル。月の鉄で、次の重機を組み立てています。"
   },
   {
    "id": "tour-rail",
@@ -55,7 +63,7 @@
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "ja",
-   "text": "並んでいるのは、掘削機です。基地の地面をならすために、高い側から低い側へ、およそ百四十二万トンの土を動かしました。"
+   "text": "右を登っていくのが、掘削機です。基地の地面をならし、丘を積むために、およそ二百七万トンの土を動かしました。"
   },
   {
    "id": "tour-hall",
@@ -63,7 +71,7 @@
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "ja",
-   "text": "右手が、大ホールです。月の土を四層ずつ積んでは焼いた、厚さ三メートルの殻です。扉は開いたまま、中に空気はありません。機械を分解して直す場所です。歩いて、そのまま入れます。"
+   "text": "右手が、大ホールです。月の土を四層ずつ積んでは焼いた、厚さ三メートルの殻です。扉は開いたまま、中に空気はありません。機械を分解して直す場所です。あとで、歩いて入れます。"
   },
   {
    "id": "tour-domes",
@@ -80,6 +88,46 @@
    "model": "eleven_v4",
    "language": "ja",
    "text": "右手の斜面には、車庫、水と酸素の工場、格納庫が、三段に並んでいます。背中の土手が壁を支えて、放射線をさえぎる助けにもなります。"
+  },
+  {
+   "id": "tour-first",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "ja",
+   "text": "右手の白い着陸機が、この基地の最初の一機です。ロボットと、わずかな機材だけを積んで、十三年前に降りました。ここから、すべてが始まりました。"
+  },
+  {
+   "id": "tour-growth",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "ja",
+   "text": "ここから先は、工場が育った順に並んでいます。骨組みを作る小さな作業場。最初の炉。土を焼いて、ブロックにする場所。できた部品で、次の、もっと大きな工場を建てました。小さなローバーが、いまも工場から工場へ、部品を運んでいます。"
+  },
+  {
+   "id": "tour-wheels",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "ja",
+   "text": "角を曲がった先は、舗装機の工場と、車輪の工場です。ここで作った重機が、基地を、いまの大きさにしました。"
+  },
+  {
+   "id": "tour-hill",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "ja",
+   "text": "丘へ上がります。この丘も、機械が掘った土を、積み上げたものです。およそ六十五万トンあります。"
+  },
+  {
+   "id": "tour-loop",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "ja",
+   "text": "では、着陸場へ向かいます。四分ほどです。"
   },
   {
    "id": "tour-print",
@@ -175,7 +223,15 @@
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "ja",
-   "text": "まもなく、元の停車場です。始まりは、小さな着陸機がひとつでした。ご乗車、ありがとうございました。"
+   "text": "まもなく、展望台です。始まりは、小さな着陸機がひとつでした。ご乗車、ありがとうございました。"
+  },
+  {
+   "id": "tour-top",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "ja",
+   "text": "着きました。あとはご自由に歩いてください。もう一度乗れば、また回ります。"
   },
   {
    "id": "tour-stop-end",
@@ -183,7 +239,15 @@
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "ja",
-   "text": "着きました。あとはご自由に歩いてください。もう一度乗れば、また回ります。"
+   "text": "組立工場の前の、停車場です。ここから、建物まで歩いて行けます。座ったままなら、しばらくして、丘へ戻ります。"
+  },
+  {
+   "id": "tour-road",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "ja",
+   "text": "走っているこの道も、月の砂を焼き固めたものです。舗装すると、砂ぼこりが立ちません。車輪も軸受も、長持ちします。"
   },
   {
    "id": "in-home",

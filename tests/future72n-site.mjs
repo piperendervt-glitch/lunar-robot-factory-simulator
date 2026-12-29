@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {plan,futureGround} from '../src/future-plan.mjs'
+import {plan,futureGround,rideAt} from '../src/future-plan.mjs'
 import {pack} from '../src/assemblies.mjs'
 import {concourse,headOptic} from '../src/future-concourse.mjs'
 import {poolWeight} from '../src/future-sun-grid.mjs'
@@ -8,8 +8,6 @@ import {roomOptics,paneCd,occupiedKW} from '../src/future-task-lights.mjs'
 import {occupied,lampScale,ladderBay} from '../src/future-service-detail.mjs'
 import {terraceBuildings} from '../src/future-retaining.mjs'
 import {hallDeliveries,deliveries} from '../src/future-ports.mjs'
-import {suspension,localFrame} from '../src/future-suspension.mjs'
-import {seatedEye} from '../src/future-car.mjs'
 const near=(x,y,e=1e-6)=>assert.ok(Math.abs(x-y)<e,[x,y])
 const {PI}=Math
 // The new optical model uses the existing pools, including their
@@ -89,18 +87,13 @@ for(let i=0;i<loads.count;i++){
  assert.ok(k>=0&&a.y> -2114.5&&a.z>futureGround(a.x,a.y)-.028)
  boxes[k].expandByPoint(a)
 }
-const corners=boxes.flatMap(b=>[b.min.x,b.max.x].flatMap(x=>[b.min.y,b.max.y].map(y=>[x,y,b.max.z])))
+// The pallets wait at the edge of the street. The tour passes in front
+// of them, further away than an open door and a person's width.
+const corners=boxes.flatMap(b=>[b.min.x,b.max.x].flatMap(x=>[b.min.y,b.max.y].map(y=>[x,y])))
+let beside=Infinity
 for(let s=0;s<plan.length;s+=.5){
- const car=suspension(s,false),eye=localFrame(car)(...seatedEye(plan.car,car,2))
- for(const [x,y,z] of corners){
-  const u=x-eye.x,w=y-eye.y,d=Math.hypot(u,w)
-  if(u*Math.cos(car.yaw)+w*Math.sin(car.yaw)<d*Math.cos(PI/6))continue
-  let screened=false
-  for(let t=d-2;t>2;t-=1.5){
-   const f=t/d
-   if(futureGround(eye.x+u*f,eye.y+w*f)>eye.z+f*(z-eye.z)+.08){screened=true;break}
-  }
-  assert.ok(screened,[s,x,y,z])
- }
+ const car=rideAt(s)
+ for(const [x,y] of corners)beside=Math.min(beside,Math.hypot(x-car.x,y-car.y)-plan.car.width/2)
 }
-console.log('PASS directional heads, scattering integral, window and door flux, service access, screened deliveries', {light,wing,flux})
+assert.ok(beside>1.8&&beside<6,beside)
+console.log('PASS directional heads, scattering integral, window and door flux, service access, deliveries beside the street', {light,wing,flux,beside})

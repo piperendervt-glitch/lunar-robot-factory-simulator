@@ -63,6 +63,9 @@ const vertex=`
  }`
 // Reads the pictures of the room, moved to where its walls are.
 const aroundCode=`
+ uniform vec2 turn;
+ // Into the axes of a room that stands turned in the base.
+ vec3 homeward(vec3 v){return vec3(turn.x*v.x+turn.y*v.y,turn.x*v.y-turn.y*v.x,v.z);}
  vec3 toWall(vec3 R,vec3 at){
   vec3 t1=(mirrorHi-vP)/R,t2=(mirrorLo-vP)/R,t=max(t1,t2);
   return vP+R*max(min(t.x,min(t.y,t.z)),0.)-at;
@@ -141,7 +144,7 @@ ${wearFunctions}${aroundCode}
    C.rgb*=mix(vec3(.34,.22,.15),vec3(1.1),smoothstep(.27,.60,s));
   }
   if(C.r+C.g+C.b>0.){gl_FragColor=vec4(C.rgb*(plain?1.:min(1.,LAMPCAP/C.g))*${LUX.toFixed(8)},below?vP.z:1.);return;}
-  vec3 n0=normalize(vN)*(gl_FrontFacing?1.:-1.),V=normalize(cameraPosition*vec3(1.,1.,below?-1.:1.)-place-vP),albedo=A.rgb;
+  vec3 n0=normalize(vN)*(gl_FrontFacing?1.:-1.),V=normalize(homeward(cameraPosition*vec3(1.,1.,below?-1.:1.)-place)-vP),albedo=A.rgb;
   float rough=A.a,metal=B.x,grain=B.z,pitch=B.w,relief=C.a;
   // Plane coordinates in metres on the nearest axial plane.
   vec3 q=abs(n0);
@@ -314,14 +317,14 @@ const clearCode=fragment.replace(/void main\(\)\{[\s\S]*$/,`void main(){
   if(below)discard;
   int id=int(vF+.5);
   vec4 A=texelFetch(table,ivec2(0,id),0),use=texelFetch(table,ivec2(3,id),0);
-  vec3 n=normalize(vN),V=normalize(cameraPosition-place-vP);if(dot(n,V)<0.)n=-n;
+  vec3 n=normalize(vN),V=normalize(homeward(cameraPosition-place)-vP);if(dot(n,V)<0.)n=-n;
   vec3 q=abs(n);vec2 m=q.z>=max(q.x,q.y)?vP.xy:q.x>=q.y?vP.yz:vP.xz,mx=dFdx(m),my=dFdy(m);
   float film=0.,edge=0.;
   if(stockReady&&!plain){
    vec3 g=textureGrad(stockMaps,vec3(m*2.1,GREASE),mx*2.1,my*2.1).rgb;
    film=clamp(.10+.9*(g.g-.25),0.,.5)*use.y;
   }
-  float nv=max(.02,dot(n,V)),F=.04+.96*pow(1.-nv,5.);
+  float nv=max(.02,dot(n,V)),F=(.04+.96*pow(1.-nv,5.))*(A.a<.045?.12:1.);
   vec3 image=plain?vec3(0.):around(reflect(-V,n),.8+4.*film).rgb;
   vec3 E=pow(max(vG.rgb,vec3(0.)),vec3(2.6))*top*${LUX.toFixed(8)};
   gl_FragColor=vec4(F*image+E*.05*film,mix(A.r,.55,pow(1.-nv,3.))*(1.-F)*(1.-.25*film));
@@ -332,7 +335,7 @@ function behindGlass(map,p,shared){
  const {mirror,mirrorB,mirrorC,mirrorAt,mirrorLo,mirrorHi,otherAt,otherLux,mirrorLux,plain,stockMaps,stockReady}=shared
  return new T.ShaderMaterial({toneMapped:false,defines:{PROBES:shared.probes,GREASE:(2*layers.indexOf('Smear001')+1)+'.'},
   uniforms:{map:{value:map},color:{value:new T.Color(1,1,1)},at:{value:new T.Matrix4()},size:{value:new T.Vector3(p.w,p.h,p.cd?.012:.02)},
-   mirror,mirrorB,mirrorC,mirrorAt,mirrorLo,mirrorHi,otherAt,otherLux,mirrorLux,plain,stockMaps,stockReady,below:shared.below,place:shared.place},
+   mirror,mirrorB,mirrorC,mirrorAt,mirrorLo,mirrorHi,otherAt,otherLux,mirrorLux,plain,stockMaps,stockReady,below:shared.below,place:shared.place,turn:shared.turn},
   vertexShader:'uniform mat4 at;varying vec3 vP,vN;varying vec2 vUV;void main(){vUV=uv;vP=(at*vec4(position,1.)).xyz;vN=mat3(at)*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:`precision highp sampler2DArray;uniform sampler2D map;uniform vec3 color,size,place;uniform bool plain,stockReady,below;uniform sampler2DArray stockMaps;
    uniform samplerCube mirror,mirrorB,mirrorC;uniform vec3 mirrorAt,mirrorLo,mirrorHi,otherAt[2];uniform vec2 otherLux;uniform float mirrorLux;varying vec3 vP,vN;varying vec2 vUV;
@@ -340,7 +343,7 @@ function behindGlass(map,p,shared){
    void main(){
     vec3 c=texture2D(map,vUV).rgb*color;
     if(!plain){
-     vec3 n=normalize(vN),V=normalize(cameraPosition-place-vP);
+     vec3 n=normalize(vN),V=normalize(homeward(cameraPosition-place)-vP);
      float film=0.;
      if(stockReady){
       vec2 q=vUV*size.xy*2.6+size.xy*7.,cell=floor(q),f=fract(q);float h=fract(sin(dot(cell,vec2(12.9898,78.233)))*43758.5453);
@@ -418,7 +421,7 @@ export async function roomModel(name,renderer){
  const uniforms={table:{value:data},lightMap:{value:light},aimMap:{value:aim},coveMap:{value:cove},plates:{value:plates},floorMap:{value:null},floorSize:{value:new T.Vector4()},below:{value:false},storey:{value:room.walk.levels[1]??1e3},
   mirror:{value:null},mirrorB:{value:null},mirrorC:{value:null},otherAt:{value:[1,2].map(i=>new T.Vector3(...(room.envs[i]||box).at))},otherLux:{value:new T.Vector2(200,200)},stockMaps:scans.map,stockReady:scans.ready,plain:{value:true},
   stockMean:stockMeans,stockSpec:stockLayout,top:{value:room.top},mirrorLux:{value:200},mirrorAt:{value:new T.Vector3(...box.at)},mirrorLo:{value:new T.Vector3(...box.box[0])},mirrorHi:{value:new T.Vector3(...box.box[1])},
-  probes:Math.min(3,room.envs.length),place:{value:new T.Vector3()},grit:{value:new T.Vector3(room.door.x,room.door.y-.6,room.grit??.8)},lo:{value:new T.Vector3(...room.lo)},size:{value:room.size},body:{value:Array.from({length:4},()=>new T.Vector4())}}
+  probes:Math.min(3,room.envs.length),place:{value:new T.Vector3()},turn:{value:new T.Vector2(1,0)},grit:{value:new T.Vector3(room.door.x,room.door.y-.6,room.grit??.8)},lo:{value:new T.Vector3(...room.lo)},size:{value:room.size},body:{value:Array.from({length:4},()=>new T.Vector4())}}
  // The glasshouse stands in the base itself, where the Sun comes in.
  const glassed=name==='dome'
  if(glassed)for(const [k,value] of Object.entries({sunNear:null,sunFar:null,sunNearAt:new T.Matrix4(),sunFarAt:new T.Matrix4(),sunDir:new T.Vector3(0,0,1),sunLux:new T.Color(0),sunFill:new T.Color(0),sunEdge:new T.Vector4()}))uniforms[k]={value}

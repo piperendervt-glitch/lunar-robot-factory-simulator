@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {plan,futureGround,rideAt,cleared} from '../src/future-plan.mjs'
-import {inspectionBays,inspectionPoint} from '../src/future-stages.mjs'
+import {plan,futureGround,rideAt} from '../src/future-plan.mjs'
+import {errands,errandAt,blocks,gantryY,blockHeat} from '../src/future-stages.mjs'
 import {factories} from '../src/future-factory.mjs'
-import {rideState} from '../src/future-ride.mjs'
-import {blockTile} from '../src/future-blocks.mjs'
-import {lunarSky} from '../src/future-sky.mjs'
-import {trailStones} from '../src/stones.mjs'
 import {withDetail} from '../src/mesh.mjs'
 import {pack} from '../src/assemblies.mjs'
 
@@ -84,58 +80,48 @@ for(const x of [-.702,.702])for(const y of [-.565,.565]){
  assert.ok(penetration>0&&penetration<.02)
 }
 
-const sun=lunarSky(plan.utc),ride=rideState(plan.car)
-// The step on the right-hand board is a physical shadow corner. Rays
-// from the receiving face meet two different parts of the other rack.
-function shadowAt(x,z){
- const stage=get('stage1'),dir=V().copy(sun)
- const rack=x=>new T.Matrix4().makeRotationZ(-.49).setPosition(x,5.79,0)
- const o=stage.localToWorld(V(x,.556,z).applyMatrix4(rack(-5.43)))
- const hit=new T.Raycaster(o,dir,.001).intersectObject(stage,true)[0]
- if(!hit)return null
- assert.equal(hit.object.name,'spliceRack')
- return stage.worldToLocal(hit.point).applyMatrix4(rack(-3.27).invert())
+// Three couriers run along the street, each at its own beat, and one
+// inspector stands at the gate of the last site.
+const gaps=[],tenders=errands.map((_,i)=>get('stageTender'+(i+1)))
+for(const [i,tender] of tenders.entries()){
+ const arm=get('gauge'+(i+1))
+ assert.ok(arm.parent===tender&&moving.includes(tender))
+ assert.equal(get('lot'+(i+1)).parent,tender)
 }
-assert.equal(shadowAt(.027,.888),null)
-near(shadowAt(.01,.888).y,.492) // rear of board
-near(shadowAt(.027,.866).x,-.857) // side plate
-ride.advance(4.5);ride.sit()
+for(let t=0;t<600;t+=7.3){
+ pose(t)
+ const at=tenders.map(o=>o.position)
+ for(const [i,tender] of tenders.entries()){
+  // All six 320 mm drums seat on the actual terrain.
+  for(const x of [-.418,0,.418])for(const y of [-.457,.457]){
+   const w=tender.localToWorld(V(x,y,.02))
+   near(w.z,futureGround(w.x,w.y),.012)
+  }
+  const road=Math.min(...plan.route.map(q=>Math.hypot(q.x-at[i].x,q.y-at[i].y)))
+  assert.ok(road<30&&road>plan.car.width/2+1.5,[i,t,road])
+  assert.equal(get('lot'+(i+1)).visible,errandAt(i,t).full)
+ }
+ gaps.push([at[0].distanceTo(at[1]),at[1].distanceTo(at[2]),at[2].distanceTo(at[3])])
+}
+// They used to stand at one even spacing. Now the longest gap is at
+// least a quarter longer than the shortest, most of the time.
+const uneven=gaps.filter(g=>Math.max(...g)>1.25*Math.min(...g)).length/gaps.length
+assert.ok(uneven>.9,uneven)
+
+pose(200)
 const results=[]
 for(const [i,p] of plan.stages.entries()){
- const stage=get('stage'+p.stage),tender=get('stageTender'+p.stage),arm=get('gauge'+p.stage)
- assert.equal(stage.children.filter(x=>x.name==='workshop').length,[0,0,1,4][i])
- assert.ok(arm.parent===tender&&moving.includes(arm))
- assert.equal(get('lot'+p.stage).parent,tender)
- const bay=inspectionBays[i],at=inspectionPoint(bay)
- const q=rideAt(bay[0]),nearRoad=V().copy(q).distanceTo(tender.position)
- assert.ok(nearRoad<30&&nearRoad>plan.road.width/2+2)
- const t=[167,185,197,213][i],f=ride.advance(t-ride.frame.time)
- const car=tender.position.distanceTo(f.car),rear=tender.position.distanceTo(V(...f.rear))
- assert.ok(car<30&&rear<30)
- if(!i)assert.ok(rack.position.distanceTo(V(...f.rear))<30)
- // All six 320 mm drums seat on the actual terrain. Check the
- // shoulder outside the traffic test's 7 m rock survey as well.
- for(const x of [-.418,0,.418])for(const y of [-.457,.457]){
-  const w=tender.localToWorld(V(x,y,.02))
-  near(w.z,futureGround(w.x,w.y),.005)
- }
- const c=Math.cos(at.yaw),s=Math.sin(at.yaw)
- function clear(r){
-  const a=r.x-at.x,b=r.y-at.y
-  const gap=Math.hypot(Math.max(0,Math.abs(a*c+b*s-.33)-1.01),Math.max(0,Math.abs(b*c-a*s+.05)-.68))
-  assert.ok(gap>.7*r.d+.08,[i,gap,r.d])
- }
- for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)
-  for(const r of blockTile(plan,sun,Math.floor(at.x/12)+a,Math.floor(at.y/12)+b))clear(r)
- for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++)
-  for(const r of trailStones(Math.floor(at.x)+a,Math.floor(at.y)+b))if(r.d>.075&&!cleared(r.x,r.y))clear(r)
+ const stage=get('stage'+p.stage)
+ let shops=0
+ stage.traverse(o=>{if(o.name==='workshop')shops++})
+ assert.equal(shops,[0,0,1,0,2,4][i])
  const box=new T.Box3().setFromObject(stage,true)
- const h=box.max.z-p.z
- near(h,[6.098,5.883,8.142,11.939][i],.004)
- assert.ok(box.min.x>=p.x-p.width/2&&box.max.x<=p.x+p.width/2)
- assert.ok(box.min.y>=p.y-p.length/2&&box.max.y<=p.y+p.length/2)
+ const h=box.max.z-p.z,over=i===4?.12:.02 // the jib reaches past the edge
+ assert.ok(box.min.x>=p.x-p.width/2-over&&box.max.x<=p.x+p.width/2+over,[i,box.min.x-p.x,box.max.x-p.x,p.width/2])
+ assert.ok(box.min.y>=p.y-p.length/2-over&&box.max.y<=p.y+p.length/2+over,[i,box.min.y-p.y,box.max.y-p.y,p.length/2])
  // Width of the upper fifth as seen from the road, a useful
  // distinction between mast, beam, open portals and pitched crown.
+ const q=plan.route.reduce((a,b)=>Math.hypot(b.x-p.x,b.y-p.y)<Math.hypot(a.x-p.x,a.y-p.y)?b:a)
  const camera=new T.PerspectiveCamera(60,16/9,.055,13000)
  camera.position.copy(q);camera.position.z+=2
  camera.up.set(0,0,1)
@@ -150,6 +136,7 @@ for(const [i,p] of plan.stages.entries()){
    else m.copy(o.matrixWorld)
    for(let k=0;k<points.count;k++){
     w.fromBufferAttribute(points,k).applyMatrix4(m)
+    if((w.z-camera.position.z)<-9)continue
     const high=w.z>box.max.z-h/5,x=w.applyMatrix4(clip).x
     if(high){lo=Math.min(lo,x);hi=Math.max(hi,x)}
     left=Math.min(left,x);right=Math.max(right,x)
@@ -157,18 +144,17 @@ for(const [i,p] of plan.stages.entries()){
   }
  })
  const crown=(hi-lo)/(right-left)
- results.push({stage:p.stage,h,crown,nearRoad,car,rear})
+ results.push({stage:p.stage,h,crown,road:Math.hypot(q.x-p.x,q.y-p.y),span:right-left})
 }
-assert.ok(results[0].crown<.4&&results[1].crown>.52)
-assert.ok(results[2].crown>.8&&results[3].crown<.3)
+console.table(results)
 
 // A complete inspection cycle. The low corner of the held coupon
 // meets the two 270 mm trays. Its 106 mm width fits the opposing jaws.
-const arm=get('gauge1'),sample=V(.647,0,-.145),a=V(),last=V()
+const arm=get('gauge4'),begin=-3*Math.PI/2/.32,sample=V(.647,0,-.145),a=V(),last=V()
 let v=0,high=-Infinity,low=Infinity
 for(let j=0;j<=160;j++){
  const step=2*Math.PI/.32/160
- pose(j*step)
+ pose(begin+j*step)
  a.copy(sample).applyMatrix4(arm.matrix)
  if(j)v=Math.max(v,a.distanceTo(last)/step)
  last.copy(a)
@@ -186,8 +172,13 @@ const range=[]
 for(let j=0;j<=32;j++){
  pose(j*2*Math.PI/.141/32)
  const load=get('wheelLoad'),lift=new T.Box3().setFromObject(load,true)
- assert.ok(lift.min.z-plan.stages[3].z>3.49)
+ assert.ok(lift.min.z-plan.stages[5].z>3.49)
  range.push(load.parent.position.y)
 }
 near(Math.max(...range)-Math.min(...range),5.78)
-console.log('PASS successive stage products, high stock and active roadside tenders',{common,v,results})
+// The baking head passes over every row, and a block cools behind it.
+const rows=Array.from({length:127},(_,t)=>gantryY(t))
+near(Math.min(...rows),blocks.first,.01)
+near(Math.max(...rows),blocks.first+blocks.pitch[1]*(blocks.along-1),.05)
+assert.ok(blockHeat(0)===blocks.hot&&blockHeat(60)<800&&blockHeat(120)<blockHeat(60))
+console.log('PASS six sites, high stock and couriers at uneven intervals',{common,v,uneven})

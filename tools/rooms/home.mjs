@@ -405,7 +405,7 @@ function signs(){
  for(const [x,y] of [[2.62,Y0+.16],[2.98,8.02]]){group([x,y,0],0,()=>{lathe([[.18,0],[.18,.07],[.2,.078],[.62,.078],[.68,.05],[.7,.022],[.75,.022],[.75,0]],M.red,24);B(0,0,.78,.05,.12,.03,M.black,.01);pipe([[.03,0,.76],[.12,0,.7],[.11,0,.45]],.009,'black',8,3)})}
  R([.0,-11.55,deck+1.05],[.0,-11.55,deck+1.06],.01,M.steel,8)
 }
-export {chair}
+export {chair,hatch}
 export const room={
  build(){shell();hatch();lobby();gallery();stairs();cabins();sky();spots();dining();kitchen();lounge();garden();rear();signs()},
  bounds:[[-5,Y0,0],[5,Y1,6.4]],probes:[1.25,1.3,1.05],texel:.024,

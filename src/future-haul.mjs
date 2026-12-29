@@ -5,7 +5,7 @@ import {box as B,cyl as C,rod as R,group,stock,tilt,along,lathe} from './mesh.mj
 import {wheel,both,steel,rim,alloy,dark,white,safety} from './heavy-geometry.mjs'
 import {clamp} from './physics.mjs'
 import {rideAt,futureGround} from './future-plan.mjs'
-import {rideDuration} from './future-ride.mjs'
+import {yardZero} from './future-ride.mjs'
 import {haulSpec as m} from './future-machine-spec.mjs'
 import {shiftFinish} from './future-machine-finish.mjs'
 
@@ -43,8 +43,11 @@ function schedule(plan){
  timetable.set(plan,result)
  return result
 }
-export function truckAt(plan,t){
- const {legs,period}=schedule(plan)
+// At the zero of the yard's timetable the tanker is on its way north. It
+// comes back to the street of the first factories after the visitors.
+export const headStart=336
+export function truckAt(plan,since){
+ const {legs,period}=schedule(plan),t=since+headStart
  const phase=t-period*Math.floor(t/period),out=phase<=period/2-19
  const u=max(0,out?phase:period-38-phase)
  const a=legs.find(l=>u<=l.stop+l.wait)??legs.at(-1)
@@ -158,7 +161,7 @@ export function haul(plan,kit){
  body.add(sleeve)
  // An insulated underground feed comes up just outside the paving.
  // Mount the coupling at the truck port's *inclined* stop position.
- const q=truckAt(plan,schedule(plan).legs[1].stop+8)
+ const q=truckAt(plan,schedule(plan).legs[1].stop+8-headStart)
  const x=q.x-5.3,y=q.y-2.64*sin(q.pitch),z=kit.ground(x,y)
  const h=q.z+2.64*cos(q.pitch)-z
  const pump=kit.mesh(()=>{
@@ -173,7 +176,7 @@ export function haul(plan,kit){
  root.add(pump)
  let high
  function update(eye,frame,g,lod=1){
-  const p=truckAt(plan,(frame.elapsed??rideDuration())-rideDuration())
+  const p=truckAt(plan,(frame.elapsed??yardZero)-yardZero)
   const d=hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)
   // From the rear seat the filling truck is already visible through
   // the side of the gate long before it comes within 126 m.

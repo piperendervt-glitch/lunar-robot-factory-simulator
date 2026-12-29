@@ -13,7 +13,7 @@ const {min,max,abs,sqrt,floor}=Math
 export function blockTile(plan,sun,i,j){
  const x=(i+.5)*step,y=(j+.5)*step
  const east=gradedApron.x+gradedApron.halfWidth+3
- const south=max(...plan.stages.map(s=>s.y+s.length/2))
+ const south=-2177
  const north=plan.towers[0].y-10
  const out=[]
  if(x+6<east||y+6<south||y-6>north)return out

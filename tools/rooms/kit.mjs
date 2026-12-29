@@ -103,6 +103,10 @@ add('gloss',[.73,.725,.70],.14)
 add('glossBlack',[.012,.012,.013],.08)
 // Clear glass. The first number is what it lets through.
 add('glass',[.93,.95,.94],.05,{two:3})
+// Glass that has darkened by itself against the low Sun.
+add('glassDark',[.045,.052,.052],.04,{two:3})
+// Coated against reflections, for windows one looks out of.
+add('glassClear',[.95,.96,.95],.04,{two:3})
 // Self-luminous finishes are made on demand, one per lamp output.
 const lamps=new Map()
 export function glow(rgb,cd,extra={}){

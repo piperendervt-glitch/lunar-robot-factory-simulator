@@ -103,7 +103,7 @@ function pose(f){
  })
  return [ray,...tips,reflected(cargo),reflected(tips[1]),reflected(v(1.65,0,1.25))]
 }
-const sequence=Array.from({length:48},(_,i)=>pose(3800+i))
+const sequence=Array.from({length:48},(_,i)=>pose(4440+i))
 const travel=sequence.slice(1).map((q,i)=>q.map((p,j)=>p.distanceTo(sequence[i][j])))
 const turn=Math.max(...travel.map(d=>d[0])),hand=Math.max(...travel.flatMap(d=>d.slice(1,5)))
 assert.ok(turn>1e-5&&turn<.03)
@@ -113,6 +113,6 @@ const drift=focal*Math.max(...travel.flatMap(d=>d.slice(5)))
 const second=focal*Math.max(...sequence.slice(2).flatMap((row,i)=>row.slice(5).map((p,k)=>
  p.clone().addScaledVector(sequence[i+1][k+5],-2).add(sequence[i][k+5]).length())))
 assert.ok(drift<.5&&second<.05)
-const replay=pose(3800)
+const replay=pose(4440)
 for(const [i,q] of sequence[0].entries())assert.ok(q.distanceTo(replay[i])<1e-8)
 console.log('PASS 72y seated foil, spectral film, convoy and grip transforms',{turn,hand,drift,second})
