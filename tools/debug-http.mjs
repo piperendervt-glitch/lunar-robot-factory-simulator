@@ -2,7 +2,7 @@
 // outside the three fields of a report.
 import {add,check,edit,list,maxReport,maxTag,picture,remove,report} from './debug-store.mjs'
 
-function body(req,limit){
+export function body(req,limit){
  check(req.headers['content-type']?.split(';')[0].trim()==='application/json',415,'Expected application/json')
  check(Number(req.headers['content-length']||0)<=limit,413,'Request too large')
  return new Promise((resolve,reject)=>{

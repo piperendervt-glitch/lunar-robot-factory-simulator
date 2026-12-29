@@ -14,7 +14,7 @@ import {SENSOR} from './exposure.mjs'
 import {helmetAirView} from './helmet-air-view.mjs'
 import {suitMotion,handTargets,usingTool} from './suit-motion.mjs'
 import {suitButtons} from './vr-buttons.mjs'
-import {visorHud} from './visor-hud.mjs'
+import {visorHud,nextPage} from './visor-hud.mjs'
 
 const white='f2f0e6',metal='bdc4c8',seal='242d38',trim='586574'
 const radians=Math.PI/180
@@ -353,7 +353,7 @@ export function helmetView(scene,renderer){
   if(!sample)face(u,right)
   const active=suitButtons(v,left,right,last)
   const board=!v.debug?.blocked&&right?.buttons[3]?.pressed
-  if(board&&!last.board)v.guide=v.guide?null:{}
+  if(board&&!last.board)v.guide=nextPage(v)
   last={...active,board,turn:last.turn}
   const eyes=xr.getCamera().cameras,target=renderer.getRenderTarget()
   const rig=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.PI/2,0,u.az,'ZXY'))

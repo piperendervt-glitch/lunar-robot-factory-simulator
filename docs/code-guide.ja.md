@@ -124,6 +124,7 @@ flowchart LR
 | 中心 | `physics` `terrain` `lola` `sim` `power` `solar` `realism` `timing` |
 | 実行と保存 | `sim-worker` `sim-batch` `sim-bridge` `playback` `save` `earth` |
 | 課題モード | `challenge` `challenge-list` `challenge-setup` `challenge-ui` `challenge-store` |
+| [デバッグ用セーブと試験項目](checks96.md) | `checks` `checks-list` `checks-ui` |
 | 地球の試験場 | `earth-env` `earth-yard` `earth-rover` `earth-log` `earth-lab` `earth-view` `earth-ground` `earth-sky` `earth-scenery` `earth-parts` |
 | 離れたローバー | `rover-link` `rover-onboard` `rover-remote` `rover-standin` `rover-record` `rover-fit` `rover-desk`、`rover/` のプログラム |
 | ローバーと掘削 | `rover` `collector` `traverse` `field-orders` `teaching` `reliability` `maintenance` |

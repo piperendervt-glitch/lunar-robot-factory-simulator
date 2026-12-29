@@ -194,6 +194,7 @@ import {loadMission,writeMission,storeMission,matchesSave,storageTight} from './
 import {starts,trials,arrivals,startWorld,positionWorld} from './starts/index.mjs'
 import {beginChallenge,challengeOf,live as unsettled} from './challenge.mjs'
 import {challengeSlot} from './challenge-store.mjs'
+import {checkDesk,keptTest} from './checks-ui.mjs'
 import {challengeList,challengeSheet,goalCard,goalSheet,againSheet,challengeTune,resultSheet,pauseChallenge,freshWish,readWish,enter as enterRecord} from './challenge-ui.mjs'
 import {vrCard,headsetPictures} from './vr-demo.mjs'
 import {waitingRoom} from './trial-wait.mjs'
@@ -210,14 +211,17 @@ const read=(k,d)=>{try{for(let v=SAVE_VERSION;v>=29;v--){const data=localStorage
 // game runs, the simulation worker writes it. Every write made here is newer
 // than a text still on its way from the worker, which is then dropped.
 let saveSerial=0,saveDue=false,saveMs=0,savePacked=false,lowStorage=false
+// While a system test runs, its mission is kept in the tab (checks-ui.mjs).
+let checks=keptTest()
+const savePlace=()=>checks?.slot||localStorage
 function storeWorld(value){
  // A challenge never touches the slot of the mission.
  if(world?.challenge){runs.keep({id:world.challenge.id,v:SAVE_VERSION,text:value});return}
- const key=prefix+'world'
+ const key=prefix+'world',place=savePlace()
  // A failed setItem leaves the previous slot in place. Never delete
  // it to make space, even when retrying a quota error in packed form.
- localStorage.setItem(key,value)
- try{lowStorage=storageTight(localStorage,key,value.length)}catch{}
+ place.setItem(key,value)
+ try{lowStorage=storageTight(place,key,value.length)}catch{}
 }
 function storageWarning(compact=false){
  if(trialRun||stored&&!lowStorage)return ''
@@ -375,7 +379,7 @@ const windowPage=k=>w&&!inFlight()?pageOf(k,ryTab):''
 const faceOf=page=>faceNow?.page===page?faceNow.face:menus
 const crewTabs=['people','safety','inquiry','suits']
 const manual=__QA__&&location.search.includes('manual')
-const readSlot=()=>loadMission(key=>localStorage.getItem(key))
+const readSlot=()=>loadMission(key=>savePlace().getItem(key))
 let loaded=manual?{}:readSlot()
 let w=manual?fieldLaunch(init()):null,ja=read('ja',navigator.language.startsWith('ja')),winterTab='task'
 const sound=mixer(read('mix',{music:.45,effects:.65,voice:.8}))
@@ -486,7 +490,7 @@ function resume(){
  if(loaded.source<SAVE_VERSION){
   stored=write('world',w)
   if(stored)write('migrated'+(SAVE_VERSION-1),true)
- }else try{lowStorage=storageTight(localStorage)}catch{}
+ }else try{lowStorage=storageTight(savePlace())}catch{}
  setFlight(PRELUDE,9)
  stage.rays?.renew()
  // A developed yard has many visible material variants, even on High.
@@ -1990,7 +1994,7 @@ function dialog(k,returning=false){
  modal=k;$('modal').hidden=!k;keys={};joy=[0,0]
  // Keep the real surface tabs reachable. Other controls under the scrim
  // stay out of the focus order, including the neighbouring action strip.
- const tabs=!!k&&!$('game').hidden&&!u.observe&&!k.startsWith('confirm-')&&!['tutorial','menu','replace','reset','startSettings','luna','challenges','challenge','challengeTune','challengeInfo','challengeAgain','challengeResult'].includes(k)
+ const tabs=!!k&&!$('game').hidden&&!u.observe&&!k.startsWith('confirm-')&&!['tutorial','menu','replace','reset','startSettings','luna','challenges','challenge','challengeTune','challengeInfo','challengeAgain','challengeResult','checks','check'].includes(k)
  // While the clock runs behind the window, its pause and speed buttons
  // stay above the scrim too.
  const clock=!!k&&!held()
@@ -2111,6 +2115,9 @@ function contents(k){
  }else if(k==='challengeResult'){
   title=w.challenge.won?D('Challenge solved','課題を達成しました'):D('Not this time','課題を達成できませんでした')
   s=resultSheet(w,entry,widget())
+ }else if(checks&&(k==='checks'||k==='check')){
+  title=checks.title(k)
+  s=checks.html(k)
  }else if(k.startsWith('confirm-')){
   ;[title,s]=confirmExit(widget(),k.slice(8),trialRun)
  }else if(k==='tutorial'){
@@ -2511,7 +2518,7 @@ function saveBehind(){
 function unsaved(){
  if(saveDue)save(false,true)
  try{
-  return !matchesSave(world.challenge?runs.run?.text:localStorage.getItem(prefix+'world'),world)
+  return !matchesSave(world.challenge?runs.run?.text:savePlace().getItem(prefix+'world'),world)
  }catch{return true}
 }
 function resetConsole(){
@@ -2595,7 +2602,7 @@ function home(cold=false){
  if(!preparing&&u.graphics.rayTracing)queueGraphics()
  setTimeout(()=>{if($('home')&&!openDesk())stage.primeFlight?.()},1250)
 }
-const titlePage=()=>departure(!!loaded.world,widget(),[...starts,...arrivals],trials,homePage)
+const titlePage=()=>departure(!!loaded.world,widget(),[...starts,...arrivals],trials,homePage,!!checks)
 // Another page of the title. The picture behind it stays.
 function turnTitle(page=''){
  const from=homePage
@@ -2736,6 +2743,28 @@ function tuneChallenge(e){
   e.target.previousElementSibling.value='×'+e.target.valueAsNumber.toFixed(2)
   if(e.type==='change')dialog('challengeTune')
  }else if(feature&&e.type==='change'){editWish({...wish,[feature]:e.target.checked});dialog('challengeTune')}
+}
+// ---- system tests with debug saves ----
+// Only on a page that serve-vr.mjs --checks serves. The tests, their screens
+// and the guide are in checks-ui.mjs. This is what they need from the game.
+function openChecks(){
+ return checkDesk({D,button,ico,dialog,u,root:H,stage,build:__BUILD_STAMP__,
+  get modal(){return modal},get world(){return w&&!inFlight()?w:null},get speed(){return speed},
+  get clock(){return w?elapsed(w.t):''},get occupied(){return !!(openDesk()||developer||entering)},
+  // The steps are written for the simple screens. The player's own choice
+  // comes back when the tests end.
+  plain(on){menus=on?'easy':read('menus',plainStart);faceNow=undefined},
+  press:carryOut,launch,
+  home(){if(!world)loaded=readSlot();home()},
+  back(){dialog(vrDemo&&!stage.xr?'vrDemo':'')},
+  open:(name,load)=>enter(name,async()=>{
+   const text=await load(),key='lrfs'+JSON.parse(text).v+'.world',next=loadMission(k=>k===key?text:null)
+   if(!next.world)throw Error('The debug save could not be read')
+   loaded=next
+   resume()
+   save(true)
+  })
+ })
 }
 function planFlight(){
  $('home')?.remove()
@@ -3111,6 +3140,10 @@ function visitWork(item){
  dispatch('jump:'+(where||'base:base'))
 }
 function dispatch(key){
+ if(checks){
+  if(key.startsWith('check:'))return checks.action(...key.slice(6).split(':'))
+  checks.press(key)
+ }
  const before=deepLink
  deepLink=key.includes(':')&&!key.startsWith('easy:')
  try{return carryOut(key)}
@@ -4711,6 +4744,7 @@ function hoverHint(obj){
 function surfaceTap(obj,e,onMap=false){
  closeMenu()
  if(!obj)return
+ if(checks&&machineId(obj))checks.press('machine:'+machineId(obj))
  // Selecting a rover replaces its old pin. A second click at that same
  // screen point can now hit bare soil underneath the former label.
  const again=!e.shift&&e.button===0&&previousTap?.onMap===onMap&&performance.now()-previousTap.t<400&&
@@ -5199,10 +5233,12 @@ if(__QA__){
   future:tourDesk,trial:visitDesk,get waiting(){return !!headsetSign},get worker(){return simulation.active},get busy(){return simulation.busy},
   frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get shown(){return shown},get speed(){return speed},get call(){return {...guideContext(),reason:lost.offered,offer:room.offer}}}
 }
+if(checks)checks=openChecks()
 readout();if(!w){home(true);photosReady.then(drawHome)}else loading.close(true)
 // The VR launcher opens the page at the trial itself.
 if(!w&&location.hash==='#moonwalk')photosReady.then(()=>{if($('home'))launch({baseStart:'moonwalk'})})
 if(!w&&location.hash==='#visit')photosReady.then(()=>{if($('home'))dispatch('trial')})
 if(!w&&location.hash==='#testyard')photosReady.then(()=>{if($('home'))dispatch('testyard')})
 if(!w&&location.hash==='#debug')photosReady.then(openDeveloper)
+if(checks&&!w&&location.hash==='#checks')Promise.all([photosReady,checks.ready]).then(()=>{if($('home')&&!checks.run)dialog('checks')})
 if(!manual)photosReady.then(()=>{then=performance.now();if(stage.setAnimationLoop)stage.setAnimationLoop(loop);else requestAnimationFrame(loop)})
