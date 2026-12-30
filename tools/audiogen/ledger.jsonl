@@ -571,3 +571,6 @@
 {"t":"2026-12-28T23:57:09.767Z","id":"tour-road","kind":"voice","characters":55,"seconds":null,"status":200,"code":"","bytes":160957}
 {"t":"2026-12-28T23:57:10.625Z","id":"tour-stop-end","kind":"voice","characters":162,"seconds":null,"status":200,"code":"","bytes":142985}
 {"t":"2026-12-28T23:57:12.971Z","id":"tour-road","kind":"voice","characters":119,"seconds":null,"status":200,"code":"","bytes":131700}
+{"t":"2026-12-30T14:56:59.616Z","id":"shuttle-rumble","kind":"sfx","characters":366,"seconds":9,"status":200,"code":"","bytes":145074}
+{"t":"2026-12-30T14:57:01.187Z","id":"shuttle-touchdown","kind":"sfx","characters":342,"seconds":2.5,"status":200,"code":"","bytes":40585}
+{"t":"2026-12-30T14:57:02.602Z","id":"shuttle-strut","kind":"sfx","characters":317,"seconds":3.2,"status":200,"code":"","bytes":52287}
