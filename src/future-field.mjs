@@ -515,6 +515,13 @@ function joinRails(root,blocks){
   }
  }
 }
+// Ten-metre inspection cuts have no animated children or independent
+// pose. Keep the surveyed local matrix. If an ancestor moves while a
+// cut is hidden, let the first visible update recompute its world pose.
+export function inspectSpan(force){
+ if(this.visible)T.Object3D.prototype.updateMatrixWorld.call(this,force)
+ else if(force)this.matrixWorldNeedsUpdate=true
+}
 function massDriver(parent,plan,kit){
  const d=plan.driver,root=add(parent,'driver'),blocks=[]
  const at=s=>station(d,s,kit.ground,plan.road.width)
@@ -524,6 +531,11 @@ function massDriver(parent,plan,kit){
  function span(lo,hi,level){
   const m=kit.mesh(()=>guideway(undefined,d,lo,hi,level,kit.ground,at,true),level===2)
   m.userData.from=lo;m.userData.to=hi
+  if(hi-lo===10){
+   m.updateMatrix()
+   m.matrixAutoUpdate=false
+   m.updateMatrixWorld=inspectSpan
+  }
   return add(root,'rail-'+lo+'-'+level,m)
  }
  for(let s=0;s<d.length;s+=100){

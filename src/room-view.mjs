@@ -72,6 +72,7 @@ const vertex=`
 // Reads the pictures of the room, moved to where its walls are.
 const aroundCode=`
  uniform vec2 turn;
+ uniform int probeCount;
  // Into the axes of a room that stands turned in the base.
  vec3 homeward(vec3 v){return vec3(turn.x*v.x+turn.y*v.y,turn.x*v.y-turn.y*v.x,v.z);}
  vec3 toWall(vec3 R,vec3 at){
@@ -80,9 +81,9 @@ const aroundCode=`
  }
  // The two nearest pictures, blended by distance.
  vec4 around(vec3 R,float lod){
-  if(PROBES==1)return vec4(textureLod(mirror,toWall(R,mirrorAt),lod).rgb,mirrorLux);
-  vec3 d=vec3(distance(vP,mirrorAt),distance(vP,otherAt[0]),PROBES>2?distance(vP,otherAt[1]):1e3),w=1./(d*d*d+.05);
-  float least=min(w.x,min(w.y,w.z));if(PROBES>2)w-=least;w/=w.x+w.y+w.z;
+  if(probeCount==1)return vec4(textureLod(mirror,toWall(R,mirrorAt),lod).rgb,mirrorLux);
+  vec3 d=vec3(distance(vP,mirrorAt),distance(vP,otherAt[0]),probeCount>2?distance(vP,otherAt[1]):1e3),w=1./(d*d*d+.05);
+  float least=min(w.x,min(w.y,w.z));if(probeCount>2)w-=least;w/=w.x+w.y+w.z;
   vec4 c=vec4(0.);
   if(w.x>.01)c+=w.x*vec4(textureLod(mirror,toWall(R,mirrorAt),lod).rgb,mirrorLux);
   if(w.y>.01)c+=w.y*vec4(textureLod(mirrorB,toWall(R,otherAt[0]),lod).rgb,otherLux.x);
@@ -104,6 +105,8 @@ const fragment=`
  uniform float stockMean[STOCKS];
  uniform vec4 stockSpec[STOCKS];
  uniform float top,mirrorLux;
+ uniform float lampCap,mirrorBias;
+ uniform int floorId;
  uniform vec3 mirrorAt,mirrorLo,mirrorHi,grit,place;
  uniform vec4 body[4];
 #ifdef DAY
@@ -151,7 +154,7 @@ ${wearFunctions}${aroundCode}
    float s=noise2(h)*.55+noise2(h*3.7)*.3+noise2(h*11.)*.15;
    C.rgb*=mix(vec3(.34,.22,.15),vec3(1.1),smoothstep(.27,.60,s));
   }
-  if(C.r+C.g+C.b>0.){gl_FragColor=vec4(C.rgb*(plain?1.:min(1.,LAMPCAP/C.g))*${LUX.toFixed(8)},below?vP.z:1.);return;}
+  if(C.r+C.g+C.b>0.){gl_FragColor=vec4(C.rgb*(plain?1.:min(1.,lampCap/C.g))*${LUX.toFixed(8)},below?vP.z:1.);return;}
   vec3 n0=normalize(vN)*(gl_FrontFacing?1.:-1.),V=normalize(homeward(cameraPosition*vec3(1.,1.,below?-1.:1.)-place)-vP),albedo=A.rgb;
   float rough=A.a,metal=B.x,grain=B.z,pitch=B.w,relief=C.a;
   // Plane coordinates in metres on the nearest axial plane.
@@ -234,7 +237,7 @@ ${wearFunctions}${aroundCode}
    a=mix(a,textureGrad(stockMaps,vec3(st+off,spec.x),dx,dy).rgb,w);
    b=mix(b,textureGrad(stockMaps,vec3(st+off,spec.x+1.),dx,dy).rgb,w);
    slope+=(2.*a.xy-1.)*(1.-smoothstep(.004,.036,px))*(scan==10?.55:.34)*relief;
-   rough=clamp(rough+(id==FLOOR?.22:.6)*(a.z-stockMean[scan]),.08,1.);
+   rough=clamp(rough+(id==floorId?.22:.6)*(a.z-stockMean[scan]),.08,1.);
    albedo*=mix(1.,clamp(b.r*spec.w,.6,1.4),.75*min(1.,relief+.3));
   }
 ${wearCode}
@@ -276,7 +279,7 @@ ${wearCode}
   if(plain)light+=f0*metal*E/3.14159265;
   else{
    vec3 R=reflect(-V,n);
-   float lod=log2(1.+rough*rough*140.)+float(FINER);
+   float lod=log2(1.+rough*rough*140.)+mirrorBias;
    vec4 seen=around(R,lod);
    vec3 image=seen.rgb;
    float here=luma(E),so=clamp(here/(.35*seen.a),0.,1.);
@@ -341,9 +344,9 @@ const clearCode=fragment.replace(/void main\(\)\{[\s\S]*$/,`void main(){
 // and the marks of the fingers that point at things.
 function behindGlass(map,p,shared){
  const {mirror,mirrorB,mirrorC,mirrorAt,mirrorLo,mirrorHi,otherAt,otherLux,mirrorLux,plain,stockMaps,stockReady}=shared
- return new T.ShaderMaterial({toneMapped:false,defines:{PROBES:shared.probes,GREASE:(2*layers.indexOf('Smear001')+1)+'.'},
+ return new T.ShaderMaterial({toneMapped:false,defines:{GREASE:(2*layers.indexOf('Smear001')+1)+'.'},
   uniforms:{map:{value:map},color:{value:new T.Color(1,1,1)},at:{value:new T.Matrix4()},size:{value:new T.Vector3(p.w,p.h,p.cd?.012:.02)},
-   mirror,mirrorB,mirrorC,mirrorAt,mirrorLo,mirrorHi,otherAt,otherLux,mirrorLux,plain,stockMaps,stockReady,below:shared.below,place:shared.place,turn:shared.turn},
+   mirror,mirrorB,mirrorC,mirrorAt,mirrorLo,mirrorHi,otherAt,otherLux,mirrorLux,plain,stockMaps,stockReady,probeCount:shared.probeCount,below:shared.below,place:shared.place,turn:shared.turn},
   vertexShader:'uniform mat4 at;varying vec3 vP,vN;varying vec2 vUV;void main(){vUV=uv;vP=(at*vec4(position,1.)).xyz;vN=mat3(at)*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:`precision highp sampler2DArray;uniform sampler2D map;uniform vec3 color,size,place;uniform bool plain,stockReady,below;uniform sampler2DArray stockMaps;
    uniform samplerCube mirror,mirrorB,mirrorC;uniform vec3 mirrorAt,mirrorLo,mirrorHi,otherAt[2];uniform vec2 otherLux;uniform float mirrorLux;varying vec3 vP,vN;varying vec2 vUV;
@@ -404,6 +407,18 @@ const ground=(x,y,h)=>[x,y,futureGround(x,y)+h]
 const cameras={CAM1:()=>[ground(128,-1452,9),ground(212,-1396,7),44],CAM2:()=>[ground(655,-2215,7),ground(645,-2330,6),58],
  CAM3:()=>[ground(622,-2196,9),ground(600,-2128,4),52],CAM4:()=>[ground(452,-1990,16),ground(392,-1800,2),50]}
 const wait=()=>new Promise(r=>setTimeout(r))
+// The lighting rig is different in the glasshouse. All other differences
+// between rooms are data, including the number of reflection probes.
+export function roomShaderSettings(room,glassed){
+ const defines={STOCKS:substrates.length,GREASE:(2*layers.indexOf('SurfaceImperfections015')+1)+'.',...(glassed?{DAY:1}:{})}
+ const uniforms={
+  probeCount:{value:Math.min(3,room.envs.length)},
+  lampCap:{value:Number(Math.min(900*(room.gain||1),16*room.key).toFixed(1))},
+  floorId:{value:room.finishes.findIndex(f=>f.name==='floor')},
+  mirrorBias:{value:room.panes?2:glassed?1:0}
+ }
+ return {defines,uniforms}
+}
 export async function roomModel(name,renderer){
  const image=async k=>{
   const t=new T.Texture(await createImageBitmap(new Blob([bytes(files[name+'-'+k])],{type:'image/webp'}),{colorSpaceConversion:'none',premultiplyAlpha:'none'}))
@@ -429,11 +444,12 @@ export async function roomModel(name,renderer){
  const uniforms={table:{value:data},lightMap:{value:light},aimMap:{value:aim},coveMap:{value:cove},plates:{value:plates},floorMap:{value:null},floorSize:{value:new T.Vector4()},below:{value:false},storey:{value:room.walk.levels[1]??1e3},
   mirror:{value:null},mirrorB:{value:null},mirrorC:{value:null},otherAt:{value:[1,2].map(i=>new T.Vector3(...(room.envs[i]||box).at))},otherLux:{value:new T.Vector2(200,200)},stockMaps:scans.map,stockReady:scans.ready,plain:{value:true},
   stockMean:stockMeans,stockSpec:stockLayout,top:{value:room.top},mirrorLux:{value:200},mirrorAt:{value:new T.Vector3(...box.at)},mirrorLo:{value:new T.Vector3(...box.box[0])},mirrorHi:{value:new T.Vector3(...box.box[1])},
-  probes:Math.min(3,room.envs.length),place:{value:new T.Vector3()},turn:{value:new T.Vector2(1,0)},grit:{value:new T.Vector3(room.door.x,room.door.y-.6,room.grit??.8)},lo:{value:new T.Vector3(...room.lo)},size:{value:room.size},body:{value:Array.from({length:4},()=>new T.Vector4())}}
+  place:{value:new T.Vector3()},turn:{value:new T.Vector2(1,0)},grit:{value:new T.Vector3(room.door.x,room.door.y-.6,room.grit??.8)},lo:{value:new T.Vector3(...room.lo)},size:{value:room.size},body:{value:Array.from({length:4},()=>new T.Vector4())}}
  // The glasshouse stands in the base itself, where the Sun comes in.
  const glassed=name==='dome'
  if(glassed)for(const [k,value] of Object.entries({sunNear:null,sunFar:null,sunNearAt:new T.Matrix4(),sunFarAt:new T.Matrix4(),sunDir:new T.Vector3(0,0,1),sunLux:new T.Color(0),sunFill:new T.Color(0),sunEdge:new T.Vector4()}))uniforms[k]={value}
- const defines={LAMPCAP:Math.min(900*gain,16*room.key).toFixed(1),FINER:room.panes?2:glassed?1:0,STOCKS:substrates.length,PROBES:Math.min(3,room.envs.length),GREASE:(2*layers.indexOf('SurfaceImperfections015')+1)+'.',FLOOR:room.finishes.findIndex(f=>f.name==='floor'),...(glassed?{DAY:1}:{})}
+ const {defines,uniforms:settings}=roomShaderSettings(room,glassed)
+ Object.assign(uniforms,settings)
  const skin=side=>new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,defines,side,toneMapped:false})
  const material=[skin(T.FrontSide)];let clear
  if(room.solid===room.pane)g.setDrawRange(0,room.pane)

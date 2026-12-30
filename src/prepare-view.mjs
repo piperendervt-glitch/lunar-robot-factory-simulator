@@ -31,7 +31,10 @@ export function prepareView(renderer,around=false){
   })
   // Optional imminent LODs use the same lights, with no change to
   // their visibility, transforms or parentage in the live scene.
-  for(const o of additional)if(!batch.includes(o))batch.push(o)
+  if(additional.length){
+   const queued=new Set(batch)
+   for(const o of additional)if(!queued.has(o)){queued.add(o);batch.push(o)}
+  }
   passes.push({rig,camera,target,batch,clipped})
  }
  // Submit a few new links together. Filling every compiler thread at

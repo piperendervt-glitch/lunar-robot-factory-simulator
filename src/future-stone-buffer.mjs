@@ -1,9 +1,9 @@
 import {BufferAttribute,DynamicDrawUsage} from 'three'
 
-// A 38 m diameter survey intersects at most five 10 m cells on each
+// A 50 m diameter survey intersects at most six 10 m cells on each
 // axis. Keep an inactive slot for each cell during the VR visit. Only
 // the buffer capacity is reserved, the survey still owns every vertex.
-export function reserveStones(tiles,make){
+export function reserveStones(tiles,make,slots){
  const free=[]
  function reserve(g){
   const count=g.attributes.position?.count||0
@@ -22,7 +22,7 @@ export function reserveStones(tiles,make){
   g.setDrawRange(0,count)
  }
  for(const t of tiles.values())reserve(t.mesh.geometry)
- for(let i=tiles.size;i<25;i++){
+ for(let i=tiles.size;i<slots;i++){
   const mesh=make()
   reserve(mesh.geometry)
   free.push(mesh)

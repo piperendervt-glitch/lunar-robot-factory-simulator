@@ -102,5 +102,37 @@ for(const h of [base,[.3,0,.22,0,0],[-.5,-.9,0,0,0],[.4,-.3,0,0,0]]){
  }
  close(point('hand1').distanceTo(hanging),0)
 }
+// Sweep both controllers past the shoulders, out to the sides and above
+// the helmet. Check the actual skinned sleeve as well as the bone frames:
+// a flipped bisector can turn the elbow facing while the hand stays put.
+const tags=['arm','elbow','forearm','hand']
+const peaks={turn:0,cloth:0,elbow:0}
+for(const [x,z] of [[.26,.10],[.30,.10],[.30,.25],[.48,-.18],[.65,0],[.23,-.25]]){
+ const last={}
+ for(let mm=-550;mm<=560;mm+=2){
+  const h=[x,mm/1000,z,0,.002*mm]
+  const hands=draw('lift',h)
+  for(const s of [-1,1]){
+   const {elbow}=angles(s)
+   const target=s<0?hands.left:hands.right
+   const palm=v(-s*.044,0,-.096).applyMatrix4(rig.joints['hand'+s].matrixWorld).add(mesh.userData.palmShift)
+   if(x===.23&&mm>=-300&&mm<=-50)close(palm.distanceTo(target),0)
+   for(const tag of tags){
+    const name=tag+s,q=rig.joints[name].quaternion
+    const {first,end}=root.userData.links.find(l=>l.name===name)
+    const pts=[first,(first+end)>>1,end-1].map(i=>mesh.getVertexPosition(i,v()))
+    const prev=last[name]
+    if(prev){
+     peaks.turn=Math.max(peaks.turn,q.angleTo(prev.q)/rad)
+     peaks.elbow=Math.max(peaks.elbow,elbow.distanceTo(prev.elbow))
+     for(let i=0;i<pts.length;i++)peaks.cloth=Math.max(peaks.cloth,pts[i].distanceTo(prev.pts[i]))
+    }
+    last[name]={q:q.clone(),elbow,pts}
+   }
+  }
+ }
+}
+console.log('lift',peaks)
+assert.ok(peaks.turn<3&&peaks.cloth<.012&&peaks.elbow<.012,JSON.stringify(peaks))
 rig.dispose()
 console.log('PASS F1 · headset shoulder/elbow degrees, left then right',rows)

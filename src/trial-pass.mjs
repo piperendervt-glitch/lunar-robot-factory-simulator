@@ -15,7 +15,18 @@ const bare={hold:4.2,
 const full=()=>1
 export const between={hold:1.5,cues:[[0,'hatch']],air:full}
 export const docking=helmet=>({hold:helmet?6.6:5.4,air:full,
- cues:[[.4,'dock'],[2.6,'latch'],[3.9,'hatch'],...helmet?[[4.7,'helmet-off',true],[5.4,'helmet-dock']]:[]]})
+ cues:[[.4,'contact'],[2.6,'latch'],[3.9,'hatch'],...helmet?[[4.7,'helmet-off',true],[5.4,'helmet-dock']]:[]]})
+// Docking already has a closed shutter for the entire mechanical sequence.
+// The job remains attached even after the scene has been installed.
+export function needsRoomNotice(pass){
+ return !!pass.job&&!(pass.told>1)&&
+  (pass.at!=='landing'||!pass.scene&&pass.t>=.4+pass.way.hold)
+}
+export function finishRoomNotice(pass,tracking){
+ pass.late=false
+ if(pass.at==='landing'&&pass.roomNotice&&tracking?.notice===pass.roomNotice)
+  tracking.until=tracking.time
+}
 export function passage(out,helmet){
  const p=helmet?bare:suited
  return {hold:p.hold,cues:out?p.out:p.in,air:t=>Math.max(0,Math.min(1,p.air(out,t)))}

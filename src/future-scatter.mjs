@@ -7,9 +7,15 @@ import {grainShadow} from './grain-shadow.mjs'
 import {volumeRead} from './future-sun-volume.mjs'
 import {dustOcclusion,grainGeometry} from './future-dust.mjs'
 import {launchGLSL,budgets,branches,drawBudget,contactStrip,lastLaunch} from './future-grain-launch.mjs'
+import {wheelTable,wheelGLSL} from './future-wheel-table.mjs'
 import {rideDuration,speed} from './future-ride.mjs'
 
 export const singleGrain=r=>4*r/(1+r)**2
+// Visible light, JSC-1A at 520 nm, Fraunhofer extrapolation of F11.
+// Escobar-Cerezo et al. 2018, Table 3. One normalized HG lobe is a
+// fit to the first angular moment, not the measured full matrix.
+export const forwardMoment=.6
+export const dustPhase=mu=>(1-forwardMoment**2)/(1+forwardMoment**2-2*forwardMoment*mu)**1.5
 const reflectance=[.132,.130,.126]
 const flightWindow=4,topLift=2.45
 // Cull only the eye pass. The solar pass still receives both cars.
@@ -104,7 +110,14 @@ const fragment=`
   // stays fixed for each slot across frames, eyes and shutter samples.
   // The expected optical depth is unchanged at every pixel.
   if(grainDither>=0.){
-   float noise=fract(grainDither+52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+   // One stable irregular cross section per launch. Coordinates are
+   // fractions of the packet, so head motion cannot leave a pattern
+   // behind on the visor. E[4 u^3] = 1 for a uniform u.
+   vec2 cell=floor(q*vec2(5.,9.)+grainDither);
+   float z=fract(dot(cell,vec2(.06711056,.00583715))+grainDither);
+   float fleck=fract(52.982*z);
+   tau*=mix(1.,4.*fleck*fleck*fleck,.9*smoothstep(3.,12.,streak.x));
+   float noise=grainDither;
    tau=floor(tau*65536.+noise)/65536.;
    // Fine grains have no resolved night side. Zero weight cannot
    // affect the blend, including on the outer edge of a packet.
@@ -122,25 +135,33 @@ const fragment=`
   }
   gl_FragColor=vec4(tint,1.-exp(-tau));
  }`
-export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()){
+export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip(),wheels=wheelTable()){
  const count=budgets.at(-1),g=grainGeometry(drawBudget(3))
  const hand=new T.Vector4(0,0,0,0)
- const shared={...strip,grainHand:{value:hand},grainShare:{value:1},now:{value:0}}
+ const centre=new T.Vector3(),cab=new T.Vector4(),heading=new T.Vector2()
+ const shared={...strip,tenderTime:{value:0},grainHand:{value:hand},grainShare:{value:1},now:{value:0}}
  shade.prepare(shared,count)
  const viewer=new T.Vector3(),height={value:1080},exposure={value:0},closeArea={value:0}
  const carOnly={value:-1},ranges=flightRanges(g,strip,carOnly)
  const uniforms={...shared,...grains?.uniforms,...shade.uniforms,height,exposure,
-  carOnly,closeArea,
+  carOnly,closeArea,...wheels.uniforms,headCentre:{value:centre},cab:{value:cab},heading:{value:heading},
   grainSlots:{value:count},grainBranches:{value:branches[3]},
-  viewer:{value:viewer},source:{value:new T.Vector3(sun.x,sun.y,sun.z)}}
+  viewer:{value:viewer},source:{value:new T.Vector3(sun.x,sun.y,sun.z)},discAboveHorizon:{value:sun.lit??1}}
  const mat=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
-  vertexShader:(grains?.vertex??volumeRead+grainShadow+'float grainReturn(vec3 p){return 0.;}')+shade.receive+launchGLSL+`
-   uniform float height,exposure,closeArea;
+  vertexShader:(grains?.vertex??volumeRead+grainShadow+'float grainReturn(vec3 p){return 0.;}')+shade.receive+launchGLSL+wheelGLSL+`
+   uniform vec3 headCentre;
+   uniform vec4 cab;
+   uniform vec2 heading;
+   uniform float height,exposure,closeArea,discAboveHorizon;
    uniform vec3 source,viewer;
    uniform int carOnly;
    varying vec4 streak,light;
    varying vec2 sweep;
    varying float grainDither;
+   float detectorRadius(float radiusM,float scale){
+    float r=max(2.1,radiusM*scale);
+    return r;
+   }
    float localSun(vec3 p,float r){
     if(r==0.)return grainSun(p);
     // Three equidistant PCF samples on the solar plane. Their variance
@@ -160,10 +181,24 @@ export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()
     // Restore the original IDs and blend order of all four wheels,
     // including each high-flight branch. Never renumber random seeds.
     int slot=gl_VertexID;
-    if(carOnly>=0)slot=(slot>>2)*8+carOnly+(slot&3);
-    if(!eject(slot,p,v,radius,area,id))return;
+    uint seed;
+    if(wheelCount>0){
+     if(!secondary(slot,p,v,radius,area,seed))return;
+    }else{
+     if(carOnly>=0)slot=(slot>>2)*8+carOnly+(slot&3);
+     if(!eject(slot,p,v,radius,area,id))return;
+     seed=uint(slot);
+    }
+    // Fixed world-space exclusion for the passenger compartment,
+    // including long flights from the car ahead. Exclude the two
+    // eyes together even at the limit of the tracked IPD.
+    vec3 delta=p-cab.xyz;
+    if(cab.w>0.&&delta.z>.61&&abs(dot(delta.xy,heading))<2.06
+       &&abs(dot(delta.xy,vec2(-heading.y,heading.x)))<1.08)return;
+    float distanceToHead=length(p-headCentre);
+    if(distanceToHead<1.12)return;
     vec4 eye=viewMatrix*vec4(p,1.);
-    if(eye.z>=-.06)return;
+    if(eye.z>=-.06||length(eye.xyz)<1.)return;
     vec4 ndc=projectionMatrix*eye;
     if(any(greaterThan(abs(ndc.xy),vec2(1.04*ndc.w))))return;
     vec3 rel=mat3(viewMatrix)*(v-viewer);
@@ -180,14 +215,36 @@ export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()
     // The integral of (1 - d²)^3 over an ellipse is pi*a*b/4.
     float footprint=4.*area/3.14159265;
     float radiusM=fine?max(support,sqrt(footprint*packetCount/.04)):radius;
-    float r=max(2.1,radiusM*scale);
-    // Match second moments: kernel variance a²/10, shutter variance
-    // extent²/3. Stretching divides the peak by the same length ratio.
+    // Select by the distribution's support at the centre of the head.
+    // Neither the viewing direction nor the off-axis eye projection
+    // participates in the draw. Retain the same slot in both eyes.
+    float metric=.5*height/distanceToHead;
+    float keep=1.;
+    float r=radiusM*metric;
+    if(fine&&r>3.){
+     float limit=mix(.022,.002,smoothstep(.03,.08,r/height));
+     float rise=grainAge*(grainLift-.5*grainG*grainAge);
+     float ratio=(.01+.05*min(grainAge,2.3))/support;
+     limit=min(limit,.022*mix(1.,ratio*ratio,smoothstep(.65,1.45,rise)));
+     float peak=footprint/(radiusM*radiusM);
+     keep=clamp(peak*packetCount/limit,.015625,1.);
+     if(pick(seed^0x29cf75a3u)>=keep)return;
+    }
+    // A velocity distribution has no solid circular outline. Resolve a
+    // narrow filament along the projected ballistic tangent. Its width
+    // represents a strip of the contact patch, its length a short range
+    // of launch times. Convolve with the actual camera shutter as well.
+    float strand=pick(seed^0xe2c8f043u);
+    r=detectorRadius(radiusM,scale);
+    if(fine)r=min(r,clamp((.035+.019*strand)*scale,1.54,9.));
     float major=sqrt(r*r+(10./3.)*extent*extent);
-    // A close packet must not fill the visor. Limit the ellipse, not
-    // just its short axis, and fade out this limit beyond one metre.
-    // Preserve projected mass until the central optical depth reaches
-    // the same .04 bound used for the uninterrupted dispersion kernel.
+    if(fine){
+     float along=min(24.,(.033+.031*length(drift))*(.7+.3*strand)*scale);
+     major=sqrt(max(r*r,along*along)+(10./3.)*extent*extent);
+     // Keep even the top of an arc filamentary as its vertical speed
+     // passes through zero. Sub-pixel tails retain detector coverage.
+     r=min(r,max(1.54,(.40+.12*strand)*major));
+    }
     bool closePacket=fine&&eye.z>-1.5&&r*major>closeArea;
     if(closePacket){
      float shrink=mix(sqrt(closeArea/(r*major)),1.,smoothstep(1.,1.5,-eye.z));
@@ -196,23 +253,7 @@ export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()
     }
     float peak=footprint*scale*scale/(r*major);
     if(closePacket)peak=min(peak,.04);
-    // Importance sampling limits overdraw from wide translucent tails.
-    // Use the same slots in both eyes, with reciprocal area weighting.
-    if(fine&&r>3.){
-     // A group wider than 6% of the frame can show up as a single
-     // disc against the sky. Thin those groups less, conserving area.
-     float limit=mix(.022,.002,smoothstep(.03,.08,r/height));
-     // A fixed peak limit would discard the extra overlap, bringing
-     // each surviving disc back to its former opacity. Reduce the
-     // limit by the support area ratio above the dense low arcs:
-     // 0.65 and 1.45 m are the apices at 1.45 and 2.17 m/s.
-     float rise=grainAge*(grainLift-.5*grainG*grainAge);
-     float ratio=(.01+.05*min(grainAge,2.3))/support;
-     limit=min(limit,.022*mix(1.,ratio*ratio,smoothstep(.65,1.45,rise)));
-     float keep=clamp(peak*packetCount/limit,.015625,1.);
-     if(pick(uint(slot)^0x29cf75a3u)>=keep)return;
-     peak/=keep;
-    }
+    peak/=keep;
     // Fade unresolved groups through the last two metres to the eye.
     // Do this after sampling so the compensation cannot undo the fade.
     // Individual clods and the physical sun/conservation pass are unchanged.
@@ -221,13 +262,17 @@ export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()
      peak*=fade*fade*fade;
     }
     sweep=normalize(drift+vec2(.000001,0.));
-    grainDither=fine?pick(uint(slot)^0xfd1b73c5u):-1.;
+    grainDither=fine?pick(seed^0xfd1b73c5u):-1.;
     gl_PointSize=ceil(2.*major);
     gl_Position=ndc;
-    float beam=packetSun(p,fine&&grainBranches>1?radiusM:0.)*dustTransmission(p);
+    float beam=wheelCount>0?packetSun(p,0.):
+     packetSun(p,fine&&grainBranches>1?radiusM:0.)*dustTransmission(p);
+    // The survey stores visibility conditional on the regional horizon.
+    // The ground return already includes the available solar fraction.
+    beam*=discAboveHorizon;
     float mu=clamp(dot(normalize(p-cameraPosition),source),-1.,1.);
-    float lobe=.75*pow(1.25-mu,-1.5);
-    float phase=.71+.29*lobe;
+    const float g=${forwardMoment};
+    float phase=(1.-g*g)*pow(1.+g*g-2.*g*mu,-1.5);
     // Only the direct beam has the solar forward lobe. In shade the
     // grains receive the same surveyed ground return as the apron spray
     // and the Earth flux used by the scene. Split the energy between
@@ -240,30 +285,44 @@ export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()
     light=vec4(vec3(${reflectance.map(singleGrain)})*${SENSOR/(4*Math.PI)}*flux/max(.000001,sqrt(sunlit)),
      fine?0.:smoothstep(1.,2.,radius*scale));
    }`,fragmentShader:fragment})
+ // The table belongs to this visit. Its other light textures are shared.
+ mat.addEventListener('dispose',()=>wheels.uniforms.wheelTable.value?.dispose())
  const root=new T.Points(g,mat),viewport=new T.Vector4()
  root.name='wheel-grains'
  root.frustumCulled=false
  let current,range=0
  root.onBeforeRender=(renderer,scene,camera)=>{
-  ranges(camera,current,range)
+  if(!wheels.uniforms.wheelCount.value)ranges(camera,current,range)
   grains?.refresh()
   height.value=renderer.getCurrentViewport(viewport).w
   // pi*r*major covers 4.8% of one eye, leaving a rasterization margin.
   closeArea.value=.048*viewport.z*viewport.w/Math.PI
  }
- function update(t,density=3,motion=false,ride,frame,headset=false){
+ function update(t,density=3,motion=false,ride,frame,headset=false,eye){
   // Once even the oldest slot was born over paving, both eye passes and
   // the solar pass would reject every vertex before reading the lane.
-  const n=t<=0||t>=(headset?lastLaunch:rideDuration())+flightWindow?0:budgets[density]
+  const n=t<=0||t>=((headset||eye)?lastLaunch:rideDuration())+flightWindow?0:budgets[density]
+  if(eye)centre.copy(eye)
+  if(frame){
+   const a=frame.car
+   cab.set(a.x,a.y,a.z,1)
+   heading.set(Math.cos(a.yaw),Math.sin(a.yaw))
+  }else cab.w=0
+  // Before boarding the tender stays in the lock, even when the base
+  // clock reaches the escort's departure. A film has no leg clock.
+  shared.tenderTime.value=frame?.leg===0?frame.run??0:t
   shared.now.value=t
   shared.grainShare.value=n?count/n:1
   uniforms.grainSlots.value=n
   uniforms.grainBranches.value=branches[density]
   exposure.value=motion?shutter:0
-  if(motion&&ride)viewer.set(ride.v*Math.cos(ride.yaw),ride.v*Math.sin(ride.yaw),0)
+  if(ride)viewer.set(ride.v*Math.cos(ride.yaw),ride.v*Math.sin(ride.yaw),0)
   else viewer.set(0,0,0)
   current=frame
-  range=n?drawBudget(density):0
+  // The service yards are out of range throughout the approach. Reuse
+  // the same linked program and the same slot buffer beyond it.
+  const extra=wheels.select(n?null:frame,eye,density)
+  range=n?drawBudget(density):extra
   g.setDrawRange(0,range)
   if(frame){
    const {car:a,lead:b}=frame,s=g.boundingSphere

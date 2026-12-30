@@ -1,6 +1,8 @@
 // What the guide says, [English, Japanese]. The voice files hold the same
 // words. Figures come from docs/future72.md and docs/future-estimate.md.
 export const captions={
+ 'shuttle-start':['This is shuttle S zero four to the lunar base. We’ll touch down in two minutes.','月面基地行きの連絡艇、エスゼロフォーです。あと二分で着陸します。'],
+ 'shuttle-landed':['We’ve landed on pad three. Please wait for the boarding bridge to connect.','第三発着場に着陸しました。通路がつながるまでお待ちください。'],
  'lock-start':['Suit seals are good. We will let the air out now. As it thins, the noise around you will fade.','宇宙服の気密を確認しました。これから減圧します。空気が抜けるにつれて、周りの音は聞こえなくなります。'],
  'lock-open':['The outer doors are open. Walk wherever you like. To board the car, take hold of the lit handrail.','外の扉が開きました。ここからは、好きな所へ歩いてください。車に乗るときは、光っている手すりをつかんでください。'],
  'ride-end':['This is the lookout. On the right you can see the whole base. In front, the first lander and the six small sites. Behind them, the base as it is now. On some days the Earth stands above it. Get off and walk around if you like. Board again, and I will take you to the landing pad.','展望台です。右手に、基地の全体が見えます。手前が、最初の着陸機と、六つの小さな工場。その奥が、いまの基地です。日によっては、その上に地球が見えます。降りて、歩いてみてください。もう一度乗れば、着陸場へご案内します。'],

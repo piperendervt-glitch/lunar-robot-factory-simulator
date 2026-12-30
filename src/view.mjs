@@ -208,6 +208,7 @@ function thermometer(){
 }
 import {lunar} from './regolith.mjs'
 import {solarShader,solarMaps,contactField,rimBounce,basinShadows,spread as solarSpread} from './shadows.mjs'
+import {xrGround} from './vr-ground.mjs'
 import {gravelShader,surfaceDetail,surveyDetail,soilTexture,strata,soilReady} from './gravel.mjs'
 import {reliefFunctions,reliefSurface} from './soil-shader.mjs'
 import {terrainMesh,N,putHeight,drawnHeight,ringHeight,faceNormals,centreChanges} from './ground-grid.mjs'
@@ -308,6 +309,7 @@ function landscape(s,grade,start,channel,renderer){
  const nearDetail={value:new T.Vector3()}
  const sunlight={value:new T.Vector4()},relief={value:soilTexture()}
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
+ const xrBed=grade&&xrGround(relief)
  groundMat.userData.soil=true
  groundMat.color.setRGB(.232,.2285,.221) // times the 0.58 mean of the map: normal albedo 0.13
  // One program and a single world-space field through the outer rings.
@@ -404,12 +406,14 @@ function landscape(s,grade,start,channel,renderer){
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
  if(!grade)terrain.customDepthMaterial=slot.depth
+ else terrain.userData.xrBed=xrBed
  const distant=distantRelief(terrain,grade),stones=stoneField(s,relief,sunlight,layers)
  const drawn=(x,y)=>Math.max(Math.abs(x-ox),Math.abs(y-oy))<=48?
   drawnHeight(p,x-ox,y-oy,!!grade):support(x,y,surfaceHeight(x,y))
  let field=null,version,edited=new Set(),craters=0,workRev=0
  function reshape(w,goal,density,wide,eye,soft,enhanced,lens,headset=false){
   photoFlag(groundMat,'PHOTO_TILES',!!(enhanced&&soilReady&&layers.value))
+  if(xrBed)xrBed.move(eye,headset&&!groundMat.defines.PHOTO_TILES)
   photoFlag(groundMat,'BROAD_BANKS',!!(lens&&w.treads))
   photoFlag(stones.material,'PHOTO_TILES',!!groundMat.defines.PHOTO_TILES)
   sunlight.value.set(w.sun.x,w.sun.y,w.sun.z,soft===false?0:solarSpread)

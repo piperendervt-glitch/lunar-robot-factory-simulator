@@ -3,6 +3,10 @@
 // microphone and the look through lenses are not covered.
 import assert from 'node:assert/strict'
 import {breathing,ventilation,visorFilm,haze,shellHit,shellPoint,FILM} from '../src/helmet-air.mjs'
+import {Scene,Vector3} from 'three'
+import {helmetAirView} from '../src/helmet-air-view.mjs'
+import {vrCard} from '../src/vr-demo.mjs'
+import {loadWalk,chooseWalk,helmetOption,vrOptions,vrDust,vrFilmTone,vrVisorFog} from '../src/vr-options.mjs'
 import {helmetVoice} from '../src/helmet-voice.mjs'
 import {heardFlow,pickMicrophone,suitBreath,breathControls,breathModes} from '../src/breath.mjs'
 
@@ -110,5 +114,33 @@ assert.ok(flowed>.3);assert.deepEqual(breath.tick(.02,{eva:{},active:false}),{fl
 await breath.set('off');assert.equal(breath.tick(.02,{eva:{}}).flow,0)
 await breath.set('mic');assert.equal(breath.state.mode,'auto');assert.equal(breath.state.error,'sound')
 breath.close()
+// Only the optical layer is optional. With the same measured flow, both
+// the tour and spacewalk settings must operate the same device switch.
+{
+ const saved={vrWalk:{...vrOptions},vrFilmTone,vrDust,vrVisorFog},device={}
+ const load=()=>loadWalk(k=>device[k],(k,v)=>device[k]=v)
+ const scene=new Scene(),air=helmetAirView(scene)
+ air.place(new Vector3(),0,0,0)
+ const exhale=()=>{for(let i=0;i<75;i++)air.update(.02,{flow:.6})}
+ load()
+ assert.doesNotMatch(vrCard(ui(true),{}),/vrWalk:visorFog/)
+ assert.match(vrCard(ui(true),{more:true}),/吐息でバイザーが曇る · 切/)
+ exhale()
+ assert.equal(air.visible,false)
+ assert.equal(Math.max(...air.film.mass),0)
+ chooseWalk('vrWalk:visorFog')
+ assert.deepEqual(device,{vrVisorFog:true})
+ load()
+ assert.match(helmetOption(ui(false)),/Visor fog from breath · On/)
+ exhale()
+ assert.ok(air.visible&&Math.max(...air.film.mass)>0)
+ chooseWalk('vrWalk:visorFog')
+ air.update(0)
+ assert.equal(scene.children[0].visible,false)
+ device.vrVisorFog='true'
+ load()
+ assert.equal(vrVisorFog,false)
+ loadWalk(k=>saved[k])
+}
 console.warn=warn
 console.log('PASS 64 · breath: film clears between breaths, loop guard holds')

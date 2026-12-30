@@ -1,7 +1,7 @@
 // Build only the excursion's loose material. The main thread retains
 // ownership of the pressure history, active terrain and scan textures.
 import {BufferGeometry,BufferAttribute} from 'three'
-import {selectStones,stoneMesh} from './stones.mjs'
+import {selectStones,stoneMesh,prepareXRStones} from './stones.mjs'
 import {rockPlacement} from './scan-rocks.mjs'
 import {pressed} from './terrain.mjs'
 import {drawnHeight} from './ground-grid.mjs'
@@ -11,6 +11,10 @@ import {pressedByBoot} from './future-dressing.mjs'
 import {walkingPath} from './future-footpath.mjs'
 
 export function stoneSurvey(post){
+ prepareXRStones()
+ // Reuse a CPU-only bounds probe as the worker transfers each survey.
+ const vertices=new BufferAttribute(new Float32Array(0),3)
+ const geom=new BufferGeometry().setAttribute('position',vertices)
  const tiles=new Map(),boot=pressedByBoot(plan,walkingPath())
  const world={cleared,trail:distanceFromTrail,terrain:{pressure:{}},
   buried:s=>pressed(world,s.x,s.y)>500||boot(s),
@@ -35,8 +39,8 @@ export function stoneSurvey(post){
    const draft=stoneMesh(list,height,sun)
    for(const rock of rocks||[])rock.matrix=rock.matrix.elements
    const {position,normal,color,bed}=draft
-   const geom=new BufferGeometry()
-   geom.setAttribute('position',new BufferAttribute(position,3))
+   vertices.array=position
+   vertices.count=position.length/3
    geom.computeBoundingSphere()
    const {center,radius}=geom.boundingSphere
    post({wave,id,rocks,...draft,bounds:[...center.toArray(),radius]},

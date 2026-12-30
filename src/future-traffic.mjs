@@ -6,6 +6,7 @@ import {heavyView} from './heavy-view.mjs'
 import {initializeChassis} from './heavy.mjs'
 import {access} from './future-vehicle-visibility.mjs'
 import {plantFinish} from './future-machine-finish.mjs'
+import {fleetHulls} from './future-wall-cut.mjs'
 import {curtain} from './future-scatter.mjs'
 export {curtain}
 
@@ -36,6 +37,23 @@ export function machineryBed(x,y){
 // before posing the next frame, even for a parked rig that skips posing.
 export function distantDiggers(group,capacity,prepare){
  const batches=new Map(),hidden=[]
+ const clip=new T.Matrix4(),volume=new T.Frustum()
+ function row(mesh,parts){
+  // The tight bounds still follow each posed part. A giant sphere
+  // between the workshop and the yard can hit a light window even
+  // with every single wheel outside it.
+  mesh.userData.diggerVisible=(frustum,visible)=>parts.some(o=>
+   o.userData.batched&&frustum.intersectsObject(o)&&(!visible||visible(o)))
+  mesh.userData.parkedFrom={value:mesh.instanceMatrix.count}
+  let count
+  mesh.onBeforeShadow=(renderer,object,camera,sun)=>{
+   count=mesh.count
+   volume.setFromProjectionMatrix(clip.multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse))
+   if(!mesh.userData.diggerVisible(volume))mesh.count=0
+  }
+  mesh.onAfterShadow=()=>{mesh.count=count}
+  return {mesh,parts}
+ }
  group.addEventListener('childadded',({child})=>{
   // Three reuses its childadded event. Retain this reference across
   // the first visibility bake, which adds children to its own scene.
@@ -48,35 +66,49 @@ export function distantDiggers(group,capacity,prepare){
    mesh.visible=false
    mesh.castShadow=mesh.receiveShadow=true
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-   batches.set(key,{mesh,parts:[]})
+   batches.set(key,row(mesh,[]))
    group.add(mesh)
   }
-  batches.get(key).parts.push(child)
+  // A visit can first see a different detail level on each machine.
+  // Put the travelling units first even when filling in missing cuts.
+  const {parts}=batches.get(key)
+  child.userData.rig=Number(child.name.split('-')[1])-1
+  parts.push(child)
+  parts.sort((a,b)=>a.userData.rig-b.userData.rig)
  })
  return {
   restore(){
    for(const o of hidden){o.visible=true;o.userData.batched=false}
    hidden.length=0
   },
-  show(active){
+  show(active,travel=false){
    for(const {mesh,parts} of batches.values()){
     mesh.visible=false
     if(!active)continue
-    let n=0
+    let n=0,parked=-1,changed=false
+    const dst=mesh.instanceMatrix.array
     for(const o of parts)if(o.visible){
-     if(o.isInstancedMesh){
-      mesh.instanceMatrix.array.set(o.instanceMatrix.array.subarray(0,16*o.count),16*n)
-      n+=o.count
-     }else mesh.setMatrixAt(n++,o.matrix)
+     if(travel&&parked===-1&&plan.excavators[o.userData.rig]?.moving===false)parked=n
+     const src=o.isInstancedMesh?o.instanceMatrix.array:o.matrix.elements
+     const size=16*(o.count??1)
+     for(let j=0;j<size;j++){
+      const v=Math.fround(src[j]),k=16*n+j
+      if(!Object.is(dst[k],v)){dst[k]=v;changed=true}
+     }
+     n+=size/16
      hidden.push(o)
      o.userData.batched=true
      o.visible=false
     }
     if(!n)continue
     mesh.visible=true
-    mesh.count=n
-    mesh.instanceMatrix.needsUpdate=true
-    mesh.boundingBox=mesh.boundingSphere=null
+    const first=parked<0?n:parked
+    if(mesh.count!==n||mesh.userData.parkedFrom.value!==first||changed){
+     mesh.userData.parkedFrom.value=first
+     mesh.count=n
+     mesh.instanceMatrix.needsUpdate=true
+     mesh.boundingBox=mesh.boundingSphere=null
+    }
    }
   }
  }
@@ -96,6 +128,7 @@ export function convoy(scene,site,kit,place){
   o.position.z-=plan.car.sink
   fleet.add(o)
  }
+ fleetHulls(fleet)
  scene.add(dust.root,fleet)
  const dig=new T.Group()
  const grouped=distantDiggers(dig,plan.excavators.length,child=>{
@@ -133,8 +166,8 @@ export function convoy(scene,site,kit,place){
   site.t=frame.time
   grouped.restore()
   work(site,eye,machineryBed,g.density,0,dust.root.material,[],lod)
-  grouped.show(frame.stopped)
-  dust.update(frame.elapsed,wheelDustTier(g),motion,onboard&&frame.car,frame,g.tourVR)
+  grouped.show(frame.stopped||g.tourVR&&onboard&&!frame.arrival,!frame.stopped)
+  dust.update(frame.elapsed,wheelDustTier(g),motion,onboard&&frame.car,frame,g.tourVR,eye)
  }
  return {fleet,dig,update}
 }

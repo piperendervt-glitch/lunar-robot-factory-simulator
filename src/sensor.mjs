@@ -219,6 +219,14 @@ export function meterRank(bins,rank){
 
 const shade='if(visor>1.5)colour*=vec3(.78,.66,.48);'
 const grade='if(filmTone>.5)colour=filmColour(colour);'
+// Fade the displayed picture, after resolving any temporal samples. Both
+// pupils use the same transmission. Don't multiply undefined pixels by zero.
+export function shutterTransmission(closed){
+ const t=1-Math.max(0,Math.min(1,closed))
+ return t*t*(3-2*t)
+}
+const shut='if(transmission<=0.){gl_FragColor=vec4(0.,0.,0.,1.);return;}'
+const attenuate='if(transmission<1.)gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,1.)*transmission;'
 const display=xr=>`
 varying vec3 liveExposure;
 uniform float filmTone;
@@ -244,7 +252,7 @@ vec3 filmColour(vec3 colour){
 }
 uniform float gain,knee,eye,bloom,visor,comfort;
 uniform bool bracketed,film,surfaceView,photo,lensHood,developed;
-uniform float glare,outside,filmGain,frameSeed,shutterFade;
+uniform float glare,outside,filmGain,frameSeed,transmission;
 uniform vec4 visorSun;
 uniform vec2 centre${xr?',eyeSpan':''};
 ${xr?'uniform bool wideLens; uniform sampler2D hardware;':''}
@@ -443,6 +451,7 @@ float grazes(vec2 q){
  return h.y*h.y*(1.-smoothstep(.03,.31,abs(x)))*exp(-y*y/(width*width))*.009/width;
 }
 void main(){
+ if(!developed){${shut}}
  vec4 captured=textureLod(frame,uvFrame,0.);
  vec2 travel=vec2(0.);
  if(emulsion&&lensHood&&captured.a==.25&&driveTravel.y!=0.)travel=roadTrack(uvFrame);
@@ -657,7 +666,7 @@ void main(){
  }
  // Uniform rounding dither with 0.4 code values RMS, stable over time.
  if(emulsion&&!developed)gl_FragColor.rgb+=noise*(sqrt(12.)*.4/255.)*smoothstep(0.,.012,luminance(gl_FragColor.rgb));
- gl_FragColor.rgb*=1.-shutterFade;
+ if(!developed){${attenuate}}
 }`
 
 // Just outside the frame there is no depth sample. Test a single ray
@@ -697,17 +706,20 @@ export function sensor(renderer){
  const meter=new T.WebGLRenderTarget(...meterSize,{depthBuffer:false})
  const bytes=new Uint8Array(meter.width*meter.height*4)
  const frame={value:hdr.texture},printImage=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
+ const transmission={value:1}
  const present=new FullScreenQuad(new T.ShaderMaterial({
-  uniforms:{picture:{value:null}},depthTest:false,depthWrite:false,toneMapped:false,
+  uniforms:{picture:{value:null},transmission},depthTest:false,depthWrite:false,toneMapped:false,
   vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
   // Stay in half precision from development through the two history
   // buffers. Dither only the final conversion to the display's 8 bits.
-  fragmentShader:`uniform sampler2D picture;
+  fragmentShader:`uniform sampler2D picture;uniform float transmission;
    void main(){
+    ${shut}
     vec3 c=texelFetch(picture,ivec2(gl_FragCoord.xy),0).rgb;
     float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
     c+=noise*(sqrt(12.)*.4/255.)*smoothstep(0.,.012,dot(c,vec3(.2126,.7152,.0722)));
     gl_FragColor=vec4(c,1.);
+    ${attenuate}
    }`
  }))
  const uniforms={frame,developed:{value:false},frameSeed:{value:0},pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},surfaceView:{value:false},
@@ -719,7 +731,7 @@ export function sensor(renderer){
  const opening=helmetOpening(renderer)
  uniforms.hardware={value:null}
  uniforms.wideLens={value:false}
- uniforms.shutterFade={value:0}
+ uniforms.transmission=transmission
  const motion=exposureMotion()
  Object.assign(uniforms,motion.uniforms)
  let disc=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
@@ -849,7 +861,7 @@ export function sensor(renderer){
   if(__QA__)globalThis.rtPicture={renderer,target:back&&!developed?average.out:hdr}
   uniforms.pitch.value.set(1/x,1/y)
   uniforms.planes.value.set(camera.near,camera.far)
-  uniforms.shutterFade.value=camera.userData.shutterFade||0
+  transmission.value=shutterTransmission(camera.userData.shutterFade||0)
   uniforms.ao.value=graphics?.ao===false||ao===false||settings?.indirectAO?0:1
   const sun=uniforms.sun.value
   const projection=camera.projectionMatrix.elements

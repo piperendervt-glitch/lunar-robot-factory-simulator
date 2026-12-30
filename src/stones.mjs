@@ -41,6 +41,53 @@ export function stoneScale(d,size,density,smallChips=false){
  return 1-t*t*(3-2*t)
 }
 
+// The headset survey advances in 3 m waves. Prepare another metre
+// beyond that, including the entire taper, before a tile becomes visible.
+const xrGuard=4,xrReach=21
+export const xrStoneSlots=(1+Math.ceil(2*(xrReach+xrGuard)/TILE))**2
+export function xrStoneScale(distance,size){
+ return (1-T.MathUtils.smoothstep(distance,17,xrReach))*stoneScale(1.2*distance,size,1)
+}
+
+// One centre-eye solution for both eyes and the shadow cameras. Reuse
+// the original vertices, never integrate rounded changes from the last
+// frame. Only touches the varying part of the buffer when walking.
+function approach(tile,eye){
+ if(!tile.full||!tile.mesh.visible)return
+ if(tile.fromX===eye.x&&tile.fromY===eye.y&&tile.fromZ===eye.z)return
+ tile.fromX=eye.x;tile.fromY=eye.y;tile.fromZ=eye.z
+ const p=tile.mesh.geometry.attributes.position
+ let first=p.count,last=0
+ for(const part of tile.parts){
+  const {x,y,z,from,to,size}=part
+  if(part.down)continue
+  const d=Math.sqrt((eye.x-x)**2+(eye.y-y)**2+(eye.z-z)**2)
+  const scale=xrStoneScale(d,size)
+  if(scale===(part.scale??1))continue
+  part.scale=scale
+  first=Math.min(first,from);last=Math.max(last,to)
+  for(let i=3*from;i<3*to;i+=3){
+   p.array[i]=x+scale*(tile.full[i]-x)
+   p.array[i+1]=y+scale*(tile.full[i+1]-y)
+   p.array[i+2]=z+scale*(tile.full[i+2]-z)
+  }
+ }
+ movedVertices(p,first,last)
+}
+
+// A wheel and the headset can move different stones in the same frame.
+// Retain all pending changes, including on a tile culled for several draws.
+function movedVertices(p,first,last){
+ if(last<=first)return
+ const range=p.updateRanges[0]
+ if(range){
+  const start=Math.min(range.start,3*first)
+  range.count=Math.max(range.start+range.count,3*last)-start
+  range.start=start
+ }else p.addUpdateRange(3*first,3*(last-first))
+ p.needsUpdate=true
+}
+
 function random(i,j){
  let a=Math.imul(i,374761393)^Math.imul(j,668265263)^0x5bd1e995
  return ()=>{
@@ -217,6 +264,9 @@ function shapes(detail,trail=false){
 // Above the ground only, with a little left below for slopes.
 const buried=-.28
 const forms=[],form0=(n,trail)=>forms[n+(trail?4:0)]??=shapes(n,trail)
+// The shuttle can start above the entire survey. Warm the same 24
+// fracture templates even when the first tile contains no visible rocks.
+export const prepareXRStones=()=>form0(3,true)
 const caps=[]
 function stoneForm(s,n){
  if(!s.clod)return form0(n,s.trail)[s.shape]
@@ -368,7 +418,7 @@ function* stoneParts(list,height,sun,limit=Infinity){
    }
   }
   if(height&&(level||s.bankOnly))bank(s,r,height,vertex,sun)
-  parts.push({x:s.x,y:s.y,z:s.z,from,to:end/3})
+  parts.push({x:s.x,y:s.y,z:s.z,from,to:end/3,...(s.xr&&{size:s.d})})
  }
  return {position:pos.subarray(0,end),normal:nor.subarray(0,end),color:col.subarray(0,end),bed:bed.subarray(0,end),parts}
 }
@@ -493,7 +543,8 @@ export function stoneField(scene,relief,sunlight,layers){
  }
  group.userData.visitGeometry=session=>{
   if(free)return
-  free=reserveStones(tiles,makeTile)
+  prepareXRStones()
+  free=reserveStones(tiles,makeTile,xrStoneSlots)
   session?.addEventListener('end',()=>{releaseStones(tiles,free);free=undefined},{once:true})
  }
  let key='',queue=[],seen,checked=0,eye
@@ -511,6 +562,8 @@ export function stoneField(scene,relief,sunlight,layers){
   if(rocks?.length||tile.rocks?.length)changed=true
   tile.rocks=rocks
   tile.parts=parts
+  tile.full=parts[0]?.size?position.slice():null
+  tile.fromX=undefined
   tile.mesh.visible=position.length>0
   if(!position.length)return
   const g=tile.mesh.geometry,next=(g.attributes.position?.version||0)+1
@@ -533,13 +586,14 @@ export function stoneField(scene,relief,sunlight,layers){
  // the rays only needs to follow them.
  function sink(tile,w){
   const p=tile.mesh.geometry.attributes.position
-  let hit=false
+  let first=p.count,last=0
   for(const s of tile.parts){
    if(s.down||!(w.wheelCover?w.wheelCover(s.x,s.y):gone(w,s.x,s.y)))continue
-   s.down=hit=true
+   s.down=true
+   first=Math.min(first,s.from);last=Math.max(last,s.to)
    for(let i=s.from;i<s.to;i++)p.setXYZ(i,s.x+.001*(p.getX(i)-s.x),s.y+.001*(p.getY(i)-s.y),s.z-.3+.001*(p.getZ(i)-s.z))
   }
-  if(hit)p.needsUpdate=true
+  movedVertices(p,first,last)
  }
  // height: of the surface as it is drawn.
  function update(w,ox,oy,density,height,show=true,camera={x:ox,y:oy,z:height(ox,oy)},optic,postpone=false,field){
@@ -547,7 +601,7 @@ export function stoneField(scene,relief,sunlight,layers){
   if(!group.visible)return
   lens=scans.select(optic,!queue.length,!!w.cleared)
   // Use the same 1080-line projection as the scanned specimens.
-  // The range survey and the headset retain their existing extent.
+  // The headset uses the centre-eye metric instead of a scan lens.
   projection=w.cleared&&optic&&density>=2?540*optic.zoom/Math.tan(optic.fov*Math.PI/360):0
   photoFlag(mat,'TRAIL_STONES',!!w.cleared)
   const objects=[density,lens,mat.defines.PHOTO_TILES,w.terrain.impacts?.length||0,w.buildings?.length||0,w.habitats?.length||0,w.landers?.length||0,
@@ -572,7 +626,7 @@ export function stoneField(scene,relief,sunlight,layers){
     axis.set(0,0,-1).applyQuaternion(optic.quaternion)
     cone=Math.cos(Math.atan(540*Math.hypot(1,optic.aspect)/projection)+.25)
    }
-   const reach=w.cleared?(density<2?19:40):density>2?REACH:.6*REACH
+   const reach=w.cleared?(density<2?xrReach+xrGuard:40):density>2?REACH:.6*REACH
    const wanted=new Set()
    for(let i=Math.floor((eye.x-reach)/TILE);i<=Math.floor((eye.x+reach)/TILE);i++)for(let j=Math.floor((eye.y-reach)/TILE);j<=Math.floor((eye.y+reach)/TILE);j++){
     const x=Math.max(i*TILE,Math.min(eye.x,(i+1)*TILE)),y=Math.max(j*TILE,Math.min(eye.y,(j+1)*TILE))
@@ -600,7 +654,11 @@ export function stoneField(scene,relief,sunlight,layers){
   const start=performance.now(),headset=w.cleared&&density<2
   // Don't combine a pressure-window slide with a wave of new tiles.
   // Keep the old geometry at the handoff, and never starve the queue.
-  if(continuous&&postpone&&!deferred&&queue.length){deferred=true;return}
+  if(continuous&&postpone&&!deferred&&queue.length){
+   deferred=true
+   if(headset)for(const t of tiles.values())approach(t,camera)
+   return
+  }
   deferred=false
   if(offscreen&&(!w.gravel.active||!w.liveSurvey)){
    w.gravel.cancel()
@@ -651,6 +709,7 @@ export function stoneField(scene,relief,sunlight,layers){
      if(!r.down&&(w.wheelCover?w.wheelCover(r.x,r.y):gone(w,r.x,r.y)))r.down=changed=true
    }
   }
+  if(headset)for(const t of tiles.values())approach(t,camera)
   if(lens&&changed)scans.publish(tiles.values())
   changed=false
  }
@@ -695,15 +754,25 @@ export function selectStones(tile,w,density,height,{lens,projection,axis,cone,ey
  }
  // The wide headset view resolves fewer facets per metre. Keep the
  // original blocks and fade the smallest angular sizes first.
- const angle=w.cleared&&density<2?1.36:1
+ const headset=w.cleared&&density<2
  for(const s of nearby){
   const dx=s.x-eye.x,dy=s.y-eye.y,r2=dx*dx+dy*dy
+  if(headset){
+   // Keep the same fractures and banks at every visible range. Choosing
+   // detail from the already faded diameter changes the outline twice.
+   if(!xrStoneScale(Math.max(0,Math.sqrt(r2)-xrGuard),s.d))continue
+   const z=height(s.x,s.y),d=Math.sqrt(r2+(z-eye.z)**2)
+   if(!xrStoneScale(Math.max(0,d-xrGuard),s.d))continue
+   if(w.buried?w.buried(s):gone(w,s.x,s.y)||w.underBoot?.(s))continue
+   if(!covered(w,s.x,s.y))list.push({...s,z,near:0,xr:true,sunk:s.d>=.1?Math.min(.60,s.sunk):s.sunk})
+   continue
+  }
   if(s.clod&&r2>=28*28)continue
   // Keep isolated exposed stones. The rest are buried below the
   // optical bed, with their fine debris represented by that surface.
   if(projection&&!s.clod&&s.d>=.1&&s.d<.45&&((s.x*37+s.y*61)%1+1)%1>.066)continue
-  if(projection?9*r2>=(s.d*projection)**2:!stoneScale(angle*Math.sqrt(r2),s.d,density,fine))continue
-  const z=height(s.x,s.y),d=angle*Math.sqrt(r2+(z-eye.z)**2)
+  if(projection?9*r2>=(s.d*projection)**2:!stoneScale(Math.sqrt(r2),s.d,density,fine))continue
+  const z=height(s.x,s.y),d=Math.sqrt(r2+(z-eye.z)**2)
   const facing=dx*axis.x+dy*axis.y+(z-eye.z)*axis.z
   const focal=facing<cone*d?Math.min(935,projection):projection
   let scale=focal?trailScale(d,s.d,focal):stoneScale(d,s.d,density,fine)

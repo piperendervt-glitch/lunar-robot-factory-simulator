@@ -3292,6 +3292,8 @@ function carryOut(key){
  if(developer)return
  if(!w&&!openDesk()&&(key==='future'||key==='trial'||key==='arrival')){
   preparingGraphics?.return();preparingGraphics=null;preparationMessage()
+  // The title mixer stops ticking for the whole visit. End any old radio line first.
+  if(key==='arrival')sound.silence()
   return key==='future'?tourDesk.action():visitDesk.action(key==='arrival'?'arrive':undefined)
  }
  const desk=openDesk()

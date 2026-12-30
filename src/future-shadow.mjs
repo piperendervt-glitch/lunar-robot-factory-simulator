@@ -2,6 +2,8 @@ import {Matrix4,Vector3,VSMShadowMap} from 'three'
 import {sunSurvey} from './future-ground-sun.mjs'
 import {daylightAt,seenUtc} from './future-date.mjs'
 import {sunLayers} from './future-sun-cache.mjs'
+import {wallCut} from './future-wall-cut.mjs'
+import {plan} from './future-plan.mjs'
 import {photoFlag} from './photo-light.mjs'
 
 // All receivers, even those primed on the card, use the same projection.
@@ -86,6 +88,8 @@ export function poses(o,entry){
  }
  if(o.isInstancedMesh){
   const m=o.instanceMatrix
+  const first=o.userData?.parkedFrom?.value
+  if(first!==entry.parked){entry.parked=first;same=false}
   if(entry.source!==m||entry.revision!==m.version||entry.count!==o.count){
    // The crane and excavator batches can be reissued with identical
    // transforms. Compare every active float, even on a version bump.
@@ -180,6 +184,7 @@ export function tourShadowCache(scene,near,far){
  const windows=[windowState(scene,near),windowState(scene,far)],lights=[near,far]
  const before=scene.onBeforeRender,after=scene.onAfterRender,reused=[]
  const layers=sunLayers(scene,far,identical)
+ const prune=wallCut(plan.terraces)
  let original
  scene.userData.sunDepthPass=0
  scene.onBeforeRender=function(renderer,world,camera,...rest){
@@ -220,14 +225,22 @@ export function tourShadowCache(scene,near,far){
   }
   // Reduce the maps that actually reached the GPU, including any
   // restored background. The second eye reuses exactly this pair.
-  if(ready&&scene.userData.afterCast){
+  const reduce=ready&&scene.userData.afterCast
+  const drive=scene.userData.drive
+  const ride=renderer.xr.isPresenting&&drive?.onboard&&camera.isPerspectiveCamera&&!camera.isArrayCamera&&
+   !scene.overrideMaterial&&drive.near&&camera.position.distanceToSquared(drive.near.position)<25
+  if(ride)scene.userData.signRows?.(camera)
+  if(reduce||ride){
    const render=map.render
    original??=render
    map.render=function(...args){
     map.render=render
     original=null
     render.apply(map,args)
-    scene.userData.afterCast()
+    if(reduce)scene.userData.afterCast()
+    // This callback is the boundary between build and submission of
+    // the eye list, even for the second eye with shadows switched off.
+    if(ride)prune(renderer.renderLists.get(scene,0).opaque,camera)
    }
   }
   // The next indirect-light gather samples the maps from this render.
@@ -236,6 +249,7 @@ export function tourShadowCache(scene,near,far){
  }
  scene.onAfterRender=function(...args){
   if(original){args[0].shadowMap.render=original;original=null}
+  scene.userData.signRows?.(null)
   for(const shadow of reused)shadow.autoUpdate=true
   reused.length=0
   after.apply(this,args)

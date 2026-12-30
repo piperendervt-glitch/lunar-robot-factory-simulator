@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 
-def check_trace(path):
+def check_trace(path, *, legacy=False):
     data = json.loads(path.read_text(encoding='utf8'))
     meta, trace = data['_meta'], data['_trace']
     arrival = meta['arrival']
@@ -53,7 +53,9 @@ def check_trace(path):
         for row in samples:
             if row['stage']!='foot' or row['fade']!=0:
                 continue
-            expected = {'bridge':5,'cabin':1,'dome':2,'control':1,'works':1,'home':1,None:None}
+            # Left and right rails at the hatch, the airlock and the Home 10 tube.
+            # Use --legacy for recordings made before adding the left tube rail.
+            expected = {'bridge':5 if legacy else 6,'cabin':1,'dome':2,'control':1,'works':1,'home':1,None:None}
             check(row['rails']==expected[row['room']], 'Rail count '+str((row['room'],row['rails'])))
         check(trace['end']['room']=='cabin','Last view')
     else:
@@ -94,6 +96,7 @@ def check_trace(path):
 
 
 if __name__ == '__main__':
-    result = [check_trace(Path(name)) for name in sys.argv[1:]]
+    result = [check_trace(Path(name),legacy='--legacy' in sys.argv)
+              for name in sys.argv[1:] if name!='--legacy']
     if not result or not all(result):
         raise SystemExit(1)

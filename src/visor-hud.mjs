@@ -205,7 +205,7 @@ export function visorHud(){
  // The top line: who, where and how long, with the bearing between them.
  function above(v,heading){
   const lost=data.radio&&!data.radio.mbps
-  const vehicle=v.waitForBridge?'S04':'LTV'
+  const vehicle=v.waitForBridge?'CABIN':'LTV'
   const left='EV'+(data.person||1),where=lost?(v.ja?'通信なし':'NO SIGNAL'):data.seated?vehicle:data.inside?'CABIN':'EVA',time=clockOf(since)
   paint('band',band,left+where+!!data.inside,ctx=>{
    ctx.clearRect(0,0,1700,150)

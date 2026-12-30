@@ -119,8 +119,8 @@ MAP(c,w,h,t){
  CELLS(c,w,h,t){panel(c,w,h,'MELT CELLS');for(let i=0;i<4;i++){const x=w*(.04+.24*i),v=[1612,1597,1608,1604][i]+3*sin(t*.11+i);text(c,'CELL '+(i+1),x,h*.24,h*.055,soft);text(c,v.toFixed(0),x,h*.38,h*.12,i===1?amber:ink,'bold');text(c,'°C',x+w*.15,h*.38,h*.05,soft);c.fillStyle='#173039';c.fillRect(x,h*.46,w*.2,h*.36);c.fillStyle='#d9702a';const k=[.62,.35,.78,.5][i];c.fillRect(x,h*(.46+.36*(1-k)),w*.2,h*.36*k);c.fillStyle='#6d6a66';c.fillRect(x,h*.80,w*.2,h*.02);text(c,(k*4.8).toFixed(1)+' t',x,h*.92,h*.06,ink)}return 1},
  GASES(c,w,h,t){panel(c,w,h,'OXYGEN LINE');gauge(c,w*.05,h*.16,w*.42,h*.3,'FLOW',(36.4+wave(t,.4,0,.4)).toFixed(1),'g/s',.62,'#8fc7ff');gauge(c,w*.53,h*.16,w*.42,h*.3,'PURITY','99.6','%',.996,'#8fc7ff');chart(c,w*.05,h*.54,w*.9,h*.36,x=>.55+.2*sin(x*9+t*.05)+.05*sin(x*47),'#8fc7ff');return 1},
  // The shuttle, its bridge and the hall at pad 3.
- S04:sign('#1d4a7c','S04   CREW SHUTTLE'),TOPAD:sign('#1d4a7c','OUTSIDE   ·   PAD 3'),HOMESIGN:sign('#0f6b40','HOMES 1 – 12'),
- TOBASE(c,w,h){plate(c,w,h,'#0a3f86');c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';fit(c,'↑   HOMES  ·  WORKS  ·  GLASSHOUSES',w/2,h*.54,h*.44,w*.9)},
+ S04:sign('#1d4a7c','S04   CREW SHUTTLE'),TOPAD:sign('#1d4a7c','OUTSIDE   ·   PAD 3'),HOMESIGN:sign('#0f6b40','HOME 10'),
+ TOBASE:sign('#0f6b40','↑   BASE   ·   HOME 10'),
  TOGATE(c,w,h){plate(c,w,h,'#0a3f86');c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';fit(c,'↑   GATE 3   SHUTTLE S04',w/2,h*.54,h*.44,w*.9)},
  GATE(c,w,h){c.fillStyle='#06141c';c.fillRect(0,0,w,h);c.fillStyle='#0a3f86';c.fillRect(0,0,w,h*.30);c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';fit(c,'GATE',w/2,h*.16,h*.17,w*.8);fit(c,'3',w/2,h*.60,h*.46,w*.8);c.fillStyle=teal;fit(c,'SEAL TIGHT',w/2,h*.90,h*.085,w*.86)},
  DESCENT(c,w,h,t){

@@ -52,8 +52,8 @@ function footprint(planes,out,origin){
 
 // Consecutive runs are short strips across either a row of the
 // 10 cm grid or one side of a surrounding square. Keep their order.
-export function surveyWindow(terrain,origin){
- const g=terrain.geometry,all=g.index,p=g.attributes.position
+export function surveyWindow(terrain,origin,all=terrain.geometry.index){
+ const g=terrain.geometry,original=g.index,p=g.attributes.position
  const stride=3*96,runs=[]
  for(let i=0;i<all.count;i+=stride){
   const part=all.array.subarray(i,i+stride)
@@ -69,7 +69,7 @@ export function surveyWindow(terrain,origin){
  const cull=new Frustum(),clip=new Matrix4()
  const previous=new Float64Array(36),now=new Float64Array(36)
  const kept=new BufferAttribute(new Uint32Array(Math.ceil(all.count*.65)),1).setUsage(DynamicDrawUsage)
- let size=-1,used=Infinity
+ let size=-1,used=Infinity,version
  function select(camera){
   clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(terrain.matrixWorld)
   cull.setFromProjectionMatrix(clip)
@@ -77,7 +77,8 @@ export function surveyWindow(terrain,origin){
   // A plane can gain at most dc + |dn| * |xy| at a rejected point.
   // Keep 5 cm extra for Float32 survey translations and clip rounding.
   // This also lets the second eye share a slightly wider index buffer.
-  let same=n===size
+  let same=n===size&&version===all.version
+  version=all.version
   for(let i=0;same&&i<n;i+=3){
    const dx=previous[i]-now[i],dy=previous[i+1]-now[i+1]
    same=dx*dx+dy*dy<=.045*.045&&Math.abs(previous[i+2]-now[i+2])<=.65
@@ -103,6 +104,7 @@ export function surveyWindow(terrain,origin){
   }
  }
  terrain.onBeforeRender=(renderer,scene,camera)=>{
+  if(all!==original)g.setIndex(all)
   if(!camera.isPerspectiveCamera||camera.isArrayCamera||scene.overrideMaterial)return
   select(camera)
   if(used<Infinity){
@@ -111,7 +113,7 @@ export function surveyWindow(terrain,origin){
   }
  }
  terrain.onAfterRender=()=>{
-  g.setIndex(all)
+  g.setIndex(original)
   g.setDrawRange(0,Infinity)
  }
  return kept

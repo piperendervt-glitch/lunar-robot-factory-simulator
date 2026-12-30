@@ -105,6 +105,7 @@ define.__TRIAL_AUDIO__=JSON.stringify(Object.fromEntries([...['engine','touchdow
 define.__TRIAL_GROUND__=JSON.stringify(existsSync('src/tex/trial-ground.bin')?read('src/tex/trial-ground.bin').toString('base64'):'')
 define.__ROOMS__=JSON.stringify(Object.fromEntries((existsSync('src/rooms')?readdirSync('src/rooms'):[]).filter(f=>/\.(bin|webp)$/.test(f))
  .map(f=>[f.replace(/\.\w+$/,''),read('src/rooms/'+f).toString('base64')])))
+define.__WHEEL_RUNS__=JSON.stringify((await import('./tools/wheel-survey.mjs')).wheelSurvey())
 define.__GRAIN_LANE__=JSON.stringify(read('src/tex/grain-lane.bin').toString('base64'))
 for(const prefix of ['','en/'])console.log('Operator',prefix||'ja/',voiceIds.filter(id=>sounds[prefix+id]).length,'of',voiceIds.length,'takes',
  Object.entries(lengths).filter(([k])=>k.startsWith(prefix+'opening-')))

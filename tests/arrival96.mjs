@@ -25,10 +25,10 @@ assert.equal(t.frame.arrival.p.height,0);assert.equal(t.frame.arrival.bridge,0)
 assert.ok(!t.board()&&!t.canLeave()&&t.near()>1e6,'no ride in this visit')
 t.stand();assert.equal(t.stage,'foot');assert.equal(t.frame.arrival.bridge,1);assert.equal(t.frame.arrival.chair,null)
 // Eye of the passenger: behind the pane, over the floor of the cabin.
-const eye=seatEye(descentAt(flightTime))
+const eye=seatEye(descentAt(flightTime+settle))
 near(Math.hypot(eye[0]-berth.x,eye[1]-berth.y),3.36,1e-9);near(eye[2]-berth.z,shuttleSpec.floor+1.24,1e-9)
 // The bridge meets the hatch. Its floor is that of the cabin.
-const mouth=toWorld(-Math.sin(cab.yaw)*cab.out,Math.cos(cab.yaw)*cab.out),craft=cabinAt(descentAt(flightTime))
+const mouth=toWorld(-Math.sin(cab.yaw)*cab.out,Math.cos(cab.yaw)*cab.out),craft=cabinAt(descentAt(flightTime+settle))
 near(Math.hypot(mouth[0]-craft.x,mouth[1]-craft.y),5.27,.02,'hatch');near(origin.z,craft.z,1e-9)
 assert.ok(Math.cos(Math.atan2(mouth[1]-craft.y,mouth[0]-craft.x)-craft.yaw)>.9999,'the mouth lies in front of the hatch')
 const back=toLocal(...toWorld(3,40,1));near(back[0],3,1e-9);near(back[1],40,1e-9);near(back[2],1,1e-9)

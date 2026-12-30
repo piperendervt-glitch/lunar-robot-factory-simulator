@@ -179,10 +179,12 @@ function trackedArm(s,shoulder,target,orientation,mid){
  const high=smoothstep(target.z-shoulder.z,.16,.46)
  target.x+=s*high*Math.max(0,.26-s*(target.x-mid))
  const chest=1-smoothstep(s*(target.x-mid),.16,.34)
- target.y=Math.max(target.y,shoulder.y+.30*chest-.25*(1-chest))
+ // Inside the folded reach, take the grip around the front of the
+ // shoulder. Otherwise a few millimetres can reverse the reach axis.
+ const radial=(target.x-shoulder.x)**2+(target.z-shoulder.z)**2
+ target.y=Math.max(target.y,shoulder.y+.30*chest-.25*(1-chest),shoulder.y+folded-radial/folded)
  const axis=target.clone().sub(shoulder),length=axis.length()
- if(length<1e-6)axis.copy(Y)
- else axis.divideScalar(length)
+ axis.divideScalar(length)
  // A small protraction at reach. The rest is limited by the two bones.
  // Do not pull the shoulder inwards through the neck on a cross-body reach.
  const across=smoothstep(-s*axis.x,.2,.71)
@@ -194,10 +196,13 @@ function trackedArm(s,shoulder,target,orientation,mid){
  // or the chest box. Keep some flexion to go around them at full reach.
  const limit=upperLength+toGrip-.049*high-.074*across
  if(target.distanceTo(shoulder)>limit)target.sub(shoulder).setLength(limit).add(shoulder)
- // Drag the elbow back when the hand is low, round the flank when it
- // crosses the chest. Reflect the same pole for the opposite shoulder.
+ // Transport the bend plane from a forward reach. Projecting a fixed
+ // pole onto the arm can collapse it, flipping the elbow through the
+ // sleeve. The chest clearance above excludes a straight backwards reach.
+ const reach=target.clone().sub(shoulder).normalize()
+ const swing=quaternion().setFromUnitVectors(Y,reach)
  const low=smoothstep(-axis.z,.42,.87)
- const pole=vector(s*(.75+.7*across+high),-.45+across-.46*low,(-1.32+1.05*across)*(1-low))
+ const pole=vector(s*(.75+.7*across+high),0,-1.32+1.05*across+.41*low).applyQuaternion(swing)
  const {joint:elbow,end}=bend(shoulder,target,pole,upperLength,toGrip)
  // Outside the side seam and pack, or ahead of the breastplate. If a
  // tracked point demands a path through the wearer's body, swing the
@@ -210,7 +215,7 @@ function trackedArm(s,shoulder,target,orientation,mid){
   if(elbow.lengthSq()<1e-10)elbow.copy(down)
   elbow.setLength(Math.sqrt(upperLength**2-x*x)).setX(x).add(shoulder)
  }
- const upper=aim(shoulder,elbow,bank(-s*high*Math.PI/2))
+ const upper=aim(shoulder,elbow,swing.multiply(pitch(Math.PI/2)))
  const lower=aim(elbow,end,upper)
  const flex=upper.angleTo(lower)
  if(flex>150*rad-cant)lower.slerp(upper,1-(150*rad-cant)/flex)
@@ -218,9 +223,10 @@ function trackedArm(s,shoulder,target,orientation,mid){
   // Extract only twist about the reach axis. A tilt of the controller
   // cannot break the wrist, and a backwards grip has no stable twist.
   const q=lower.clone().invert().multiply(orientation)
-  const angle=Math.atan2(2*q.z*q.w,q.w*q.w-q.z*q.z)
-  const trust=smoothstep(q.z*q.z+q.w*q.w,0,.12)*(1-smoothstep(Math.abs(angle),2.5,Math.PI))
-  lower.multiply(turn(clamp(angle,-1.35,1.35)*trust))
+  // sin(twist) weighted by the squared projection fades continuously
+  // through both the reversed grip and the +/- pi angle boundary.
+  const roll=2*q.z*q.w
+  lower.multiply(turn(roll*(1+.35*roll*roll)))
  }
  lower.multiply(bank(-s*cant))
  return {upper,lower}
@@ -286,9 +292,15 @@ export function suitRig(root,{firstPerson=false}={}){
   new T.Matrix4().multiplyMatrices(parent.matrixWorld,relative[name]).decompose(j.position,j.quaternion,j.scale)
   j.updateMatrixWorld()
  }
- function bisect(name,point,upper,lower){
+ function bisect(name,point,upper,lower,tracked=false){
   const delta=k=>joints[k].quaternion.clone().multiply(rest[k].q.clone().invert())
-  set(name,point,delta(upper).slerp(delta(lower),.5).multiply(rest[name].q))
+  const a=delta(upper),b=delta(lower)
+  // In XR the forearm is built on the upper arm with bounded flexion
+  // and roll. Retain that arc even when the bind offsets push it past
+  // 180 degrees. Shortest-path slerp would invert the facing in one frame.
+  if(tracked)a.set(a.x+b.x,a.y+b.y,a.z+b.z,a.w+b.w).normalize()
+  else a.slerp(b,.5)
+  set(name,point,a.multiply(rest[name].q))
  }
  const local=p=>vector().copy(p).sub(root.position).applyQuaternion(root.quaternion.clone().invert())
  function leg(s,foot,weight){
@@ -363,7 +375,7 @@ export function suitRig(root,{firstPerson=false}={}){
    fist=relaxed(s,lower)
   }
   set(arm,shoulder,upper);set(fore,elbow,lower);set(hand,wrist,fist)
-  bisect('elbow'+s,elbow,arm,fore)
+  bisect('elbow'+s,elbow,arm,fore,!!shift)
   if(!grip&&!shift||!eye)return null
   // Use one binocular decision even if only one eye would be enveloped.
   const centre=shift?eye.clone().sub(shift):eye

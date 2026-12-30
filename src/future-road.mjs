@@ -1202,6 +1202,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
   shader.uniforms.plume=plume
   shader.uniforms.plumeAt=plumeAt
   shader.uniforms.arrivals=arrivals
+  shader.uniforms.wheelPassages=arrivals.extra
   shader.uniforms.pods=pods
   shader.uniforms.bankHorizon={value:horizon}
   shader.uniforms.bankOrigin=shader.uniforms.uOrigin
@@ -1229,6 +1230,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
    #ifdef BROAD_BANKS
     varying float bankDisc;
    #endif
+   uniform vec3 wheelPassages;
    uniform vec4 plume; uniform vec2 plumeAt; uniform vec3 pods[2],arrivals[2]; uniform sampler2D routeBed,earlyBed;
    ${early.soles}
    ${early.ridge}

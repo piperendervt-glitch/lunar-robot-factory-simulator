@@ -9,7 +9,7 @@ import {trialGround} from './trial-ground.mjs'
 import {trialMovers} from './trial-movers.mjs'
 import {trialSound} from './trial-sound.mjs'
 import {captions} from './trial-script.mjs'
-import {passage,between,docking} from './trial-pass.mjs'
+import {passage,between,docking,needsRoomNotice,finishRoomNotice} from './trial-pass.mjs'
 import {headsetPictures} from './vr-demo.mjs'
 import {walkOptions,vrOptions,helmetOption,modeName} from './vr-options.mjs'
 import {preset} from './graphics.mjs'
@@ -495,7 +495,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   }
   // The first visit makes the room, which can hold the page for seconds. Say
   // so first: the words need two pictures to reach the screen.
-  if(pass.job&&!(pass.told>1)){
+  if(needsRoomNotice(pass)){
    if(!pass.told)loading?.open(pass.door.name[japanese()?1:0],{over:true})
    pass.told=vr?2:(pass.told||0)+1;pass.late=true
    if(!vr)return 1
@@ -512,8 +512,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    // A room that is there at once needs no words. Others keep them until the
    // door opens.
    pass.slow||=!loaded
-   if(pass.late&&(!pass.slow||loaded&&pass.t>=hold)){pass.late=false;loading?.close()}
-   if(pass.t>=.4+hold-.4&&loaded){pass.moved=true;if(!pass.failed)arrive(pass.scene);sound.event({type:'hatch',air:!pass.out});if(pass.failed)u.helmet.off=false}
+   if(pass.late&&(!pass.slow||loaded&&pass.t>=hold)){finishRoomNotice(pass,u.helmet.tracking);loading?.close()}
+   if(pass.t>=.4+hold-.4&&loaded){pass.moved=true;if(!pass.failed)arrive(pass.scene);if(pass.at!=='landing')sound.event({type:'hatch',air:!pass.out});if(pass.failed)u.helmet.off=false}
    return 1
   }
   const f=1-(vr?revealTime(pass,dt):pass.t-.4-hold)/.62
@@ -582,12 +582,9 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   flash=null
   const f=trial.frame
   // Behind the black visor, for as long as the room is not there yet.
-  if(pass?.late&&vr)return D('Preparing the room','部屋を準備しています')+percent()
+  if(pass?.late&&vr)return pass.roomNotice=D('Preparing the room','部屋を準備しています')+percent()
   if(trial.busy||pass)return ''
-  if(landing&&trial.stage==='seat'){
-   if(f.arrival.landed!==null)return D('Pad 3 · the bridge is on its way','第 3 発着場に着きました　通路がつながるまでお待ちください')
-   return f.arrival.t<9?D('Shuttle S04 to the base · touchdown in ','連絡艇 S04　着陸まで ')+Math.ceil(trial.left)+D(' s',' 秒'):''
-  }
+  if(landing&&trial.stage==='seat')return ''
   // The list of controls hangs where the notice would.
   if(vr&&u.helmet.guide&&trial.stage==='lock')return ''
   if(trial.stage==='lock')return f.pressure>=1?D('Cargo airlock · suits sealed, doors closed','貨物用エアロック　宇宙服の気密よし、扉は閉鎖中'):
@@ -711,15 +708,17 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   aboard()
   if(breath)v.breath=breath.tick(dt,{eva:walk.e,active:!v.off,volume:log.stream?0:volume()})
   if(log.running&&trial.stage!=='lock'){const line=log.news();if(line)flash=[line,time+4]}
-  v.marks=landing?[{name:'S04',x:f.arrival.p.x,y:f.arrival.p.y}]:[{name:'LTV',x:f.car.x,y:f.car.y}]
+  v.marks=landing?[]:[{name:'LTV',x:f.car.x,y:f.car.y}]
   dayBoard(dt)
   say(choosing?'':prompt())
   sound.update({dt,frame:f,stage:trial.stage,volume:volume(),room:pass?.door.room||inside?.door.room||'lock',pressure:air(),bare:v.off})
   const line=sound.line
-  subtitle(line?captions[line][japanese()?1:0]:'')
+  subtitle(line&&!(vr&&landing)?captions[line][japanese()?1:0]:'')
  }
  function event(e){
-  sound.event(e);log.mark('trial',e)
+  log.mark('trial',e)
+  // Docking begins the fade. Contact itself belongs to the timed cues.
+  sound.event(e,japanese()?'ja':'en')
   if(e.type==='say')sound.say(e.id,japanese()?'ja':'en')
   if(e.type==='belt'){
    // On the saddle, facing the way the tender points.

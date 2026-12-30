@@ -6,7 +6,26 @@ import {mantle} from './shuttle-weave.mjs'
 // pass then has nothing to draw, even though the colour program links.
 // Warm both cuts with a single-pixel pass. Use the same light counts
 // as the live rig and keep the normal cache for stationary shadows.
-const flights=new WeakMap()
+const flights=new WeakMap(),legDepth=new WeakMap()
+
+// The same shoe and rod motion for the colour and solar depth passes.
+// Only the four shoes and exposed rods sit this far out below the wiping lips.
+function legStroke(shader,extension){
+ shader.uniforms.extensionS=extension
+ shader.vertexShader='uniform float extensionS;\n'+shader.vertexShader.replace('#include <begin_vertex>',`$&
+   if(position.z<1.02 && dot(position.xy,position.xy)>36.){
+    float travel=extensionS*(1.-smoothstep(.72,1.02,position.z));
+    transformed+=travel*vec3(sign(position.xy)*(7.8-5.28)/(sqrt(2.)*(4.62-.34)),-1.);
+   }`)
+}
+export function settleLegs(lower,travel){
+ const extension=lower.material.userData.extension
+ if(!extension)return
+ extension.value=travel
+ // Return to the ordinary, cacheable depth pass once the hull is at rest.
+ lower.customDepthMaterial=travel>0?legDepth.get(lower.material):undefined
+}
+
 export function registerCrew(group,fine){
  if(typeof document==='undefined')return
  const m=group.children[0].material
@@ -77,6 +96,13 @@ export function crewFinish(kit){
  const m=finish(kit,'crew')
  if(m.userData.crewCut||typeof document==='undefined')return m
  m.userData.crewCut=true
+ const extension=m.userData.extension={value:0}
+ const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,
+  side:m.shadowSide??[T.BackSide,T.FrontSide,T.DoubleSide][m.side],map:m.map||null})
+ depth.onBeforeCompile=shader=>legStroke(shader,extension)
+ depth.customProgramCacheKey=()=>'S04-leg-depth'
+ legDepth.set(m,depth)
+ m.addEventListener('dispose',()=>depth.dispose())
  const courses=new T.TextureLoader().load(mantle)
  courses.anisotropy=4
  const previous=m.onBeforeCompile
@@ -88,6 +114,7 @@ export function crewFinish(kit){
   // Rotate survey rays, view parallax and lamp incidence into the
   // local XY plane. At the berth the vehicle is turned from studio zero.
   const bearing='varying vec2 vHeadingS;\n'
+  legStroke(shader,extension)
   shader.vertexShader=bearing+shader.vertexShader.replace('vLocal=position;',
    'vLocal=position; vHeadingS=modelMatrix[0].xy;')
   shader.fragmentShader=bearing+shader.fragmentShader

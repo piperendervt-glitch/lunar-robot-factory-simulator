@@ -36,11 +36,12 @@ try{
    hud.tell(data)
    hud.draw(renderer,null,v,rig,pose,{first:true})
    assert.ok(pages.get(1700).has(where),where)
+   assert.ok(!pages.get(1700).has('S04'))
    assert.equal(pages.get(1700).has('LTV'),where==='LTV')
    assert.equal(pages.get(1320).has('R STICK PUSH'),hint)
    assert.equal(pages.get(1320).has(ja?'操作の一覧':'CONTROLS'),hint)
   }
-  show('S04',false)
+  show('CABIN',false)
   assert.ok(!pages.has(1200))
   // The reserves did not change between the seat and the bridge.
   v.waitForBridge=false
@@ -52,7 +53,7 @@ try{
   show('LTV',true)
   v.waitForBridge=true
   state.remaining=1300
-  show('S04',false)
+  show('CABIN',false)
   assert.ok(pages.get(1320).has(ja?'帰還注意':'RETURN NOW'))
  }
 }finally{

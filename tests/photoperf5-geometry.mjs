@@ -11,7 +11,7 @@ import {withDetail} from '../src/mesh.mjs'
 import {uploadVisit} from '../src/visit-geometry.mjs'
 import {collectVisit} from '../src/visit-warm.mjs'
 import {brokenBlocks} from '../src/future-blocks.mjs'
-import {stoneField} from '../src/stones.mjs'
+import {stoneField,xrStoneSlots} from '../src/stones.mjs'
 import {distantRelief} from '../src/winter-relief.mjs'
 import {heavyView} from '../src/heavy-view.mjs'
 import {initializeChassis} from '../src/heavy.mjs'
@@ -126,7 +126,7 @@ for(const fail of [false,true]){
  field.group.userData.visitGeometry(session)
  const buffers=()=>field.group.children.map(({geometry:g})=>[g,g.attributes.position,g.attributes.position.array])
  const before=buffers()
- assert.equal(before.length,25)
+ assert.equal(before.length,xrStoneSlots)
  for(const x of [799,811,1013]){
   show(x)
   for(const [i,row] of buffers().entries())row.forEach((v,j)=>assert.equal(v,before[i][j]))
@@ -136,7 +136,7 @@ for(const fail of [false,true]){
   }
  }
  session.dispatchEvent(new Event('end'))
- assert.ok(field.group.children.length<25)
+ assert.ok(field.group.children.length<xrStoneSlots)
  for(const [,,a] of buffers())assert.ok(a.length<3*32768)
 }
 

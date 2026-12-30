@@ -1,6 +1,7 @@
 // The film on the clear shell is lit by the same Sun as the ground and
 // drawn into the linear picture before the visor's filter and eye response.
 import * as T from 'three'
+import {vrVisorFog} from './vr-options.mjs'
 import {SENSOR} from './exposure.mjs'
 import {FILM,haze,shellPoint,visorFilm,wrap} from './helmet-air.mjs'
 
@@ -89,6 +90,7 @@ function filmMesh(shared){
 export function helmetAirView(scene){
  const shared={toSun:{value:new T.Vector3(1,0,0)},sunlight:{value:new T.Vector3()},around:{value:new T.Vector3()},centre:{value:new T.Vector3()}}
  const film=visorFilm(),glass=filmMesh(shared),{mesh}=glass
+ mesh.visible=false
  mesh.frustumCulled=false;mesh.receiveShadow=true
  scene.add(mesh)
  let yaw,pitch,since=1
@@ -99,7 +101,9 @@ export function helmetAirView(scene){
   yaw=wrap(headYaw-heading);pitch=headPitch
  }
  function update(dt,{light,flow=0,active=true}={}){
-  mesh.visible=true
+  // The breath source and its sound are independent of this optical layer.
+  mesh.visible=vrVisorFog
+  if(!mesh.visible)return
   if(light){
    shared.toSun.value.copy(light.sun)
    shared.sunlight.value.set(...light.sunlight);shared.around.value.set(...light.around)

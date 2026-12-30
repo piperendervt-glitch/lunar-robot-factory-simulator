@@ -433,6 +433,8 @@ const programmes=errands.map(({path,load,unload,yaw=0})=>{
  wait(load,path[0],false)
  return {parts,period:clock,s,turned}
 })
+export const errandPeriods=programmes.map(p=>p.period)
+export {seat as courierSeat}
 // Place, heading, metres run and radians turned of one courier.
 export function errandAt(i,t){
  const {parts,period}=programmes[i],u=((t+errands[i].offset)%period+period)%period
@@ -497,6 +499,19 @@ function gauge(){
   B(.937,-.13,.49,.042,.106,.042,yellow)
  })
 }
+// The six wheel centres are fixed in the tender's local frame. Sweep
+// the actual tyre (including the tread) around its Y axle. Steering in
+// place can turn the two sides in opposite directions.
+export function wheelEnvelope(geometry){
+ const p=geometry.attributes.position
+ let r=0,w=0
+ for(let i=0;i<p.count;i++){
+  r=Math.max(r,Math.hypot(p.getX(i),p.getZ(i)))
+  w=Math.max(w,Math.abs(p.getY(i)))
+ }
+ const box=new T.Box3(new T.Vector3(-.418-r,-.457-w,.18-r),new T.Vector3(.418+r,.457+w,.18+r))
+ return box.expandByScalar(.00001)
+}
 export function stageHandling(root,stations,part,kit){
  // One of the three racks of the first site has reached the second.
  const rack=part(stations[1],()=>plateRack(1))
@@ -526,6 +541,7 @@ export function stageHandling(root,stations,part,kit){
  const moving=[beam,bridge,gantry,slew],arms=[],cars=[]
  const tyre=part(root,()=>tilt([0,0,0],half,tire),false,.7)
  root.remove(tyre)
+ const bounds=wheelEnvelope(tyre.geometry)
  for(let i=0;i<errands.length;i++){
   const car=i?cars[0].car.clone(false):part(root,inspectionCar,false,.81)
   car.name='stageTender'+(i+1)
@@ -538,7 +554,8 @@ export function stageHandling(root,stations,part,kit){
   goods.name='lot'+(i+1)
   const hubs=new T.InstancedMesh(tyre.geometry,tyre.material,6)
   hubs.castShadow=hubs.receiveShadow=true
-  hubs.frustumCulled=false
+  hubs.boundingBox=bounds.clone()
+  hubs.boundingSphere=bounds.getBoundingSphere(new T.Sphere())
   car.add(hubs)
   arms.push(arm);moving.push(car);cars.push({car,goods,hubs})
  }

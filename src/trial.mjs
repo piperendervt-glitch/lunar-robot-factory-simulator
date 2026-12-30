@@ -61,7 +61,7 @@ export function trialState({free=()=>true}={}){
  let clock=0,base=-before,stage='lock',waited=0,ready=false,opened=0
  // leg 0 is the first ride to the lookout. Then round and round: 1 down
  // to the pad, 2 to the stop before the works, 3 up to the lookout.
- let leg=0,run=null,lap=0,parked=0,job=null,cue=0
+ let leg=0,run=null,lap=0,parked=0,stopTime=0,job=null,cue=0
  const events=[]
  const frame={time:0,elapsed:0,door:0,seated:false,stopped:false,boarding:null,dust:[],fade:0,pressure:1}
  const duration=()=>leg?drives[leg-1].duration:rideDuration()
@@ -99,7 +99,7 @@ export function trialState({free=()=>true}={}){
    const now=Math.max(0,run)
    if(was<0&&run>=0)tell('depart',{leg})
    for(const list=leg?drives[leg-1].cues:approach;cue<list.length&&list[cue].t<=now;cue++)tell('say',{id:list[cue].id})
-   if(was<duration()&&run>=duration()){parked=0;tell('arrive',{leg})}
+   if(was<duration()&&run>=duration()){parked=0;stopTime=base-(was+dt-run);tell('arrive',{leg})}
    if(run>=duration()){
     parked+=dt
     // On the way round, the driver waits a while for a visitor who stays.
@@ -120,6 +120,8 @@ export function trialState({free=()=>true}={}){
   frame.dust=emitters(frame,plan.car)
   frame.handles=handles.map(q=>Object.values(at(...q)))
   frame.leg=leg;frame.run=run;frame.stage=stage
+  // Let the final arcs fall while the driving clock is clamped, even on foot.
+  frame.wheelTime=run===null?0:run+(run>=duration()?base-stopTime:0)
   frame.moving=p.v>.01
   return frame
  }

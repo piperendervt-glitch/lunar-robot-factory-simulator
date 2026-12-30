@@ -11,9 +11,10 @@ import {barrel,legs} from './future-concourse.mjs'
 import {berth} from './arrival-path.mjs'
 import {shuttleSpec} from './shuttle-spec.mjs'
 import {shuttle} from './shuttle.mjs'
+import {settleLegs} from './shuttle-finish.mjs'
 import {bridgeDoor} from './trial-arrival.mjs'
 import {sleeves as gripSleeves,sleeve as gripLight,board} from './trial-doors.mjs'
-import {origin,turn,craftYaw,cab,toWorld,toLocal,sleeves,bridgeWindows,pane,hall,tube,lift,tubeRoute} from './arrival-spec.mjs'
+import {origin,turn,craftYaw,cab,toWorld,sleeves,bridgeWindows,pane,hall,tube,lift,tubeRoute} from './arrival-spec.mjs'
 
 const {cos,sin,PI,max,min,abs,hypot}=Math
 const paint=white,shade='c3c5c1',orange='bc5928',ground=-shuttleSpec.floor
@@ -214,27 +215,29 @@ function flame(){
  return {root,set(push,height){root.visible=push>0;jet.uniforms.power.value=push;jet.uniforms.cut.value=max(.3,height+.92)}}
 }
 // Fines blown off the paving: a flat sheet that runs out from the jet.
-function blow(grains){
+export function touchdownDust(grains){
  const n=5000,ray=new Float32Array(4*n)
  for(let i=0;i<n;i++){const a=i*2.3999632297,u=i*.31237%1,v=i*.76189%1;ray.set([cos(a),sin(a),26+40*u,(.8+4.2*v*v)*PI/180],4*i)}
  const g=new T.InstancedBufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));g.setIndex([0,1,2,0,2,3])
  g.setAttribute('ray',new T.InstancedBufferAttribute(ray,4));g.instanceCount=n;g.boundingSphere=new T.Sphere(new T.Vector3(),200)
- const uniforms={time:{value:0},pulse:{value:0},...grains?.uniforms}
+ const uniforms={time:{value:0},pulse:{value:0},coast:{value:0},...grains?.uniforms}
  const m=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms,
   vertexShader:`${grains?.vertex??''}
-   uniform float time,pulse;attribute vec4 ray;varying vec2 q,seen;void main(){
+   uniform float time,pulse,coast;attribute vec4 ray;varying vec2 q,seen;void main(){
     float life=3.2,seed=fract(61.789*ray.z+ray.x*17.),age=fract(time/life+seed)*life,r=3.+age*ray.z*.55,l=.5+age*2.4;
+    // Reject the entire quad before adding any corner offsets.
+    float centreZ=.05+age*(ray.z*sin(ray.w)-${(MOON.g/2).toFixed(3)}*age);
+    if(age<coast||centreZ<=0.){q=vec2(0.);seen=vec2(0.);gl_Position=vec4(2.,2.,2.,1.);return;}
     vec2 xy=ray.xy*(r+position.x*l)+vec2(-ray.y,ray.x)*position.y*(.1+.05*r);
-    vec4 p=vec4(xy,.05+age*(ray.z*sin(ray.w)-${(MOON.g/2).toFixed(3)}*age)+position.y*.03*r*.3,1.);
-    p.z=max(.03,p.z);
+    vec4 p=vec4(xy,centreZ+position.y*.03*r*.3,1.);
     gl_Position=projectionMatrix*modelViewMatrix*p;q=position.xy;
     float k=pulse*.10*sin(3.14159*age/life)*(.6+.4*sin(23.*ray.x+11.*ray.y));
     seen=vec2(k,${grains?'grainLight((modelMatrix*p).xyz)':'.02'});
    }`,
   fragmentShader:`varying vec2 q,seen;void main(){float k=max(0.,1.-dot(q,q));gl_FragColor=vec4(vec3(.05,.048,.045)*${(SENSOR/PI).toFixed(2)}*seen.y,k*k*seen.x);}`})
  const o=new T.Mesh(g,m);o.renderOrder=2;if(grains)o.onBeforeRender=grains.refresh
- return {o,set(time,pulse){o.visible=pulse>.01;uniforms.time.value=time;uniforms.pulse.value=pulse}}
+ return {o,set(time,pulse,coast){o.visible=pulse>.01&&coast<3.2;uniforms.coast.value=coast;uniforms.time.value=time;uniforms.pulse.value=pulse}}
 }
 
 // Leaves out every face that lies square to the run of a tube.
@@ -276,7 +279,7 @@ export function arrivalSite(kit){
  drum.onBeforeShadow=()=>drum.geometry.setDrawRange(0,Infinity)
  drum.onAfterShadow=()=>drum.geometry.setDrawRange(0,0)
  const fire=flame();put(craft,'fire',fire.root,0,0,.95)
- const dust=blow(kit.grains);put(root,'blow',dust.o,berth.x,berth.y,berth.z)
+ const dust=touchdownDust(kit.grains);put(root,'blow',dust.o,berth.x,berth.y,berth.z)
  const lampGlow=new T.MeshBasicMaterial({color:new T.Color(1,.96,.88).multiplyScalar(.5*SENSOR)})
  function model(fine){
   if(models[+fine])return models[+fine]
@@ -322,8 +325,10 @@ export function arrivalSite(kit){
     o.geometry.setDrawRange(0,hidden?0:Infinity)
    }
   })
-  fire.set(p.push?.7+.2*p.push/2+.04*sin(a.t*41):0,p.height)
-  dust.set(a.t,p.push?max(0,1-p.height/38)**1.5:max(0,1-(a.t-(a.landed??a.t))/3)*(a.landed?1:0))
+  // The steel shoes stay on the pad while the cabin comes to rest.
+  settleLegs(models[+fine].children[0],p.extension??0)
+  fire.set(.86*p.push/MOON.g,p.z-berth.z)
+  dust.set(a.t,max(0,1-p.height/38)**1.5,p.push?0:a.landed==null?Infinity:a.t-a.landed)
   const back=drawBack*(1-(a.bridge??1)),close=g.density>0&&near([origin.x+20,origin.y-6,origin.z])<130
   for(const q of made){
    q.g.position.y=back*q.k
@@ -333,7 +338,11 @@ export function arrivalSite(kit){
    // Inside the bridge and the hall their baked rooms take over.
    q.g.visible=a.inside!=='bridge'||q.i===3
   }
-  pipes.visible=ports.visible=first.visible=true;bend.visible=a.inside!=='bridge'||toLocal(eye.x,eye.y,eye.z)[1]<66
+  // The exterior elbow is a solid drum. Its near wall cuts through
+  // the last 1.75 m, hiding the door from the hall. The baked lining
+  // and hatch replace it and the first barrel for the entire walk.
+  pipes.visible=ports.visible=true
+  first.visible=bend.visible=a.inside!=='bridge'
   grips.visible=!a.inside;grips.material.color.copy(gripLight(a.t,6000))
   root.updateMatrixWorld(true)
  }}

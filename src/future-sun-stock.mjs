@@ -58,9 +58,10 @@ export function sunStock(scene,models,terrain,works,tag,late=false){
    for(const part of o.children)if(part.castShadow)add(part)
   }else if(o.castShadow&&o.name!=='boarder')add(o,!o.isInstancedMesh)
  }
- // Distant diggers can share a batch with moving units at stops.
+ // Distant diggers share a batch with moving units during the ride.
  // Take the parked rigs from the original parts, even while batched.
  for(const o of models.excavators.children){
+  if(o.userData.parkedFrom)add(o,false)
   const id=/^heavy-(\d+)-/.exec(o.name)?.[1]
   if(id&&plan.excavators[id-1]?.moving===false)add(o,o.visible||!!o.userData.batched)
  }

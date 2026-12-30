@@ -3,8 +3,9 @@ node build.mjs --qa:   python tests/arrival96.py
 Rides down, walks through bridge and hall, out of the lock and back in, and
 through the tube to a home, all with stick and grips. Pictures of the left eye
 go to logs/arrival96. A real headset is not covered."""
-import base64, os, re, sys, time
+import base64, io, json, os, re, sys, time
 from pathlib import Path
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parent.parent
@@ -29,6 +30,39 @@ STEPS = [
  ('moon', "{const g=T.inside.scene.room.grip;T.walk.put(T.u,{x:g[0]-.6,y:T.walk.e.y,z:T.walk.e.z});await run(.3);await press(1,4);if(!await until(()=>!T.inside&&!T.pass))throw Error('home door');seen.push('moon')}"),
 ]
 errors, began = [], time.time()
+
+# Identify actual decoded buffers by the embedded bytes. Sound events alone
+# do not catch two independent sources playing the same latch or hatch.
+audio = root / 'src/audio'
+clips = [audio / 'contact.ogg', *(audio / 'trial' / (name + '.ogg')
+    for name in ('shuttle-touchdown', 'doors', 'hatch'))]
+clips.extend((audio / 'trial/ja').glob('shuttle-*.ogg'))
+by_data = {base64.b64encode(c.read_bytes()).decode(): c.stem for c in clips}
+listen = """(() => {
+ const tracks=window.arrivalTracks=[], ids=new WeakMap(), clips=BY_DATA
+ const decode=AudioContext.prototype.decodeAudioData, start=AudioBufferSourceNode.prototype.start
+ AudioContext.prototype.decodeAudioData=function(data,...args){
+   let id
+   if(data.byteLength<=MAX_SIZE){
+     const bytes=new Uint8Array(data);let str=''
+     for(let i=0;i<bytes.length;i+=8192)str+=String.fromCharCode(...bytes.subarray(i,i+8192))
+     id=clips[btoa(str)]
+   }
+   const result=decode.call(this,data,...args)
+   if(id)result.then(b=>ids.set(b,id),()=>{})
+   return result
+ }
+ AudioBufferSourceNode.prototype.start=function(...args){
+   if(ids.has(this.buffer))tracks.push(ids.get(this.buffer))
+   return start.apply(this,args)
+ }
+ // No microphone or online voice. Exercise the local-only PA route.
+ Object.defineProperty(window,'speechSynthesis',{value:{
+   getVoices:()=>[{lang:'ja-JP',localService:true}],cancel(){},
+   speak(u){tracks.push(u.text);setTimeout(()=>u.onend?.(),0)}
+ }})
+ window.SpeechSynthesisUtterance=function(text){this.text=text}
+})()""".replace('BY_DATA',json.dumps(by_data)).replace('MAX_SIZE',str(max(c.stat().st_size for c in clips)))
 with sync_playwright() as sw:
     b = sw.chromium.launch_persistent_context(str(out / 'profile'), headless=True, viewport=dict(width=900, height=900), locale='ja-JP',
         channel=os.getenv('PW_CHANNEL', 'chrome'), args=['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'])
@@ -37,6 +71,7 @@ with sync_playwright() as sw:
     p.on('pageerror', lambda e: errors.append(str(e)[:600]))
     p.on('console', lambda m: errors.append(m.text[:300]) if m.type == 'error' or 'texture units' in m.text else None)
     p.add_init_script(path=str(root / 'tests/fake-headset.js'))
+    p.add_init_script(listen)
     p.add_init_script('localStorage.clear();fakeHeadset.width=900;fakeHeadset.height=940')
     p.goto((root / 'play/qa.html').as_uri() + '#arrival')
     p.locator('[data-key="trial:vr"]').click()
@@ -47,7 +82,29 @@ with sync_playwright() as sw:
       window.far=a=>+Math.hypot(T.walk.e.x-a[0],T.walk.e.y-a[1]).toFixed(2)
       window.room=(x,y,a)=>{const s=T.inside.scene,[X,Y,Z]=s.out(x,y,0);T.walk.put(T.u,{x:X,y:Y,z:Z,yaw:s.door().yaw+a})}}""")
     for name, js in STEPS:
+        if name == 'bridge':
+            p.evaluate("""async()=>{if(!await until(()=>!!T.pass,12))throw Error('no docking')}""")
+            for at in (.56, 1.4, 2.8, 4.28, 5.1):
+                closed = p.evaluate("""async t=>{
+                  for(let i=0;i<90&&T.pass&&T.pass.t<t;i++){
+                    go(.025);if(i%10===0)await new Promise(r=>setTimeout(r,1))
+                  }
+                  return T.pass?.t>=t&&T.u.frame.fade===1
+                }""",at)
+                assert closed, at
+                for eye in (0, 1):
+                    shot=p.evaluate('(eye)=>fakeHeadset.picture(eye)',eye)
+                    rgb=Image.open(io.BytesIO(base64.b64decode(shot.split(',')[1]))).convert('RGB')
+                    assert rgb.getbbox() is None, (at,eye,rgb.getbbox())
         p.evaluate('async()=>{' + js + '}')
+        if name == 'bridge':
+            tracks=p.evaluate('()=>arrivalTracks')
+            assert [t for t in tracks if t in ('shuttle-touchdown','contact','doors','hatch')]==[
+                'shuttle-touchdown','contact','doors','hatch'],tracks
+            assert len(tracks)==len(set(tracks))==6,tracks
+            assert tracks[0].startswith(('月面基地行き','shuttle-start')),tracks
+            assert tracks[2].startswith(('第三発着場','shuttle-landed')),tracks
+            print('PASS stereo blackout, 2 distinct announcements, 4 individual mechanical cues')
         (out / (name + '.png')).write_bytes(base64.b64decode(p.evaluate('()=>fakeHeadset.picture(0)').split(',')[1]))
         print(name, round(time.time() - began, 1), flush=True)
     seen = p.evaluate('()=>seen')

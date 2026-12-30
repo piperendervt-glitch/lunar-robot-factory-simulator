@@ -10,19 +10,23 @@ import {sunlight,volumeRead} from './future-sun-volume.mjs'
 // the otherwise fractional low byte, away from the exact binary fractions
 // produced by normal depth packing. All off-ground receivers continue
 // to read both maps, including cached and restored wide-map texels.
-function surveyedDepth(side,map,rovers){
+function surveyedDepth(side,map,mixed,parkedFrom,bed){
  const m=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side,map})
  m.userData.surveyed=true
- m.customProgramCacheKey=()=>rovers?'survey:parked':'survey'
+ m.customProgramCacheKey=()=>bed?'survey:ground':mixed?'survey:parked':'survey'
  m.onBeforeCompile=sh=>{
-  if(rovers){
+  if(bed)bed.bind(sh,true)
+  if(mixed){
+   // Reuse the mixed rover program. Each distant part row has its
+   // own split between travelling and surveyed machines.
+   sh.uniforms.parkedFrom=parkedFrom??{value:-1}
    const {x,y}=plan.rovers[0]
-   sh.vertexShader='varying float parked;\n'+sh.vertexShader.replace('#include <project_vertex>',
-    `$&\n parked=float(distance(instanceMatrix[3].xy,vec2(${x},${y}))>.1);`)
+   sh.vertexShader='uniform int parkedFrom; varying float parked;\n'+sh.vertexShader.replace('#include <project_vertex>',
+    `$&\n parked=parkedFrom<0?float(distance(instanceMatrix[3].xy,vec2(${x},${y}))>.1):float(gl_InstanceID>=parkedFrom);`)
    sh.fragmentShader='varying float parked;\n'+sh.fragmentShader
   }
   sh.fragmentShader=sh.fragmentShader.replace('packDepthToRGBA( fragCoordZ );',
-   '$& '+(rovers?'if(parked>.5)':'')+'gl_FragColor.a=1./255.;')
+   '$& '+(mixed?'if(parked>.5)':'')+'gl_FragColor.a=1./255.;')
  }
  return m
 }
@@ -103,14 +107,22 @@ export function groundSun(scene,renderer,models,terrain,works,day){
  material.onBeforeCompile=(sh,r)=>{
   compile.call(material,sh,r)
   groundReceiver(sh,texture,surveyAxis)
+  // Three reuses the last uniform dictionary when switching back to a
+  // cached XR program. Keep its moving centre even on the photo variant.
+  const bed=terrain.userData.xrBed
+  if(bed&&material.defines.PHOTO_TILES)sh.uniforms.xrCentre=bed.centre
+  else bed?.bind(sh)
  }
  let atlas,collection,terminal
  function tag(o){
   const m=o.material,side=o.userData.visitShadowSide??m.shadowSide??[T.BackSide,T.FrontSide,T.DoubleSide][m.side]
   const rovers=o.name==='rovers'&&!!o.isInstancedMesh
-  const key=side+':'+(m.map?.id??'')+':'+rovers
-  if(!depths.has(key))depths.set(key,surveyedDepth(side,m.map||null,rovers))
+  const split=o.userData.parkedFrom
+  const bed=o===terrain&&o.userData.xrBed
+  const key=split||bed?o:side+':'+(m.map?.id??'')+':'+rovers
+  if(!depths.has(key))depths.set(key,surveyedDepth(side,m.map||null,rovers||!!split,split,bed))
   o.customDepthMaterial=depths.get(key)
+  if(bed?.patch)bed.patch.mesh.customDepthMaterial=o.customDepthMaterial
  }
  function collect(){
   if(day.lit<=0)return

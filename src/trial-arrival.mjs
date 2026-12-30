@@ -26,7 +26,7 @@ export function arrivalState({free}={}){
  const events=[]
  const a=frame.arrival={p:descentAt(0),t:0,landed:null,bridge:0,inside:'cabin',chair:null,prepare:true}
  function compose(){
-  a.p=descentAt(min(t,flightTime));a.t=t
+  a.p=descentAt(t);a.t=t
   a.landed=t>=flightTime?flightTime:null
   frame.stage=stage;frame.seated=false
   if(stage==='seat'){
@@ -72,7 +72,7 @@ export function bridgeExits(doors){
  const [hx,hy]=mouth(0,cab.out-1.25,0)
  return [{name:cabinDoor.name,to:{...cabinDoor},from:'hatch',rails:[-1,1].map(q=>mouth(q*.82,cab.out-.62,1.2)),spawn:{x:hx,y:hy,yaw:cab.yaw-PI/2}},
   {name:['The Moon outside','外の月面'],to:null,out:bridgeDoor.out,from:'lock',rails:[-.92,.92].map(q=>[hall.w-.62,hall.lock.y+q,1.2,2]),spawn:{x:hall.w-1.6,y:hall.lock.y,yaw:PI}},
-  {name:['The tube to '+home.name[0].toLowerCase(),home.name[1].replace(/（.*/,'')+'へ続く連絡通路'],to:home,from:'tube',rails:[[.95,tube.y1-.4,1.07,2]],spawn:{x:0,y:tube.y1-1.3,yaw:-PI/2}}]
+  {name:['The tube to '+home.name[0].toLowerCase(),home.name[1].replace(/（.*/,'')+'へ続く連絡通路'],to:home,from:'tube',rails:[-.95,.95].map(x=>[x,tube.y1-.4,1.07,2]),spawn:{x:0,y:tube.y1-1.3,yaw:-PI/2}}]
 }
 export const cabinExits=room=>[{name:['The bridge','移動式通路'],to:{...bridgeDoor,at:'hatch'},from:'hatch',rails:[[...room.grip,2]],spawn:room.door}]
 export const bridgeAt=()=>({...origin,yaw:turn})

@@ -310,6 +310,9 @@ function bridge(high,low){
  // Confirm the normal draw ranges are restored at the bridge.
  for(const density of [0,1])for(const inside of ['cabin','bridge']){
   site.update(berth,{arrival:{p:{...berth,height:0,push:0},t:120,bridge:1,inside}},{density})
+  // A solid elbow across the hatch must not hide it from the hall.
+  for(const name of ['tube-first','tube-bend'])
+   assert.equal(site.root.getObjectByName(name).visible,inside!=='bridge')
   const visible=site.craft.children.filter(o=>o.name==='shuttle'&&o.visible)
   assert.equal(visible.length,1)
   for(const o of visible[0].children){

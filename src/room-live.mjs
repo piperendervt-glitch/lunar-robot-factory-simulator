@@ -2,18 +2,51 @@
 // windows at the Moon as it is now. It may be turned, and may move: the
 // cabin of the shuttle comes down with its passengers.
 import * as T from 'three'
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {SENSOR} from './exposure.mjs'
+import {sleeves as spans,hall,tube} from './arrival-spec.mjs'
 import {roomGround} from './room-view.mjs'
 import {visitorLight,openGround} from './room-dome.mjs'
 import {sleeves,sleeve} from './trial-doors.mjs'
 
 const LUX=SENSOR/136000
+// Narrow recessed diffusers beside the carpet and on the steel rim.
+// Separate strips stop short of each sliding joint. All in room metres,
+// with the same depth test and exposure as the destination signs.
+export function bridgeLights(){
+ const parts=[]
+ const strip=(x,a,b)=>parts.push(new T.PlaneGeometry(.04,b-a).translate(x,(a+b)/2,.004))
+ for(const side of [-1,1]){
+  let start=2.4
+  for(const span of spans){
+   strip(side*.77,start,span.y1-.12)
+   start=span.y1+.12
+  }
+  strip(side*.77,hall.y0+.12,hall.y1-.4)
+  strip(side*.77,tube.y0-.2,tube.y1-.8)
+ }
+ const angle=Math.asin((tube.axis-.06)/(tube.r+.05))
+ parts.push(new T.RingGeometry(tube.r+.01,tube.r+.05,72,1,-angle,Math.PI+2*angle)
+  .rotateX(Math.PI/2).translate(0,tube.y0-.356,tube.axis))
+ const color=new T.Color(.43,1,.85).multiplyScalar(90*LUX)
+ return new T.Mesh(mergeGeometries(parts),new T.MeshBasicMaterial({color,toneMapped:false}))
+}
+
 // at(): {x,y,z,yaw} of the room's own origin in metres of the base.
 // doors: [{name,to,from,rails,spawn}] in the room's axes. to is a door of
 // another room, or null for the Moon outside.
 export function liveRoom(model,{at,doors,share=.5}){
  const {root,mesh,uniforms,room}=model,home=roomGround(room),sh=new Float32Array(12)
  const grip=sleeves(doors.flatMap(d=>d.rails),.5,.03);root.add(grip)
+ const hatch=doors.find(d=>d.from==='tube')
+ const path=hatch&&bridgeLights()
+ if(path){
+  // Return both ends of each luminous grip to the hatch skin.
+  const mounts=hatch.rails.flatMap(([x,y,z])=>[-.24,.24].map(dz=>
+   new T.BoxGeometry(.04,.36,.04).translate(x,y+.18,z+dz)))
+  grip.geometry=mergeGeometries([grip.geometry,...mounts])
+  root.add(path)
+ }
  const cast=mesh.customDepthMaterial=new T.ShaderMaterial({uniforms:{lo:uniforms.lo,size:uniforms.size},side:T.DoubleSide,
   vertexShader:'uniform vec3 lo;uniform float size;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(lo+position*size,1.);}',
   fragmentShader:'#include <packing>\nvoid main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}'})
@@ -90,5 +123,9 @@ export function liveRoom(model,{at,doors,share=.5}){
    grip.visible=!seat
    grip.material.color.copy(sleeve(time,Math.min(900,12*room.key)))
   },
-  dispose(){this.leave();cast.dispose();model.dispose()}}
+  dispose(){
+   this.leave();cast.dispose()
+   for(const o of [grip,path])if(o){o.geometry.dispose();o.material.dispose()}
+   model.dispose()
+  }}
 }

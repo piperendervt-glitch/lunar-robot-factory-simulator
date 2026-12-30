@@ -37,7 +37,7 @@ export function contactStrip(input){
 export const budgets=[196608,196608,360448,655360]
 // Subdivide the high, sparse quarter. The lower arcs already overlap
 // densely. The two eyes always use the same branches.
-export const branches=[1,1,2,4]
+export const branches=[1,4,4,4]
 export const drawBudget=density=>budgets[density]*(1+(branches[density]-1)/4)
 // A mass quantile, not a number quantile. The fine tail extends to
 // ~12 micrometres diameter. The slope of the tails and the maximum
@@ -49,15 +49,24 @@ export const fineFraction=.9825
 export const fineLimit=.000149
 export const grainRadius=q=>Math.min(fineLimit,medianRadius*2**(5*(q-.5)))
 export const projectedArea=(mass,r)=>3*mass/(4*solidDensity*r)
+// The high paths can be separated by whole metres. Sample them by
+// cross section, not mass, so no single packet monopolizes the light.
+// For r(q) = rMin exp(k q), integral dq/r = (1/rMin - 1/r)/k.
+// Include the atom where the original distribution hits its upper cap.
+const k=5*Math.LN2,rMin=grainRadius(0),qLimit=Math.log(fineLimit/rMin)/k
+export const meanInverse=((1/rMin-1/fineLimit)/k+(fineFraction-qLimit)/fineLimit)/fineFraction
+export const opticalRadius=q=>Math.min(fineLimit,1/Math.max(1/fineLimit,1/rMin-q*fineFraction*k*meanInverse))
 const {radius,tread}=plan.car,head=plan.cars[1].s
 // Sintered paving sheds no soil. The tyres run clean from the crossing on.
-const end=plan.track.at(-1).s
+const last=plan.track.at(-1),end=last.s
+const mouth=plan.roads.map(line=>line[0]).reduce((a,b)=>
+ Math.hypot(b.x-last.x,b.y-last.y)<Math.hypot(a.x-last.x,a.y-last.y)?b:a)
 // Invert rideChain's cruise branch. The lead car reaches the crossing
 // 18 m earlier. Round up past the millimetre and float shader rounding.
 export const lastLaunch=Math.ceil(2+end/speed)
 export const launchGLSL=`
  uniform sampler2D grainTrack,grainFloor;
- uniform float now,grainShare;
+ uniform float now,grainShare,tenderTime;
  uniform int grainSlots,grainBranches;
  vec2 launchCentre,launchDirection;
  float chain,grainAge,packetCount,grainLift;
@@ -109,13 +118,16 @@ export const launchGLSL=`
   // One slot holds a short, a medium or a long flight. The age window
   // covers the full up/down arc, grade and single rebound of each class.
   float period=group<.45?1.08:(group<.75?1.85:4.0);
-  float event=floor(now/period-phase);
+  // The escort follows the base clock. The boarding transition starts
+  // the tender on its own frame, sometimes a fraction of a tick ahead.
+  float stamp=carID==0.?tenderTime:now;
+  float event=floor(stamp/period-phase);
   float birth=period*(event+phase);
   uint k=permute(id^uint(int(event)));
   float size=pick(k+4u);
   if(child>0&&size>${fineFraction})return false;
   packetCount=group>=.75&&size<=${fineFraction}?float(max(1,grainBranches)):1.;
-  float age=now-birth;
+  float age=stamp-birth;
   grainAge=age;
   float v,drive;
   chain=rideChain(birth-carID*${(head-18)/speed},v,drive)+carID*${head.toFixed(3)};
@@ -168,6 +180,13 @@ export const launchGLSL=`
   vec2 forward=cos(steer)*launchDirection+sin(steer)*left;
   vec2 across=vec2(-forward.y,forward.x);
   vec2 xy=hubXY-forward*aft+across*transverse*${tread/2};
+  // Round cap of the first fired street. Check the contact across the
+  // tread as well as the trailing lip, not the centre of the car.
+  if(chain>360.){
+   vec2 mouth=vec2(${mouth.x.toFixed(3)},${mouth.y.toFixed(3)});
+   vec2 touch=hubXY+across*transverse*${tread/2};
+   if(min(touch.x,xy.x)<=mouth.x||min(length(touch-mouth),length(xy-mouth))<=${plan.road.width/2})return false;
+  }
   vec2 kick=-forward*speedBack+across*spread;
   // Mass per time slot = kg/s * period / slots per wheel. For a bundle
   // of spheres the summed projected area is 3 m / (4 rho r).
@@ -176,6 +195,10 @@ export const launchGLSL=`
   // .45*.6 + .30*.85 + .25*1.9, independently of the slot budget.
   float share=group<.45?.6:(group<.75?.85:1.9);
   float mass=${looseRate}*share*quota*period*grainShare/${(budgets.at(-1)/8).toFixed(1)};
+  if(group>=.75&&size<=${fineFraction}){
+   r=1./max(${1/fineLimit},${1/rMin}-size*${k*meanInverse});
+   mass*=r*${meanInverse};
+  }
   area=3.*mass/(${(4*solidDensity).toFixed(1)}*r*packetCount);
   // A sparse separate population of 0.3-5 mm clods. Their actual
   // sphere cross sections are measured separately from the fine mass.

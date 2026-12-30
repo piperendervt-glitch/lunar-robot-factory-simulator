@@ -148,7 +148,7 @@ export function breathControls({D,button},s){
   (s.error?'<p class="refused">'+errors[s.error]+'</p>':'')+
   (s.mode==='mic'?'<div class="breathMeter"><meter id="breathLevel" min="0" max="1" value="0"></meter><span id="breathHeard">'+breathHint(D,s)+'</span></div>':'')+
   '<small>'+(s.mode==='mic'?D('Earphones are best. Your breath is only played back here: it is not recorded or sent.','イヤホンがおすすめです。息はこの PC で鳴らすだけで、録音も送信もしません。'):
-   D('With the microphone you hear your own breath, and it fogs the visor.','マイクを使うと、自分の息が聞こえ、その息でバイザーが曇ります。'))+'</small>'
+   D('With the microphone you hear your own breath.','マイクを使うと、自分の息が聞こえます。'))+'</small>'
 }
 export const breathHint=(D,s)=>s.mic!=='open'?D('Waiting for the microphone…','マイクの許可を待っています…'):
  s.heard?D('Your breath is heard.','息が聞こえています。'):D('Breathe out. The bar should move.','息を吐いてください。棒が動けば聞こえています。')

@@ -13,6 +13,7 @@ import {surfaceSky} from './planets.mjs'
 import {skyMatrix} from './stars.mjs'
 import {solarMaps,groundWindow,solarShader} from './shadows.mjs'
 import {tourShadowCache,tourShadowMaterials,anchorSun} from './future-shadow.mjs'
+import {groundPatch} from './vr-ground-patch.mjs'
 import {surveyWindow,convoyCrop} from './future-frustum.mjs'
 import {brokenBlocks} from './future-blocks.mjs'
 import {photoSoil} from './photo-soil.mjs'
@@ -110,7 +111,6 @@ export function openGround(g){
 // outwards. Changing the survey location preserves that index order.
 export function limitTourDepth(terrain,origin,sun){
  const g=terrain.geometry,p=g.attributes.position,all=g.index
- const windowIndex=surveyWindow(terrain,origin)
  const {x,y}=origin
  // The larger XR projection reaches hypot(280,240,48) m from the
  // observer. Allow for grid recentering (11 m on each axis) and rounding.
@@ -137,9 +137,13 @@ export function limitTourDepth(terrain,origin,sun){
  }
  selected.copyWithin(size,tail)
  const strip=new T.BufferAttribute(selected.slice(0,size+all.count-tail),1)
+ const bed=terrain.userData.xrBed
+ const patch=bed&&(bed.patch=groundPatch(terrain,origin,strip,bed.centre.value))
+ const windowIndex=surveyWindow(terrain,origin,patch?.cover)
+ const cuts=patch?[windowIndex,strip,patch.cover]:[windowIndex,strip]
  // The closed lock hides the survey, and the shuttle starts above
  // the narrow shadow strip. Neither first frame uses both cuts.
- terrain.userData.visitGeometry=()=>[windowIndex,strip].map(i=>new T.BufferGeometry().setIndex(i))
+ terrain.userData.visitGeometry=()=>cuts.map(i=>new T.BufferGeometry().setIndex(i))
  // Draw the expensive soil once opaque structures have filled depth.
  terrain.renderOrder=1
  function limitHorizon(renderer,mesh,camera,light){
@@ -160,13 +164,17 @@ export function limitTourDepth(terrain,origin,sun){
   if(Math.abs(light.right-light.left-32)<1e-6&&shift<14.99){
    g.setIndex(strip)
    if(shift<4.99)g.setDrawRange(0,size)
-  }else if(clip)g.setDrawRange(0,count)
+  }else{
+   if(patch)g.setIndex(patch.cover)
+   if(clip)g.setDrawRange(0,count)
+  }
  }
  terrain.onAfterShadow=()=>{
   g.setIndex(all)
   g.setDrawRange(0,Infinity)
  }
  return graphics=>{
+  patch?.update()
   clip=!!graphics.tourVR&&graphics.distance<=240
   for(const o of terrain.children)if(o.material===terrain.material){
    // Even the first horizon ring (768 m) is beyond the XR light volumes.
@@ -193,7 +201,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   const [a,b,c]=s.equator
   rotation.set(a[0],b[0],c[0],a[1],b[1],c[1],a[2],b[2],c[2])
  }else rotation.set(...skyMatrix(Date.parse(utc)/1000))
- const site={terrain:terrainState(),port:{x:0,y:0,tiles:0},sun:{...s,vis:1},cleared,trail:distanceFromTrail,rovers:[],heavy:[]}
+ const site={terrain:terrainState(),port:{x:0,y:0,tiles:0},sun:{...s,vis:1,lit:day.lit},cleared,trail:distanceFromTrail,rovers:[],heavy:[]}
  site.footings=[plan.hall,...plan.homes,...plan.greenhouses]
  site.underBoot=pressedByBoot(plan,walkingPath(plan))
  site.clodAlbedo=(x,y)=>Math.abs(x-gradedApron.x)<gradedApron.halfWidth&&

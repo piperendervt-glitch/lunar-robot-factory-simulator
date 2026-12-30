@@ -9,6 +9,7 @@ import {SENSOR} from './exposure.mjs'
 import {solarShader} from './shadows.mjs'
 import {signFont} from './future-polish.mjs'
 import {panels} from './future-processing.mjs'
+import {signRows} from './future-sign-rows.mjs'
 import {roadside,siteNames} from './future-sign-road.mjs'
 import {timetableCase,timetableDust} from './future-sign-back.mjs'
 import {signState,timetable} from './future-sign-state.mjs'
@@ -520,6 +521,9 @@ export function stationSigns(plan,kit,renderer){
  const panels=new T.Mesh(mergeGeometries(fixed),plate)
  panels.receiveShadow=true
  root.add(panels)
+ root.userData.visitGeometry=()=>{
+  if(root.parent)root.parent.userData.signRows??=signRows(root,plate,kit.metal,markers,panels)
+ }
  function write(i,k){
   const {geom,n,b}=dynamic[i],{uv,label}=geom.attributes
   if(b.descentCd){
