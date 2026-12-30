@@ -281,8 +281,10 @@ float cavity(vec2 p,float z){
 }
 uniform float dof,grain,fxaa;
 ${xr?`// Work in this eye's HDR texels even when the display is larger.
-// Exchange light across a high-contrast pair in both directions.
-// One step edge trades at most 1/8, a thin line 1/4 and a dot 1/2.
+// Count contrasting neighbours on the same side of the centre's
+// luminance. Opposite signs cancel on ramps. Limit light exchanged
+// at a step to 9.4%, increasing smoothly to 16% per tap at an isolated
+// peak or dip. Keep at least 36% of the centre and leave the sky alone.
 vec3 resolveRidges(vec2 p,vec3 c,float depth){
  if(!lensHood||depth<=21.||depth>.95*planes.y)return c;
  vec2 dx=vec2(pitch.x,0.),dy=vec2(0.,pitch.y);
@@ -290,7 +292,10 @@ vec3 resolveRidges(vec2 p,vec3 c,float depth){
  vec4 sides=vec4(luminance(w),luminance(e),luminance(s),luminance(n));
  float y=luminance(c);
  vec4 contrast=abs(sides-y)/max(sides,max(y,1.e-7));
- vec4 weight=.125*smoothstep(.12,.8,contrast)*smoothstep(21.,48.,depth);
+ vec4 edge=smoothstep(.04,.6,contrast);
+ float support=abs(dot(edge,sign(sides-y)));
+ float share=mix(.094,.16,smoothstep(1.,3.5,support));
+ vec4 weight=share*edge*smoothstep(21.,48.,depth);
  // Bound the influence of a saturated texel using the daylight
  // response Y/(.78/6+Y) before averaging, then undo it analytically.
  // No change to metering or exposure. Keep all channels together.

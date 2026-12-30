@@ -74,7 +74,7 @@ export function ringHeight(p,outer,x,y,survey,trail=false){
  const r=Math.max(Math.abs(x),Math.abs(y))
  // Outside the last regular ring of the tour only a display shell
  // remains. It has no regular row indices and supplies no contacts.
- if(r<50||r>=(trail?2816:6400)||r>=768&&!outer)return survey
+ if(r<(trail?49:50)||r>=(trail?2816:6400)||r>=768&&!outer)return survey
  let origin=50,spacing=2,row=0,first=N*N,width=segments
  if(r>=768){
   p=outer;first=0;origin=768;spacing=16
@@ -112,11 +112,15 @@ export function ringHeight(p,outer,x,y,survey,trail=false){
   const v=(u-low*(1-t))/(2*fineEnd)
   return mid*(1-t)+a*(t-v)+b*v
  }
- const a=p.getZ(base+n+k),d=p.getZ(base+j)
- const along=s*r/low
- if(along+t<=1)return p.getZ(base+k)*(1-along-t)+d*along+a*t
- const back=(1-s)*r/(low+spacing)
- return a*back+d*(1-t)+p.getZ(base+n+j)*(t-back)
+ // Mirror the angular coordinate on the first half of each tour side.
+ // The distant shell starts at 768 m and retains its original diagonal.
+ const flip=trail&&r<768&&i<width/2
+ const left=flip?j:k,right=flip?k:j
+ const a=p.getZ(base+n+left),d=p.getZ(base+right)
+ const along=(flip?1-s:s)*r/low
+ if(along+t<=1)return p.getZ(base+left)*(1-along-t)+d*along+a*t
+ const back=(flip?s:1-s)*r/(low+spacing)
+ return a*back+d*(1-t)+p.getZ(base+n+right)*(t-back)
 }
 // Three's computeVertexNormals for plain arrays of a mesh this large.
 export function faceNormals({index,attributes:{position,normal}}){
@@ -170,7 +174,10 @@ export function terrainMesh(trail=false){
      indices.push(prior(0),prior(1),a,a,prior(1),b,b,prior(1),prior(2))
     }else{
      const c=inner+row+i,d=inner+(row+i+1)%(4*segments)
-     indices.push(c,d,a,a,d,b)
+     // Radial edges lean away from the side midpoint. Split across
+     // the shorter diagonal to avoid long, obtuse facets at corners.
+     if(trail&&i<segments/2)indices.push(c,d,b,c,b,a)
+     else indices.push(c,d,a,a,d,b)
     }
    }
   }

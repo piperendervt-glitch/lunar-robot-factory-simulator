@@ -329,26 +329,23 @@ try{
  if(previous===undefined)delete globalThis.__QA__
  else globalThis.__QA__=previous
 }
-// Test a moving dot against a black background far beyond the distance
-// ramp. A pair exchanges the same fraction of its daylight response.
+// Track the attenuated daylight response of a subpixel point. Sharp
+// steps still conserve their paired response (checked in vr-ridges).
+const {resolve:resolveDot}=await import('./vr-ridges.mjs')
 const response=y=>y/(.78/6+y)
-for(const y of [.01,.1,1,10])for(const phase of [0,.25,.5]){
+for(const y of [.01,.1,1,10])for(let n=0;n<=32;n++){
+ const phase=n/32
  const signal=(x,j)=>j?0:x===0?y*(1-phase):x===1?y*phase:0
- let total=0
+ let total=0,moment=0
  for(let i=-1;i<=2;i++)for(let j=-1;j<=1;j++){
   const c=signal(i,j)
-  let left=1,sum=0,k=0
-  for(const s of [signal(i-1,j),signal(i+1,j),signal(i,j-1),signal(i,j+1)]){
-   const t=Math.min(1,Math.max(0,(Math.abs(c-s)/Math.max(c,s,1e-7)-.12)/.68))
-   const weight=.125*t*t*(3-2*t)
-   left-=weight
-   k+=weight/(.78/6+s)
-   sum+=weight*response(s)
-  }
-  const output=response((sum+left*response(c))/(k+left/(.78/6+c)))
-  if(!phase&&!i&&!j)assert.ok(Math.abs(output-.5*response(y))<1e-9)
+  const output=resolveDot(c,[signal(i-1,j),signal(i+1,j),signal(i,j-1),signal(i,j+1)])
+  if(!phase&&!i&&!j)assert.ok(Math.abs(output-.36*response(y))<1e-9)
   total+=output
+  moment+=output*i
  }
- assert.ok(Math.abs(total-response(y*phase)-response(y*(1-phase)))<1e-9)
+ const input=response(y*phase)+response(y*(1-phase))
+ assert.ok(total/input>=.736-1e-9&&total/input<=1)
+ if(phase===.5)assert.ok(Math.abs(moment/total-.5)<1e-9)
 }
 console.log('PASS P4 · eye projection, head-centred AA, rooms, mirrors and XR target lifetime')
