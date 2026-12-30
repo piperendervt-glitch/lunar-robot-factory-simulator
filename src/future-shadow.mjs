@@ -6,6 +6,22 @@ import {wallCut} from './future-wall-cut.mjs'
 import {plan} from './future-plan.mjs'
 import {photoFlag} from './photo-light.mjs'
 
+// Seated eyes look through the same cab but their draw lists differ.
+// Submit the close opaque hull and suits before the expensive beds,
+// walls and their depth passes. Keep both sublists stable, including
+// the order of equal-depth joins and the car's own depth pass.
+export function cabinFirst(list,body,rest){
+ let front=0,back=0
+ for(const item of list){
+  let o=item.object
+  while(o&&o!==body)o=o.parent
+  if(o&&item.material.depthWrite&&item.material.depthTest)list[front++]=item
+  else rest[back++]=item
+ }
+ for(let i=0;i<back;i++)list[front+i]=rest[i]
+ rest.length=0
+}
+
 // All receivers, even those primed on the card, use the same projection.
 // The switch near the lock is a uniform, never a new program.
 export function tourShadowMaterials(far){
@@ -185,6 +201,7 @@ export function tourShadowCache(scene,near,far){
  const before=scene.onBeforeRender,after=scene.onAfterRender,reused=[]
  const layers=sunLayers(scene,far,identical)
  const prune=wallCut(plan.terraces)
+ const behindCab=[]
  let original
  scene.userData.sunDepthPass=0
  scene.onBeforeRender=function(renderer,world,camera,...rest){
@@ -240,7 +257,11 @@ export function tourShadowCache(scene,near,far){
     if(reduce)scene.userData.afterCast()
     // This callback is the boundary between build and submission of
     // the eye list, even for the second eye with shadows switched off.
-    if(ride)prune(renderer.renderLists.get(scene,0).opaque,camera)
+    if(ride){
+     const list=renderer.renderLists.get(scene,0).opaque
+     prune(list,camera)
+     cabinFirst(list,drive.near,behindCab)
+    }
    }
   }
   // The next indirect-light gather samples the maps from this render.

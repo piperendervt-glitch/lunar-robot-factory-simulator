@@ -11,6 +11,7 @@ import {decodeDepth,photoSize as size,farCode} from './depth.mjs'
 import {applyVisibility,bakeVisibility} from './visibility.mjs'
 import {hardwareFinish} from './finish.mjs'
 import {localLight} from './photo-light.mjs'
+import {stockMetal,tourShell} from './future-metal.mjs'
 import {heavyLight} from './heavy-light.mjs'
 
 // All views can decode while the scene is assembled, including references
@@ -185,7 +186,9 @@ function paintMaterial(glow,enable,sets,key,clip,finish,tune,close){
    .replace('#include <roughnessmap_fragment>','$&\nroughnessFactor=mix(basePaint.a,1.,coating);')
    .replace('#include <metalnessmap_fragment>','$&\nmetalnessFactor=vSurf.x*(1.-coating);')
    .replace('#include <emissivemap_fragment>','$&\ntotalEmissiveRadiance+=vColor.rgb*vSurf.z*uGlow*(1.-coating);')
-  finish?.compile(sh,sets[0]?.slot)
+  const tour=key==='tour-metal'&&!stage&&stockMetal(material.defines)
+  if(tour)tourShell(sh)
+  finish?.compile(sh,sets[0]?.slot,tour)
   solarShader(sh)
   if(key!=='tour-metal'&&key!=='specimen')wearerReceiver(sh)
   localLight(sh,material)

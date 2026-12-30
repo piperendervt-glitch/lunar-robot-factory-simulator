@@ -71,20 +71,41 @@ const photograph=`
 // Use the other bits as a material index, independent of tint and dust.
 const useTint=` diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.57,.42),temper);
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.51,.49,.46),.52*abrasion);`
-const finish=`
+// On the tour the unscanned shells use the stock finish. Once its
+// microstructure has faded, heat tint and thin films can still read
+// the grain and grit. Compute texture gradients before branching.
+const stockSamples=`
+ vec4 grain=(255.*texture(uFinish,vec3(vUv,foil+cloth))-128.)/127.;
+ vec4 micro=texture(uMicro,vUv);
+ vec4 fine=texture(uMicro,mat2(2.76,-1.81,1.81,2.76)*vUv);
+`
+const tourSamples=`
+ vec4 grain=vec4(0.),micro=vec4(.5),fine=vec4(.5);
+ float score=0.;
+ vec2 threadUV=mat2(2.76,-1.81,1.81,2.76)*vUv;
+ vec2 scoreUV=vUv*vec2(.12,2.2);
+ vec2 baseX=dFdx(vUv),baseY=dFdy(vUv);
+ vec2 threadX=dFdx(threadUV),threadY=dFdy(threadUV);
+ vec2 scoreX=dFdx(scoreUV),scoreY=dFdy(scoreUV);
+ if(clear>0.||vFinish.z>0.||glass+cell>0.){
+  grain=(255.*textureGrad(uFinish,vec3(vUv,foil+cloth),baseX,baseY)-128.)/127.;
+  micro=textureGrad(uMicro,vUv,baseX,baseY);
+  fine=textureGrad(uMicro,threadUV,threadX,threadY);
+  if(clear*vFinish.y>0.)score=textureGrad(uMicro,scoreUV,scoreX,scoreY).b;
+ }
+`
+const finish=tour=>`
  float id=mod(floor(vFinish.x+.5),32.);
  float gold=float(id==4.),silver=float(id==5.),foil=gold+silver;
  float cloth=float(id==10.),cell=float(id==8.),glass=float(id==9.);
  float paint=float(id==6.||id==11.);
  float brushed=float(id>=1.&&id<=3.);
- vec4 grain=(255.*texture(uFinish,vec3(vUv,foil+cloth))-128.)/127.;
- vec4 micro=texture(uMicro,vUv);
- vec4 fine=texture(uMicro,mat2(2.76,-1.81,1.81,2.76)*vUv);
- vec2 fold=2.*(micro.rg-.5)+1.26*(fine.rg-.5);
  float clear=(1.-coating)*(1.-smoothstep(.015,.085,length(fwidth(vUv))));
+${tour?tourSamples:stockSamples}
+ vec2 fold=2.*(micro.rg-.5)+1.26*(fine.rg-.5);
  float strength=clear*(foil+.42*cloth+brushed);
  float grit=micro.b+fine.b-1.;
- float score=texture(uMicro,vUv*vec2(.12,2.2)).b;
+${tour?'':' float score=texture(uMicro,vUv*vec2(.12,2.2)).b;'}
  float abrasion=clear*vFinish.y*smoothstep(.53,.79,score+.17*grit+.11*grain.b);
  float temper=vFinish.z*(1.-coating)*(.83+.17*grain.a);
 ${useTint}
@@ -270,7 +291,7 @@ export function hardwareFinish(renderer,photos=[]){
   }
   return m
  }
- function compile(sh,slot){
+ function compile(sh,slot,tour=false){
   if(slot!=null){
    sh.uniforms.uPhotoLOD=minLOD
    sh.fragmentShader=photograph+sh.fragmentShader
@@ -307,7 +328,7 @@ export function hardwareFinish(renderer,photos=[]){
   `)
   sh.fragmentShader='uniform highp sampler2DArray uFinish;uniform sampler2D uMicro;\n'+sh.fragmentShader
    .replace('float photoMask=1.;','float photoMask=step(31.5,vFinish.x)*.76;')
-   .replace('#include <normal_fragment_maps>',finish)
+   .replace('#include <normal_fragment_maps>',finish(tour))
    .replace('#include <clearcoat_normal_fragment_begin>','vec3 clearcoatNormal=normal;')
    .replace('#include <lights_physical_fragment>',T.ShaderChunk.lights_physical_fragment
     .replace('material.clearcoat = clearcoat;', 'material.clearcoat = (1.-coating)*(.15*paint+.32*gold+.08*silver+.72*cell+.85*glass+.12*float(id==1.));')

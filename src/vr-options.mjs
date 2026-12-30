@@ -13,15 +13,16 @@ export let vrFilmTone=true
 export let vrVisorFog=false
 export let vrDust=1
 const exterior=[72,85,100]
-export let vrExterior=72
+const defaultExterior=100
+export let vrExterior=defaultExterior
 export const stickMetresPerSecond=()=>Math.min(1.8,normal*vrOptions.stickSpeed)
 export const modeName=(ja=true)=>names[vrOptions.mode][ja?1:0]
 let save
 export function loadWalk(read,write){
  vrVisorFog=read('vrVisorFog',false)===true
  vrFilmTone=read('vrFilmTone',true)!==false
- const resolution=read('vrExterior',72)
- vrExterior=exterior.includes(resolution)?resolution:72
+ const resolution=read('vrExterior',defaultExterior)
+ vrExterior=exterior.includes(resolution)?resolution:defaultExterior
  const dust=read('vrDust',1)
  // The intermediate budget is for measuring the three cuts on the QA page.
  vrDust=dust===3||dust===2&&typeof __QA__!=='undefined'&&__QA__?dust:1
@@ -104,7 +105,7 @@ export function helmetOption({D,button}){
    'VR 体験版の設定です。建物に入る時に自動で外れて背中のバックパックに付き、外へ出る時にまたかぶります。')+'</small></div>'+
   '<div class="vrPictures"><small>'+D('Picture in the headset','ヘッドセットの絵')+'</small>'+filmOption({D,button})+fogOption({D,button})+'</div>'+
   '<div class="vrPictures" role="group" aria-label="'+resolution+'"><small>'+resolution+'</small>'+
-  exterior.map(n=>button('vrWalk:exterior:'+n,n+'%'+(n===72?D(' (default)','（標準）'):''),vrExterior===n?'sel':'')).join('')+'</div>'+
+  exterior.map(n=>button('vrWalk:exterior:'+n,n+'%'+(n===defaultExterior?D(' (default)','（標準）'):''),vrExterior===n?'sel':'')).join('')+'</div>'+
   '<small>'+D('A higher setting shows more distant detail but may slow the view. Applies when you enter VR.',
    '高いほど遠くまで細かく見えますが、動きが重くなることがあります。VR に入る時に反映します。')+'</small>'+
   '<div class="vrPictures" role="group" aria-label="'+dust+'"><small>'+dust+'</small>'+

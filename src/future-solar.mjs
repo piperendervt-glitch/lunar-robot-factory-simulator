@@ -61,6 +61,13 @@ export function solarSkin(){
      diffuseColor.rgb=mix(silicon*transmit,vec3(.1375,.1345,.1295),fines);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.076,.083,.081),border);
      roughnessFactor=.099+.036*batch+.016*wafer+.18*border+.52*fines;
+     #ifdef TOUR_SOFT_SUN
+      // Transfer the variance lost by fading mounting error
+      // (uniform over .026) and bow (sinusoid of amplitude .005)
+      // into the GGX lobe instead of sharpening the far sheets.
+      float lostSlope=(1.-resolve*resolve)*(.026*.026/12.+.005*.005/2.);
+      roughnessFactor=sqrt(sqrt(pow2(pow2(roughnessFactor))+lostSlope));
+     #endif
     }else{
      // Bonded backing, paired vertical ties and the terminal tape.
      vec2 tape=wireCoverage(sheetUV*vec2(3.,2.)+.5,vec2(.052,.019));

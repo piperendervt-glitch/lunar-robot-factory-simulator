@@ -176,6 +176,13 @@ export function glass(grid,plan,ground){
     float skirt=1.-smoothstep(.45,1.76,localZ);
     vec3 cells=fract(floor(paneP*66.)*vec3(.143,.411,.715));
     float grit=fract(dot(cells,cells.yzx+13.));
+    #ifdef TOUR_SOFT_SUN
+     // Once a pixel spans a 15 mm dust cell, sample its mean
+     // instead of modulating the GGX peak by a random cell.
+     float distant=smoothstep(21.,45.,length(vViewPosition));
+     vec3 span=fwidth(paneP);
+     grit=mix(grit,.5,distant*smoothstep(.5,1.,66.*max(max(span.x,span.y),span.z)));
+    #endif
     float rim=1.-smoothstep(.062,.122+pixel,d);
     // A projected fraction of the fallout remains on the upper facets.
     float upward=max(0.,normalize(cross(dFdx(paneP),dFdy(paneP))).z);
@@ -191,9 +198,22 @@ export function glass(grid,plan,ground){
     vec3 flatN=normal;
     vec3 edgeN=tilt*inversesqrt(max(1.e-18,dot(tilt,tilt)));
     float bevel=1.-smoothstep(.057,.105+pixel*.5,d);
+    #ifdef TOUR_SOFT_SUN
+     // The retaining bar hides the first 57 mm. Integrate only the
+     // visible 48 mm arc when the footprint is wider than the roll.
+     float cover=clamp((.105-d)/pixel+.5,0.,1.)-clamp((.057-d)/pixel+.5,0.,1.);
+     float unresolved=distant*smoothstep(.024,.096,pixel);
+     bevel=mix(bevel,.5*cover,unresolved);
+    #endif
     float roll=1.22*bevel;
     normal=normalize(normal*cos(roll)+tilt*inversesqrt(max(1.e-18,dot(tilt,tilt)))*sin(roll));
-    roughnessFactor+=bevel*min(.28,4.*pixel);`)
+    roughnessFactor+=bevel*min(.28,4.*pixel);
+    #ifdef TOUR_SOFT_SUN
+     // The slope varies across the arc. Bound its variance on
+     // grazing faces where a linear slope approximation fails.
+     float arcVariance=.04*unresolved*cover;
+     roughnessFactor=sqrt(sqrt(pow2(pow2(roughnessFactor))+arcVariance));
+    #endif`)
    .replace('#include <opaque_fragment>',`
     vec2 rt=glazeRT(abs(dot(geometryNormal,geometryViewDir)));
     vec3 ray=reflect(-geometryViewDir,geometryNormal)*mat3(viewMatrix);

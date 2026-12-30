@@ -465,8 +465,15 @@ const filters=`
   // of a penumbra from a vehicle 10 to 30 metres away. Bridge the
   // gap in light space, retaining contact for nearby occluders.
   #ifdef AREA_RECEIVER
-  if(span.x<33.&&sunDisk.w>=2.&&farHeight>100.&&
-     12.*max(pixelVariance.x,pixelVariance.y)>4.*(span.x/size.x)*(span.x/size.x)){
+  #if defined(TOUR_SOFT_SUN) && defined(PLANE_RECEIVER)
+   // The near window is 32 x 18 m. A pixel on a distant wall can
+   // cover three rows but less than two columns. Use the independent
+   // disc samples whenever either axis spans more than two texels.
+   bool widePixel=any(greaterThan(12.*pixelVariance,4.*pitch*pitch));
+  #else
+   bool widePixel=12.*max(pixelVariance.x,pixelVariance.y)>4.*(span.x/size.x)*(span.x/size.x);
+  #endif
+  if(span.x<33.&&sunDisk.w>=2.&&farHeight>100.&&widePixel){
    if(d*sunDisk.z<.14){
     for(int i=0;i<sunSamples.x;i++){
      float r=.016*exp2(1.5*float(i));

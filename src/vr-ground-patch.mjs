@@ -28,7 +28,21 @@ function grid(source){
   const count=a.itemSize
   g.setAttribute(key,new BufferAttribute(new Float32Array(n*n*count),count).setUsage(DynamicDrawUsage))
  }
+ g.setAttribute('xrCurve',new BufferAttribute(new Float32Array(n*n),1).setUsage(DynamicDrawUsage))
  return g
+}
+
+// Catmull-Rom at t=.5 minus the straight chord. Use the actual
+// surveyed diagonal for the middle of a cell. Leave freshly moved
+// soil and its neighbours untouched and never exceed the local
+// four-point range or a 2 mm departure from the contact triangle.
+function midpoint(z,edit,a,b){
+ if(a===b)return 0
+ const c=2*a-b,d=2*b-a
+ if(edit&&(edit[a]||edit[b]||edit[c]||edit[d]))return 0
+ const x=z[3*a+2],y=z[3*b+2],l=z[3*c+2],r=z[3*d+2]
+ const m=(x+y)*.5
+ return Math.max(-.002,Math.min(x,y,l,r)-m,Math.min(.002,Math.max(x,y,l,r)-m,(x+y-l-r)/16))
 }
 
 // Mask the same cells in both index buffers. The entire dense square
@@ -37,6 +51,10 @@ function grid(source){
 // intact for contacts, normals, ray queries and the next grid handoff.
 export function groundPatch(terrain,origin,strip,centre){
  const source=terrain.geometry,all=source.index,cover=all.clone()
+ // The eye crop can be reused after a move. Its last hole may
+ // predate the latest solar upload, so expose the current bounds
+ // independently of the renderer-owned updateRanges.
+ cover.patchRange=null
  const row=new Uint32Array(N)
  for(let i=0;i<strip.count;i+=3){
   const k=strip.array[i]
@@ -76,7 +94,9 @@ export function groundPatch(terrain,origin,strip,centre){
    }
   }
   const bottom=top+span-1
-  reserve(cover,6*(top*pitch+left),6*(bottom*pitch+left+span))
+  const start=6*(top*pitch+left),end=6*(bottom*pitch+left+span)
+  cover.patchRange=hide?{start,end}:null
+  reserve(cover,start,end)
   reserve(strip,row[top]+6*(left-edge),row[bottom]+6*(left-edge+span))
  }
  function update(){
@@ -107,7 +127,17 @@ export function groundPatch(terrain,origin,strip,centre){
   // A travelling wheel elsewhere must not upload this patch again.
   if(!move&&p.updateRanges.length&&!p.updateRanges.some(r=>
     r.start<3*((top+span)*N+left+span+1)&&r.start+r.count>3*(top*N+left)))return
+  const curve=g.attributes.xrCurve,edit=source.attributes.disturbed?.array
+  let dirty=false
+  // The outer 5 cm has zero weight even before the patch shifts
+  // by half a metre. Never reach across the 13 m survey boundary.
+  for(let j=2;j<n-2;j++)for(let i=j*n+2;i<(j+1)*n-2;i++){
+   const v=Math.fround(midpoint(p.array,edit,first[i],second[i]))
+   if(curve.array[i]!==v){curve.array[i]=v;dirty=true}
+  }
+  if(dirty)curve.needsUpdate=true
   for(const [key,to] of Object.entries(g.attributes)){
+   if(key==='xrCurve')continue
    const from=source.attributes[key].array,size=to.itemSize,out=to.array
    let changed=false
    for(let i=0,k=0;i<first.length;i++){

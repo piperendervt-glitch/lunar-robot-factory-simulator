@@ -94,7 +94,7 @@ assert.equal(target(rect,false,0),single)
 assert.equal(allocated.length,2)
 session.dispatchEvent(new Event('end'))
 assert.deepEqual(released,[single,multi,room])
-for(const exteriorScale of [.85,1]){
+for(const exteriorScale of [.72,.85,1]){
  const outside={frame:{},graphics:{aa:4,exteriorScale}},views=[]
  const get=(v,room=false)=>target(v,room,v.aa,exteriorScale)
  for(const eye of [0,1]){
@@ -113,7 +113,7 @@ for(const exteriorScale of [.85,1]){
  assert.equal(views[0],views[1])
  session.dispatchEvent(new Event('end'))
 }
-assert.equal(allocated.length,6)
+assert.equal(allocated.length,8)
 // The lock, the overlap and the ride must not select new programs.
 // Both range buffers belong to this session, including on a second entry.
 {

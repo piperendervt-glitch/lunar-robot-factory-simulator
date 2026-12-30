@@ -59,6 +59,24 @@ export function groundReceiver(sh,texture,axis){
   float casterDepth(vec4 z){
    return onGrade&&abs(z.a-1./255.)<.5/255.?1.:unpackRGBAToDepth(z);
   }
+  #ifdef TOUR_SOFT_SUN
+   // At walking height one 10 cm cell can fill dozens of pixels.
+   // Reconstruct static disc coverage with a cubic B-spline. Pair
+   // the four nonnegative weights along each axis for bilinear taps.
+   // Do not filter the live contact maps or the packed height channel.
+   float surveyPenumbra(vec2 uv,vec2 size){
+    vec2 p=uv*size-.5,f=fract(p),g=1.-f;
+    vec2 a=g*g*g/6.,d=f*f*f/6.;
+    vec2 b=(4.+f*f*(3.*f-6.))/6.;
+    vec2 left=a+b,right=1.-left;
+    vec2 lo=(floor(p)+.5-a/left)/size;
+    vec2 hi=(floor(p)+1.5+d/right)/size;
+    return mix(
+     mix(textureLod(surveyLight,lo,0.).r,textureLod(surveyLight,vec2(hi.x,lo.y),0.).r,right.x),
+     mix(textureLod(surveyLight,vec2(lo.x,hi.y),0.).r,textureLod(surveyLight,hi,0.).r,right.x),
+     right.y);
+   }
+  #endif
  `+filters+fragment.slice(end).replace('if(receiveShadow)directLight.color*=solarVisibility();',`
   if(receiveShadow){
    vec2 siteUV=${coordinates};
@@ -67,6 +85,13 @@ export function groundReceiver(sh,texture,axis){
    // either side of the sampled bed. Leave the ground to its live
    // shadows and horizon. The berms and lock roof still use world Z.
    float daylight=onGrade?texture2D(surveyLight,siteUV).r:(gradePlane>.5?1.:siteDisc(vWorld));
+   #ifdef TOUR_SOFT_SUN
+    vec2 cells=vec2(textureSize(surveyLight,0));
+    vec2 dx=dFdx(siteUV)*cells,dy=dFdy(siteUV)*cells;
+    float footprint=max(dot(dx,dx),dot(dy,dy));
+    if(onGrade&&footprint<1.)
+     daylight=mix(surveyPenumbra(siteUV,cells),daylight,smoothstep(.25,1.,footprint));
+   #endif
    directLight.color*=daylight>0.?min(daylight,solarVisibility()):0.;
    onGrade=false;
   }`)

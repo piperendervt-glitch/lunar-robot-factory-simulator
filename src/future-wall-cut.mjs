@@ -1,4 +1,4 @@
-import {Box3,Frustum,Matrix4,Object3D,Sphere,Vector3} from 'three'
+import {Box3,FrontSide,Frustum,LessEqualDepth,Matrix4,Mesh,MeshBasicMaterial,Object3D,Sphere,Vector3} from 'three'
 import {envelope,serviceCourt} from './future-terraces.mjs'
 
 // Match the solid boxes of industrial() in future-retaining. A loading
@@ -100,7 +100,15 @@ export function wallRuns(o){
   boxes.push(box.expandByScalar(.05))
  }
  const pose=o.matrixWorld.clone()
+ // Only the solid terrace stock uses this pass. Compile the same
+ // front-face program as cropDepth before the ride starts.
+ const depth=o.name==='retaining-walls'&&m.defines?.SERVICE_COURTS&&new MeshBasicMaterial({colorWrite:false})
+ if(depth){
+  o.userData.depthPrograms=()=>[new Mesh(g,depth)]
+  m.addEventListener('dispose',()=>depth.dispose())
+ }
  o.userData.wallRuns=(list,index,visible)=>{
+  const begin=index
   const item=list[index]
   if(item.group||item.material!==m||o.geometry!==g||g.index||g.attributes.position!==p||
      p.version!==version||!o.matrixWorld.equals(pose)||m.displacementMap||m.wireframe||
@@ -108,19 +116,38 @@ export function wallRuns(o){
   let first=-1,end=0
   for(let i=0;i<boxes.length;i++){
    if(!visible(boxes[i]))continue
-   const start=i*stride
-   // Bridge small gaps to avoid trading a few clipped vertices for
-   // another draw. Only the eye's draw groups change, never geometry
-   // or its drawRange (also used for both shadow maps).
-   if(first<0)first=start
-   else if(start-end>=32*stride){
-    list.splice(index++,0,{...item,group:{start:first,count:end-first}})
-    first=start
+   if(first>=0)list.splice(index++,0,{...item,group:{start:first,count:end-first}})
+   first=i*stride
+   // A gap of 31 boxes is bridged, 32 splits the draw. Probe the
+   // farthest endpoint first: if visible, everything up to it is
+   // drawn regardless. Resume beyond the already tested hidden tail.
+   let last=i
+   while(i+1<boxes.length){
+    const limit=Math.min(last+32,boxes.length-1)
+    let j=limit
+    while(j>i&&!visible(boxes[j]))j--
+    const found=j>i
+    i=limit
+    if(!found)break
+    last=j
    }
-   end=Math.min(start+stride,p.count)
+   end=Math.min((last+1)*stride,p.count)
   }
-  if(first<0)list.splice(index,1)
-  else if(first||end<p.count)item.group={start:first,count:end-first}
+  if(first<0){list.splice(index,1);return}
+  if(first||end<p.count)item.group={start:first,count:end-first}
+  if(!depth||!m.defines.TOUR_SOFT_SUN||m.side!==FrontSide||!m.depthWrite||!m.depthTest||
+     m.depthFunc!==LessEqualDepth||m.transparent||m.alphaHash||m.alphaTest||m.alphaMap||
+     m.polygonOffset||m.clippingPlanes?.length||g.morphAttributes.position)return
+  // The nearby greenhouse already fills depth for the whole opaque
+  // list. Otherwise draw these exact ranges before shading the pipes,
+  // decks and wall panels. Keep equal-depth colour ties in source order.
+  for(let i=0;i<begin;i++){
+   const frame=list[i].object
+   if(frame.name==='pressure-rings'&&frame.renderOrder<0)return
+  }
+  const passes=[]
+  for(let i=begin;i<=index;i++)passes.push({...list[i],material:depth})
+  list.splice(begin,0,...passes)
  }
 }
 

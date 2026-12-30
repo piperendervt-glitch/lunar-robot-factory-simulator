@@ -5,10 +5,12 @@ import {readFileSync} from 'node:fs'
 // daylight responses. No GPU or display required.
 const source=readFileSync(new URL('../src/sensor.mjs',import.meta.url),'utf8')
 const body=source.match(/vec3 resolveRidges\([^]*?\n\}/)[0]
-assert.match(body,/if\(!lensHood\|\|depth<=21\.\|\|depth>\.95\*planes.y\)return c;/)
+assert.match(body,/if\(!lensHood\|\|depth<=ridgeBand\.x\)return c;/)
+assert.match(body,/if\(depth>\.95\*planes.y\)\{\s*if\(!nativeRidges\)return c;/)
+assert.match(body,/if\(min\(horizontal,vertical\)>=textureLod\(zMap,p,0\.\).r\)return c;/)
 assert.equal(body.match(/sampleAt\(/g).length,4)
 assert.match(body,/abs\(dot\(edge,sign\(sides-y\)\)\)/)
-assert.match(body,/weight=share\*edge\*smoothstep\(21\.,48\.,depth\)/)
+assert.match(body,/weight=share\*edge\*smoothstep\(ridgeBand.x,ridgeBand.y,depth\)/)
 const [,min,max,start,end]=body.match(/share=mix\(([.\d]+),([.\d]+),smoothstep\(([.\d]+),([.\d]+),support\)\)/).map(Number)
 const [,low,high]=body.match(/edge=smoothstep\(([.\d]+),([.\d]+),contrast\)/).map(Number)
 const response=y=>y/(.78/6+y)

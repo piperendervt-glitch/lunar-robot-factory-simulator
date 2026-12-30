@@ -8,6 +8,7 @@ const reliefRange=2*LIMIT
 // 100 mm grid. Only displace the part common to both eyes. Do not
 // displace a roof or a raised berm sharing the terrain's material.
 const bedVertex=`
+ attribute float xrCurve;
  uniform sampler2D uRelief;
  uniform vec4 xrCentre;
  varying float xrLift;
@@ -31,7 +32,9 @@ const bedVertex=`
    height=mix(coarse,height,cut);
   }
   xrLift=height*(1.-smoothstep(4.,8.,sqrt(d2)));
-  p.z+=xrLift;
+  // Only the fine patch supplies curvature. It is terrain shape,
+  // not residual grain height for the parallax correction.
+  p.z+=xrLift+cut*xrCurve;
  }`
 
 // One predictor and one correction, reusing the existing relief sample.

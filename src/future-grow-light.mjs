@@ -70,6 +70,28 @@ export function cropField(g,domes){
  return texture
 }
 
+// Cluster taps near the receiver. Let the GPU issue the three independent
+// lookups in each group together, without stalling for a visibility result
+// between taps. Keep the first test separate for points below a tray.
+// Apply the original layer intervals in order, even within a group.
+const lampSteps=[[0],[1,2,3],[4,5,6]].map(group=>`{
+ ${group.map(i=>`
+  float s${i}=(${i}.+.55)/7.;
+  vec3 q${i}=p+delta*(s${i}*s${i});
+  vec4 v${i}=vegetation(q${i}.xy,tile);`).join('')}
+ ${group.map(i=>`
+  opaque=max(opaque,v${i}.r-q${i}.z);
+  if(s${i}<.92)opaque=max(opaque,.086-abs(v${i}.g-q${i}.z-.052));`).join('')}
+ if(opaque>=.057)return 0.;
+ ${group.map(i=>`{
+  float edge=(${i}.+1.)/7.;
+  float stop=p.z+delta.z*edge*edge;
+  float layer=min(stop,v${i}.b-.025)-max(start,v${i}.r);
+  lai+=v${i}.a*max(0.,layer)/max(.12,v${i}.b-v${i}.r);
+  start=stop;
+ }`).join('')}
+}`).join('\n')
+
 export function growLight(sh,field,domes,distantBeds){
  canopyShader(sh)
  solarShader(sh)
@@ -93,29 +115,16 @@ export function growLight(sh,field,domes,distantBeds){
   }
   float lampAccess(vec3 p,vec3 delta,float tile,float cosine){
    float lai=0.,opaque=0.,start=p.z;
-   // Cluster taps near the receiver to resolve stems and tray rims.
-   for(int k=0;k<7;k++){
-    float s=(float(k)+.55)/7.;
-    vec3 q=p+delta*(s*s);
-    vec4 v=vegetation(q.xy,tile);
-    opaque=max(opaque,v.r-q.z);
-    // A housing can be passed on either side, unlike a raised bed.
-    if(s<.92)opaque=max(opaque,.086-abs(v.g-q.z-.052));
-    if(opaque>=.057)return 0.;
-    // Integrate only the part of this slant interval inside the
-    // leaves. A dense tuft cannot darken the whole ray beyond it.
-    float edge=(float(k)+1.)/7.;
-    float stop=p.z+delta.z*edge*edge;
-    float layer=min(stop,v.b-.025)-max(start,v.r);
-    lai+=v.a*max(0.,layer)/max(.12,v.b-v.r);
-    start=stop;
-   }
+   ${lampSteps}
    return (1.-smoothstep(.021,.057,opaque))*exp(-.6*lai/cosine);
   }
   // x = rho tan(theta), so dx / distance^2 = dtheta / rho.
   // Sample the finite emitting line in angle, twice per tilted face.
   vec2 trayDirect(vec3 p,vec3 n,bool leaf,float tile){
    vec2 sum=vec2(0.);
+   #if defined(TOUR_SOFT_SUN) && ${lines.length} <= 30
+    int pending=0;
+   #endif
    for(int i=0;i<${lines.length};i++){
     vec4 r=stripLine[i];
     if(r.z>=abs(p.y)+3.6)break;
@@ -123,6 +132,18 @@ export function growLight(sh,field,domes,distantBeds){
     // lies outside the original 3.6 m support. Retain all four paths
     // and their summation order where the quadrants overlap.
     if(r.w<=p.z||abs(abs(p.y)-r.z)>=3.6||max(r.x-abs(p.x),abs(p.x)-r.y)>=3.6)continue;
+   #if defined(TOUR_SOFT_SUN) && ${lines.length} <= 30
+    // Nearby leaves in the same GPU wave often see different rows.
+    // Pack the surviving strips first, then integrate each pixel's
+    // first, second, ... candidate together. Iterate set bits low
+    // to high to preserve the original floating point sum.
+    pending|=1<<i;
+   }
+   while(pending!=0){
+    int i=int(log2(float(pending & -pending))+.5);
+    pending&=pending-1;
+    vec4 r=stripLine[i];
+   #endif
     // The mirrored strip cannot reach across the central aisle past
     // 3.6 m. Select the near copy directly when overlap is impossible.
     bool bothX=abs(p.x)+r.x<3.6,bothY=abs(p.y)+r.z<3.6;

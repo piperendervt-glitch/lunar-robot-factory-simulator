@@ -100,6 +100,9 @@ const highlight=`
         (stockCode==3.&&stockPoint.x>1.29&&stockPoint.z>1.24)))
       a=clamp(material.roughness*material.roughness,.052,.38);
     #endif
+    #ifdef TOUR_SOFT_SUN
+     a=sqrt(a*a+edgeVariance);
+    #endif
     float w=a*a+along*along;
     float span=smoothstep(-a,a,across)*smoothstep(-a,a,up-across);
     float d=a*a/(2.*w*sqrt(w));
@@ -154,6 +157,15 @@ export function polishedEdges(shader,atlas=lettering()){
    vec2 rollGradient=vec2(dFdx(rollEdge),dFdy(rollEdge));
    vec3 rollX=dFdx(-vViewPosition),rollY=dFdy(-vViewPosition);
    float footprintR=max(.00001,length(rollGradient));
+   #ifdef TOUR_SOFT_SUN
+    // Opposite face normals are discontinuous at a crease. Hardware
+    // derivatives cannot see across primitives. Estimate the fraction
+    // of the pixel beyond the nearest edge from its metric distance.
+    // Limit the unresolved slope to 0.16 rad RMS at the silhouette.
+    float spill=saturate(1.-2.*max(0.,rollEdge)/footprintR);
+    float edgeVariance=.0256*spill*smoothstep(21.,65.,length(vViewPosition));
+    material.roughness=min(1.,sqrt(sqrt(pow2(pow2(material.roughness))+edgeVariance)));
+   #endif
    float polished=smoothstep(.01,.18,vFinish.y);
    float stockCode=mod(floor(vFinish.x+.5),32.);
    float liveMetal=stockCode==17.?polished*step(.4,vSurf.x):

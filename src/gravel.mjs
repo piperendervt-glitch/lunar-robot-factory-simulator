@@ -91,6 +91,10 @@ export const gravelShader=horizonShader+`
  // occluded soil directly below a pebble both survive in indirect light.
  vec3 grainPatch(vec2 p,float density,float pits,float blur){
   vec2 cell=floor(p);
+  // The existing coverage factors vanish outside the largest
+  // radius or below the density threshold. A vacant cell needs
+  // no radius, jitter, facets or colour.
+  if(blur>=${minimum+spread}||seedAt(cell+53.)<1.-density)return vec3(0.);
   float h=seedAt(cell);
   vec2 jitter=vec2(seedAt(cell+17.),seedAt(cell-9.))-.5;
   // Small grains can approach a cell boundary more closely than large
@@ -101,8 +105,7 @@ export const gravelShader=horizonShader+`
   vec2 a=abs(q);
   float angular=max(max(a.x,a.y),.69*(a.x+a.y));
   float r=mix(angular,length(q),pits);
-  float atten=(1.-smoothstep(.82,1.,r))*step(1.-density,seedAt(cell+53.))
-    *(1.-smoothstep(.24,1.,blur/radius));
+  float atten=(1.-smoothstep(.82,1.,r))*(1.-smoothstep(.24,1.,blur/radius));
   float rim=smoothstep(.45,.8,r);
   // A chipped facet with a darker buried edge. No separate object
   // above the tyre surface and no cast shadow without an occluder.

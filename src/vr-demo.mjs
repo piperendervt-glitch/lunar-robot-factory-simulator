@@ -10,7 +10,7 @@ import {walkOptions,modeName,fogOption,filmOption,vrFilmTone,vrDust,vrExterior} 
 export const headsetPictures={
  smooth:(view,landing=false)=>({...preset('high'),preset:'custom',scale:100,cap:0,shadow:2,distance:240,soft:false,aa:2,density:1,particles:50,stars:4000,
   ...view==='visit'&&{tourVR:true,soft:true,aa:4,reach:8,filmTone:vrFilmTone,rideCab:!landing,rideCrew:!landing,
-   ...vrExterior!==72&&{exteriorScale:vrExterior/100},...vrDust!==1&&{dustTier:vrDust}}}),
+   exteriorScale:vrExterior/100,...vrDust!==1&&{dustTier:vrDust}}}),
  fine:()=>({...preset('ultra'),preset:'custom',scale:100,cap:0})
 }
 export function vrCard({D,button},{ready,begun,error,picture,more},breath){

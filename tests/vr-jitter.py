@@ -1,5 +1,5 @@
 """Run after node build.mjs --qa. Compare the printed rows between builds.
-python -B tests/vr-jitter.py [--page play/qa.html]
+python -B tests/vr-jitter.py [--page play/qa.html] [--exterior 72|85|100]
     --saved <directory> instead reads matching lossless stereo frame sequences.
 The three windows use matching world regions, accounting for the asymmetric
 eye frusta. This is a motion proxy, not a headset or a perceived quality score.
@@ -49,10 +49,11 @@ def report(name, frames):
         print(name, eye, json.dumps(metrics(samples)), flush=True)
 
 
-def capture(page, name):
+def capture(page, name, exterior):
     yaw, pitch, rect = SHOTS[name]
     state = page.evaluate('a=>{J.pose(a);return J.status()}', [yaw, pitch])
-    expected = [1651, 1766, 4] if name == 'far' else [1189, 1272, 4]
+    scale = 1 if name == 'far' or exterior is None else exterior / 100
+    expected = [round(1651 * scale), round(1766 * scale), 4]
     assert state['target'] == expected and state['gl'] == 0, state
     frames = [[], []]
     for k in range(14):
@@ -64,7 +65,7 @@ def capture(page, name):
     report(name, frames)
 
 
-def run(browser, file, route):
+def run(browser, file, route, exterior):
     errors = []
     page = browser.new_page(viewport={'width': 1240, 'height': 920}, locale='ja-JP')
     page.on('pageerror', lambda e: errors.append(str(e)[:400]))
@@ -76,6 +77,11 @@ def run(browser, file, route):
     page.goto(file.resolve().as_uri()+'#'+route, wait_until='commit')
     button = page.locator('[data-key="trial:vr"]')
     button.wait_for()
+    if exterior is not None:
+        more = page.locator('[data-key="trial:more"]')
+        more.click()
+        page.locator(f'[data-key="vrWalk:exterior:{exterior}"]').click()
+        more.click()
     page.evaluate('()=>lab.trial.follow({dt:0,due:()=>true})')
     button.click()
     page.wait_for_function('()=>lab.trial.entered&&lab.trial.ready')
@@ -83,13 +89,13 @@ def run(browser, file, route):
     page.evaluate(journey.replace('window.J={', 'window.J={step,head,'), True)
     if route == 'arrival':
         page.evaluate('async()=>{await J.flight(68)}')
-        capture(page, 'far')
+        capture(page, 'far', exterior)
         page.evaluate("""async()=>{
             await J.dock(); await J.local(0,76.6); await J.pass(J.exit("tube"),"home")
             await J.pass(T.inside.door,null); await J.run(.45)
             J.pose([0,-.67]); J.head(0,-.67); J.step(0)
         }""")
-        capture(page, 'west')
+        capture(page, 'west', exterior)
     else:
         page.evaluate("""async()=>{
             T.u.helmet.guide=null; await J.run(.7); await J.open(); await J.board(0)
@@ -97,7 +103,7 @@ def run(browser, file, route):
             J.pose([1.4,-.29]); J.head(1.4,-.29); J.step(0)
             T.quiet(155-J.F.run); await J.neutral()
         }""")
-        capture(page, 'ride')
+        capture(page, 'ride', exterior)
     assert not errors, errors[:2]
 
 
@@ -106,6 +112,8 @@ if __name__ == '__main__':
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument('--page', type=Path, default=ROOT/'play/qa.html')
     inputs.add_argument('--saved', type=Path)
+    parser.add_argument('--exterior', type=int, choices=(72, 85, 100),
+                        help='Select a saved outdoor resolution. Otherwise verify the fresh 100%% default.')
     args = parser.parse_args()
     if args.saved:
         for name, (_, _, rect) in SHOTS.items():
@@ -119,6 +127,6 @@ if __name__ == '__main__':
                                        args=['--enable-webgl', '--ignore-gpu-blocklist',
                                              '--enable-gpu', '--mute-audio'], headless=True)
                 try:
-                    run(b, args.page, route)
+                    run(b, args.page, route, args.exterior)
                 finally:
                     b.close()

@@ -2,7 +2,7 @@ import * as T from 'three'
 import {MOON} from './physics.mjs'
 import {ground,NEAR_ICE,terrainDelta} from './terrain.mjs'
 import {elevation,regionalElevation} from './lola.mjs'
-import {faceNormals} from './ground-grid.mjs'
+import {faceNormals,fitTourSurface} from './ground-grid.mjs'
 import {regionalShell,transition,lastMoving,joinRows} from './future-ridges.mjs'
 
 // Attach to the outermost 128 intervals per side of the 768 m working
@@ -118,6 +118,11 @@ export function terrainSurvey(mesh,xy,grade){
     // Match terrainDelta on the float32 positions used by the live mesh.
     if(job.delta)job.delta[i]=terrainDelta(position.getX(i),position.getY(i),w)
    }
+   if(!immediate)return null
+  }
+  if(grade&&!job.fitted){
+   fitTourSurface(base,position)
+   job.fitted=true
    if(!immediate)return null
   }
   if(!remote&&!job.faces){

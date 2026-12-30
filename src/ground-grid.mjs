@@ -51,6 +51,34 @@ export function axis(i,trail=false){
  if(trail&&d>0)return Math.sign(i)*(13+.5*d+Math.max(0,d-54)*.5)
  return d<=0?i/SCALE:Math.sign(i)*(13+.5*d+d*d/961)
 }
+// On a quadratic surface a triangle through the three exact heights
+// has a mean vertical bias of (fxx*dx² + fyy*dy² + fxy*dx*dy)/12
+// for our +XY diagonal. Estimate this from the unchanged survey and
+// offset the coarse posts before drawing or seating rocks. Keep the
+// working square and the stitch fixed. Skip pitch changes, where a
+// plain second difference would mistake a constant slope for a bend.
+export function fitTourSurface(base,p){
+ for(let j=1;j<N-1;j++){
+  const y=Math.abs(j-mid)
+  if(y===130||y===184)continue
+  for(let i=1;i<N-1;i++){
+   const x=Math.abs(i-mid)
+   if(x===130||x===184||x<130&&y<130)continue
+   const k=i+N*j,z=base[k]
+   const xx=base[k-1]+base[k+1]-2*z,yy=base[k-N]+base[k+N]-2*z
+   const xy=(base[k-N+1]-base[k-N-1]+base[k+N-1]-base[k+N+1])*.25
+   // Fit halfway towards the mean to retain accuracy at the posts.
+   // Do not create new extrema or move a post by more than
+   // 0.8 percent of the larger interval on sharp cut banks.
+   const limit=x>184||y>184 ? .008 : .004
+   const low=Math.min(z,base[k-1],base[k+1],base[k-N],base[k+N])
+   const high=Math.max(z,base[k-1],base[k+1],base[k-N],base[k+N])
+   const bias=Math.max(-limit,Math.min(limit,(xx+yy+xy)/24))
+   p.setZ(k,Math.max(low,Math.min(high,z-bias)))
+  }
+ }
+ for(let i=0;i<N*N;i++)base[i]=p.getZ(i)
+}
 // The fractional index of a distance from the centre, the inverse of axis().
 export function indexAt(v,trail=false){
  const s=Math.abs(v)-13
