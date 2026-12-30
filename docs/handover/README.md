@@ -5,6 +5,7 @@
 - 書いたのは、前の進行役（Claude）です。依頼主の頼みで書きました。
 - 「依頼主」は、このリポジトリの持ち主で、作業を頼む人です。公開のリポジトリなので、名前は書いていません。
 - 日付と時刻は、どれも日本時間です。
+- この文書があるのは、ブランチ `claude/project-thread-2vffrr` です。main と、測量ロボットのブランチ（`claude/project-thread-jy26ff`）には、まだありません。
 - **ここに書いてある事は、依頼主が新しく言った事に負けます。**
 
 ## 3 行で
@@ -25,7 +26,8 @@
 | 9 番の中身 | A 車輪の土の作り直しと、B 描画命令の削減は、初版が出来て、測っている所。C 入場の待ちは、案を試している所。まだ、進行役は確かめていない |
 | 実機テスト | 用意は済み（開発 PC の `logs/photoperf/work`、4772e39）。依頼主が帰宅後に行う。テストが終わるまで、このフォルダーを変えない |
 | 依頼主の返事を待っている物 | 3 回目の確認（5、6 番と直し）と、4 回目の確認（7、8 番）の絵と動画への意見。待つ間も、次の作業を進めてよい |
-| もう 1 本の、main に入っていないブランチ | `claude/project-thread-jy26ff`（不整地の測量ロボット。[残作業の一覧 6 章](queue.md#6-不整地の測量ミミズ型ロボットと塔のロボット)） |
+| もう 1 本の、main に入っていないブランチ | `claude/project-thread-jy26ff`（不整地の測量ロボット。[残作業の一覧 6 章](queue.md#6-不整地の測量ミミズ型ロボットと塔のロボット)）。別の作業が、24 時まで、段階 1 から進めている |
+| 元のフォルダー | 今は `claude/project-thread-jy26ff` を取り出してあり、測量ロボットの作業が、そこで進んでいる（保存していない変更がある）。フォトリアル化の作業は、`logs/photoperf/` の下の作業フォルダーで行う |
 
 今、効いている依頼主の言葉：
 
@@ -88,10 +90,14 @@
    # 元のフォルダーで
    git fetch origin
    git log --oneline -3 origin/claude/project-thread-2vffrr
-   git worktree list
-   git -C logs/photoperf/work status --short     # 何も出ない事（実機テスト用。触らない）
-   git -C logs/photoperf/work4 status --short    # 9 番の作業
+   git worktree list                              # どのフォルダーが、どのブランチか
+   git status --short                             # 元のフォルダー（測量ロボットのブランチ）
+   git -C logs/photoperf/work status --short      # 何も出ない事（実機テスト用。触らない）
+   git -C logs/photoperf/work4 status --short     # フォトリアル化の作業
+   git -C logs/photoperf/work3 log --oneline -1   # この文書のある作業フォルダー。上の origin の先頭と同じなら、最新
    ```
+
+   `logs/photoperf/work3` が古い時は、そこで `git merge --ff-only origin/claude/project-thread-2vffrr` をして、文書を最新にします。
 
 3. 動いている仕事が無いかを見る。`logs/photoperf/work4/logs/photoperf8.status.json` があれば、その仕事は終わっています。中の `result` が `done` 以外（`stalled`、`timeout`）の時と、ファイルが無いのに動いているプロセスも無い時は、途中で止まっています。[進め方の 3 章](method.md#3-astra-の動かし方)の続け方を使います。
 4. 依頼主に、次の 2 つを確かめる（まだ答えが無ければ）。
@@ -101,25 +107,33 @@
 
 ## ChatGPT に最初に渡す文面
 
-依頼主が、次の進行役に、そのまま貼れる文面です。開発 PC の上で、リポジトリを読み書きできる道具（Codex など）を想定しています。
+依頼主が、次の進行役に、そのまま貼れる文面です。開発 PC の上で、リポジトリを読み書きできる道具（Codex など）を、**元のフォルダー**（最初にリポジトリを複製したフォルダー）で開いた時を想定しています。
+
+**文書の場所に気を付けてください。**元のフォルダーは、今、測量ロボットのブランチを取り出してあるので、そこの `docs/` には、この引き継ぎの文書がありません（`AGENTS.md` も、自動では読まれません）。文書があるのは、ブランチ `claude/project-thread-2vffrr` で、開発 PC では、その作業フォルダー `logs/photoperf/work3` の中です。下の文面は、その場所を指しています。
 
 ```text
 このリポジトリ（月面の工場シミュレーションゲーム）の進行役を、今日から引き継いでください。
-前の進行役が、引き継ぎの文書を docs/handover/ に書いてあります。
+前の進行役が、引き継ぎの文書を書いてあります。文書はブランチ claude/project-thread-2vffrr にあり、
+この PC では、このフォルダーの下の logs/photoperf/work3/ に取り出してあります
+（このフォルダー自身は別のブランチなので、ここの docs/ にはありません）。
 
-1. まず AGENTS.md と docs/handover/README.md を読み、そこに書いてある順番で、
-   rules.md、queue.md、photoreal.md、method.md、quest3-test.md、repository.md を読んでください。
-2. docs/handover/README.md の「最初にやる事」に沿って、今の状態を確かめてください。
+1. まず logs/photoperf/work3/AGENTS.md と logs/photoperf/work3/docs/handover/README.md を読み、
+   そこに書いてある順番で、同じ docs/handover/ の rules.md、queue.md、photoreal.md、method.md、
+   quest3-test.md、repository.md を読んでください。
+2. README.md の「最初にやる事」に沿って、今の状態を確かめてください。
 3. 読み終わったら、今の状態と、次にやる事を、日本語で短く報告してください。
-   そのあと、docs/handover/queue.md の順に、作業を続けてください。
+   そのあと、queue.md の順に、作業を続けてください。
 
 守ってほしい事：
 - 返事は日本語で、結論から。
 - main へのマージ、プルリクエスト、公開、お金のかかる事、外へ何かを送る事は、私が言うまでしない。
-- 作業のブランチは claude/project-thread-2vffrr。送信は、このブランチにだけ。
+- 作業のブランチは claude/project-thread-2vffrr（測量ロボットだけは claude/project-thread-jy26ff）。
+  送信は、その作業のブランチにだけ。main へは送信しない。
 - logs/photoperf/work は、私が Quest 3 の実機テストに使うので、変えない。
 - 私が「テストを始めます」と言ったら、GPU を使っている仕事を、すぐ止める。
 ```
+
+フォトリアル化の作業フォルダー（`logs/photoperf/work4`）を、そのまま道具で開く時は、そこに `AGENTS.md` と `docs/handover/` があれば、場所の読み替えは要りません（あるかどうかは、上の「今の状態」に書いてあります）。
 
 開発 PC に触れない道具（ブラウザーの ChatGPT など）に読ませる時は、文書の場所を、次の形で渡します。リポジトリは公開なので、そのまま読めます。
 
