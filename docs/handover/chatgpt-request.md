@@ -19,14 +19,14 @@ PC を直接触れる機能があなたにある時は、最初にそう教え�
 
 リポジトリは公開です：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator
 
-引き継ぎの文書は、**ブランチ `claude/project-thread-2vffrr` にだけ**あります（main にはありません）。上から順に読んでください。
+引き継ぎの文書は、main の `docs/handover/` にあります。上から順に読んでください。
 
-- 今の状態：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/claude/project-thread-2vffrr/docs/handover/README.md
-- 守る決まり：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/claude/project-thread-2vffrr/docs/handover/rules.md
-- 残作業の一覧：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/claude/project-thread-2vffrr/docs/handover/queue.md
-- 実機テストの結果と手引き：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/claude/project-thread-2vffrr/docs/handover/quest3-test.md
-- フォトリアル化の指示書：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/claude/project-thread-2vffrr/docs/handover/photoreal.md
-- 進め方（Codex の動かし方、確かめ方）：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/claude/project-thread-2vffrr/docs/handover/method.md
+- 今の状態：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/README.md
+- 守る決まり：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/rules.md
+- 残作業の一覧：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/queue.md
+- 実機テストの結果と手引き：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/quest3-test.md
+- フォトリアル化の指示書：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/photoreal.md
+- 進め方（Codex の動かし方、確かめ方）：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/method.md
 
 **開けない物があれば、読んだふりをせず、どれが開けないかを教えてください。**私が、同じ文書をまとめた zip を添付します。
 
@@ -35,7 +35,7 @@ PC を直接触れる機能があなたにある時は、最初にそう教え�
 - 月面で、ロボットが工場を育てるシミュレーションゲームです。ブラウザーで動く HTML 1 個で、VR（Quest 3 を Quest Link で PC につなぐ）の体験版があります。目的は、月や火星でのテレイグジスタンス（遠くのロボットを、自分の体のように使う事）につながる、本物らしい世界を作る事です。
 - 今は、VR 体験版の絵を、速さを保ったまま写実にする「フォトリアル化」の途中です。承認ずみの 11 の手順のうち、8 番まで済み、9 番は作りかけで止まっています。
 - 2026-12-30 に、初めて Quest 3 の実機で試しました。**ふつうの始め方では、VR に絵が出ません。**原因は分かっていて、直しはまだ入っていません。
-- main に入っていないブランチが 2 本あります：`claude/project-thread-2vffrr`（フォトリアル化、連絡艇、引き継ぎの文書）と、`claude/project-thread-jy26ff`（測量ロボット）。
+- フォトリアル化の 8 番までと、連絡艇、引き継ぎの文書は、2026-12-30 の夜に main に入れました。main に入っていないのは、`claude/project-thread-jy26ff`（測量ロボット）だけです。
 
 ### 実機で分かった事
 
@@ -57,7 +57,7 @@ PC を直接触れる機能があなたにある時は、最初にそう教え�
 |---|---|---|---|
 | **1** | **実機の VR で絵が出るようにする直しと、視点のリセット** | 依頼書あり、未着手 | 実機で、ふつうの始め方から絵が出る。どう始めても、リセットで目の高さが戻る。どの歩き方でも地面に埋まらない |
 | **2** | **実機の遅さと、入るまでの約 100 秒の待ちを調べて直す** | 未着手、理由は不明 | 理由を、測った数字で示す。直してから実機で確かめる |
-| 3 | フォトリアル化の 9 番：車輪の土、描画命令の削減、入場の待ち | 作りかけ。どれも合格の線を確かめていない | [フォトリアル化 3 章](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/claude/project-thread-2vffrr/docs/handover/photoreal.md)の線 |
+| 3 | フォトリアル化の 9 番：車輪の土、描画命令の削減、入場の待ち | 作りかけ。どれも合格の線を確かめていない | [フォトリアル化 3 章](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/photoreal.md)の線 |
 | 4 | 10 番：温室、管制室の窓、目の慣れ | 依頼書の下書きあり | 同じ文書の 4 章 |
 | 5 | 5 回目の確認：9 番と 10 番の絵と動画を、私に見せる | 未着手 | 私の意見をもらう |
 | 6 | 実機テストの続き（連絡艇、案内、48 の確認項目） | 1 番の直しを待つ | 指摘を、直すか、依頼書にするか、理由を付けて見送る |
@@ -67,15 +67,15 @@ PC を直接触れる機能があなたにある時は、最初にそう教え�
 | 10 | ローバーの実機試験、遠隔操作、フェイルセーフの論理の確かめ（Lean） | ソフトの土台だけ済み。実機は私が作る | 実機が出来てから決める |
 | 11 | 人や車の動き（フォトリアル化の 11 番） | 未着手 | グラフィックスが終わってから |
 | 後で | コードの整理と、性能の最適化 | **案だけ。私が選ぶまで、実装しない** | 私が選んだ物だけを行う |
-| 私が決める | 2 本のブランチを main に入れる事、新しい版の公開 | 未定 | 私の言葉を待つ |
+| 私が決める | 測量ロボットのブランチと、これからの変更を main に入れる事、新しい版の公開 | 未定 | 私の言葉を待つ |
 
 補足です。
 
-- **1 番**の依頼書：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/claude/project-thread-2vffrr/docs/handover/kit/briefs/vr-entry.md 。リセットは、一般的な VR アプリと同じ方式にします。Quest の Meta ボタンの長押し、左スティックの 1 秒押し込み、PC の画面のボタンの、どれでも同じように戻します。
+- **1 番**の依頼書：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/kit/briefs/vr-entry.md 。リセットは、一般的な VR アプリと同じ方式にします。Quest の Meta ボタンの長押し、左スティックの 1 秒押し込み、PC の画面のボタンの、どれでも同じように戻します。
 - **2 番**は、推測で直さず、先に測ります。模擬のヘッドセットでは出ない遅さなので、実機での記録が要ります。まだ分けて調べていない候補は、GPU の重さ、Quest Link の側のコマの間引き、解像度の設定です。
-- **3 番**の作りかけは、PC の `logs/photoperf/work4` に、保存していないまま残っています。写しは、[差分](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/claude/project-thread-2vffrr/docs/handover/kit/step9/step9-unfinished.patch)（4772e39 に当てる物）と[作業メモ](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/claude/project-thread-2vffrr/docs/handover/kit/step9/notes.md)です。1 番と 2 番の結果で、ここの優先順位が変わるかもしれません。
+- **3 番**の作りかけは、PC の `logs/photoperf/work4` に、保存していないまま残っています。写しは、[差分](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/kit/step9/step9-unfinished.patch)（4772e39 に当てる物）と[作業メモ](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/kit/step9/notes.md)です。1 番と 2 番の結果で、ここの優先順位が変わるかもしれません。
 - **8 番**の依頼書：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/claude/project-thread-jy26ff/docs/mapping100.md 。最初に「いまの状態」を読んでください。段階 1 と、段階 3 の計算は出来ています。道選び、立体の形、故障と整備ロボットの途中のコードは、**未試験のまま**、コミット `cb7bfeb` に残してあり、枝の先頭には入っていません（取り出す時は `git checkout cb7bfeb -- src tests`）。続きの指示書は、PC の元のフォルダーの `logs/astra-brief100*.md` にだけあります。PC の元のフォルダー `C:\dev\lunar-robot-factory-simulator` には、保存していない変更が残っています。**消したり、枝を切り替えたりしないでください。**
-- **整理と最適化の案**：36 件が https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/claude/project-thread-2vffrr/docs/handover/proposals.md にあります。別の作業でも、もう 1 つの案（`docs/handover/refactor-perf-proposals.md`）を、別のブランチに書いている所です。両方がそろったら、重なりをまとめてください。
+- **整理と最適化の案**：36 件が https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/proposals.md にあります。別の作業でも、もう 1 つの案（`docs/handover/refactor-perf-proposals.md`）を、別のブランチに書いている所です。両方がそろったら、重なりをまとめてください。
 - 3 回目と 4 回目の確認で送られた絵と動画に、私はまだ意見を返していません。待たずに、先へ進めて構いません。
 
 ## 5. 守ってほしい事
