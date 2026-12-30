@@ -59,7 +59,7 @@ def run(a):
             break
         with open(log, 'ab') as out:
             out.write(f'\n===== resume {tries} =====\n'.encode())
-        result = attempt(['resume', *base, found[0]], CONTINUE, log, report, a.idle, deadline)
+        result = attempt([*base, 'resume', found[0]], CONTINUE, log, report, a.idle, deadline)  # `resume` itself takes no -s
     status.write_text(json.dumps({'result': result, 'resumes': tries, 'report': report.exists()}), encoding='utf-8')
     print(result, 'resumes', tries)
     return {'done': 0, 'stalled': 3, 'timeout': 4}[result]
