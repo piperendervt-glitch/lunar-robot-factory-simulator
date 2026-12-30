@@ -1,8 +1,10 @@
 // Simulate both entry routes with a link in flight. Neither a texture
 // upload nor the first index draw should hold up the outdoor CPU work.
 import assert from 'node:assert/strict'
-import {Mesh,PerspectiveCamera,PlaneGeometry,Scene,Texture,Vector3} from 'three'
+import {Mesh,MeshStandardMaterial,PerspectiveCamera,PlaneGeometry,Scene,Texture,Vector3} from 'three'
 import {machines} from '../src/future-machines.mjs'
+import {heavyView} from '../src/heavy-view.mjs'
+import {initializeChassis} from '../src/heavy.mjs'
 import {shells} from '../src/future-shell.mjs'
 import {uploadVisit} from '../src/visit-geometry.mjs'
 import {prepareRooms} from '../src/room-view.mjs'
@@ -101,5 +103,35 @@ for(const arrival of [false,true])for(const cancel of [false,true]){
  fleet.update(far,{},profile)
  assert.deepEqual(visible(),original)
  session.dispatchEvent(new Event('end'))
+}
+// Interrupt the fleet between two rigs. Only the first alternate cut
+// exists then. A synchronous retry must preserve all current poses and
+// add the remaining parts in the same order as a continuous traversal.
+{
+ const scene=new Scene(),metal=new MeshStandardMaterial()
+ const draw=heavyView({scene,metal,looseSoil:metal.clone(),support:(x,y,z)=>z,fixedDisplay:()=>true})
+ const world={sun:{vis:1},heavy:[1,2].map(id=>initializeChassis({id,kind:'excavator',x:0,y:id*5,a:0}))}
+ const show=d=>draw(world,new Vector3(d,0,1.7),()=>0,1,0,null,[])
+ const pose=()=>scene.children.filter(o=>o.visible).map(o=>[o.name,...o.matrix.elements,...(o.instanceMatrix?.array||[])])
+ show(86);show(92)
+ const initial=pose(),start=scene.children.length
+ const warm=draw.prepareRigs(world)
+ assert.deepEqual(warm.next(),{done:false,value:undefined})
+ const first=scene.children.slice(start)
+ assert.ok(first.some(o=>o.name==='heavy-1-chassis0'))
+ assert.ok(first.every(o=>o.name.startsWith('heavy-1-')&&!o.visible))
+ assert.deepEqual(pose(),initial)
+ warm.return()
+ draw.prepareVisit(world)
+ const extra=scene.children.slice(start)
+ assert.deepEqual(extra.map(o=>o.name),[...first.map(o=>o.name),...first.map(o=>o.name.replace('heavy-1-','heavy-2-'))])
+ assert.deepEqual(pose(),initial)
+ assert.deepEqual([...draw.prepareRigs(world)],[undefined,undefined])
+ assert.deepEqual(scene.children.slice(start),extra)
+ show(92)
+ assert.deepEqual(pose(),initial)
+ show(100)
+ assert.ok(extra.some(o=>o.name==='heavy-2-chassis0'&&o.visible))
+ assert.equal(scene.children.length,start+extra.length)
 }
 console.log('PASS P8 overlapping geometry preparation, transfer order and cancellation')

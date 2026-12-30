@@ -697,6 +697,14 @@ export function heavyView(api){
    fleet.delete(id)
   }
  }
- update.prepareVisit=w=>{for(const r of fleet.values())r.prepareVisit(w)}
+ // One complete rig per step. Its alternate parts are hidden and the
+ // current detail level restored before control returns to the caller.
+ update.prepareRigs=function*(w){
+  for(const r of fleet.values()){
+   r.prepareVisit(w)
+   yield
+  }
+ }
+ update.prepareVisit=w=>{for(const _ of update.prepareRigs(w)){}}
  return update
 }
