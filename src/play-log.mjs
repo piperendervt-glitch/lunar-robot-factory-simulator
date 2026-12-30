@@ -46,9 +46,11 @@ export function pieces(send,most=4<<20){
 export function playLog({D,button},changed=()=>{},tell=()=>{}){
  let server=null,asked=false,on=true,id='',lines=[],files=null,failed=0,sent=0,first=0
  let space,floorNow='',eyesNow='',options='',watched=null,saved=null,shown=''
+ let armed=false
  const now=()=>performance.now()
  const write=v=>{if(files)lines.push(JSON.stringify(v))}
  const mark=(name,data)=>write(['e',+now().toFixed(1),name,data])
+ const visibility=()=>mark('headset',watched?.visibilityState),reset=()=>mark('reset')
  const mic=playMicrophone({changed:()=>changed(),say:mark,block(bytes,sample,at){
   if(!files)return
   files.voice.add(bytes)
@@ -109,16 +111,17 @@ export function playLog({D,button},changed=()=>{},tell=()=>{}){
   // The card is open: ask the server, then the microphone, before the
   // headset goes on and hides the browser's question.
   async arm(){
+   armed=true
    if(!asked){
     asked=true
     if(!/^http/.test(globalThis.location?.protocol))return
     server=await fetch('/record/').then(r=>r.ok?r.json():null).catch(()=>null)
-    if(!server)return
+    if(!server||!armed)return
     changed()
    }
    if(server&&on&&mic.state.mic==='closed')await mic.open()
   },
-  close(){if(!files)mic.close()},
+  close(){armed=false;if(!files)mic.close()},
   async press(k){
    if(k==='record'){on=!on;changed();if(on)await mic.open();else mic.close();changed()}
    else if(k.startsWith('record-mic:')){const m=mic.state.list[+k.slice(11)];if(m)await mic.choose(m.id)}
@@ -129,22 +132,26 @@ export function playLog({D,button},changed=()=>{},tell=()=>{}){
    const start=new Date()
    id=nameOf(start);saved=null;lines=[];failed=0;first=0;floorNow=eyesNow=options='';shown=''
    files={id,moves:pieces(post('moves.jsonl',id)),voice:pieces(post('voice.wav',id)),heard:false}
-   write({v:VERSION,id,started:start.toISOString(),now:+now().toFixed(1),voice,dustTier:vrDust,build:typeof __BUILD_STAMP__==='undefined'?'':__BUILD_STAMP__,...head})
+   write({v:VERSION,recenter:true,id,started:start.toISOString(),now:+now().toFixed(1),voice,dustTier:vrDust,build:typeof __BUILD_STAMP__==='undefined'?'':__BUILD_STAMP__,...head})
    const {name,mic:m,error}=mic.state
    mark('mic',{name,state:error||m,settings:{...mic.stream?.getAudioTracks()[0]?.getSettings?.(),deviceId:undefined,groupId:undefined}})
    mic.record(true);sent=now()
    return true
   },
   // At the end of a picture, when the world has taken the input in.
-  picture({now:t,dt,frame,space:local,floor,choice,world}){
+  picture({now:t,dt,frame,space:local,floor,choice,world,recenter,resumed}){
    if(!files)return
    const viewer=frame?.getViewerPose(local)
    if(!viewer)return
    if(watched!==frame.session){
+    watched?.removeEventListener?.('visibilitychange',visibility)
     watched=frame.session
-    frame.session.addEventListener?.('visibilitychange',()=>mark('headset',watched?.visibilityState))
+    frame.session.addEventListener?.('visibilitychange',visibility)
    }
-   if(space!==local){space=local;local.addEventListener?.('reset',()=>mark('reset'))}
+   if(space!==local){
+    space?.removeEventListener?.('reset',reset)
+    space=local;local.addEventListener?.('reset',reset)
+   }
    const eyes=JSON.stringify(eyesOf(viewer))
    if(eyes!==eyesNow){eyesNow=eyes;mark('eyes',JSON.parse(eyes))}
    if(floor){
@@ -161,12 +168,18 @@ export function playLog({D,button},changed=()=>{},tell=()=>{}){
     const p=s?.gripSpace&&frame.getPose(s.gripSpace,local)
     return handOf(s,p?.transform,p?.emulatedPosition)
    }
+   if(resumed)write(['e',t,'tracking-resumed'])
+   if(recenter)write(['e',t,'recenter',recenter])
    first||=t
    write(['f',t,dt,poseOf(viewer.transform),hand(hands.left),hand(hands.right),world])
   },
   // Every picture, before, during and after.
   tick(){mic.tick();keep()},
   end(){
+   watched?.removeEventListener?.('visibilitychange',visibility)
+   space?.removeEventListener?.('reset',reset)
+   watched=space=null
+   armed=false
    if(!files)return
    mark('end');mic.record(false)
    if(mic.state.heard)files.heard=true

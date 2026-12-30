@@ -9,7 +9,8 @@ import {waitingRoom} from './trial-wait.mjs'
 
 // Keep the original single-sample preview and the QA screen profile.
 const smoothRide=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
-export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading){
+export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading,enterHeadset){
+ let connection
  const help=()=>D('Space or trigger to board · drag or use arrow keys to look · F for film colour · H for controls · Esc or B to leave',
   'スペースかトリガーで後席へ　ドラッグ・矢印で視線移動　F で映画の色調を切替　H で操作表示　Esc か B で終了')
  let active=false,mark=1,error='',ride,view,u,warm,entered=false,pending=false,vr=false,drag,notice
@@ -53,6 +54,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
   if(chosen)u.graphics.filmTone=filmTone
  }
  function stop(){
+  if(connection)return connection.back()
   active=veiled=false
   loading?.close()
   view?.display?.clear()
@@ -78,8 +80,26 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
    D(' ('+seconds+' seconds elapsed)','（'+seconds+' 秒経過）')
  }
  function exit(){
-  if(stage.xr){stage.endXR();return}
+  if(connection)return connection.back()
   stop();home()
+ }
+ function cardAgain(e){
+  stop();reset()
+  active=true
+  document.getElementById('home').inert=true
+  error=e?D('Could not enter. Try again. ','開始できませんでした。もう一度お試しください。')+
+   String(e.message||e).replace(/[<>&]/g,''):''
+  dialog('future')
+  warm=prepare()
+ }
+ function onScreen(){
+  if(!entered){
+   if(vr)cardAgain()
+   return action('flat')
+  }
+  vr=veiled=false
+  u.blur=blur
+  delete u.helmet
  }
  function* prepare(flat){
   // Let the card paint and dispatch its first input before committing
@@ -105,7 +125,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
  }
  async function action(k){
   if(!active){
-   active=true;chosen=false
+   active=true;chosen=false;error=''
    document.getElementById('home').inert=true
    reset();dialog('future')
    setSeen(__QA__&&globalThis.filmDay||rideDay)
@@ -123,16 +143,22 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
    mark=+k;reset();warm?.return();warm=prepare()
    dialog('future');return
   }
+  pending=veiled=true;error=''
+  if(!warm&&!first)warm=prepare()
+  const title=D('The base 13 years on','約 13 年後の基地')
+  vr=k==='vr'
+  if(vr)return enterHeadset({title,scene:'visit',back:exit,ended:exit,failed:cardAgain,
+   started:entry=>{connection=entry},cleanup:()=>{connection=null},
+   reset:cardAgain,retry:()=>action('vr'),flat:onScreen,prepare:begin})
+  loading?.open(title,{scene:'visit',hint:help(),back:exit})
   const request=u
-  let flat
-  pending=veiled=true
-  loading?.open(D('The base 13 years on','約 13 年後の基地'),{scene:'visit',
-   hint:k==='vr'?D('The headset shows this wait too. Please keep it on.','ヘッドセットの中にも同じ表示が出ます。かぶったままお待ちください。'):help(),
-   back(){if(stage.xr)stage.endXR();stop();home()}})
-  try{
-   vr=k==='vr'
+  try{await begin(()=>active&&u===request)}
+  catch(e){if(active&&u===request)cardAgain(e)}
+ }
+ async function begin(valid){
+   const request=u
+   let flat
    if(vr){
-    await stage.startXR()
     // Finish every batch before handing over the first live frame. The
     // headset draws the waiting sign on its own clock between batches.
     if(stage.session){
@@ -142,19 +168,18 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
       if(view.collectVisit)yield* prepareVisit(view,u,()=>wait)
      })()
     }
-    while(stage.session&&active&&u===request&&warm){
+    while(stage.session&&valid()&&u===request&&warm){
      if(warm.next().done){warm=null;break}
      await new Promise(r=>setTimeout(r,0))
     }
-    if(u!==request)return
-    if(active&&!stage.xr)return exit()
+    if(!valid()||u!==request)return
    }
    // Keep the instructions and exit control alive throughout a cold
    // start. The iterator can resume where the card left it, including
    // partially submitted programs. Never advance the ride while loading.
    else if(!first&&warm){
     if(loading)await painted()
-    if(u!==request)return
+    if(!valid()||u!==request)return
     // A second set of exterior programs for the smooth preview can
     // starve the requested desktop links on a cold cache. Stop that
     // queue while the card is still visible. Preserve a ready cab.
@@ -186,7 +211,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
     }
     if(u!==request)return
    }
-   if(!active){if(vr)stage.endXR();return}
+   if(!valid())return
    if(!u.cabinPreview){warm?.return();warm=null}
    view=stage.excursion()
    if(!vr){
@@ -211,11 +236,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
     progress()
    }
    if(!vr)screen(0)
-  }catch(e){
-   if(vr&&stage.xr)stage.endXR()
-   error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
-   console.warn(e);entered=false;vr=veiled=false;loading?.close();hud.hidden=false;dialog('future')
-  }finally{if(u===request){pending=false;wait?.dispose();wait=null}}
+   pending=false;wait?.dispose();wait=null
  }
  function screen(dt){
   if(links&&(u.manual||links.next().done)){
@@ -241,7 +262,8 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading)
     wait.draw(frame,stage.xrSpace,now)
    }
    if(!pending&&warm){
-    if(warm.next().done)warm=null
+    try{if(warm.next().done)warm=null}
+    catch(e){cardAgain(e);warm=null;return}
     const status=document.getElementById('futurePreparing')
     if(status&&!error)status.textContent=warm&&loading?D('Getting ready meanwhile: ','先に準備を進めています：')+loading.words():''
    }

@@ -25,6 +25,7 @@ import {liveRoom} from './room-live.mjs'
 import {descent} from './room-pictures.mjs'
 import {arrivalState,arrivalGround,bridgeDoor,cabinDoor,bridgeExits,cabinExits,bridgeAt,cabinAt} from './trial-arrival.mjs'
 import {waitingRoom} from './trial-wait.mjs'
+import {yieldToSign} from './xr-frames.mjs'
 import {playLog} from './play-log.mjs'
 import {readLog} from './play-lines.mjs'
 import {made,painted} from './loading.mjs'
@@ -32,7 +33,8 @@ import {made,painted} from './loading.mjs'
 const smooth=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
 const waitWords=[['VR trial','Preparing the base','The first time takes longer. Please keep the headset on.'],
  ['VR 体験版','基地を準備しています','初めての時は少し長くかかります。そのままお待ちください']]
-export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,volume=()=>.65,footstep=()=>{},loading}={}){
+export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,volume=()=>.65,footstep=()=>{},loading,enterHeadset}={}){
+ let connection,stock
  let paved,active=false,entered=false,pending=false,vr=false,first=false,error='',more=false
  let trial,walk,ground,movers,view,warm,wait,u,note,noteText='',caption,drag,keys={},leaving=0,time=0,stockReady=true,veiled=false
  // Which of the two visits: the tour with its guide, or the landing.
@@ -101,6 +103,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(landing){walk.sit();u.az=trial.facing-Math.PI/2;u.alt=-.10;u.frame.eye=trial.frame.rear}
  }
  function stop(){
+  if(connection)return connection.back()
+  stock=null;stockReady=true;feel(null)
   active=entered=pending=vr=choosing=veiled=false
   loading?.close()
   change?.job?.return();change=null
@@ -121,8 +125,37 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(title)title.inert=false
  }
  function exit(){
-  if(stage.xr){stage.endXR();return}
+  if(connection)return connection.back()
   stop();home()
+ }
+ function cardAgain(reason){
+  stop()
+  active=true;more=false
+  document.getElementById('home').inert=true
+  reset()
+  error=reason?D('Could not start. Please try again. ','開始できませんでした。もう一度お試しください。')+
+   String(reason.message||reason).replace(/[<>&]/g,''):''
+  dialog('trial');log.arm()
+ }
+ function failed(e){
+  if(connection)return connection.fail(e)
+  console.warn('Visit',e)
+  cardAgain(e||Error(D('Preparation failed','基地の準備に失敗しました')))
+ }
+ function onScreen(){
+  if(!entered){
+   if(vr)cardAgain()
+   return act('flat')
+  }
+  if(choosing)closeDay()
+  vr=veiled=false
+  feel(null);log.end();log.close();breath?.set('auto')
+  const v=u.helmet
+  if(v.tracking)u.az+=v.yaw||0
+  v.yaw=v.body=v.across=v.forward=0
+  delete v.tracking;delete v.session;delete v.gait;delete v.guide
+  u.helmet.lowered=1;u.handWorld=null;keys={}
+  scansWhileWorn(false)
  }
  function* prepare(){
   yield;yield
@@ -130,7 +163,13 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   while(!(view=stage.excursion(true,u.graphics,true))){made('build',++turns,10);yield}
   view.preload(u.graphics)
   stockReady=false;scansWhileWorn(true)
-  Promise.resolve(scanSet(view.host.renderer).prepare()).then(()=>{stockReady=true})
+  const ticket=stock={}
+  const materials=()=>scanSet(view.host.renderer).prepare()
+  // The card and the chosen entrance share this attempt. The loader
+  // itself handles missing optional scans. A failed job must be retried.
+  const job=__QA__&&globalThis.__xrPrepare?globalThis.__xrPrepare(materials,pending):materials()
+  Promise.resolve(job).then(()=>{if(stock===ticket)stockReady=true},
+   e=>{if(stock===ticket)failed(e)})
   // The card may be interrupted at any yield. Give the chosen entrance
   // sole ownership of the cabin decoder and its first picture.
   if(landing&&!u.cabinPreview)return
@@ -147,7 +186,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  }
  async function act(k){
   if(!active){
-   active=true;more=false;landing=k==='arrive'
+   active=true;more=false;error='';landing=k==='arrive'
    document.getElementById('home').inert=true
    if(!dated)setSeen(__QA__&&globalThis.filmDay||rideDay)
    dated=true
@@ -160,20 +199,31 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(pending)return
   if(k==='more'){more=!more;return dialog('trial')}
   if(k.startsWith('record'))return log.press(k)
-  pending=veiled=true
-  loading?.open(landing?D('Crew shuttle to the base','月面基地行きの連絡艇'):D('The base 13 years on','約 13 年後の基地'),{scene:'visit',
-   hint:k==='vr'?D('The headset shows this wait too. Please keep it on.','ヘッドセットの中にも同じ表示が出ます。かぶったままお待ちください。'):
-    D('WASD to walk, drag to look, E to board and open doors, Esc to leave','WASD で歩く　ドラッグで見回す　E で乗り降りと扉　Esc で終わる'),
-   back(){if(stage.xr)stage.endXR();stop();home()}})
+  pending=veiled=true;error=''
+  const title=landing?D('Crew shuttle to the base','月面基地行きの連絡艇'):D('The base 13 years on','約 13 年後の基地')
+  vr=k==='vr'
+  sound.start(volume())
+  if(vr){
+   // The wearer can still change the film preference on the open card.
+   u.graphics=headsetPictures.smooth('visit',landing)
+   u.helmet.waitForBridge=landing
+   if(!view&&!warm&&stage.excursion)warm=prepare()
+   return enterHeadset({title,scene:'visit',back:exit,ended:exit,failed,
+    started:entry=>{connection=entry},cleanup:()=>{connection=null},
+    reset:cardAgain,retry:()=>act('vr'),flat:onScreen,prepare:begin})
+  }
+  loading?.open(title,{scene:'visit',back:exit,
+   hint:D('WASD to walk, drag to look, E to board and open doors, Esc to leave','WASD で歩く　ドラッグで見回す　E で乗り降りと扉　Esc で終わる')})
+  const request=u
   try{
-   vr=k==='vr'
-   sound.start(volume())
-   if(!vr){await painted();if(!active)return}
+   await painted()
+   if(active&&request===u)await begin(()=>active&&request===u)
+  }catch(e){if(active&&request===u)failed(e)}
+ }
+ async function begin(valid){
+   const request=u
    if(vr){
-    // The wearer can still change the film preference on the open card.
-    u.graphics=headsetPictures.smooth('visit',landing)
-    u.helmet.waitForBridge=landing
-    await stage.startXR();feel(stage.session)
+    feel(stage.session)
     log.begin({utc:seenUtc(),visit:landing?'arrival':'tour',ja:japanese(),volume:volume(),rate:stage.session?.frameRate||0})
    }
    else{
@@ -200,16 +250,29 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
      // A card may be waiting for only the closed cabin. Reuse all
      // its links, but don't block the outdoor queue on that subset.
      pendingView?.return()
+     // Let the waiting room draw between the indoor and outdoor jobs.
+     yield
      yield* prepareVisit(view,u,()=>wait,indoor,landing?embark:null)
     })()
    }
-   while(active&&((vr||!first)&&warm||!stocked())){
+   while(valid()&&request===u&&((vr||!first)&&warm||!stocked())){
     if(status)status.textContent=D('Preparing the base ('+Math.floor((performance.now()-begun)/1000)+' s)','基地を準備しています（'+Math.floor((performance.now()-begun)/1000)+' 秒）')
     const until=performance.now()+12
-    if(warm&&(vr||!first))do if(warm.next().done){warm=null;break}while(!first&&!vr&&performance.now()<until)
-    if(!vr)await next();else await new Promise(r=>setTimeout(r,0))
+    let build=!view
+    if(warm&&(vr||!first))do{
+     const step=warm.next()
+     if(step.done){warm=null;break}
+     if(step.value==='build')build=true
+    }while(!first&&!vr&&performance.now()<until)
+    if(!vr)await next()
+    else{
+     // Give each build, and any later batch that used the screen's
+     // work budget, a chance to show progress. Keep short polls cheap.
+     if(build||performance.now()>=until)await yieldToSign(stage.iconRenderer)
+     if(valid())await new Promise(r=>setTimeout(r,0))
+    }
    }
-   if(!active)return
+   if(!valid()||request!==u)return
    view=stage.excursion()
    wait?.dispose();wait=null;entered=true
    document.body.classList.add('visiting')
@@ -223,10 +286,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    // they would hang in the window, so there they wait for the bridge.
    if(vr&&!landing)u.helmet.guide={}
    if(!landing)sound.say('lock-start',japanese()?'ja':'en')
-  }catch(e){
-   error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
-   console.warn(e);entered=vr=veiled=false;loading?.close();hud.hidden=false;sound.stop();log.end();dialog('trial');log.arm()
-  }finally{pending=false}
+   pending=false
  }
  // Another day. The scene is made again for its Sun, in the dark.
  function* renew(){
@@ -551,7 +611,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   const s=u.helmet.tracking,p=s?.viewer?.transform.position
   u.handWorld=null
   if(!p||trial.stage==='seat')return
-  const eye=u.frame.eye
+  const eye=s.applied?[s.eye.x,s.eye.y,s.eye.z]:u.frame.eye
   if(!eye)return
   u.handWorld=seatPose({tracking:s,seat:p},eye,u.az)
  }
@@ -568,12 +628,14 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(!active)return
   log.tick()
   if(!entered)return log.meter()
-  if(vr&&frame)log.picture({now,dt,frame,space:stage.xrSpace,floor:u.helmet.tracking?.floor,choice:vrOptions,world:place()})
+  if(vr&&frame)log.picture({now,dt,frame,space:stage.xrSpace,floor:u.helmet.tracking?.floor,choice:vrOptions,world:place(),
+   recenter:u.helmet.tracking?.applied,resumed:u.helmet.tracking?.frame===frame&&u.helmet.tracking.resumed})
  }
  function picture(dt,frame,now){
   if(!entered){
    if(!pending&&warm){
-    if(warm.next().done)warm=null
+    try{if(warm.next().done)warm=null}
+    catch(e){failed(e);return}
     const status=document.getElementById('trialPreparing')
     if(status&&!error)status.textContent=warm&&loading?D('Getting ready meanwhile: ','先に準備を進めています：')+loading.words():''
    }
@@ -725,7 +787,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    quiet(dt=1/60){advance(dt)},
    load,doors,go,log,readLog,vrOptions,
    // For a replay: {dt, due(name)}, and the work that is under way.
-   follow(s){script=s},
+   follow(s){script=s;u.helmet.replayView=s?.recenter},
    jobs:()=>[warm,pass&&!pass.scene&&pass.job,change&&!change.done&&change.job].filter(Boolean),
    async enterRoom(name){
     trial.skip('lock')

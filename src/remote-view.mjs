@@ -5,6 +5,7 @@ import * as T from 'three'
 import {deckPoint} from './construction.mjs'
 import {cameraPose,defaultCamera,probe} from './predict.mjs'
 import {controllerInput} from './xr-controls.mjs'
+import {watchFrames,xrPicture} from './xr-frames.mjs'
 import {model,pack,scoopAt} from './assemblies.mjs'
 import {specimenPaint} from './surface.mjs'
 import {photoFinish} from './photo-finish.mjs'
@@ -662,7 +663,7 @@ function instrumentScene(renderer,articulate){
 }
 
 export function remoteView(renderer,articulate){
- let draw,input,starting=false
+ let draw,input,starting=false,close
  const xr=renderer.xr
  xr.addEventListener('sessionend',()=>{xr.enabled=false;input=null})
  return {
@@ -670,31 +671,92 @@ export function remoteView(renderer,articulate){
    draw??=instrumentScene(renderer,articulate)
    if(xr.isPresenting)input?.(xr.getFrame(),xr.getReferenceSpace(),r,performance.now())
    draw(r,dt,graphics,prepare)
+   if(!prepare&&xr.isPresenting)xrPicture(renderer,xr.getFrame()?.getViewerPose(xr.getReferenceSpace()))
    if(r.external&&!xr.isPresenting)return draw.projection()
   },
   pick:(...args)=>draw?.pick(...args)??null,
   setAnimationLoop:fn=>renderer.setAnimationLoop(fn),
-  async startXR(){
+  async startXR(options={}){
    if(!isSecureContext||!navigator.xr)throw Error('WebXR unavailable')
-   if(starting||xr.isPresenting)return
+   if(starting||close||xr.isPresenting)throw Error('WebXR session already in progress')
    starting=true
-   let session
+   const {signal,beforeSetup,ready,ended}=options
+   const watch=watchFrames(renderer,options)
+   const optionalFeatures=typeof __XR_LAYERS__!=='undefined'&&__XR_LAYERS__?['layers','bounded-floor']:['bounded-floor']
+   let session,settingUp=false,configured=false,finished=false,closing=false,resolveEnd
+   const end=new Promise(resolve=>{resolveEnd=resolve})
+   function check(){
+    if(signal?.aborted||finished)throw new DOMException('WebXR cancelled','AbortError')
+   }
+   function finish(){
+    if(finished)return
+    finished=true;resolveEnd()
+    watch.stop()
+    signal?.removeEventListener('abort',stop)
+    close=null
+    if(configured)ended?.()
+   }
+   function stop(){
+    // Three installs its end listener before its animation context
+    // exists. Let setSession finish before cancelling our own request.
+    if(finished||settingUp||closing)return end
+    closing=true
+    watch.stop()
+    session.end().catch(error=>{
+     if(finished)return
+     closing=false
+     watch.mark('end error',error.name)
+     options.endFailed?.(error,stop)
+    })
+    return end
+   }
    try{
-    session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['layers','bounded-floor']})
+    check()
+    session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures})
+    session.addEventListener('end',finish,{once:true})
+    signal?.addEventListener('abort',stop,{once:true})
+    watch.attach(session)
+    check()
+    if(beforeSetup)await Promise.race([beforeSetup(session),end])
+    check()
+    // Three 0.180 cannot stop a first session while waiting for its
+    // reference space. Obtain it before Three changes the canvas or adds
+    // its end listener. An end also releases a pending request.
+    const local=await Promise.race([session.requestReferenceSpace('local'),end])
+    check()
+    close=stop
     xr.enabled=true
     xr.setReferenceSpaceType('local')
     xr.setFramebufferScaleFactor(.8)
     input=controllerInput()
-    await xr.setSession(session)
+    const own=Object.getOwnPropertyDescriptor(session,'requestReferenceSpace')
+    const request=session.requestReferenceSpace
+    session.requestReferenceSpace=type=>type==='local'?Promise.resolve(local):request.call(session,type)
+    settingUp=true
+    try{await xr.setSession(session)}finally{
+     settingUp=false
+     if(own)Object.defineProperty(session,'requestReferenceSpace',own)
+     else delete session.requestReferenceSpace
+    }
+    check()
+    // End the UI only after Three has restored the PC render target.
+    session.removeEventListener('end',finish)
+    session.addEventListener('end',finish,{once:true})
+    watch.ready()
+    ready?.(session)
+    configured=true
     const rates=Array.from(session.supportedFrameRates||[]).filter(n=>n>=72)
     if(rates.length&&session.updateTargetFrameRate)
      session.updateTargetFrameRate(Math.min(...rates)).catch(()=>{})
    }catch(error){
+    watch.mark('failed',error?.name)
+    watch.stop()
     xr.enabled=false
-    if(session)await session.end().catch(()=>{})
+    input=null
+    if(session)await stop()
     throw error
    }finally{starting=false}
   },
-  endXR:()=>xr.getSession()?.end()
+  endXR:()=>close?.()
  }
 }

@@ -2,8 +2,19 @@ import * as T from 'three'
 import {vrOptions} from './vr-options.mjs'
 import {ink,type,smoke,lit,put,box,drawSheets} from './visor-ink.mjs'
 
+// A single, level transform shared by both views. Tracking's position
+// is the target for the pupil midpoint even with asymmetric eye offsets.
+export function eyeRig(az,eye,pose,offset=new T.Vector3(),center=true){
+ const rig=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.PI/2,0,az,'ZXY'))
+ const [a,b]=pose.views
+ const p=a?.transform.position,q=b?.transform.position
+ const mid=center&&p&&q?new T.Vector3().addVectors(p,q).multiplyScalar(.5):pose.transform.position
+ return rig.setPosition(eye.clone().add(offset.sub(mid).applyMatrix4(rig)))
+}
+
 export function walkEye(v,q){
  const {x,y,z}=v.tracking.eye,g=v.gait
+ if(v.tracking.applied)return new T.Vector3(x,y,z)
  let bob=0
  if(g.armSpeed&&v.moving==='pace')bob=g.lift*(v.stable?.3:1)
  else if(!v.stable&&!v.step){
@@ -16,8 +27,8 @@ export function walkEye(v,q){
 // Separate, unlit pass after the visor. Use one physical sign at binocular
 // distance for both asymmetric views. Keep it out of picking and shadows.
 export function walkOverlay(){
- let scene,sign,rim,ctx,last
- function create(){
+ let scene,sign,rim,ctx,last,hint,confirmation
+ function create(ja){
   scene=new T.Scene()
   const canvas=document.createElement('canvas')
   canvas.width=1024;canvas.height=220
@@ -32,7 +43,25 @@ export function walkOverlay(){
    fragmentShader:'varying vec2 p;uniform float opacity;void main(){gl_FragColor=vec4(.005,.012,.02,opacity*smoothstep(.28,1.16,length(p)));}'
   }))
   rim.frustumCulled=false;sign.renderOrder=2
-  scene.add(rim,sign)
+  // Static text gets its own sheets in the preview. The lower two
+  // lines never replace the live subtitle, turn cue or controls.
+  function sheet(text){
+   const c=document.createElement('canvas')
+   c.width=1024;c.height=128
+   const a=c.getContext('2d')
+   type(a,40,1)
+   const width=Math.min(1016,Math.ceil(a.measureText(text).width)+80)
+   smoke(a,512-width/2,4,width,120,.84,32)
+   lit(a,()=>put(a,text,512,78,ink.bright,'center',width-56))
+   const map=new T.CanvasTexture(c)
+   map.colorSpace=T.SRGBColorSpace
+   const line=new T.Mesh(sign.geometry.clone(),new T.MeshBasicMaterial({...props,map}))
+   line.scale.y=128/220;line.renderOrder=3;line.frustumCulled=false
+   return line
+  }
+  hint=sheet(ja?'視点がずれたら、左スティックを1秒押し込む':'If the view shifts, hold the left stick down for 1 second')
+  confirmation=sheet(ja?'視点を合わせ直しました':'View recentered')
+  scene.add(rim,sign,hint,confirmation)
  }
  // What it is about in small letters, and below it what to do or to know.
  function paint(text,turn){
@@ -59,9 +88,18 @@ export function walkOverlay(){
  return (renderer,cam,v,rig,pose)=>{
   const s=v.tracking,turn=v.gait?.turn
   const text=turn?(v.ja?'その場で後ろを向いてください':'Turn around in place'):s.time<s.until?s.notice:''
-  const upload=!scene&&v.visit&&renderer.xr.isPresenting
-  if(!upload&&!text&&s.dim<.005||v.debug?.blocked)return
-  if(!scene)create()
+  const upload=!scene&&renderer?.xr.isPresenting
+  const help=s.time<s.hintUntil,done=s.time<s.confirmUntil
+  if(!upload&&!help&&!done&&(!text&&s.dim<.005||v.debug?.blocked))return
+  if(!scene)create(v.ja)
+  hint.visible=help;confirmation.visible=done
+  if(help||done){
+   world.fromArray(pose.transform.matrix).premultiply(rig)
+   for(const line of [hint,confirmation])if(line.visible){
+    world.decompose(line.position,line.quaternion,scale)
+    line.translateZ(-1.55);line.translateY(line===hint?-.69:-.85)
+   }
+  }
   rim.visible=s.dim>=.005
   rim.material.uniforms.opacity.value=.78*s.dim
   sign.visible=!!text

@@ -93,7 +93,12 @@ export function* prepareVisit(view,u,wait,rooms,firstRoom){
  let ready=false,error
  wait().preview((frame,space,now)=>{
   try{
-   u.walker?.sample(u,frame,space,now)
+   // Upload both notice sheets now, but start the hint and calibration
+   // clocks on the first picture the visitor actually sees.
+   if(u.walker){
+    u.helmet.preview=true
+    try{u.walker.sample(u,frame,space,now)}finally{delete u.helmet.preview}
+   }
    // Resolve once at each sample count, before the wearer can walk.
    try{u.primeAA=4;view.draw(u,0)}finally{delete u.primeAA}
    view.draw(u,0)

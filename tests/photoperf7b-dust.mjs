@@ -28,8 +28,9 @@ try{
  for(const ja of [true,false])for(const landing of [false,true]){
   const ui={D:(en,jp)=>ja?jp:en,button:(k,s,c='')=>'<button data-key="'+k+'" class="'+c+'">'+s+'</button>'}
   // Inspect the preset selected at requestSession, after the card preview.
-  const stage={startXR(){this.excursion=()=>({scene:{userData:{}}})}}
-  const t=trialDesk(ui,stage,{},noop,noop,()=>screen)
+  const stage={}
+  const enterHeadset=({prepare})=>{stage.excursion=()=>({scene:{userData:{}}});return prepare(()=>true)}
+  const t=trialDesk(ui,stage,{},noop,noop,()=>screen,{enterHeadset})
   await t.action(landing?'arrive':'')
   assert.equal(t.side,'easy')
   assert.doesNotMatch(t.card()[1],/vrWalk:dust/)

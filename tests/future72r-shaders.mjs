@@ -136,8 +136,9 @@ try{
    *screenPrograms(){calls.push('link');yield},
    draw(u){calls.push(u.graphics.tourVR?'preview':u.graphics.level)}
   }
-  const stage={excursion:()=>view,async startXR(){this.xr=true}}
-  const desk=excursionDesk({D:s=>s},stage,{},()=>{},()=>{},()=>({density:3,level:'photoreal',scale:100}))
+  const stage={excursion:()=>view}
+  const enter=({prepare})=>{stage.xr=true;return prepare(()=>true)}
+  const desk=excursionDesk({D:s=>s},stage,{},()=>{},()=>{},()=>({density:3,level:'photoreal',scale:100}),null,enter)
   await desk.action()
   if(path==='ready')for(let i=0;i<3;i++)desk.tick(.016)
   await desk.action(path==='vr'?'vr':'flat')

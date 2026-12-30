@@ -6,7 +6,8 @@ import {forearmLength,forearmParts,gloveParts,gloveDust} from './suit-glove.mjs'
 import {suitMeshes,tapes,applyGrit} from './suit-material.mjs'
 import {stick,yaw} from './xr-controls.mjs'
 import {LEAN} from './vr-gait.mjs'
-import {walkOverlay,walkEye} from './vr-walk-view.mjs'
+import {xrPicture} from './xr-frames.mjs'
+import {walkOverlay,walkEye,eyeRig} from './vr-walk-view.mjs'
 import {evaStatus} from './eva.mjs'
 import {SUIT} from './eva-physics.mjs'
 import {propagation} from './remote-clock.mjs'
@@ -342,6 +343,9 @@ export function helmetView(scene,renderer){
    return
   }
   const frame=xr.getFrame(),sample=frame&&v.tracking?.frame===frame&&v.gait?v.tracking:null
+  // The walker rejected this sample (lost tracking or a system menu).
+  // Don't read the same buttons and pose again through the fallback.
+  if(!sample&&(v.pendingTracking||v.tracking?.interrupted))return
   const pose=sample?sample.viewer:frame?.getViewerPose(xr.getReferenceSpace())
   if(!pose)return
   if(!sample)v.yaw=yaw(pose.transform.orientation)
@@ -367,9 +371,8 @@ export function helmetView(scene,renderer){
   if(board&&!last.board)v.guide=nextPage(v)
   last={...active,board,turn:last.turn}
   const eyes=xr.getCamera().cameras,target=renderer.getRenderTarget()
-  const rig=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.PI/2,0,u.az,'ZXY'))
   const origin=pose.transform.position,offset=v.tracking?new T.Vector3():lean(v.anchor,origin)
-  rig.setPosition(cam.position.clone().add(offset.sub(new T.Vector3(origin.x,origin.y,origin.z)).applyMatrix4(rig)))
+  const rig=eyeRig(u.az,cam.position,pose,offset,!!v.tracking&&!v.replayView?.legacy)
   v.debug?.frame(v,frame,xr.getReferenceSpace(),rig,pose)
   if(v.debug&&!v.guide)hideGuide(u)
   gaze.set(0,0,-1).applyQuaternion(pose.transform.orientation)
@@ -393,6 +396,7 @@ export function helmetView(scene,renderer){
     const p=view.transform.matrix,r=pose.transform.matrix
     const pupil=(p[12]-origin.x)*r[0]+(p[13]-origin.y)*r[1]+(p[14]-origin.z)*r[2]
     render(camera,{x,y,width,height,target,eye:i,pupil})
+    xrPicture(renderer,pose,view.eye)
     if(v.tracking){
      const {menus,cues}=visorLayers(v)
      menus.draw(renderer,camera,v,rig,pose,{first:!i,fade:u.frame?.fade||0,eye:cam.position})

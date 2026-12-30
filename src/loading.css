@@ -38,3 +38,7 @@
 @media(max-width:700px){#loading.corner{inset:auto 0 0;width:auto}}
 @media(prefers-reduced-motion:reduce){#loading .view{animation:none}}
 #gPreparing{position:sticky;top:0;z-index:1;display:block;background:var(--b);color:var(--ice);padding:6px;pointer-events:none}
+#xrTrouble{position:fixed;inset:0;z-index:1000;background:#05070aeb;color:var(--w);padding:var(--edge);display:flex;flex-wrap:wrap;gap:16px;justify-content:center;align-content:center}
+#xrTrouble p{width:100%;text-align:center;font-size:clamp(20px,3vw,32px)}
+#xrTrouble button{background:var(--b);color:var(--w);border:1px solid var(--gold);padding:12px 20px}
+body:has(#debugPanel) #loading{z-index:101}

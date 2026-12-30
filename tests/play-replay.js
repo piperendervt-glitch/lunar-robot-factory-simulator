@@ -51,7 +51,8 @@ window.replayVisit=async(text,{from=0,count=Infinity,before,each}={})=>{
    }
   }
   applyFloor()
-  T.follow({dt:f.dt,due:has})
+  const kind=f.events.find(e=>e.name==='recenter')?.data
+  T.follow({dt:f.dt,due:has,recenter:{kind,resumed:has('tracking-resumed'),legacy:!log.head?.recenter}})
   H.pose=()=>spot(f.head)
   H.session.inputSources=['left','right'].flatMap(side=>{
    const h=f[side]

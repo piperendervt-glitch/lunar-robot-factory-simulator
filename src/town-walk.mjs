@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {xrPicture} from './xr-frames.mjs'
 import {quarter,buildingBlocked} from './building-space.mjs'
 import {stick,yaw} from './xr-controls.mjs'
 import {ports} from './habitat-hardware.mjs'
@@ -130,11 +131,12 @@ export function townTour(renderer){
  const canvas=renderer.domElement
  return (w,u,dt)=>{
   const xr=renderer.xr.isPresenting,frame=xr&&renderer.xr.getFrame()
-  let x=0,y=0,az=u.az,pose
+  let x=0,y=0,az=u.az,pose,viewer
   if(frame){
    const left=Array.from(frame.session.inputSources).find(s=>s.handedness==='left')?.gamepad
    x=stick(left?.axes.at(-2));y=stick(-(left?.axes.at(-1)||0))
-   pose=frame.getViewerPose(renderer.xr.getReferenceSpace())?.transform
+   viewer=frame.getViewerPose(renderer.xr.getReferenceSpace())
+   pose=viewer?.transform
    if(pose)az+=yaw(pose.orientation)
   }
   const walk=walkStep(w,u.walk,az,dt,x,y)
@@ -161,5 +163,6 @@ export function townTour(renderer){
   if(pose)rig.position.sub(new T.Vector3().copy(pose.position).applyQuaternion(rig.quaternion))
   draw(w,null,rig.position)
   renderer.render(scene,camera)
+  if(viewer)xrPicture(renderer,viewer)
  }
 }

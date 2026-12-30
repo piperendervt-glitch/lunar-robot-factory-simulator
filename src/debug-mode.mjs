@@ -24,7 +24,7 @@ async function startKey(key,base){
  return key+':'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
 }
 
-export function debugMode({ja,D,stage,u,readSlot,start,exit,stop,enterXR=()=>stage.startXR()}){
+export function debugMode({ja,D,stage,u,readSlot,start,exit,stop,enterXR}){
  const style=document.createElement('style'),root=document.createElement('div')
  style.textContent=styles
  root.id='debugPanel'
@@ -83,18 +83,31 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop,enterXR=()=>sta
    'Quest 3 は先に Quest Link を起動してください。画面では WASD で歩き、ドラッグで見回し、クリックでタグを付けます。')+'</small>')
   get('[name=file]').onchange=()=>{get('[name=start]').value='file'}
  }
- async function launch(vr,tag){
+ async function launch(vr,tag,valid){
   if(busy)return
+  // Ask for the session on the click, before reading a file or waiting
+  // for the tag store. Install the world before Three starts drawing.
+  if(vr)return enter(async(signal,xr)=>{
+   let ended=false
+   const end=()=>{ended=true}
+   xr.addEventListener('end',end)
+   try{await launch(false,tag,()=>!signal.aborted&&!ended)}
+   finally{xr.removeEventListener('end',end)}
+  })
   busy=true
   try{
    const key=get('[name=start]')?.value
    const source=tag?worldFile((await store.full(tag)).world):key==='saved'?readSlot().world:key==='file'?get('[name=file]').files[0]:key
-   if(!source)return message(D('Choose a save file first.','保存ファイルを選んでください。'))
+   if(!source){
+    const text=D('Choose a save file first.','保存ファイルを選んでください。')
+    if(valid)throw Error(text)
+    return message(text)
+   }
    message(D('Opening a copy…','複製を開いています…'))
    const base=await debugWorld(source)
    const id=tag?tag.startId:await startKey(key,base)
    await store.ready
-   if(!alive)return
+   if(!alive||valid&&!valid())return
    worldName=tag?.start||starts.find(s=>s.id===key)?.name||source.name||D('Saved mission','保存したミッション')
    startId=id
    view?.dispose()
@@ -114,8 +127,8 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop,enterXR=()=>sta
    flags()
    status=storage()
    toolbar()
-   if(vr)await enter()
   }catch(error){
+   if(valid)throw error
    console.warn('Developer mode',error)
    message(D('Cannot open this world. Check the file and try again.','この世界を開けません。ファイルを確認してください。'))
   }finally{busy=false}
@@ -128,32 +141,30 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop,enterXR=()=>sta
    '<div class="debugHint">'+D('WASD to walk · Drag to look · Click to tag · Hold T and click to warp · V for visor','WASD で歩く　ドラッグで見回す　クリックでタグ　T を押しながらクリックでワープ　V で日よけ')+'</div>'
   get('output').textContent=status||storage()
  }
- async function enter(){
+ async function enter(beforeSetup){
   if(entering||stage.xr)return
-  view.cancelAim()
+  view?.cancelAim()
   entering=true
   stop()
   try{
-   await enterXR()
+   if(!await enterXR({beforeSetup,retry:()=>enter(),reset:()=>watch(true),flat:()=>watch(true),back:()=>{entering=false},
+    failed(error){message(D('Could not start VR. ','VR を始められませんでした。')+(error?.message||error))}}))return
    wasInside=true
    u.helmet.guide={}
   }catch{
    message(D('Start Quest Link, then try VR again.','Quest Link を起動して、もう一度 VR で入ってください。'))
   }finally{entering=false}
  }
- function watch(){
+ function watch(onScreen=false){
   if(transit)fade()
   if(!wasInside||stage.xr||entering)return
   wasInside=false
   transit=null;view.shade(0)
   view.cancelAim()
-  const v=u.helmet
-  u.az+=v.yaw||0
-  v.yaw=v.body=v.across=v.forward=0
   const text=view.board.draft
   view.board.close()
   if(text)editor(text)
-  else if(!busy)choose()
+  else if(!busy&&!onScreen)choose()
  }
  function warn(text=D('You cannot stand there.','そこには立てません')){
   if(stage.xr)return view.board.message(text,1600)

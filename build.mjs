@@ -85,6 +85,11 @@ const define={__QA__:String(qa),__RAY_WORKER__:JSON.stringify(rays),__STARS__:JS
  __SCAN_FILES__:JSON.stringify(scans),__SCAN_WORKER__:JSON.stringify(decoder),__SURVEY_WORKER__:JSON.stringify(grid),
  __GAME_VERSION__:JSON.stringify(JSON.parse(load('package.json')).version),__BUILD_STAMP__:JSON.stringify((qa?'qa-':'play-')+new Date().toISOString()),
  __TEXTURES__:JSON.stringify(textures),__SIM_WORKER__:JSON.stringify(source)}
+// Three 0.180 detects XRWebGLBinding before a session is requested.
+// Use the same switch for the bundle's capability test and our request.
+const projectionLayers=false
+define.__XR_LAYERS__=String(projectionLayers)
+if(!projectionLayers)define.XRWebGLBinding='undefined'
 // Only local files. A missing or unreadable take still has a subtitle.
 const {cues}=await import('./src/sound.mjs')
 const {sounds,lengths}=localAudio(cues,voiceIds)

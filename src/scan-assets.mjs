@@ -219,7 +219,7 @@ export function scanSet(renderer){
  }
  function prepare(tour=false){
   if(!scanFiles||!renderer||renderer.xr?.isPresenting&&!worn)return
-  job??=common()
+  job??=common().catch(error=>{job=extra=null;throw error})
   if(!tour)return job
   return extra??=job.then(async()=>{
    if(!ready.value)return

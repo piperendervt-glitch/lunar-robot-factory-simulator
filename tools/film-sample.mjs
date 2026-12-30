@@ -13,7 +13,7 @@ const basis=az=>new Quaternion().setFromEuler(new Euler(Math.PI/2,0,az,'ZXY'))
 export const vertical=degrees=>360/Math.PI*Math.atan(Math.tan(degrees*Math.PI/360)*9/16)
 export function cut(a,b){
  return b.now-a.now>250||Math.abs(wrap(b.world[3]-a.world[3]))>.25||
-  b.events.some(e=>['reset','day','room','test-put'].includes(e.name))||
+  b.events.some(e=>['reset','recenter','tracking-resumed','day','room','test-put'].includes(e.name))||
   Math.hypot(...[0,1,2].map(i=>b.head[i]-a.head[i]))>.30
 }
 

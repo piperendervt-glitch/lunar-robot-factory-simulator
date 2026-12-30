@@ -47,6 +47,45 @@ auto.prepareSeat(g)
 auto.prepareSeat(g)
 auto.select(g,rear)
 const seat=auto.root.children[1]
+// Cancel between parts. Neither the car nor any light receiver becomes
+// visible until the fresh attempt can commit the complete seat.
+{
+ const installed=[]
+ const staged=tourCar(carSpec,{...kit,install:m=>installed.push(m)})
+ const pending=staged.seatParts(g)
+ assert.equal(pending.next().done,false)
+ pending.return()
+ const initial=staged.root.children[0]
+ for(const _ of staged.seatParts(g)){
+  assert.equal(staged.root.children.length,1)
+  assert.equal(staged.root.children[0],initial)
+  assert.equal(installed.length,0)
+ }
+ assert.equal(staged.root.children.length,2)
+ const count=installed.length
+ assert.ok(count>0)
+ staged.prepareSeat(g)
+ assert.equal(staged.root.children.length,2)
+ assert.equal(installed.length,count)
+ const meshes=root=>{
+  const list=[]
+  root.traverse(o=>{if(o.isMesh)list.push(o)})
+  return list
+ }
+ const before=meshes(seat),after=meshes(staged.root.children[1])
+ assert.equal(after.length,before.length)
+ const bytes=a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength)
+ for(const [i,o] of before.entries()){
+  const a=o.geometry,b=after[i].geometry
+  assert.equal(after[i].name,o.name)
+  assert.deepEqual(Object.keys(a.attributes),Object.keys(b.attributes))
+  for(const k of Object.keys(a.attributes))
+   assert.ok(bytes(a.attributes[k].array).equals(bytes(b.attributes[k].array)),o.name+' '+k)
+  assert.equal(!!a.index,!!b.index)
+  if(a.index)assert.ok(bytes(a.index.array).equals(bytes(b.index.array)),o.name)
+ }
+ console.log('PASS interrupted seat preparation, single commit and identical geometry')
+}
 assert.equal(light.visible,false)
 assert.equal(seat.visible,true)
 assert.equal(size(frame(seat)),37866)

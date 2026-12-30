@@ -4,9 +4,16 @@
 // window.fakeHeadset={width,height,ipd,rate,pose(t)} changes it. rate 0 asks
 // for the next frame at once, so frame times show what the PC can do.
 // Set window.fakeLayers=true before this script for a browser with WebXR Layers
-// (Chrome 147 and later). three.js then draws into textures, not a framebuffer.
+// (Chrome 147 and later). Count actual layer selections separately.
+// delay (ms), manual/step, visibility(state), noPose, oneEye and throwPose
+// (number of frames, or Infinity) can be combined independently.
 (()=>{
- const S=window.fakeHeadset={width:2064,height:2208,ipd:.064,rate:0,pose:()=>({yaw:0,pitch:0,x:0,y:0,z:0}),frames:0}
+ const S=window.fakeHeadset={width:2064,height:2208,ipd:.064,rate:0,pose:()=>({yaw:0,pitch:0,x:0,y:0,z:0}),frames:0,
+  requests:[],projections:0,bases:0,afterEnd:0,maxPending:0,overlap:0}
+ S.visibility=state=>{
+  S.session.visibilityState=state
+  S.session.dispatchEvent(new Event('visibilitychange'))
+ }
  const mat=(yaw,pitch,p)=>{
   const a=Math.cos(yaw),b=Math.sin(yaw),c=Math.cos(pitch),d=Math.sin(pitch)
   return Float32Array.of(a,0,-b,0,b*d,c,a*d,0,b*c,-d,a*c,0,...p,1)
@@ -54,6 +61,7 @@
  class Binding{
   constructor(session,gl){this.gl=gl}
   createProjectionLayer({scaleFactor:k=1}={}){
+   S.projections++
    const gl=this.gl,w=Math.round(S.width*k),h=Math.round(S.height*k),bound=gl.getParameter(gl.TEXTURE_BINDING_2D)
    const texture=format=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,format,2*w,h);return t}
    const color=texture(gl.RGBA8),depth=texture(gl.DEPTH_COMPONENT24)
@@ -66,8 +74,11 @@
   getViewSubImage({w,h,color,depth},view){return {colorTexture:color,depthStencilTexture:depth,viewport:{x:view.eye==='right'?w:0,y:0,width:w,height:h}}}
  }
  class Session extends EventTarget{
-  constructor(){super();Object.assign(this,{inputSources:[],renderState:{depthNear:.1,depthFar:1000},environmentBlendMode:'opaque',visibilityState:'visible',enabledFeatures:['local']});this.waiting=new Map();this.id=0}
-  updateRenderState(s){Object.assign(this.renderState,s)}
+  constructor(){super();Object.assign(this,{inputSources:[],renderState:{depthNear:.1,depthFar:1000},environmentBlendMode:'opaque',visibilityState:S.initialVisibility||'visible',enabledFeatures:['local']});this.waiting=new Map();this.id=0}
+  updateRenderState(s){
+   if(s.baseLayer instanceof Layer)S.bases++
+   Object.assign(this.renderState,s)
+  }
   async requestReferenceSpace(type){
    const space=new EventTarget()
    if(type==='bounded-floor'){
@@ -75,10 +86,16 @@
     Object.defineProperty(space,'boundsGeometry',{get:()=>S.bounds})
     space.pose=S.floorPose||{x:0,y:-1.6,z:0,yaw:0,pitch:0}
     S.floor=space
-   }else if(type==='local')S.local=space
+   }else if(type==='local'){
+    S.localRequests=(S.localRequests||0)+1
+    if(S.rejectLocal)throw new DOMException('Simulated local failure','NotSupportedError')
+    if(S.holdLocal)await new Promise(resolve=>{S.releaseLocal=resolve})
+    if(!this.ended)S.local=space
+   }
    return space
   }
   requestAnimationFrame(f){
+   if(this.ended)S.afterEnd++
    const id=++this.id,go=()=>{
     if(!this.waiting.delete(id)||this.ended)return
     const now=S.clock??performance.now(),p=S.pose(now/1000),{depthNear:n,depthFar:far}=this.renderState
@@ -89,12 +106,20 @@
      if(p.q)return {eye,transform:turned({...p,x:p.x+d*m[0],y:p.y+d*m[1],z:p.z+d*m[2]}),projectionMatrix:project(i,n,far)}
      return {eye,transform:transform(p.yaw,p.pitch,p.x+d*Math.cos(p.yaw),p.y,p.z-d*Math.sin(p.yaw)),projectionMatrix:project(i,n,far)}
     })}
-    f(now,{session:this,getViewerPose:()=>pose,getPose})
+    if(S.oneEye)pose.views.length=1
+    const fail=S.throwPose>0
+    if(fail)S.throwPose--
+    f(now,{session:this,getViewerPose(){
+     if(fail)throw new Error('Simulated viewer pose failure')
+     return S.noPose?null:pose
+    },getPose})
+    S.observe?.()
     S.log?.push([now,p.yaw,performance.now()-now])
     // Like a compositor, keep at most one picture waiting on the GPU.
     this.before=this.fence;this.fence=S.gl?.fenceSync(S.gl.SYNC_GPU_COMMANDS_COMPLETE,0);S.gl?.flush()
    }
    this.waiting.set(id,go)
+   S.maxPending=Math.max(S.maxPending,this.waiting.size)
    if(S.manual)S.step=go
    else{
     // With a rate, a picture starts on a beat of the display. One that is not
@@ -119,9 +144,24 @@
    return id
   }
   cancelAnimationFrame(id){this.waiting.delete(id)}
-  async end(){this.ended=true;this.dispatchEvent(Object.assign(new Event('end'),{session:this}))}
+  async end(){
+   if(this.ended)return
+   if(S.rejectEnd){S.rejectEnd--;throw new DOMException('Simulated end failure','OperationError')}
+   if(S.endDelay)await new Promise(resolve=>setTimeout(resolve,S.endDelay))
+   this.ended=true
+   this.waiting.clear()
+   this.dispatchEvent(Object.assign(new Event('end'),{session:this}))
+  }
  }
- Object.defineProperty(Navigator.prototype,'xr',{configurable:true,get:()=>({isSessionSupported:async()=>true,requestSession:async()=>S.session=new Session()})})
+ Object.defineProperty(Navigator.prototype,'xr',{configurable:true,get:()=>({isSessionSupported:async()=>true,requestSession:async(mode,options)=>{
+  if(S.pending||S.session&&!S.session.ended)S.overlap++
+  S.pending=true
+  S.requests.push({mode,...options})
+  if(S.delay)await new Promise(resolve=>setTimeout(resolve,S.delay))
+  S.pending=false
+  if(S.deny)throw new DOMException('Simulated denial','NotAllowedError')
+  return S.session=new Session()
+ }})})
  window.XRWebGLLayer=Layer;window.XRWebGLBinding=window.fakeLayers?Binding:undefined
  WebGL2RenderingContext.prototype.makeXRCompatible=async()=>{}
  // What one eye was shown, as a picture for a file or a comparison.

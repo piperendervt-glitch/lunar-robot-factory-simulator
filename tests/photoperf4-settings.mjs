@@ -89,8 +89,9 @@ try{
   linked.push('cab');entry();yield
   linked.push('outside')
  }}
- const stage={excursion:()=>view,startXR(){this.xr=true;this.session={}}}
- const ride=excursionDesk(ui,stage,{},noop,noop,screen)
+ const stage={excursion:()=>view}
+ const enter=({prepare})=>{stage.xr=true;stage.session={};return prepare(()=>true)}
+ const ride=excursionDesk(ui,stage,{},noop,noop,screen,null,enter)
  await ride.action()
  await ride.action('vr')
  assert.ok(ride.entered&&ride.ready)

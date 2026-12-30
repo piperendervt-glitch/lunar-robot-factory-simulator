@@ -75,7 +75,15 @@ function cap(){
  g.setAttribute('color',new T.BufferAttribute(new Float32Array(3*g.attributes.position.count).fill(.5),3))
  return g
 }
-export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],driving=false,riding=false,person=1,firstPerson=false,head=false,
+// Only a headset's seated crew builds the suit one section at a time.
+// All other callers still receive a finished model synchronously.
+export function suitModel(options){
+ const parts=assembleSuit(options)
+ let step
+ do step=parts.next();while(!step.done)
+ return step.value
+}
+export function* assembleSuit({fallen=false,far=false,visor=true,tape=tapes[0],driving=false,riding=false,person=1,firstPerson=false,head=false,
  farLegs=far,farForearms=far,farBoots=farLegs,holding=driving||riding}={}){
  const seated=driving||riding
  const p=fallen?poses.kneel:seated?(driving?driver:passenger):poses.stand
@@ -102,12 +110,15 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],drivi
  const upright=()=>new T.Matrix4().makeRotationY(-roll)
  const belt=new T.Vector3(roll?-.006249919:0,0,waist).applyMatrix4(upright())
  const body=link('hut',hip,belt.toArray(),upright().multiply(new T.Matrix4().makeRotationX(-p.lean*rad)),lining(hut(far,fallen)))
+ yield
  link('helmet',body,[0,eyeY,eyeZ],level,helmetParts(far,visor))
  // Under the helmet, for the shadow of a wearer who has taken it off.
  if(head)link('head',body,[0,eyeY,eyeZ],level,[['cloth',cap()]])
  link('console',body,consoleMount.slice(),level,consoleParts(far,fallen))
+ yield
  const door=link('hatch',body,hatchMount.slice(),[-1.5,0,0],hatch(far))
  link('plss',door,origin,level,backpack(far))
+ yield
  for(const s of [-1,1]){
   const p=fallen?poses.kneel:seated?(driving?driver:passenger):{...poses.stand,...stance(s)}
   const shoulder=link('shoulder'+s,body,[s*.167,shoulderY,shoulderZ],[0,-s*54,0],shoulderShell(far))
@@ -123,6 +134,7 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],drivi
   link('elbow'+s,arm,elbow,[p.elbow/2,s*p.inward/2,0],jointPad(far,false,p.elbow,s,null,fallen))
   const forearm=link('forearm'+s,arm,elbow,[p.elbow,s*p.inward,0],forearmParts(farForearms,s,tape,false,fallen))
   link('hand'+s,forearm,[0,0,-forearmLength],[p.wrist,0,s*p.roll],gloveParts(farForearms,s,holding))
+  yield
   const lateral=(p.lateral??0)*rad
   const cut=fallen?null:legFit(s,p.thigh,p.shin,lateral)
   const fit=seated&&!fallen?seatedKnee(cut):cut
@@ -137,10 +149,12 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],drivi
   const shoe=boot(farBoots,s)
   for(const [,g] of shoe)g.translate(0,0,cuffRise)
   link('boot'+s,calf,[0,0,-shinLength],sagittal.invert().multiply(new T.Matrix4().makeRotationX(p.foot*rad)),shoe)
+  yield
  }
  // The helmet pass sees only the fabric, cuffs and console. Share the
  // wrist lighting path and omit the face and hard-shell optics there.
  const root=suitMeshes(parts,firstPerson)
+ yield
  const pivot=root.children[0].material.userData.optical.pivot
  if(pivot)pivot.value.applyMatrix4(links.find(l=>l.name==='helmet').matrix)
  root.name='EVA'

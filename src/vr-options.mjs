@@ -115,8 +115,9 @@ export function walkOptions({D,button,debug=false}){
    D('Keep your hand still and tap the right trigger to inspect or the left to calibrate.','手を動かさずにトリガーを短く押すと、右で点検、左で校正ができます。'))+'</small>'
  }
  return '<div class="vrWalk"><div class="spread wrap"><b>'+D('Walking in VR','VR の歩き方')+'</b><small>'+
-  D('Press the left stick in VR to switch.','VR の中では左スティックを押して切り替えます。')+'</small></div>'+
+  D('Click the left stick briefly to switch.','左スティックを短く押して切り替えます。')+'</small></div>'+
   '<div class="vrMethods">'+modes.map(k=>option(k,D(...names[k]),mode===k)).join('')+'</div>'+
+  '<small>'+D('If the view shifts, hold the left stick down for 1 second.','視点がずれたら、左スティックを1秒押し込む')+'</small>'+
   '<div aria-live="polite">'+hint+'</div>'+details+'</div>'
 }
 

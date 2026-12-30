@@ -160,7 +160,7 @@ async function run(opt){
   sound?.tick((f.now-first)/1000)
  },async each(i,f){
   sound?.heel()
-  for(const e of f.events)if(e.name==='eyes'&&e.data.length===2){
+  for(const e of f.events)if(!log.head?.recenter&&e.name==='eyes'&&e.data.length===2){
    offset=e.data[0].at.map((x,k)=>(x+e.data[1].at[k])/2)
   }
   const live=snapshot(T.u,globalThis.walkBody,f,filtered(frames,i,opt),offset)

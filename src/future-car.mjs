@@ -3,7 +3,7 @@
 import * as T from 'three'
 import {box as B,cyl as C,rod as R,group,tilt,lathe,along,loft,sheet} from './mesh.mjs'
 import {both,beam,cable,wheel as tyre,steel,rim,alloy,dark,seal,foil,cloth,safety,white,edge} from './heavy-geometry.mjs'
-import {drivingFit,soilSuit,suitModel} from './suit-model.mjs'
+import {drivingFit,soilSuit,assembleSuit} from './suit-model.mjs'
 import {wearer} from './suit-optics.mjs'
 import {cabinMirror,fixtureLight} from './future-visor.mjs'
 import {carDepth} from './future-car-depth.mjs'
@@ -677,12 +677,18 @@ function poseLinks(points,position,normal,base,n0,x,y,a,dh){
 }
 
 let handles,handrails
-export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead=false,ride=null){
+export function car(...args){
+ const parts=buildCar(...args)
+ let step
+ do step=parts.next();while(!step.done)
+ return step.value
+}
+function* buildCar(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead=false,ride=null){
  const root=new T.Group()
  const riders=[]
  const near=ride?ride.rideCrew:fine,gear=fine&&!ride
  const cut={far:!driver||!near,farLegs:!driver||!near||!!ride}
- const pilot=driver||!handles?suitModel({driving:true,...cut}):null
+ const pilot=driver||!handles?yield* assembleSuit({driving:true,...cut}):null
  handles??=gripsFor(pilot)
  if(driver){
   if(near)pilot.children[0].material.userData.optical.self.value=wearer(pilot)
@@ -693,10 +699,11 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead
   soilSuit(pilot,.18)
   riders.push([pilot,.39])
   root.add(pilot)
+  yield
  }
  if(passenger){
   // Leave the right rear seat clear for the eye tracked by the headset.
-  const guest=suitModel({riding:true,...cut,person:2})
+  const guest=yield* assembleSuit({riding:true,...cut,person:2})
   handrails??=gripsFor(guest)
   if(near)guest.children[0].material.userData.optical.self.value=wearer(guest)
   const [x,y,z]=spec.seats[3]
@@ -707,10 +714,13 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead
   guest.name='passenger'
   riders.push([guest,1])
   root.add(guest)
+  yield
  }
  const frame=kit.mesh(()=>body(spec,handles,fine,passenger&&handrails,driver),fine)
+ yield
  if(fine)roundSkin(frame.geometry,[canvas,bend,pad,headrest])
  access(frame.geometry,'car','body',stations)
+ yield
  const service=driver?.95:.68
  exposure(frame.geometry,0,service,driver&&fine&&!lead)
  if(driver)convexDistances(frame.geometry)
@@ -726,6 +736,7 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead
   panelStock(frame.geometry,'tool')
  }
  root.add(frame)
+ yield
  // Keep the original geometry and coating in carriage coordinates.
  // The right-hand link turns about its clevis, the column stays fixed.
  let stick
@@ -740,7 +751,11 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead
   stick.geometry.translate(-stick.position.x,-stick.position.y,-stick.position.z)
   frame.add(stick)
  }
- const pose=riders.map(([rider],i)=>seatedRig(rider,i===0?stick:null))
+ const pose=[]
+ for(const [rider] of riders){
+  pose.push(seatedRig(rider,pose.length===0?stick:null))
+  yield
+ }
  // Only the outboard bearings and guards move the full wheel travel.
  // Leave the inboard pivots on the sprung frame. The short damper rods
  // and lower links interpolate between their actual attachment points.
@@ -765,6 +780,7 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead
  normal.setUsage(T.DynamicDrawUsage)
  links.geometry.computeBoundingSphere()
  links.geometry.boundingSphere.radius+=.22
+ yield
  const wheel=kit.mesh(()=>runningGear(spec,gear),gear)
  if(gear)roundSkin(wheel.geometry,[cover])
  access(wheel.geometry,'car','wheel',stations)
@@ -813,8 +829,7 @@ export function tourCar(spec,kit,lead=false){
  root.add(light.root)
  if(!lead)carDepth(root,light.root,true)
  let full,seat,active
- function closeUp(ride=null){
-  const close=car(spec,kit,true,ride?ride.rideCab:true,true,lead,ride)
+ function closeUp(close=car(spec,kit,true,true,true,lead),ride=null){
   close.root.userData.skipVisit=!ride
   if(!lead)carDepth(root,close.root,!!ride)
   close.root.traverse(o=>{
@@ -842,10 +857,17 @@ export function tourCar(spec,kit,lead=false){
   }
   return close
  }
- function prepareSeat(g){
-  if(!lead&&g.tourVR&&(g.rideCab||g.rideCrew))seat??=closeUp(g)
+ function* seatParts(g){
+  if(!seat&&!lead&&g.tourVR&&(g.rideCab||g.rideCrew)){
+   const close=yield* buildCar(spec,kit,true,g.rideCab,true,lead,g)
+   yield
+   // Keep the entire car private until complete. Register lights,
+   // attach it and cache the result without an interruption between.
+   seat=closeUp(close,g)
+  }
   if(seat)seat.root.userData.skipVisit=!(g.rideCab||g.rideCrew)
  }
+ function prepareSeat(g){for(const _ of seatParts(g)){}}
  function select(g,eye,lod=1){
   const d=eye.distanceTo(root.position)*lod
   if(g.tourVR)active=seat&&(g.rideCab||g.rideCrew)&&d<(active===seat?13:11)?seat:light
@@ -857,6 +879,6 @@ export function tourCar(spec,kit,lead=false){
   // Retain its original distant silhouette everywhere along the route.
   root.visible=lead||d<480
  }
- return {root,select,prepareSeat,get moving(){return active.moving},
+ return {root,select,prepareSeat,seatParts,get moving(){return active.moving},
   roll:(...args)=>active.roll(...args),cabin:(...args)=>active.cabin(...args)}
 }

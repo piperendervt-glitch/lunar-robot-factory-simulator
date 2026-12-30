@@ -4,7 +4,8 @@ import {yaw,stick} from './xr-controls.mjs'
 import {padDown,feetTrigger} from './vr-buttons.mjs'
 import {feetStep,feetVelocity,armEase} from './vr-feet.mjs'
 import {neck,headLean} from './vr-lean.mjs'
-import {vrOptions,cycleWalk,stickMetresPerSecond} from './vr-options.mjs'
+import {listenForRecenter,lostPose,headSample,recenterRequest} from './vr-recenter.mjs'
+import {vrOptions,stickMetresPerSecond} from './vr-options.mjs'
 import {anchor,gaitStep,placeHead,shiftRoom,transport,horizontal,followFoot,paceSample,LEAN} from './vr-gait.mjs'
 import {floorRoom,squareRoom,wrap} from './vr-room.mjs'
 import {supportBelow,stepSite} from './eva-walk.mjs'
@@ -17,10 +18,9 @@ function start(v,frame,local,head,u){
  u.az-=head.yaw
  if(v.guide)delete v.guide.at
  frame.session.updateRenderState({depthNear:.047,depthFar:13000})
- const s=v.tracking={center:head,reset:false,dim:0}
- const reset=()=>{s.reset=true}
- local.addEventListener?.('reset',reset)
- frame.session.addEventListener?.('end',()=>local.removeEventListener?.('reset',reset),{once:true})
+ const s=v.tracking=v.pendingTracking
+ delete v.pendingTracking
+ s.center=head;s.dim=0
  // Some runtimes offer local only, even when the optional feature was
  // accepted. The floor is never the render reference space.
  try{
@@ -37,19 +37,6 @@ function bounds(s,frame,space){
  }
  return squareRoom(s.center,vrOptions.size)
 }
-function switchMode(s,v,button,head,time){
- if(button&&s.down==null)s.down=time
- if(s.down==null)return
- if(button&&time-s.down>=1&&!s.held){
-  s.held=true;s.center=head;s.input.steering={}
-  s.notice=v.ja?'中央を取り直しました':'Room centre reset'
-  s.until=time+2
- }
- if(!button){
-  if(!s.held){s.notice=cycleWalk(v.ja);s.until=time+2}
-  s.held=false;s.down=null
- }
-}
 // A lean that shifts the weight must not set off the automatic walk.
 const leeway=s=>s.manual&&vrOptions.mode==='feet'&&vrOptions.lean?.20:.12
 const height=e=>e.fallen?.65:1.57
@@ -65,7 +52,8 @@ function rebase(s,v,e,head,az){
  if(s.manual)s.footTriggers={left:false,right:false}
  s.feet=s.manual=s.lastPose=s.releasing=null;s.stepping=false
  s.input={};s.last=s.tail=s.step=s.route=null;s.following=false;s.metres=0
- s.dim=0
+ s.dim=s.stickLift=s.speed=s.armUntil=s.clearance=0
+ s.contact=false;s.prior=s.lean=s.bearing=null
  s.height=height(e)
  anchor(s,head,{x:e.x,y:e.y,z:e.z+s.height},az)
  s.ground=e.z
@@ -140,19 +128,30 @@ const profile=typeof __QA__!=='undefined'&&__QA__
 export function sampleWalk(u,w,frame,local,now){
  const started=profile&&performance.now()
  const v=u.helmet,e=w.crew.eva,time=now/1000
- const viewer=frame?.getViewerPose(local),pose=viewer?.transform
- if(!pose){
-  v.gait=null
-  if(v.tracking){v.tracking.reset=true;v.tracking.feetTap=null}
+ // Link the button and reset listener even if tracking starts late.
+ const entering=frame&&(v.session!==frame.session||!v.tracking)
+ if(entering&&v.pendingTracking?.session!==frame.session)
+  v.pendingTracking=listenForRecenter(v,frame.session,local)
+ const visible=!frame?.session.visibilityState||frame.session.visibilityState==='visible'
+ const viewer=visible&&frame?.getViewerPose(local),pose=viewer?.transform
+ const head=pose&&!viewer.emulatedPosition&&headSample(pose,v.yaw)
+ if(!head){
+  v.gait=null;v.across=v.forward=0
+  lostPose(v.pendingTracking??v.tracking)
   return
  }
- const head={x:pose.position.x,y:pose.position.y,z:pose.position.z,yaw:yaw(pose.orientation)}
- if(v.session!==frame.session||!v.tracking)start(v,frame,local,head,u)
+ if(entering)start(v,frame,local,head,u)
  const s=v.tracking
  v.yaw=head.yaw
  v.debug?.align(v,pose)
- if(s.anchor!==v.anchor||s.manual&&(s.source!==w.terrain?.pressure||s.distance>e.distance||s.t>w.t))
+ const seated=e.phase==='seat'
+ const changed=s.anchor!==v.anchor||s.seated!==seated||
+  s.manual&&(s.source!==w.terrain?.pressure||s.distance>e.distance||s.t>w.t)
+ if(changed){
+  v.seat=null
+  s.seated=seated
   rebase(s,v,e,head,u.az)
+ }
  s.source=w.terrain?.pressure;s.distance=e.distance
  // Share this frame's native pose and controls with the two eye passes.
  // Leave the stick command on its original sampling schedule.
@@ -164,14 +163,31 @@ export function sampleWalk(u,w,frame,local,now){
  s.frame=frame;s.viewer=viewer
  const left=s.left=l?.gamepad,right=s.right=r?.gamepad
  s.across=stick(left?.axes.at(-2));s.forward=stick(-(left?.axes.at(-1)||0))
- switchMode(s,v,!!left?.buttons[3]?.pressed,head,time)
+ if(!s.hintUntil||s.preview)s.hintUntil=time+5
+ s.preview=!!v.preview
+ const applied=!v.preview&&recenterRequest(s,v,left,head,pose.orientation,now)
+ if(applied){
+  // An XR reset may replace the entire local basis in a single frame.
+  // A normal press instead uses the current gaze in the unchanged basis.
+  if(s.last&&(s.reference||applied==='reset'||s.interrupted))
+   u.az+=wrap(s.last.yaw-head.yaw)
+  s.center=head;v.body=head.yaw
+  v.anchor={x:head.x,y:head.y,z:head.z}
+  v.seat=seated?{...v.anchor}:null
+  v.stickWalking=false
+  rebase(s,v,e,head,u.az)
+  s.footTriggers={left:false,right:false}
+ }
+
  const {mode,redirect,look,gain,haptics}=vrOptions
- const arms=mode==='arms',blocked=!!(v.debug?.blocked||e.task||e.fallen||e.auto||e.drop!=null)
+ const arms=mode==='arms',blocked=!!(seated||v.debug?.blocked||e.task||e.fallen||e.auto||e.drop!=null)
  const grips=s.grips={left:grip(frame,l,local),right:grip(frame,r,local)}
  const g=v.gait=gaitStep(s.input,{time,head,mode,redirect,look,gain,
   room:redirect&&mode==='room'?bounds(s,frame,local):null,
   left:arms&&grips.left?.position,right:arms&&grips.right?.position,
-  blocked:blocked||arms&&!!(s.across||s.forward||padDown(left)||padDown(right)),reset:s.reset})
+  blocked:blocked||arms&&!!(s.across||s.forward||padDown(left)||padDown(right)),reset:s.reference||s.interrupted})
+ s.resumed=!!s.interrupted
+ s.reference=s.interrupted=false
  // A press can itself stop the swing on this very frame.
  if(g.armSpeed||s.speed)s.armUntil=time+.3
  s.armBusy=time<s.armUntil
@@ -179,12 +195,17 @@ export function sampleWalk(u,w,frame,local,now){
   if(s.last){
    u.az+=wrap(s.last.yaw-head.yaw)
    s.center={x:s.center.x+head.x-s.last.x,z:s.center.z+head.z-s.last.z}
+   // Preserve the passenger's lean across a tracking interruption.
+   if(seated&&v.seat){
+    for(const k of ['x','y','z'])v.seat[k]+=head[k]-s.last[k]
+   }
    v.body=head.yaw
   }
-  s.reset=false
  }
  s.last=head;s.time=time
  s.neck=neck(head,pose.orientation)
+ if(s.clearance&&!g.reset)shiftRoom(s,0,0,-s.clearance)
+ s.clearance=0
  placeHead(s,head,g,u.az)
  u.az=s.az
  if(g.turn){
@@ -197,7 +218,7 @@ export function sampleWalk(u,w,frame,local,now){
  s.t=w.t;s.follow=e.move.kind==='walk'
  if(g.freeze||blocked||mode==='stick')s.following=false
  s.blocked=blocked
- sampleFeet(s,v,w,e,g,u.az)
+ if(!seated)sampleFeet(s,v,w,e,g,u.az)
  if(g.landing&&haptics&&!e.move.blocked)vibrate(g.landing==='left'?left:right)
  if(profile)s.cpu=performance.now()-started
 }
@@ -254,7 +275,10 @@ export function finishWalk(u,w,fraction,lean=LEAN){
  if(!g)return
  const ticks=Math.max(0,Math.round((w.t-s.t)*30))
  const before=s.eye.z
- transport(s,s.from,e,ticks,fraction,s.follow,s.from.auto)
+ // On this frame suitMotion discards its carry and draws the boots at
+ // the post-tick position. Start both interpolators from that same point.
+ if(s.applied)anchor(s,s.last,{x:e.x,y:e.y,z:e.z+s.height},u.az)
+ else transport(s,s.from,e,ticks,fraction,s.follow,s.from.auto)
  s.ground+=s.eye.z-before
  const stick=vrOptions.mode==='stick',hit=!!e.move.blocked
  const x=s.eye.x-e.x,y=s.eye.y-e.y,d=Math.hypot(x,y)
@@ -266,22 +290,38 @@ export function finishWalk(u,w,fraction,lean=LEAN){
   const k=limit/d-1
   shiftRoom(s,x*k,y*k,0)
  }
- if(!stick&&!g.freeze&&(g.dx||g.dz)){
-  // Sample the support under the head, including ramps. Using the
-  // following feet's altitude here would move a stationary head twice.
+ // Re-evaluate even when only the feet have moved. The support test
+ // starts from the actual feet, never yesterday's height under the head.
+ if(!stick&&!g.freeze&&!v.replayView?.legacy){
+  const p={x:s.eye.x,y:s.eye.y,z:e.z}
+  const z=d>1e-8?(w.support?w.support(p):supportBelow(w,p)):e.z
+  const floor=Number.isFinite(z)&&Math.abs(z-e.z)<=.26?z:e.z
+  shiftRoom(s,0,0,floor-s.ground)
+  s.ground=floor
+ }else if(!stick&&!g.freeze&&(g.dx||g.dz)){
+  // Original support rule for recordings made before view calibration.
   const z=supportBelow(w,{x:s.eye.x,y:s.eye.y,z:s.ground})
-  if(Math.abs(z-s.ground)<=.26){
-   shiftRoom(s,0,0,z-s.ground)
-   s.ground=z
-  }
+  if(Math.abs(z-s.ground)<=.26){shiftRoom(s,0,0,z-s.ground);s.ground=z}
  }
+ const enteredStick=stick&&s.mode!==undefined&&s.mode!=='stick'
+ s.mode=vrOptions.mode
  if(stick){
+  // A relocation or a change from room walking can leave the previous
+  // support behind. Keep only the current stride's interpolation.
+  if(!v.replayView?.legacy&&(enteredStick||Math.abs(s.ground-e.z)>.26)){
+   shiftRoom(s,0,0,e.z-s.ground);s.ground=e.z
+  }
   const dz=s.eye.z-s.ground-s.height
   shiftRoom(s,0,0,Math.min(lean.up,Math.max(-lean.down,dz))-dz)
  }
  if(s.height!==height(e)){
   shiftRoom(s,0,0,height(e)-s.height)
   s.height=height(e)
+ }
+ // This is a display limit, not a permanent change of standing height.
+ if(!v.replayView?.legacy){
+  s.clearance=Math.max(0,Math.max(e.z,s.ground)+.31-s.eye.z)
+  if(s.clearance)shiftRoom(s,0,0,s.clearance)
  }
  const shade=s.contact||hit&&(e.move.kind==='pace'||d>=lean.side-.01)
  s.dim+=((shade?1:0)-s.dim)*(1-Math.exp(-g.dt/.11))

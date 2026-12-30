@@ -238,13 +238,21 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   mesh.castShadow=mesh.receiveShadow=true
   return mesh
  }}
- if(!prime)yield
- const lock=airlock(plan.airlock,kit),auto=tourCar(plan.car,kit)
+ // A visitor can put on the headset at any yield of the card. Once
+ // presenting, hand the thread back between the major builds so the
+ // waiting room can render. Keep the same order and early program links.
+ const presenting=()=>renderer.xr.isPresenting
+ if(!prime||presenting())yield
+ const lock=airlock(plan.airlock,kit)
+ if(presenting())yield
+ const auto=tourCar(plan.car,kit)
+ if(presenting())yield
  lock.root.traverse(o=>{if(o.material===metal)o.material=lockMetal})
  const bright=lockBright(lock.root,scans)
  const drive=scene.userData.drive={root:auto.root,radius:plan.car.radius}
  const signs=changeover(stationSigns(plan,kit,renderer))
  scene.add(place(lock.root,plan.airlock),auto.root,signs.root)
+ if(presenting())yield
  function finish(o){
   if(o.material?.userData.hardware)openGround(o.geometry)
   fixtureLight(o)
@@ -295,11 +303,14 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  // Survey the exterior in parallel with the slowest link, the optical
  // material in the cab. The regolith cover needs this same road shader.
  const ground=landscape(scene,futureGround,entry,channel,renderer),soil=photoSoil(ground.terrain.material)
+ if(presenting())yield
  // Give small fragments at the tyre tracks both solar windows and the
  // site survey before the material traversal. Shared terrain stays local.
  const clods=ground.prepareFragments()
  clods.material.onBeforeCompile=sh=>solarShader(sh)
+ if(presenting())yield
  fieldLight.prepareRooms(channel)
+ if(presenting())yield
  kit.terrain=ground.terrain.material
  kit.terrain.color.setRGB(.21,.207,.201)
  const skin=cover(plan.airlock,kit)
@@ -366,37 +377,54 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  yield
  const works=factories(plan,kit)
  scene.add(works.root)
- const base=shells(plan,kit),equipment=machines(plan,kit)
+ if(presenting())yield
+ const base=shells(plan,kit)
+ if(presenting())yield
+ const equipment=machines(plan,kit)
  yield
  const terraces=terraceBuildings(plan,kit)
+ if(presenting())yield
  const domes=growingHouses(plan,kit)
  scene.add(terraces.root,domes)
  yield
  const passages=concourse(plan,kit)
+ if(presenting())yield
  const sunlight=sunPatches(direction,fieldLight.survey,[
   terraces.root,domes,passages.root,...base.root.children.filter(unit=>unit.isGroup).map(unit=>unit.children[1]),
   works.root.getObjectByName('stage6'),works.root.getObjectByName('shed')
  ])
+ if(presenting())yield
  const banks=[]
  const levels=apronLight(fieldLight.survey,plan,sunlight,banks)
  fieldLight.facades(sunlight.patches.concat(banks),levels)
+ if(presenting())yield
  let landing
  const bankDisc=firedRoad(ground.terrain,plan,direction,fieldLight.sheets,levels,channel?.takeBeds())
  yield
  const docks=ports(plan,kit)
+ if(presenting())yield
  const power=field(plan,kit)
+ if(presenting())yield
  const flood=streetlights(plan,kit)
  yield
- const village=[passages,crew(plan,kit,install),railway(plan,kit),haul(plan,kit),signs]
+ const village=[passages,crew(plan,kit,install)]
+ if(presenting())yield
+ village.push(railway(plan,kit))
+ if(presenting())yield
+ village.push(haul(plan,kit),signs)
+ if(presenting())yield
  if(channel)ground.launchGrid()
  const depthLimit=limitTourDepth(ground.terrain,ground.origin.value,direction)
  const people=village[1]
  for(const part of village)scene.add(part.root)
  scene.add(base.root,equipment.root,docks.root,power.root,lookoutRail(plan,kit,futureGround))
  scene.add(place(lock.root,plan.airlock),auto.root)
+ if(presenting())yield
  scene.traverse(finish)
  for(const root of [base.root,signs.root,...traffic.fleet.children.slice(1)])fixedLayout(root)
+ if(presenting())yield
  const blocks=brokenBlocks(scene,ground,direction,plan)
+ if(presenting())yield
  lock.root.name='airlock';auto.root.name='car'
  const models={airlock:lock.root,car:auto.root,fleet:traffic.fleet,excavators:traffic.dig}
  Object.assign(models,{shells:base.root,equipment:equipment.root,docks:docks.root})
@@ -680,6 +708,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   return [...people.programs(),clods]
  }
  const atlas=groundSun(scene,renderer,models,ground.terrain,works.root,day)
+ // The caller can start building the suit as soon as the view returns.
+ if(presenting())yield
  function* prepare(u,desktop,entryReady,visit){
   // The suit, the driver and the cars take a second or two each to build.
   if(u.walker){walk(u,0);yield}
@@ -704,7 +734,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   layout(u)
   detector.configure(scene,u.graphics)
   if(visit){
-   collectHeadset(visit,u)
+   yield* collectHeadset(visit,u)
    return
   }
   if(entryReady&&sealed(u)&&!renderer.xr.isPresenting){
@@ -924,7 +954,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=vec4(position.xy,0.,1.);}',
    fragmentShader:'uniform sampler2D map;varying vec2 q;void main(){gl_FragColor=vec4(min(texture2D(map,q).rgb,vec3(3e4)),1.);}'}))
  }
- function collectHeadset(job,u){
+ function* collectHeadset(job,u){
   // The trial has already laid out the outside rig. Start one normal
   // batch of long links while the CPU builds the two seated suits.
   // The complete visit job below collects and waits for them too.
@@ -935,8 +965,10 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    batch.next()
    batch.return()
    renderer.getContext().flush()
+   yield 'build'
   }
-  auto.prepareSeat(u.graphics)
+  for(const _ of auto.seatParts(u.graphics))yield 'build'
+  if(u.graphics.rideCab||u.graphics.rideCrew)yield 'build'
   power.prepareVisit(!!u.walker)
   prepareVisitor()
   layout(u)
@@ -968,7 +1000,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   }finally{xr.enabled=enabled;xr.isPresenting=isPresenting;u.frame.fade=fade;renderer.setRenderTarget(old)}
   return out
  }
- return {prepare,draw,capture,collectVisit:collectHeadset,screenPrograms,dispose,utc,scene,host:{renderer,expose,viewport,detector},prepareLighting:fieldLight.prepare,
+ return {prepare,draw,capture,collectVisit(job,u){for(const _ of collectHeadset(job,u)){}},screenPrograms,dispose,utc,scene,host:{renderer,expose,viewport,detector},prepareLighting:fieldLight.prepare,
   display:tourDisplay(renderer.getContext()),
   preload:g=>{if(scanLevel(g))return Promise.all([scans.prepare(true),prepareRocks(renderer)])},
   ...(__QA__?{fieldLight,scene,camera,models,ground,faces,renderer,frameCount:()=>frames}:{})}

@@ -51,8 +51,9 @@ try{
    draw({graphics}){drawn.push(graphics.filmTone)},
    ground:{busy:()=>false},models:{},renderer:{info:{render:{}}}
   }
-  const stage={excursion:()=>view,startXR(){this.xr=true},endXR(){this.xr=false}}
-  const desk=excursionDesk(ui(vr),stage,hud,()=>{},()=>{},()=>device)
+  const stage={excursion:()=>view,endXR(){this.xr=false}}
+  const enter=({prepare})=>{stage.xr=true;return prepare(()=>true)}
+  const desk=excursionDesk(ui(vr),stage,hud,()=>{},()=>{},()=>device,null,enter)
   const key=(code,options={})=>desk.key({code,preventDefault(){},...options})
   await desk.action()
   assert.match(desk.card()[1],vr?/映画の色調 ON/:/Film colour ON/)

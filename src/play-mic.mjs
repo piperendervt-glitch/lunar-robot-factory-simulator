@@ -80,10 +80,12 @@ export function playMicrophone({changed=()=>{},block=()=>{},say=()=>{}}={}){
   try{
    if(!navigator.mediaDevices?.getUserMedia)throw Object.assign(Error('getUserMedia'),{name:'NotSupportedError'})
    await engine()
+   if(mine!==opening||!node)return
    let next=await listen(id)
    if(!id){
     // Names are readable only once one microphone has been allowed.
     const better=pickMicrophone(await devices(),next.getAudioTracks()[0]?.label)
+    if(mine!==opening){next.getTracks().forEach(t=>t.stop());return}
     const other=better&&await listen(better.deviceId).catch(()=>null)
     if(other){next.getTracks().forEach(t=>t.stop());next=other}
    }
@@ -94,8 +96,9 @@ export function playMicrophone({changed=()=>{},block=()=>{},say=()=>{}}={}){
    const track=stream.getAudioTracks()[0],s=track.getSettings?.()||{}
    track.onended=()=>{if(stream===next)lost()}
    floor=0
-   Object.assign(state,{mic:'open',name:track.label,heard:false,muted:true,
-    list:(await devices()).filter(d=>!['default','communications'].includes(d.deviceId)).map(d=>({id:d.deviceId,name:d.label}))})
+   const list=(await devices()).filter(d=>!['default','communications'].includes(d.deviceId)).map(d=>({id:d.deviceId,name:d.label}))
+   if(mine!==opening)return
+   Object.assign(state,{mic:'open',name:track.label,heard:false,muted:true,list})
    say('mic',{name:track.label,headset:ofHeadset(track.label),settings:{...s,deviceId:undefined,groupId:undefined}})
   }catch(e){
    if(mine!==opening)return
@@ -138,6 +141,7 @@ export function playMicrophone({changed=()=>{},block=()=>{},say=()=>{}}={}){
   record(on){running=on;node?.port.postMessage(on?'on':'off')},
   close(){
    opening=null;running=false;drop()
+   if(node)node.port.onmessage=null
    node?.port.postMessage('end');node?.disconnect();node=null
    context?.close().catch(()=>{});context=null
    Object.assign(state,{mic:'closed',name:'',error:'',level:0,heard:false,muted:true})

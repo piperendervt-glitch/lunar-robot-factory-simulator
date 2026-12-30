@@ -251,6 +251,15 @@ export function debugKeyboard(scene,{ja,save,cancel,edit,remove,sameWorld,warpTa
   panel.position.set(0,offset,-distance).applyQuaternion(head).add(eye)
   panel.updateMatrixWorld()
  }
+ // Only an explicit change of tracking origin carries the open panel.
+ // Move the visible keys and the ray intersection plane together.
+ function recenter(before,after){
+  if(!mesh.visible||!placed)return
+  const delta=new T.Vector3().subVectors(after,before)
+  mesh.position.add(delta)
+  mesh.updateMatrixWorld()
+  plane.translate(delta)
+ }
  function place(eye,head){
   const now=performance.now()
   if(mesh.visible){
@@ -311,7 +320,7 @@ export function debugKeyboard(scene,{ja,save,cancel,edit,remove,sameWorld,warpTa
    layout=ja?'hiragana':'lower';choose('text');show()
   },
   list(items){tags=items;locations=null;page=0;openOnly=false;show()},
-  close,place,point,message,
+  close,place,recenter,point,message,
   qa(){
    return Object.fromEntries(keys.map(({id,x,y,w,h})=>[id,
     mesh.localToWorld(new T.Vector3((x+w/2-W/2)/1000,(H/2-y-h/2)/1000,0)).toArray()]))

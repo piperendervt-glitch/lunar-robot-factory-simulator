@@ -1,3 +1,4 @@
+#vrRecenter{position:fixed;right:12px;bottom:12px;z-index:1000;pointer-events:auto;max-width:calc(100vw - 24px);white-space:normal}
 #modal:is([data-screen=vrDemo],[data-screen=vrWalk]) .modal{width:min(690px,95%);max-height:94%}
 .vrWalk{display:grid;gap:8px;padding:12px 0;border-block:1px solid var(--line);max-width:640px}
 .vrWalk>.spread>b{color:var(--gold)}

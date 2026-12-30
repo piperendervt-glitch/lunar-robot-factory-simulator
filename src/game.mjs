@@ -203,6 +203,7 @@ import {excursionDesk} from './future-ui.mjs'
 import {trialDesk} from './trial-desk.mjs'
 import {debugMode} from './debug-mode.mjs'
 import {loadingScreen,made,painted} from './loading.mjs'
+import {headsetEntry} from './headset-entry.mjs'
 import {suitBreath,breathModes,breathHint} from './breath.mjs'
 import {clearAzimuth} from './clear-view.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
@@ -296,27 +297,53 @@ function vrPicture(k){
 // it does not respond, and the wearer sees nothing. Link them a few at a time,
 // with a sign in the headset meanwhile. The clock of the base stands still.
 let headsetSign=null
-const inHeadset=()=>D('The headset shows this wait too. Please keep it on.','ヘッドセットの中にも同じ表示が出ます。かぶったままお待ちください。')
-async function enterHeadset(){
+function enterHeadset(options={}){
+ if(options.scene==='visit')return headset.open(options)
+ if(headset.active)return Promise.resolve(false)
+ function cleanup(){
+  if(headsetSign){
+   headsetSign.dispose();headsetSign=null
+   preparingGraphics?.return();preparingGraphics=null
+   if(u.helmet)u.helmet.headset=false
+  }
+  keys={};joy=[0,0];releaseWalk()
+  const v=u.helmet
+  if(v?.tracking){
+   // start() subtracted the yaw of the headset. Keep the last heading
+   // when the mouse takes over and when entering again.
+   u.az+=v.yaw||0
+   v.yaw=v.body=v.across=v.forward=0
+   delete v.tracking;delete v.session;delete v.gait
+  }
+  then=performance.now()
+  preparationMessage()
+ }
+ const resume=()=>{}
+ return headset.open({title:D('Walk on the Moon','月面を歩く'),cleanup,
+  back:resume,ended:resume,reset:resume,flat:resume,retry:()=>enterHeadset(),
+  failed:()=>note(D('Check the headset connection and try again.','ヘッドセットの接続を確かめてもう一度お試しください。')),
+  prepare:prepareSpacewalk,...options})
+}
+async function prepareSpacewalk(live){
  const suit=u.helmet
- if(suit&&!suit.headset){suit.headset=true;queueGraphics()}
- await stage.startXR()
+ if(suit&&!suit.headset){suit.headset=true;preparingGraphics??=prepareFrames()}
  if(!suit||!preparingGraphics)return
  // What is left of the flat view can wait.
  if(!u.graphics.rayTracing){preparingGraphics.return();preparingGraphics=prepareFrames()}
  const sign=headsetSign=waitingRoom(stage.iconRenderer,D('Spacewalk','月面を歩く'),D('Preparing the base','基地を準備しています'),
   D('The first time takes longer. Please keep the headset on.','初めての時は少し長くかかります。そのままお待ちください'),loading.words,()=>loading.part)
- loading.open(D('Walk on the Moon','月面を歩く'),{hint:inHeadset()})
  try{
   // By the clock, not by the headset's pictures: it sends none while it lies
   // on the table.
-  while(preparingGraphics&&stage.xr&&u.helmet===suit){
+  while(live()&&preparingGraphics&&stage.xr&&u.helmet===suit){
    if(preparingGraphics.next().done)preparingGraphics=null
    await new Promise(r=>setTimeout(r,0))
   }
+ }catch(error){
+  if(live()){preparingGraphics=null;suit.headset=false}
+  throw error
  }finally{
-  if(headsetSign===sign)headsetSign=null
-  sign.dispose();preparationMessage()
+  if(headsetSign===sign){headsetSign=null;sign.dispose()}
  }
 }
 function startVRDemo(){
@@ -337,17 +364,18 @@ async function vrDemoAction(k){
   return
  }
  const demo=vrDemo
- try{
-  if(!stage.startXR)throw Error('WebGL 2')
-  await enterHeadset()
-  if(demo!==vrDemo)return
-  demo.begun=true;demo.error='';demo.inside=true
-  dialog('')
- }catch(error){
+ function failed(error){
   console.warn('VR',error)
   if(demo!==vrDemo)return
   demo.error=D('VR could not start. Check that the headset shows the Link screen, then try again.','VR を始められませんでした。ヘッドセットに Link の画面が出ているか確かめて、もう一度押してください。')+' ('+String(error?.message||error).replace(/[<>&]/g,'')+')'
   dialog('vrDemo');lookForHeadset()
+ }
+ const reset=()=>{demo.inside=false;dialog('vrDemo');lookForHeadset()}
+ if(!stage.startXR)return failed(Error('WebGL 2'))
+ if(await enterHeadset({failed,reset,retry:()=>vrDemoAction('enter'),
+  flat(){demo.inside=false;vrDemoAction('flat')}})&&demo===vrDemo){
+  demo.begun=true;demo.error='';demo.inside=true
+  dialog('')
  }
 }
 // Taking the headset off stops the clock and brings the card back.
@@ -733,9 +761,10 @@ try{
  stage=mapView(replacement)
 }
 const loading=loadingScreen((a,b)=>D(a,b))
-const tourDesk=excursionDesk(widget(),stage,H,dialog,home,()=>u.graphics,loading)
+const headset=headsetEntry(D,loading,options=>stage.startXR(options))
+const tourDesk=excursionDesk(widget(),stage,H,dialog,home,()=>u.graphics,loading,enterHeadset)
 // The same scene on foot. Only one of the two is ever open.
-const visitDesk=trialDesk(widget(),stage,H,dialog,home,()=>u.graphics,{breath,volume:()=>sound.levels.effects,footstep:()=>sound.footstep(),loading})
+const visitDesk=trialDesk(widget(),stage,H,dialog,home,()=>u.graphics,{breath,volume:()=>sound.levels.effects,footstep:()=>sound.footstep(),loading,enterHeadset})
 // The Earth test yard draws and drives itself. The base rests meanwhile.
 let yard=null
 const openDesk=()=>yard||(tourDesk.active?tourDesk:visitDesk.active?visitDesk:null)
@@ -754,7 +783,7 @@ function preparationMessage(title=waitFor){
  waitFor=preparingGraphics?title:''
  const label=$('gPreparing')
  if(label){label.hidden=!preparingGraphics;label.textContent=preparingGraphics?picturing():''}
- if(entering||openDesk()||manual)return
+ if(entering||openDesk()||manual||headset.active?.waiting||headset.active?.closing)return
  // The graphics window tells it in its own place.
  if(!preparingGraphics||label||stage.xr)loading.close()
  else if(!w||modal==='vrDemo')loading.open('',{corner:true})
@@ -2915,7 +2944,7 @@ function pilotAction(cmd,value){
  else if(cmd==='stereo')stereo=!stereo
  else if(cmd==='xr'){
   if(!stage.startXR)note(D('Requires WebGL 2','WebGL 2 が必要です'))
-  else enterHeadset().catch(()=>note(D('Use localhost with Quest Link or SteamVR. Stereo preview is available.','localhost と Quest Link または SteamVR を確認してください。両眼プレビューも使えます。')))
+  else enterHeadset()
  }else if(cmd==='leavePilot'){
   if(stage.xr)stage.endXR()
   recordInput(world,'close',[])
@@ -4524,6 +4553,10 @@ for(const event of ['pointerdown','keydown','wheel'])window.addEventListener(eve
 },{capture:true,passive:true})
 const stepSpeed=by=>dispatch('speed:'+SPEEDS[clamp(SPEEDS.indexOf(speed)+by,0,SPEEDS.length-1)])
 window.addEventListener('keydown',e=>{
+ if(headset.active?.waiting||headset.active?.closing||headset.prompt){
+  if(e.key==='Escape'&&!headset.prompt){e.preventDefault();headset.active.back()}
+  return
+ }
  if(openDesk())return openDesk().key(e)
  if(developer&&!developer.walkKey(e))return
  if(!w){if(e.key==='Escape')modal?back():home();return}
@@ -5117,8 +5150,10 @@ function loop(now,frame){
  watchVRDemo()
  // A headset that was laid down sends no frames. Do not make up for them.
  const dt=Math.min(stage.xr?.25:Infinity,Math.max(0,(now-then)/1000));then=now
+ if(headset.active?.closing||headset.prompt&&!headset.active)return
  if(openDesk()){openDesk().tick(dt,frame,now);return}
  if(headsetSign&&stage.xr){if(frame)headsetSign.draw(frame,stage.xrSpace,now);return}
+ if(headset.active?.waiting)return
  // The clock stopped before the postponed save found a tick to follow.
  if(saveDue&&w&&(paused||held()))save(false,true)
  if(!w){

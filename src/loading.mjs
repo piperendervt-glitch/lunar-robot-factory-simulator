@@ -27,9 +27,9 @@ export function reckon(was,{step,part}=making){
 
 export function loadingScreen(D){
  const el=document.getElementById('loading'),$=q=>el.querySelector(q)
- let opened=0,bar=0,second=-1,leave=null,shown=!el.hidden,closing
+ let opened=0,bar=0,second=-1,leave=null,shown=!el.hidden,closing,connecting=false
  function line(){
-  const text=D(...(steps[making.step]||['Getting ready','準備しています']))
+  const text=connecting?D('Waiting for a response','接続先からの応答を待っています'):D(...(steps[making.step]||['Getting ready','準備しています']))
   if($('.step').textContent!==text)$('.step').textContent=text
   bar=reckon(bar)
   $('.bar i').style.transform='scaleX('+Math.max(.02,bar).toFixed(3)+')'
@@ -39,8 +39,9 @@ export function loadingScreen(D){
  el.querySelector('button').onclick=()=>leave?.()
  return {
   // over: the picture that stands still shows through.
-  open(title,{over=false,corner=false,scene='base',hint='',back,way=D('Back to the title','やめてタイトルに戻る')}={}){
+  open(title,{over=false,corner=false,scene='base',hint='',back,way=D('Back to the title','やめてタイトルに戻る'),connecting:pending=false}={}){
    clearTimeout(closing)
+   connecting=pending
    const fresh=!shown||el.classList.contains('corner')&&!corner
    shown=true;leave=back
    if(fresh){opened=performance.now();bar=0;second=-1;made('')}

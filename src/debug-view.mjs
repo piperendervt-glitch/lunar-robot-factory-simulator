@@ -86,8 +86,10 @@ export function debugView(actions){
   }
  }
  function frame(v,frame,space,basis,pose){
+  const before=v.tracking?.applied&&board.visible?eye.clone():null
   rig.copy(basis)
   transform.fromArray(pose.transform.matrix).premultiply(rig).decompose(eye,head,transformScale)
+  if(before)board.recenter(before,eye)
   const sources=Array.from(frame.session.inputSources)
   const left=sources.find(s=>s.handedness==='left')?.gamepad
   const right=sources.find(s=>s.handedness==='right')?.gamepad

@@ -2,6 +2,7 @@
 // in the dark, hung where the visitor first looked, with a lamp that breathes
 // so that nobody takes the wait for a fault.
 import * as T from 'three'
+import {xrPicture} from './xr-frames.mjs'
 
 function sign(lines){
  const c=document.createElement('canvas');c.width=1024;c.height=300
@@ -45,8 +46,8 @@ export function waitingRoom(renderer,title,text,hint,status=()=>'',part){
    // The headset's own picture is the target when a frame begins.
    const clear=renderer.autoClear
    renderer.autoClear=true
-   renderer.render(scene,camera)
-   renderer.autoClear=clear
+   try{renderer.render(scene,camera)}finally{renderer.autoClear=clear}
+   xrPicture(renderer,pose,'sign')
   },
   dispose(){for(const m of [words,lamp,rail,bar,below])if(m)free(m)}
  }

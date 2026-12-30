@@ -83,6 +83,12 @@ def run(page, folder):
     press(1, 5)
     assert page.evaluate('()=>lab.w.crew.eva.speed===3&&!lab.w.crew.eva.auto')
     press(1, 5)
+    # Hold the initial pose through startup calibration (21 intervals
+    # of the simulated 24 ms clock). The later lean must survive until warp.
+    step(22)
+    initial = page.evaluate('''()=>{const v=lab.u.helmet
+      return {count:v.tracking.recenters,anchor:v.anchor}}''')
+    assert initial == dict(count=1, anchor=dict(x=.21, y=1.28, z=-.1)), initial
     # Head moves after the anchor has been acquired.
     page.evaluate('()=>{fakeHeadset.pose=()=>({yaw:0,pitch:-.05,x:.26,y:1.24,z:-.13})}')
     step(2)
