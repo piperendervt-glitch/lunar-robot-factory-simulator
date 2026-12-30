@@ -767,7 +767,7 @@ try{
  stage=mapView(replacement)
 }
 const loading=loadingScreen((a,b)=>D(a,b))
-const headset=headsetEntry(D,loading,options=>stage.startXR(options))
+const headset=headsetEntry(D,loading,options=>stage.startXR(options),()=>!!u.graphics?.rayTracing)
 const tourDesk=excursionDesk(widget(),stage,H,dialog,home,()=>u.graphics,loading,enterHeadset)
 // The same scene on foot. Only one of the two is ever open.
 const visitDesk=trialDesk(widget(),stage,H,dialog,home,()=>u.graphics,{breath,volume:()=>sound.levels.effects,footstep:()=>sound.footstep(),loading,enterHeadset})

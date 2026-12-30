@@ -1,7 +1,7 @@
 // A request may outlive its card. Only its owner can show a warning or
 // hand control to the next screen. The old session must end before retry.
 import {xrDiagnosticsEnabled,xrReport,diagnosticButton} from './xr-diagnostics.mjs'
-export function headsetEntry(D,loading,startXR){
+export function headsetEntry(D,loading,startXR,rayTracing){
  let current,closing,panel
  function dismiss(){panel?.remove();panel=null}
  function show(text,actions){
@@ -28,7 +28,8 @@ export function headsetEntry(D,loading,startXR){
    failed(Error(D('A previous VR request is still pending.','前の VR 接続が終わるまでお待ちください。')))
    return false
   }
-  const diagnostics=xrDiagnosticsEnabled?xrReport():null
+  // Both visits use their own smooth headset profile without traced lighting.
+  const diagnostics=xrDiagnosticsEnabled?xrReport(performance,scene==='visit'?null:rayTracing):null
   if(diagnostics)queueMicrotask(()=>diagnosticButton(D,diagnostics.report))
   dismiss()
   const controller=new AbortController(),signal=controller.signal

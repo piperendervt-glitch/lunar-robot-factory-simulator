@@ -1,6 +1,7 @@
 /* Local, explicitly enabled from ?xrdiag=1. Keep the latest attempt only.
  * Never retain a pose, input, URL, identifier, wall date or exception text.
  * The UTC time of day aligns the request with a separate runtime trace. */
+import {xrGpu} from './xr-gpu.mjs'
 export const xrDiagnosticsEnabled=new URLSearchParams(globalThis.location?.search).get('xrdiag')==='1'
 export const xrDiagnostics=xrDiagnosticsEnabled?new WeakMap():null
 const round=n=>Math.round(n*100)/100
@@ -15,7 +16,12 @@ function summary({intervals,costs,...counts}){
  return {...counts,intervalMs:distribution(intervals),callbackMs:distribution(costs)}
 }
 
-export function xrReport(clock=performance){
+// A delayed result updates its original bucket even after a window closes.
+function snapshot({gpu,...data}){
+ return {...data,gpuMs:gpu.n?{n:gpu.n,mean:round(gpu.total/gpu.n),max:round(gpu.max)}:null}
+}
+export function xrReport(clock=performance,rayTracing){
+ let timer,renderer
  const start=clock.now(),events=[],segments=[]
  let state='starting',session,previous,segment,begin,prepared=false,requestUTC,stoppedMs
  let rates=[],eyes=[],count=0
@@ -30,21 +36,26 @@ export function xrReport(clock=performance){
   if(name==='visibility'||name==='stop'){
    state=name==='stop'?'stopped':['visible','hidden','visible-blurred'].includes(detail)?detail:'unknown'
    if(name==='visibility')event.state=state
+   timer?.discard()
    previous=begin=undefined
    close()
-   if(name==='stop'){session=null;stoppedMs=ms}
+   if(name==='stop'){session=renderer=null;stoppedMs=ms}
   }
   if(name==='configured')event.layer=detail==='XRWebGLLayer'?detail:'projection'
   if(name==='prepared')prepared=true
   if(name==='rateRequested')event.hz=hz(detail)
   events.push(event)
  }
- function attach(value){
+ function attach(value,source){
+  renderer=source
   session=value
   rates=Array.from(session.supportedFrameRates||[],hz).filter(Boolean)
  }
  function frame(){
   if(state!=='visible')return
+  // XR setup may replace the context after the session response.
+  timer??=xrGpu(renderer,rayTracing)
+  timer.begin()
   begin=clock.now()-start
   count=0
  }
@@ -69,7 +80,8 @@ export function xrReport(clock=performance){
     left!==segment.left||right!==segment.right)
   if(segment&&(transition||begin-segment.fromMs>=5000))close()
   segment??={phase,fromMs:round(begin),sessionHz:rate,left,right,intervals:[],costs:[],
-   callbacks:0,sign:0,scene:0,incomplete:0,exceptions:0}
+   gpu:{n:0,total:0,max:0},callbacks:0,sign:0,scene:0,incomplete:0,exceptions:0}
+  timer?.end(segment.gpu)
   segment.lastStartMs=round(begin)
   if(transition)segment.transitionMs=round(begin-previous)
   else if(previous!==undefined)segment.intervals.push(begin-previous)
@@ -81,7 +93,7 @@ export function xrReport(clock=performance){
  }
  function report(){
   return {version:1,requestUTC,elapsedMs:stoppedMs??round(clock.now()-start),supportedHz:rates,events:events.slice(),
-   segments:segment?[...segments,summary(segment)]:segments.slice()}
+   gpuStatus:timer?.status,segments:(segment?[...segments,summary(segment)]:segments).map(snapshot)}
  }
  return {attach,mark,frame,target,finish,report}
 }

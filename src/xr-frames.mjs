@@ -128,7 +128,7 @@ export function watchFrames(renderer,{warning,waiting,diagnostics}={},clock=perf
   session=value
   mark('response')
   if(diagnostics){
-   diagnostics.attach(session)
+   diagnostics.attach(session,renderer)
    xrDiagnostics?.set(renderer,diagnostics)
   }
   own=Object.getOwnPropertyDescriptor(session,'requestAnimationFrame')
