@@ -1,0 +1,1396 @@
+{
+ "_meta": {
+  "page": "qa.html",
+  "arrival": false,
+  "lengths": {
+   "legs": [
+    307.31088159726124,
+    248.17667697854128,
+    344.2379911042578,
+    184.3755387048666
+   ],
+   "flightTime": 120,
+   "settle": 4.5
+  },
+  "gpuBefore": 5.0,
+  "otherWork": false,
+  "entry": {
+   "frames": 4,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 217,
+   "stage": "lock",
+   "leg": 0,
+   "run": null,
+   "time": -7200,
+   "room": null,
+   "name": null,
+   "guide": true,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    810,
+    -1928.35,
+    -191.18
+   ],
+   "feet": [
+    810,
+    -1928.35,
+    -192.75
+   ],
+   "az": -1.5707963267948966,
+   "ev": 6.676073922348726,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "errors": [],
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "rate": 0,
+  "eye": [
+   1651,
+   1766
+  ],
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+ },
+ "lock": {
+  "fps": 146.3,
+  "p50": 5.9,
+  "p95": 12.1,
+  "page": 2.3,
+  "all": {
+   "n": 470,
+   "fps": 93.9,
+   "p50": 8.5,
+   "p95": 23.1,
+   "max": 33.6,
+   "page": 2.9,
+   "over72": 25.4
+  },
+  "calls": 74,
+  "tris": 1211851,
+  "eye": [
+   1651,
+   1766
+  ],
+  "stage": "lock",
+  "leg": 0,
+  "run": null,
+  "car": [
+   815,
+   -1930
+  ],
+  "room": null,
+  "metres": 0,
+  "begin": {
+   "frames": 211,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 218,
+   "stage": "lock",
+   "leg": 0,
+   "run": null,
+   "time": -7200,
+   "room": null,
+   "name": null,
+   "guide": true,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    810,
+    -1928.350221997974,
+    -191.17974840663618
+   ],
+   "feet": [
+    810,
+    -1928.35,
+    -192.75
+   ],
+   "az": -1.5707963267948966,
+   "ev": 6.744553633065085,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "end": {
+   "frames": 684,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 218,
+   "stage": "lock",
+   "leg": 0,
+   "run": null,
+   "time": -7194.976999999998,
+   "room": null,
+   "name": null,
+   "guide": true,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    810,
+    -1928.321820989987,
+    -191.16539950778895
+   ],
+   "feet": [
+    810,
+    -1928.35,
+    -192.75
+   ],
+   "az": -1.5707963267948966,
+   "ev": 6.244078031441584,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "gpu": {
+   "gpuMs": 10.45,
+   "passes": {
+    "scene@1189x1272ms4": [
+     8.38,
+     37,
+     962053
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@3302x1766": [
+     0.82,
+     2,
+     2
+    ],
+    "scene@3302x1766": [
+     0.45,
+     12,
+     1104
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@768x256": [
+     0.3,
+     2,
+     2
+    ],
+    "shadow maps": [
+     0.28,
+     16,
+     237694
+    ],
+    "quad:rotation,sigma,peak@1189x1272": [
+     0.11,
+     2,
+     0
+    ],
+    "quad:quad@512x768": [
+     0.06,
+     1,
+     10994
+    ],
+    "quad:soilGrid,groundFlux,cells,rays@200x280": [
+     0.05,
+     1,
+     1
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@400x81": [
+     0.01,
+     1,
+     1
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@64x36": [
+     0,
+     0,
+     0
+    ]
+   },
+   "frames": 470,
+   "lost": 0,
+   "pending": 0
+  },
+  "pcLoad": 35.9,
+  "gpuBefore": 5.0,
+  "otherWork": false,
+  "gpuBusy": 98.0
+ },
+ "exit": {
+  "fps": 74,
+  "p50": 12.7,
+  "p95": 22.9,
+  "page": 7.1,
+  "all": {
+   "n": 327,
+   "fps": 65.1,
+   "p50": 14.7,
+   "p95": 25.6,
+   "max": 27.7,
+   "page": 7.4,
+   "over72": 52.5
+  },
+  "calls": 392,
+  "tris": 4521320,
+  "eye": [
+   1651,
+   1766
+  ],
+  "stage": "foot",
+  "leg": 0,
+  "run": null,
+  "car": [
+   815,
+   -1930
+  ],
+  "room": null,
+  "metres": 0,
+  "begin": {
+   "frames": 918,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 218,
+   "stage": "foot",
+   "leg": 0,
+   "run": null,
+   "time": -7170.389999999996,
+   "room": null,
+   "name": null,
+   "guide": true,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    810,
+    -1928.3502189980547,
+    -191.17975180637075
+   ],
+   "feet": [
+    810,
+    -1928.35,
+    -192.75
+   ],
+   "az": -1.5707963267948966,
+   "ev": 6.6941139445235756,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "end": {
+   "frames": 1247,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 218,
+   "stage": "foot",
+   "leg": 0,
+   "run": null,
+   "time": -7165.3649999999925,
+   "room": null,
+   "name": null,
+   "guide": true,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    810,
+    -1928.3219274414096,
+    -191.16563870121607
+   ],
+   "feet": [
+    810,
+    -1928.35,
+    -192.75
+   ],
+   "az": -1.5707963267948966,
+   "ev": 6.244479249691397,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "gpu": {
+   "gpuMs": 15.05,
+   "passes": {
+    "scene@1189x1272ms4": [
+     10.84,
+     191,
+     2479145
+    ],
+    "shadow maps": [
+     1.48,
+     180,
+     2030072
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@3302x1766": [
+     1.46,
+     2,
+     2
+    ],
+    "scene@3302x1766": [
+     0.58,
+     12,
+     1104
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@768x256": [
+     0.41,
+     2,
+     2
+    ],
+    "quad:rotation,sigma,peak@1189x1272": [
+     0.11,
+     2,
+     0
+    ],
+    "quad:quad@512x768": [
+     0.1,
+     1,
+     10994
+    ],
+    "quad:soilGrid,groundFlux,cells,rays@200x280": [
+     0.05,
+     1,
+     1
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@400x81": [
+     0.01,
+     1,
+     1
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@64x36": [
+     0,
+     0,
+     0
+    ]
+   },
+   "frames": 327,
+   "lost": 0,
+   "pending": 0
+  },
+  "pcLoad": 25.7,
+  "gpuBefore": 5.0,
+  "otherWork": false,
+  "gpuBusy": 96
+ },
+ "exit-still": {
+  "fps": 64.2,
+  "p50": 15.2,
+  "p95": 21.3,
+  "page": 6.7,
+  "all": {
+   "n": 311,
+   "fps": 62.2,
+   "p50": 15.8,
+   "p95": 21.8,
+   "max": 34.1,
+   "page": 7,
+   "over72": 71.9
+  },
+  "calls": 383,
+  "tris": 4950311,
+  "eye": [
+   1651,
+   1766
+  ],
+  "stage": "foot",
+  "leg": 0,
+  "run": null,
+  "car": [
+   815,
+   -1930
+  ],
+  "room": null,
+  "metres": 0,
+  "begin": {
+   "frames": 1449,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 218,
+   "stage": "foot",
+   "leg": 0,
+   "run": null,
+   "time": -7165.3649999999925,
+   "room": null,
+   "name": null,
+   "guide": true,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    810,
+    -1928.35,
+    -191.18
+   ],
+   "feet": [
+    810,
+    -1928.35,
+    -192.75
+   ],
+   "az": -1.5707963267948966,
+   "ev": 6.686247957724953,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "end": {
+   "frames": 1762,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 218,
+   "stage": "foot",
+   "leg": 0,
+   "run": null,
+   "time": -7160.364499999997,
+   "room": null,
+   "name": null,
+   "guide": true,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    810,
+    -1928.35,
+    -191.18
+   ],
+   "feet": [
+    810,
+    -1928.35,
+    -192.75
+   ],
+   "az": -1.5707963267948966,
+   "ev": 6.686247957724953,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "gpu": {
+   "gpuMs": 16.02,
+   "passes": {
+    "scene@1189x1272ms4": [
+     12.82,
+     191,
+     3001790
+    ],
+    "shadow maps": [
+     1.26,
+     171,
+     1936417
+    ],
+    "quad:rotation,sigma,peak@1189x1272": [
+     0.9,
+     2,
+     0
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@3302x1766": [
+     0.64,
+     2,
+     2
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@768x256": [
+     0.19,
+     2,
+     2
+    ],
+    "scene@3302x1766": [
+     0.1,
+     12,
+     1104
+    ],
+    "quad:quad@512x768": [
+     0.06,
+     1,
+     10994
+    ],
+    "quad:soilGrid,groundFlux,cells,rays@200x280": [
+     0.05,
+     1,
+     1
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@400x81": [
+     0,
+     1,
+     1
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@64x36": [
+     0,
+     0,
+     0
+    ]
+   },
+   "frames": 311,
+   "lost": 0,
+   "pending": 0
+  },
+  "pcLoad": 26.9,
+  "gpuBefore": 5.0,
+  "otherWork": false,
+  "gpuBusy": 99.0
+ },
+ "foot": {
+  "fps": 123.9,
+  "p50": 7.3,
+  "p95": 12.6,
+  "page": 5.7,
+  "all": {
+   "n": 580,
+   "fps": 115.8,
+   "p50": 8,
+   "p95": 13.4,
+   "max": 18.4,
+   "page": 5.9,
+   "over72": 2.6
+  },
+  "calls": 271,
+  "tris": 2720471,
+  "eye": [
+   1651,
+   1766
+  ],
+  "stage": "foot",
+  "leg": 0,
+  "run": null,
+  "car": [
+   815,
+   -1930
+  ],
+  "room": null,
+  "metres": 0,
+  "begin": {
+   "frames": 2019,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 218,
+   "stage": "foot",
+   "leg": 0,
+   "run": null,
+   "time": -7160.364499999997,
+   "room": null,
+   "name": null,
+   "guide": false,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    830,
+    -1928.3502609967074,
+    -191.16968607235066
+   ],
+   "feet": [
+    830,
+    -1928.35,
+    -192.7399818615667
+   ],
+   "az": -1.5707963267948966,
+   "ev": 8.586421329376952,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "end": {
+   "frames": 2602,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 218,
+   "stage": "foot",
+   "leg": 0,
+   "run": null,
+   "time": -7155.351099999991,
+   "room": null,
+   "name": null,
+   "guide": false,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    830,
+    -1928.3217668337475,
+    -191.15525881121414
+   ],
+   "feet": [
+    830,
+    -1928.35,
+    -192.7399818615667
+   ],
+   "az": -1.5707963267948966,
+   "ev": 8.91488338636205,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "gpu": {
+   "gpuMs": 8.23,
+   "passes": {
+    "scene@1189x1272ms4": [
+     5.79,
+     139,
+     1349570
+    ],
+    "shadow maps": [
+     1,
+     108,
+     1358701
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@3302x1766": [
+     0.57,
+     2,
+     2
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@768x256": [
+     0.53,
+     2,
+     2
+    ],
+    "scene@3302x1766": [
+     0.24,
+     14,
+     1200
+    ],
+    "quad:soilGrid,groundFlux,cells,rays@200x280": [
+     0.05,
+     1,
+     1
+    ],
+    "quad:quad@512x768": [
+     0.04,
+     1,
+     10994
+    ],
+    "quad:rotation,sigma,peak@1189x1272": [
+     0.01,
+     2,
+     0
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@400x81": [
+     0.01,
+     1,
+     1
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@64x36": [
+     0,
+     0,
+     0
+    ]
+   },
+   "frames": 580,
+   "lost": 0,
+   "pending": 0
+  },
+  "pcLoad": 32.9,
+  "gpuBefore": 5.0,
+  "otherWork": false,
+  "gpuBusy": 97.0
+ },
+ "foot-still": {
+  "fps": 131.6,
+  "p50": 7.5,
+  "p95": 9.7,
+  "page": 5.5,
+  "all": {
+   "n": 638,
+   "fps": 127.6,
+   "p50": 7.7,
+   "p95": 11.1,
+   "max": 27,
+   "page": 5.7,
+   "over72": 1.4
+  },
+  "calls": 215,
+  "tris": 2583432,
+  "eye": [
+   1651,
+   1766
+  ],
+  "stage": "foot",
+  "leg": 0,
+  "run": null,
+  "car": [
+   815,
+   -1930
+  ],
+  "room": null,
+  "metres": 0,
+  "begin": {
+   "frames": 2893,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 218,
+   "stage": "foot",
+   "leg": 0,
+   "run": null,
+   "time": -7155.351099999991,
+   "room": null,
+   "name": null,
+   "guide": false,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    830,
+    -1928.35,
+    -191.1699818615667
+   ],
+   "feet": [
+    830,
+    -1928.35,
+    -192.7399818615667
+   ],
+   "az": -1.5707963267948966,
+   "ev": 8.813793263513153,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "end": {
+   "frames": 3534,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 218,
+   "stage": "foot",
+   "leg": 0,
+   "run": null,
+   "time": -7150.346100000008,
+   "room": null,
+   "name": null,
+   "guide": false,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    830,
+    -1928.35,
+    -191.1699818615667
+   ],
+   "feet": [
+    830,
+    -1928.35,
+    -192.7399818615667
+   ],
+   "az": -1.5707963267948966,
+   "ev": 8.813793263513153,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "gpu": {
+   "gpuMs": 7.35,
+   "passes": {
+    "scene@1189x1272ms4": [
+     5.16,
+     84,
+     1214285
+    ],
+    "shadow maps": [
+     0.96,
+     108,
+     1356947
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@3302x1766": [
+     0.58,
+     2,
+     2
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@768x256": [
+     0.51,
+     2,
+     2
+    ],
+    "quad:soilGrid,groundFlux,cells,rays@200x280": [
+     0.06,
+     1,
+     1
+    ],
+    "quad:quad@512x768": [
+     0.06,
+     1,
+     10994
+    ],
+    "scene@3302x1766": [
+     0.02,
+     14,
+     1200
+    ],
+    "quad:rotation,sigma,peak@1189x1272": [
+     0.01,
+     2,
+     0
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@400x81": [
+     0.01,
+     1,
+     1
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@64x36": [
+     0,
+     0,
+     0
+    ]
+   },
+   "frames": 638,
+   "lost": 0,
+   "pending": 0
+  },
+  "pcLoad": 26.7,
+  "gpuBefore": 5.0,
+  "otherWork": false,
+  "gpuBusy": 99.0
+ },
+ "foot-walk": {
+  "fps": 135.2,
+  "p50": 7.2,
+  "p95": 10.5,
+  "page": 5.3,
+  "all": {
+   "n": 644,
+   "fps": 128.6,
+   "p50": 7.6,
+   "p95": 10.5,
+   "max": 40.6,
+   "page": 5.9,
+   "over72": 1.1
+  },
+  "calls": 211,
+  "tris": 2487833,
+  "eye": [
+   1651,
+   1766
+  ],
+  "stage": "foot",
+  "leg": 0,
+  "run": null,
+  "car": [
+   815,
+   -1930
+  ],
+  "room": null,
+  "metres": 4.499999999999992,
+  "begin": {
+   "frames": 3807,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 218,
+   "stage": "foot",
+   "leg": 0,
+   "run": null,
+   "time": -7150.346100000008,
+   "room": null,
+   "name": null,
+   "guide": false,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    830,
+    -1928.3500569999655,
+    -191.16991726167902
+   ],
+   "feet": [
+    830,
+    -1928.35,
+    -192.7399818615667
+   ],
+   "az": -1.5707963267948966,
+   "ev": 8.67715932727524,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "end": {
+   "frames": 4455,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 218,
+   "stage": "foot",
+   "leg": 0,
+   "run": null,
+   "time": -7145.330000000021,
+   "room": null,
+   "name": null,
+   "guide": false,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    834.4517440174392,
+    -1927.9330412684544,
+    -191.16097227067232
+   ],
+   "feet": [
+    834.4806211852894,
+    -1927.9592079692259,
+    -192.7460245459277
+   ],
+   "az": -1.5707963267948966,
+   "ev": 8.031313034192532,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "gpu": {
+   "gpuMs": 7.33,
+   "passes": {
+    "scene@1189x1272ms4": [
+     5.12,
+     80,
+     1153720
+    ],
+    "shadow maps": [
+     1.02,
+     107,
+     1321913
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@3302x1766": [
+     0.59,
+     2,
+     2
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@768x256": [
+     0.42,
+     2,
+     2
+    ],
+    "scene@3302x1766": [
+     0.06,
+     14,
+     1200
+    ],
+    "quad:soilGrid,groundFlux,cells,rays@200x280": [
+     0.05,
+     1,
+     1
+    ],
+    "quad:quad@512x768": [
+     0.05,
+     1,
+     10994
+    ],
+    "quad:rotation,sigma,peak@1189x1272": [
+     0.01,
+     2,
+     0
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@400x81": [
+     0,
+     1,
+     1
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@64x36": [
+     0,
+     0,
+     0
+    ]
+   },
+   "frames": 644,
+   "lost": 0,
+   "pending": 0
+  },
+  "pcLoad": 28.0,
+  "gpuBefore": 5.0,
+  "otherWork": false,
+  "gpuBusy": 99
+ },
+ "alight": {
+  "fps": 73.9,
+  "p50": 10.6,
+  "p95": 27,
+  "page": 9.2,
+  "all": {
+   "n": 330,
+   "fps": 66.1,
+   "p50": 13.5,
+   "p95": 26.4,
+   "max": 37.4,
+   "page": 9.5,
+   "over72": 44.7
+  },
+  "calls": 423,
+  "tris": 3559388,
+  "eye": [
+   1651,
+   1766
+  ],
+  "stage": "foot",
+  "leg": 0,
+  "run": 307.3,
+  "car": [
+   316,
+   -2037
+  ],
+  "room": null,
+  "metres": 0,
+  "begin": {
+   "frames": 4632,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 219,
+   "stage": "foot",
+   "leg": 0,
+   "run": 307.31088159726124,
+   "time": 311.2108815972621,
+   "room": null,
+   "name": null,
+   "guide": false,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    319.4,
+    -2037.0004499831252,
+    -190.92949005526947
+   ],
+   "feet": [
+    319.4,
+    -2037,
+    -192.5
+   ],
+   "az": -1.5707963267948966,
+   "ev": 3.4768365754921424,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "end": {
+   "frames": 4964,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 219,
+   "stage": "foot",
+   "leg": 0,
+   "run": 307.31088159726124,
+   "time": 316.2170815972618,
+   "room": null,
+   "name": null,
+   "guide": false,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    319.4,
+    -2036.971907390537,
+    -190.9155938161526
+   ],
+   "feet": [
+    319.4,
+    -2037,
+    -192.5
+   ],
+   "az": -1.5707963267948966,
+   "ev": 3.2613540859870884,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "gpu": {
+   "gpuMs": 14.89,
+   "passes": {
+    "scene@1189x1272ms4": [
+     12.69,
+     342,
+     2873201
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@768x256": [
+     0.64,
+     2,
+     2
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@3302x1766": [
+     0.6,
+     2,
+     2
+    ],
+    "shadow maps": [
+     0.47,
+     59,
+     674083
+    ],
+    "scene@3302x1766": [
+     0.38,
+     12,
+     1104
+    ],
+    "quad:soilGrid,groundFlux,cells,rays@200x280": [
+     0.05,
+     1,
+     1
+    ],
+    "quad:quad@512x768": [
+     0.04,
+     1,
+     10994
+    ],
+    "quad:rotation,sigma,peak@1189x1272": [
+     0.02,
+     2,
+     0
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@400x81": [
+     0,
+     1,
+     1
+    ],
+    "quad:dustBasis,dustOrigin,dustCount,dustTau@512x256": [
+     0,
+     0,
+     0
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@64x36": [
+     0,
+     0,
+     0
+    ]
+   },
+   "frames": 330,
+   "lost": 0,
+   "pending": 0
+  },
+  "pcLoad": 27.2,
+  "gpuBefore": 5.0,
+  "otherWork": false,
+  "gpuBusy": 97
+ },
+ "alight-walk": {
+  "fps": 91.5,
+  "p50": 10.7,
+  "p95": 14.4,
+  "page": 9.4,
+  "all": {
+   "n": 335,
+   "fps": 66.8,
+   "p50": 11.5,
+   "p95": 26.3,
+   "max": 39.9,
+   "page": 10.5,
+   "over72": 37.7
+  },
+  "calls": 617,
+  "tris": 4839897,
+  "eye": [
+   1651,
+   1766
+  ],
+  "stage": "foot",
+  "leg": 0,
+  "run": 307.3,
+  "car": [
+   316,
+   -2037
+  ],
+  "room": null,
+  "metres": 4.500000000000008,
+  "begin": {
+   "frames": 5104,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 219,
+   "stage": "foot",
+   "leg": 0,
+   "run": 307.31088159726124,
+   "time": 316.2170815972618,
+   "room": null,
+   "name": null,
+   "guide": false,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    319.4,
+    -2037.0005129749993,
+    -190.92941868188333
+   ],
+   "feet": [
+    319.4,
+    -2037,
+    -192.5
+   ],
+   "az": -1.5707963267948966,
+   "ev": 3.5066647237076722,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "end": {
+   "frames": 5442,
+   "programs": 121,
+   "geometries": 1430,
+   "textures": 219,
+   "stage": "foot",
+   "leg": 0,
+   "run": 307.31088159726124,
+   "time": 321.249881597261,
+   "room": null,
+   "name": null,
+   "guide": false,
+   "rails": null,
+   "arrival": null,
+   "height": null,
+   "landed": null,
+   "eye": [
+    323.8556824545143,
+    -2036.5808276899174,
+    -192.25773977215692
+   ],
+   "feet": [
+    323.88052252192256,
+    -2036.606945327891,
+    -193.8514470725624
+   ],
+   "az": -1.5707963267948966,
+   "ev": 3.388385479838294,
+   "fade": 0,
+   "target": [
+    1189,
+    1272,
+    4
+   ],
+   "gl": 0,
+   "counts": {}
+  },
+  "gpu": {
+   "gpuMs": 14.67,
+   "passes": {
+    "scene@1189x1272ms4": [
+     13.04,
+     535,
+     4100882
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@3302x1766": [
+     0.58,
+     2,
+     2
+    ],
+    "shadow maps": [
+     0.56,
+     61,
+     726910
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@768x256": [
+     0.33,
+     2,
+     2
+    ],
+    "scene@3302x1766": [
+     0.07,
+     12,
+     1104
+    ],
+    "quad:soilGrid,groundFlux,cells,rays@200x280": [
+     0.05,
+     1,
+     1
+    ],
+    "quad:quad@512x768": [
+     0.04,
+     1,
+     10994
+    ],
+    "quad:rotation,sigma,peak@1189x1272": [
+     0.01,
+     2,
+     0
+    ],
+    "quad:soilGrid,survey,nearMap,farMap@400x81": [
+     0,
+     1,
+     1
+    ],
+    "quad:developed,frameSeed,sun,surfaceView@64x36": [
+     0,
+     0,
+     0
+    ]
+   },
+   "frames": 335,
+   "lost": 0,
+   "pending": 0
+  },
+  "pcLoad": 29.3,
+  "gpuBefore": 5.0,
+  "otherWork": false,
+  "gpuBusy": 97
+ }
+}

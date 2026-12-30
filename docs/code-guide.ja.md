@@ -2,7 +2,7 @@
 
 [English](code-guide.md)
 
-ソースを読みたい人、直したい人（と AI）のための地図です。遊び方は[遊び方の手引き](manual.ja.md)、数値の出典と仮定は [MODEL.md](../MODEL.md) にあります。
+ソースを読みたい人、直したい人（と AI）のための地図です。フォルダー、入口、開始ファイル、道具の全体は[このリポジトリの説明](handover/repository.md)に、守る決まりと残っている作業は[引き継ぎ](handover/README.md)にあります。遊び方は[遊び方の手引き](manual.ja.md)、数値の出典と仮定は [MODEL.md](../MODEL.md) にあります。
 
 ## まず読む場所
 
@@ -136,6 +136,7 @@ flowchart LR
 | [VR の歩行](walk86.md) | `vr-gait` `vr-room` `vr-arms`（姿勢から歩みを求める）、`vr-walk`（WebXR と命令）、`eva-pace`（目標点と速さ、帰路の記録）、`vr-walk-view`（視野の案内）、`vr-options` `vr-options.css`（設定） |
 | [宇宙服の体の動き](walk86.md#体の動き) | `vr-buttons`（握りと作業の判定）、`suit-motion`（表示位置の補間）、`suit-gait`（着地と足運び）、`suit-rig`（関節と布の変形）、`resident-view` `helmet`（外観と一人称）、`track-surface`（着地点の靴跡） |
 | [約 13 年後の基地の体験版](visit87.md) | `trial`（流れと時計）、`trial-desk`（画面と操作）、`trial-walk` `trial-ground` `trial-movers`（足元と壁）、`trial-path`（案内の道のり）、`trial-doors`、`trial-script` `trial-sound`（声と音）、`trial-date` `future-date`（眺める日）、`room-view` `room-pictures` `room-dome`（建物の中）。`trial-arrival`（連絡艇で着く体験版の流れ、扉、足元）、`arrival-path` `arrival-spec` `arrival-site` `shuttle`（降りる道筋、寸法、外側）、`room-live`（窓から外が見える部屋）。部屋の形と光は `tools/rooms` で作り、`src/rooms` に入ります |
+| [体験版の絵と速さ](handover/photoreal.md)（ヘッドセットでの写実） | `visit-picture`（場所ごとの描く大きさと平滑化）、`visit-warm` `visit-geometry` `prepare-view`（入場前に、プログラムと形を用意する）、`visit-sun`（両眼の影の地図の奥行き）、`future-sun-survey` `future-sun-bake` `future-sun-stock` `future-ground-sun` `future-sun-volume`（動かない物の長い影を、前もって焼いた測量図と断面）、`future-apron-light` `future-terminal-light` `future-wall-light`（日なたの地面と壁から、影の中へ届く光）、`future-lock-fixed` `future-lock-light`（減圧室の、動かない物に当たる光）、`future-seat` `future-skin`（乗っている車と乗員の細かい形）、`helmet-opening` `visor-suit` `trial-neck` `trial-suit`（自分のヘルメットの開口、バイザーの表示、上半身、手と体）、`future-scatter` `future-traffic` `future-grain-launch`（車輪が飛ばす土）。連絡艇の外観は `shuttle` と `shuttle-*`（[記録](shuttle99.md)）。記録した見学からの撮影は `play-lines` と、`tools/film.py` `tools/film-*.mjs`（[記録](record88.md)） |
 | リュウグウ | `ryugu`（遠征）、`ryugu-world`（表面）、その他の `ryugu-*` |
 | 通信と地球からの操作 | `radio` `teleop` `predict` `remote-*` |
 | プレイヤーの手助け | `easy` と `easy-*`（おまかせ）、`advice` `control-room` `control-voice` |
