@@ -163,7 +163,7 @@ function cropDepth(frame,beds,near){
    if(!o.isMesh||o.isSkinnedMesh||o.isInstancedMesh||!o.layers.test(camera.layers)||
       !m.isMeshStandardMaterial||m.side===T.BackSide||m.polygonOffset||m.alphaTest||
       m.clippingPlanes?.length||m.displacementMap||!m.depthWrite||m.userData.optical||
-      m.userData.soil||m.userData.hardware||g.index||g.attributes.position.count<4096)continue
+      m.userData.soil||m.userData.hardware||(g.index&&o!==beds)||g.attributes.position.count<4096)continue
    o.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse,o.matrixWorld)
    const pass=o===beds?leaves:m.side===T.DoubleSide?both:front
    renderer.renderBufferDirect(camera,scene,g,pass,o,group)

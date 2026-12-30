@@ -408,7 +408,7 @@ export const errands=[
 ]
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 const programmes=errands.map(({path,load,unload,yaw=0})=>{
- if(path.length===1)return {parts:[{wait:1e9,x:path[0][0],y:path[0][1],yaw,s:0,full:true}],period:1e9}
+ if(path.length===1)return {parts:[{wait:1e9,x:path[0][0],y:path[0][1],yaw,s:0,turned:0,full:true}],period:1e9}
  const parts=[]
  let clock=0,s=0,turned=0,facing
  function leg(line,full){
@@ -457,9 +457,8 @@ export const transferX=t=>1.5*Math.cos(.196*t)
 const omega=.141
 export const wheelY=t=>9.85+2.89*Math.sin(omega*t)
 const pivot=[.29,-.13,.635]
-function inspectionCar(){
- roverBody({width:0})
- // A portable twin tray on short legs, under the articulated gripper.
+function inspectionTrays(){
+ // The legs bear on the yard, independent of the vehicle's chassis.
  for(const s of both){
   const y=-.13+s*.269
   for(const t of both)B(.905+t*.171,y,.098,.058,.209,.212,steel)
@@ -491,12 +490,12 @@ function lot(i){
   }
  })
 }
-function gauge(){
+function gauge(reach){
  // The two 400 mm links stay locked. Swing a coupon through the
  // shoulder joint from the incoming tray to the inspection tray.
  group(pivot.map(x=>-x),0,()=>{
-  scoopAt([.937,-.13,.608],0,0)
-  B(.937,-.13,.49,.042,.106,.042,yellow)
+  scoopAt([reach,-.13,.608],0,0)
+  B(reach,-.13,.49,.042,.106,.042,yellow)
  })
 }
 // The six wheel centres are fixed in the tender's local frame. Sweep
@@ -538,18 +537,43 @@ export function stageHandling(root,stations,part,kit){
   crust.setColorAt(k,tint.setRGB(0,0,0))
  }
  stations[3].add(crust)
- const moving=[beam,bridge,gantry,slew],arms=[],cars=[]
+ const moving=[beam,bridge,gantry,slew],cars=[]
  const tyre=part(root,()=>tilt([0,0,0],half,tire),false,.7)
- root.remove(tyre)
+ const tray=part(root,inspectionTrays,false,.81)
+ root.remove(tyre,tray)
+ const docks=new T.InstancedMesh(tray.geometry,tray.material,errands.length)
+ docks.name='inspectionTrays'
+ docks.castShadow=docks.receiveShadow=true
+ root.add(docks)
  const bounds=wheelEnvelope(tyre.geometry)
+ const lift=new T.Vector3(),hub=new T.Matrix4(),low=new T.Vector3(0,0,-.024)
+ function place(car,x,y,yaw){
+  const q=seat(x,y,yaw,.418,.457)
+  car.rotation.set(q.bank,-q.pitch,yaw,'ZYX')
+  car.position.set(x,y,q.z).add(lift.copy(low).applyQuaternion(car.quaternion))
+ }
+ const dock=new T.Object3D(),gauges=new Map()
  for(let i=0;i<errands.length;i++){
-  const car=i?cars[0].car.clone(false):part(root,inspectionCar,false,.81)
+  // The three couriers pivot at delivery. Set their stands one tyre
+  // width further out so even the outer tread clears the inner lip.
+  // The gate inspector never turns and retains the shorter reach.
+  const {path,yaw}=errands[i],[x,y]=path.at(-1),[u,v]=path.at(-2)??path[0]
+  const clearance=path.length>1?.144:0,reach=.937+clearance
+  place(dock,x,y,yaw??Math.atan2(y-v,x-u))
+  dock.translateX(clearance)
+  dock.updateMatrix()
+  docks.setMatrixAt(i,dock.matrix)
+  const car=i?cars[0].car.clone(false):part(root,()=>roverBody({width:0}),false,.81)
   car.name='stageTender'+(i+1)
   if(i)root.add(car)
-  const arm=i?arms[0].clone():part(car,gauge,false,.41)
-  if(i)car.add(arm)
+  const arm=gauges.get(reach)?.clone()??part(car,()=>gauge(reach),false,.41)
+  if(!arm.parent)car.add(arm)
+  gauges.set(reach,arm)
   arm.name='gauge'+(i+1)
   arm.position.set(...pivot)
+  // Rotate the coupon's bottom front corner down to the tray surface.
+  const dx=reach+.021-pivot[0],dz=pivot[2]-(.49-.021)
+  const dip=Math.asin((pivot[2]-.27)/Math.hypot(dx,dz))-Math.atan2(dz,dx)
   const goods=part(car,()=>lot(i),false,.27)
   goods.name='lot'+(i+1)
   const hubs=new T.InstancedMesh(tyre.geometry,tyre.material,6)
@@ -557,24 +581,28 @@ export function stageHandling(root,stations,part,kit){
   hubs.boundingBox=bounds.clone()
   hubs.boundingSphere=bounds.getBoundingSphere(new T.Sphere())
   car.add(hubs)
-  arms.push(arm);moving.push(car);cars.push({car,goods,hubs})
+  moving.push(car)
+  cars.push({car,goods,hubs,arm,dip,x,y,s:null,turned:null})
  }
- const lift=new T.Vector3(),hub=new T.Matrix4(),low=new T.Vector3(0,0,-.024)
  function errand(i,t){
-  const p=errandAt(i,t),{car,goods,hubs}=cars[i],q=seat(p.x,p.y,p.yaw,.418,.457)
-  car.rotation.set(q.bank,-q.pitch,q.yaw,'ZYX')
-  car.position.set(q.x,q.y,q.z).add(lift.copy(low).applyQuaternion(car.quaternion))
+  const p=errandAt(i,t),unit=cars[i],{car,goods,hubs,arm,dip,x,y}=unit
   goods.visible=p.full
-  let k=0
-  for(const s of both)for(const x of [-.418,0,.418]){
-   hub.makeRotationY((p.s-s*.457*p.turned)/.16).setPosition(x,s*.457,.18)
-   hubs.setMatrixAt(k++,hub)
+  // Stationary arms keep working without sampling the grade again or
+  // streaming six unchanged wheel matrices at the headset frame rate.
+  if(unit.s!==p.s||unit.turned!==p.turned){
+   unit.s=p.s
+   unit.turned=p.turned
+   place(car,p.x,p.y,p.yaw)
+   let k=0
+   for(const s of both)for(const axle of [-.418,0,.418]){
+    hub.makeRotationY((p.s-s*.457*p.turned)/.16).setPosition(axle,s*.457,.18)
+    hubs.setMatrixAt(k++,hub)
+   }
+   hubs.instanceMatrix.needsUpdate=true
   }
-  hubs.instanceMatrix.needsUpdate=true
-  // The arm works at both ends and is stowed over the deck on the way.
-  const swing=p.busy?1:.12,angle=.32*t+i*half
-  // 315 mrad puts the coupon's low edge on the 270 mm tray.
-  arms[i].rotation.set(0,.315*Math.cos(2*angle)*swing,.42*Math.cos(angle)*swing,'ZYX')
+  // Only lower the gauge while parked at the receiving stand.
+  const swing=p.busy&&p.x===x&&p.y===y?1:.12,angle=.32*t+i*half
+  arm.rotation.set(0,dip*Math.cos(2*angle)*swing,.42*Math.cos(angle)*swing,'ZYX')
  }
  let started=false
  function update(t,frame,eye){

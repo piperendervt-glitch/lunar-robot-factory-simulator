@@ -40,7 +40,8 @@ def metrics(samples):
     peaks = (steps[:-1] >= 12) & (steps[1:] <= -12)
     dips = (steps[:-1] <= -12) & (steps[1:] >= 12)
     gradient = (np.abs(np.diff(d, axis=1)).mean() + np.abs(np.diff(d, axis=2)).mean())*.5
-    return dict(extreme=int((rev >= 60).sum()), reversals=int((peaks | dips).sum()),
+    return dict(extreme=int((rev >= 60).sum()), above24=int((rev >= 24).sum()),
+                reversals=int((peaks | dips).sum()),
                 gradient=round(float(gradient), 5), mean=round(float(d.mean()), 5))
 
 

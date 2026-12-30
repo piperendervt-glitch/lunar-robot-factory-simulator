@@ -64,7 +64,8 @@ function sample(leg,t,tier=1){
  return Array.from(u.wheelRuns.value.slice(0,8*u.wheelCount.value))
 }
 const at=(a,id)=>a.some((v,i)=>i%8===5&&v===id)
-for(const [leg,t,id] of [[0,123,0],[0,123,1],[1,8,2],[2,9,3],[2,41,3],[2,323,3],[2,342,3],[3,1,4],[3,26,4]]){
+// On leg 2 sample both sides of the pad turn and both runs through loose soil near the stop.
+for(const [leg,t,id] of [[0,123,0],[0,123,1],[1,8,2],[2,3,3],[2,36,3],[2,317,3],[2,336,3],[3,1,4],[3,26,4]]){
  const first=sample(leg,t)
  assert.ok(at(first,id),[leg,t,id])
  sample(leg,t+20,3)

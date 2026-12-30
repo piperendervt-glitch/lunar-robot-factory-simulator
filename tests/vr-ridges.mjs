@@ -14,7 +14,10 @@ assert.match(body,/weight=share\*edge\*smoothstep\(ridgeBand.x,ridgeBand.y,depth
 const [,min,max,start,end]=body.match(/share=mix\(([.\d]+),([.\d]+),smoothstep\(([.\d]+),([.\d]+),support\)\)/).map(Number)
 const [,low,high]=body.match(/edge=smoothstep\(([.\d]+),([.\d]+),contrast\)/).map(Number)
 const response=y=>y/(.78/6+y)
-export function resolve(y,sides){
+const [,black,white]=body.match(/share\*=mix\(([.\d]+),1\.,smoothstep\(0\.,([.\d]+),y\)\)/).map(Number)
+const [,a,b,begin,full]=body.match(/else if\(nativeRidges\)share=mix\(share,mix\(([.\d]+),([.\d]+),smoothstep\(1\.,3\.5,support\)\),smoothstep\(([.\d]+),([.\d]+),depth\)\)/).map(Number)
+const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x)
+export function resolve(y,sides,depth=100){
  const edges=sides.map(s=>{
   const contrast=Math.abs(s-y)/Math.max(s,y,1e-7)
   const t=Math.max(0,Math.min(1,(contrast-low)/(high-low)))
@@ -22,7 +25,9 @@ export function resolve(y,sides){
  })
  const support=Math.abs(edges.reduce((a,e,i)=>a+e*Math.sign(sides[i]-y),0))
  const u=Math.max(0,Math.min(1,(support-start)/(end-start)))
- const share=min+(max-min)*u*u*(3-2*u)
+ let share=min+(max-min)*u*u*(3-2*u)
+ if(depth===Infinity)share*=black+(1-black)*smooth(y/white)
+ else share+=(a+(b-a)*smooth(u)-share)*smooth((depth-begin)/(full-begin))
  let centre=1,light=0,norm=0
  for(const [i,s] of sides.entries()){
   const w=share*edges[i]
@@ -48,4 +53,13 @@ for(const y of [.0001,.01,.1,1,10]){
   close(resolve(y,[z,y,y,y])+resolve(z,[y,z,z,z]),r+response(z))
  }
 }
+// A partially covered sky pixel keeps the original spill above
+// the transition. An isolated sky pixel never reaches the filter.
+close(resolve(0,[1,0,0,0],Infinity),.3*.094*response(1))
+close(resolve(.001,[1,.001,.001,.001],Infinity),resolve(.001,[1,.001,.001,.001]))
+for(const [depth,share] of [[165,.094],[222.5,.0895],[280,.085],[500,.085]]){
+ close(resolve(0,[0,0,1,0],depth),share*response(1))
+ close(resolve(1,[1,0,1,1],depth),(1-share)*response(1))
+}
+close(resolve(1,[0,0,0,0],500),.4*response(1))
 console.log('PASS XR distant peaks, dips, lines, spill and ramps')

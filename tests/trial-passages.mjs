@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {indoorOnly,roomExits,rearSpawn,passages,destinations} from '../src/trial-passages.mjs'
+import {indoorOnly,roomExits,rearSpawn,rearRails,passages,destinations} from '../src/trial-passages.mjs'
 import {cropModel,passageModel} from '../src/room-passage.mjs'
 import {readRoom,roomGround} from '../src/room-view.mjs'
 import {doors} from '../src/trial-doors.mjs'
@@ -15,6 +15,31 @@ rooms.crop=crop.room
 const homes=[...doors.filter(d=>d.stop),...indoorOnly]
 assert.equal(homes.length,19)
 assert.equal(bridgeExits(doors).find(d=>d.from==='tube').to.stop,'H10')
+
+// Spawn at each end in turn. A test starting by the lit grips missed a
+// 10 m strip of enamel across the aisle between WASH and LAUNDRY.
+{
+ const home=rooms.home,g=roomGround(home),walk=moonWalk(g),u={helmet:{},az:0}
+ function visit(x,y){
+  const e=walk.e
+  u.az=Math.atan2(y-e.y,x-e.x)-Math.PI/2
+  for(let i=0;i<500&&Math.hypot(x-e.x,y-e.y)>.04;i++){
+   walk.play(u,1/30,{fast:true,keys:{x:0,y:1}})
+   assert.ok(!e.move.blocked,'HOME blocked at '+[e.x,e.y,e.z])
+  }
+  assert.ok(Math.hypot(x-e.x,y-e.y)<.04)
+ }
+ const aisle=[[-2.3,-13],[-2.3,2.75],[0,2.75]]
+ walk.put(u,{...home.door,z:0})
+ for(const p of aisle)visit(...p)
+ visit(0,10.5)
+ for(const [x,y] of rearRails)assert.ok(Math.hypot(x-walk.e.x,y-walk.e.y)<1.7)
+ walk.put(u,rearSpawn)
+ for(const p of aisle.reverse())visit(...p)
+ visit(home.door.x,home.door.y)
+ assert.ok(g.solid(0,11.7,0,.27))
+ for(const x of [-3.55,3.55])assert.ok(g.solid(x,8.1,0,.27))
+}
 for(const arrival of [false,true]){
  const n=passages(arrival?bridgeDoor:null)
  assert.equal(n.exits.length,arrival?22:21)

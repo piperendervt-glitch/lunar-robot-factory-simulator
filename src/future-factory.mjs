@@ -9,6 +9,7 @@ import * as M from './heavy-geometry.mjs'
 import * as shop from './heavy-shop-view.mjs'
 import {EXCAVATOR} from './heavy.mjs'
 import {crane,carrier} from './future-machines.mjs'
+import {shareStock} from './future-skin.mjs'
 import {digger} from './future-digger.mjs'
 import * as dig from './excavator-shapes.mjs'
 import {access} from './future-vehicle-visibility.mjs'
@@ -1108,9 +1109,11 @@ export function factories(plan,kit){
  const p=plan.factory,hall=base(root,p,'factory')
  const heat=works(kit,firing(kit))
  const robots=fitter(kit)
+ const stock=new Set()
  const part=(parent,draw,fine=false,age=.63,screen)=>{
   const m=kit.mesh(draw,fine)
   finish(m.geometry,age,screen)
+  if(!fine&&m.geometry.attributes.position.count>=4096)stock.add(m.geometry)
   return add(parent,m)
  }
  const origin=parkedAssembly(withDetail(()=>model('lander-open',kit.metal)))
@@ -1209,6 +1212,8 @@ export function factories(plan,kit){
  const distant=v=>v.proxy??=distantStock(v.site,v.parts,v.cell,kit.metal)
  root.userData.visitGeometry=()=>{
   for(const v of stockViews)if(!v.proxy)distant(v).visible=false
+  for(const v of stockViews)stock.add(v.proxy.geometry)
+  for(const g of stock)shareStock(g)
  }
  function update(eye,frame,g){
   const t=frame.time

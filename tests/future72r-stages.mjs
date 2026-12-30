@@ -83,15 +83,63 @@ for(const x of [-.702,.702])for(const y of [-.565,.565]){
 // Three couriers run along the street, each at its own beat, and one
 // inspector stands at the gate of the last site.
 const gaps=[],tenders=errands.map((_,i)=>get('stageTender'+(i+1)))
+const trays=get('inspectionTrays'),hubs=tenders.map(o=>o.children.find(p=>p.isInstancedMesh))
+assert.ok(trays.isInstancedMesh&&trays.parent===root&&!moving.includes(trays))
+assert.ok(trays.castShadow&&trays.receiveShadow)
+assert.equal(trays.count,tenders.length)
+const fixed=trays.instanceMatrix.array.slice(),parkedVersion=hubs.at(-1).instanceMatrix.version
 for(const [i,tender] of tenders.entries()){
  const arm=get('gauge'+(i+1))
  assert.ok(arm.parent===tender&&moving.includes(tender))
  assert.equal(get('lot'+(i+1)).parent,tender)
+ // Neither a cloned carrier nor the inspector has the ground stand
+ // baked into its body. The foremost lamps stop at x = 613.5 mm.
+ tender.geometry.computeBoundingBox()
+ near(tender.geometry.boundingBox.max.x,.6135)
+ const dock=new T.Matrix4(),point=V(),tray=trays.geometry.attributes.position
+ trays.getMatrixAt(i,dock)
+ let feet=0
+ for(let j=0;j<tray.count;j++)if(tray.getZ(j)<0){
+  point.fromBufferAttribute(tray,j).applyMatrix4(dock)
+  const depth=futureGround(point.x,point.y)-point.z
+  assert.ok(depth>0&&depth<.06,[i,depth])
+  feet++
+ }
+ assert.ok(feet>0)
+ // Meet the two trays at the original 270 mm level on the actual
+ // local grade. Sample the first arm dip after each delivery.
+ const {path,offset}=errands[i],[x,y]=path.at(-1),[u,v]=path[0]
+ const stop=Math.hypot(x-u,y-v)/.5-offset,step=Math.PI/.32
+ const hit=step*(Math.ceil(stop/step+i/2)-i/2)
+ pose(hit)
+ assert.ok(errandAt(i,hit).busy)
+ const local=dock.clone().invert().multiply(arm.matrixWorld)
+ const tool=new T.Box3(),tip=arm.geometry.attributes.position
+ for(let j=0;j<tip.count;j++){
+  point.fromBufferAttribute(tip,j).applyMatrix4(local)
+  if(point.z<.315)tool.expandByPoint(point)
+ }
+ near(tool.min.z,.27)
+ assert.ok(tool.min.x>.721&&tool.max.x<1.089)
+ if(i<3){
+  // At turnaround, even the outer corner of a drum clears the stand.
+  const wheel=hubs[i].boundingBox.max
+  const nearest=tender.worldToLocal(V(.678,0,.18).applyMatrix4(dock))
+  assert.ok(nearest.x>Math.hypot(wheel.x,wheel.y))
+  const version=hubs[i].instanceMatrix.version
+  pose(hit+.1)
+  assert.equal(hubs[i].instanceMatrix.version,version)
+ }
 }
 for(let t=0;t<600;t+=7.3){
  pose(t)
+ assert.deepEqual(trays.instanceMatrix.array,fixed)
+ assert.equal(hubs.at(-1).instanceMatrix.version,parkedVersion)
  const at=tenders.map(o=>o.position)
  for(const [i,tender] of tenders.entries()){
+  assert.ok(hubs[i].instanceMatrix.array.every(Number.isFinite))
+  near(tender.position.x,errandAt(i,t).x,.004)
+  near(tender.position.y,errandAt(i,t).y,.004)
   // All six 320 mm drums seat on the actual terrain.
   for(const x of [-.418,0,.418])for(const y of [-.457,.457]){
    const w=tender.localToWorld(V(x,y,.02))

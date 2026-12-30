@@ -206,6 +206,8 @@ export function tourShadowCache(scene,near,far){
  scene.userData.sunDepthPass=0
  scene.onBeforeRender=function(renderer,world,camera,...rest){
   before.call(this,renderer,world,camera,...rest)
+  if(renderer.xr.isPresenting&&camera.isPerspectiveCamera&&!camera.isArrayCamera&&!scene.overrideMaterial)
+   scene.userData.machineEye?.(camera)
   const map=renderer.shadowMap
   const ready=map.enabled&&map.autoUpdate&&!map.needsUpdate&&map.type!==VSMShadowMap
   const enabled=ready&&!renderer.xr.isPresenting

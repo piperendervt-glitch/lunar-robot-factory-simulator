@@ -17,6 +17,7 @@ import {weatherVertices} from './weather-vertices.mjs'
 import {cabin,glazing} from './future-rover.mjs'
 import {shiftFinish,plantFinish} from './future-machine-finish.mjs'
 import {solarBox} from './future-batches.mjs'
+import {shareStock} from './future-skin.mjs'
 
 const {sin,cos,sqrt,hypot,atan2}=Math
 const paint=[white,'d4d6d6','e0dfdb'],half=tau/4
@@ -232,6 +233,7 @@ function batch(root,kit,name,sites,draw){
   if(!levels[l]){
    const piece=kit.mesh(()=>draw(l,sites[0]),l===2)
    dress(piece.geometry,sites[0],l)
+   if(l<2)shareStock(piece.geometry)
    const a=levels[l]=new T.InstancedMesh(piece.geometry,piece.material,sites.length)
    if(sites.length>1){
     solarBox(a)
@@ -250,18 +252,11 @@ function batch(root,kit,name,sites,draw){
  }
  visitLevels(root,levels,model)
  let first=0
- return (eye,g,start=0,lod=1,camera,volume)=>{
+ function select(camera,volume,changed=false){
   lens=camera
-  let changed=start!==first
-  first=start
-  const scale=(g.density===3?1.3:g.density===2?1:.61)/lod
-  for(let i=start;i<sites.length;i++){
-   const m=sites[i],d=hypot(eye.x-m.x,eye.y-m.y,eye.z-m.z)
-   // The six large glass cabins straddle the approach to the stop.
-   // Keep their hubs and window returns on the same cut as the
-   // departing vehicle when transferring it out of this batch.
-   const l=d<32*scale&&g.density>1?2:d<139*scale||g.density>1&&name==='rovers'?1:0
-   if(l!==band[i]){band[i]=l;changed=true}
+  for(let i=first;i<sites.length;i++){
+   const l=band[i]
+   if(l<0)return
    const outside=camera&&sites.length>1?
     +!volume.intersectsBox(box.copy(model(l).geometry.boundingBox).applyMatrix4(poses[i]).expandByScalar(.1)):0
    if(hidden[i]!==outside){hidden[i]=outside;changed=true}
@@ -269,7 +264,7 @@ function batch(root,kit,name,sites,draw){
   if(!changed)return
   for(const a of levels)if(a)a.count=0
   visible.fill(0)
-  for(let pass=0;pass<2;pass++)for(let i=start;i<sites.length;i++)if(hidden[i]===pass){
+  for(let pass=0;pass<2;pass++)for(let i=first;i<sites.length;i++)if(hidden[i]===pass){
    const o=model(band[i])
    o.setMatrixAt(o.count++,poses[i])
    if(!pass)visible[band[i]]=o.count
@@ -280,6 +275,24 @@ function batch(root,kit,name,sites,draw){
    a.boundingBox=null
    if(a.visible)a.computeBoundingSphere()
   }
+ }
+ if(sites.length>1)root.userData.eyeCuts.push(select)
+ return (eye,g,start=0,lod=1,camera,volume)=>{
+  let changed=start!==first
+  first=start
+  const scale=(g.density===3?1.3:g.density===2?1:.61)/lod
+  for(let i=start;i<sites.length;i++){
+   const m=sites[i],d=hypot(eye.x-m.x,eye.y-m.y,eye.z-m.z)
+   // The six large glass cabins straddle the approach to the stop.
+   // Keep their hubs and window returns on the same cut as the
+   // departing vehicle when transferring it out of this batch.
+   const l=d<32*scale&&g.density>1?2:d<139*scale||g.density>1&&name==='rovers'?1:0
+   if(l!==band[i]){band[i]=l;changed=true}
+  }
+  // Keep yesterday's ordering between eyes. All casters remain in the
+  // buffer. An unchanged XR view needs no new instance data.
+  if(!camera&&!changed){lens=null;return}
+  select(camera,volume,changed)
  }
 }
 function roverFleet(root,kit,plan){
@@ -332,6 +345,7 @@ function roverFleet(root,kit,plan){
 }
 export function machines(plan,kit){
  const root=new T.Group(),update=[]
+ const cuts=root.userData.eyeCuts=[]
  root.name='machines'
  const bank=(name,p,draw)=>{if(p.length)update.push(batch(root,kit,name,p,draw))}
  bank('cranes',plan.cranes.filter(p=>!p.target),(l,m)=>crane(1,l,m))
@@ -365,7 +379,14 @@ export function machines(plan,kit){
   })
  }
  const matrix=new T.Matrix4(),volume=new T.Frustum()
- return {root,update(eye,frame,g,lod=1,camera){
+ function selectEye(camera){
+  // Called before Three uploads this eye's instance buffers. The
+  // monitor camera has neither the tracked pose nor the asymmetric
+  // projection and cannot safely discard anything for a headset.
+  volume.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+  for(const cut of cuts)cut(camera,volume)
+ }
+ return {root,selectEye,update(eye,frame,g,lod=1,camera){
   if(camera){
    camera.updateMatrixWorld()
    // Allow for subpixel changes in the film projection.

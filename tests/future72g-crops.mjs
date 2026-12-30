@@ -5,8 +5,9 @@ import {pack} from '../src/assemblies.mjs'
 import {domeSpec as d} from '../src/future-dome-spec.mjs'
 import {glazing} from '../src/future-glazing.mjs'
 import {growingHouses} from '../src/future-dome.mjs'
+import {domeRoom,firstHouse} from '../src/room-dome.mjs'
 import {plan,futureGround} from '../src/future-plan.mjs'
-import {Mesh,MeshStandardMaterial,FrontSide,BackSide,ShaderLib} from 'three'
+import {Mesh,MeshStandardMaterial,FrontSide,BackSide,ShaderLib,Group,Scene,Vector3} from 'three'
 
 {
  const {points,faces,edges}=glazing()
@@ -149,6 +150,35 @@ for(let i=0;i<=90;i++){
  assert.equal(step(a,12),near)
  const triangles=g=>g.attributes.position.count/3
  assert.ok(triangles(far)<.4*triangles(near))
+ // The survey reads the original linear stream. Reconstruct every
+ // rendered triangle from the GPU index, including all material seams.
+ for(const g of [near,far]){
+  const index=g.index.array
+  assert.equal(index.length,g.attributes.position.count)
+  let shared=0
+  for(let i=0;i<index.length;i++){
+   const j=index[i]
+   if(i===j)continue
+   assert.ok(j<i&&g.attributes.bladeST.getZ(i)>.25)
+   for(const {array,itemSize} of Object.values(g.attributes)){
+    for(let k=0;k<itemSize;k++)assert.equal(array[i*itemSize+k],array[j*itemSize+k])
+   }
+   shared++
+  }
+  assert.ok(shared>index.length*.14)
+ }
+ // Indexed leaves must still get the cutout camera-depth prepass.
+ const depth=[],camera={isPerspectiveCamera:true,layers:bed.layers,matrixWorldInverse:bed.matrixWorld}
+ const item={object:bed,geometry:near,material:bed.material}
+ root.getObjectByName('pressure-rings').onBeforeRender({
+  renderLists:{get:()=>({opaque:[item]})},
+  renderBufferDirect:(camera,scene,g,m,o)=>depth.push({g,m,o})
+ },{},camera)
+ assert.equal(depth.length,1)
+ assert.equal(depth[0].g,near)
+ assert.equal(depth[0].o,bed)
+ assert.equal(depth[0].m.colorWrite,false)
+ assert.equal(depth[0].m.onBeforeCompile,bed.customDepthMaterial.onBeforeCompile)
  assert.ok(far.attributes.normal.array.every(Number.isFinite))
  assert.ok(far.attributes.bladeST.array.some(k=>k>0))
  assert.equal(bed.castShadow,true)
@@ -164,6 +194,27 @@ for(let i=0;i<=90;i++){
  assert.equal(distantBeds.value,true)
  assert.equal(step(b,40),near)
  assert.equal(distantBeds.value,false)
+ // An indoor transfer enters from an old exterior view. Change LOD
+ // after crossing the threshold, then check both cuts on leaving.
+ const scene=new Scene()
+ scene.add(root)
+ const room=domeRoom({root:new Group(),mesh:new Mesh(),uniforms:{place:{value:new Vector3()}},
+  room:{grip:[0,0,1],walk:{levels:[0]}}})
+ const cuts=[near,far,back.geometry,root.getObjectByName('horticultural-lighting').geometry]
+ const saved=cuts.map(g=>({...g.drawRange}))
+ for(const i of [0,1]){
+  const place=plan.domes[i]
+  assert.equal(step(place,44),far)
+  room.enter({scene},i)
+  for(const g of [far,near]){
+   assert.equal(step(place,g===near?12:44),g)
+   const boundary=firstHouse(g)
+   assert.ok(boundary>0&&boundary<g.index.count)
+   assert.deepEqual(g.drawRange,i?{start:0,count:boundary}:{start:boundary,count:Infinity})
+  }
+  room.leave()
+  assert.deepEqual(cuts.map(g=>g.drawRange),saved)
+ }
  assert.equal(d.reflectedLeafShare,.70)
  assert.match(cropsShader.fragmentShader,/directLight.color\*=solarVisibility\(\);\s*directLight.color\*=0.76;/)
  assert.deepEqual(stripLine.value.map(q=>q.toArray()),lampLines())

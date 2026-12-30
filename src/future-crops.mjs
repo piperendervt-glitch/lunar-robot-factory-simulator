@@ -2,7 +2,7 @@
 // The central 1.1 m service lane runs from the entrance to the far rim.
 import {box,cyl,rod,sheet,lathe,group} from './mesh.mjs'
 import {domeSpec,rows,width,aisle,utilisation,growthLux} from './future-dome-spec.mjs'
-import {Uint8BufferAttribute} from 'three'
+import {BufferAttribute,Uint8BufferAttribute} from 'three'
 
 const {sin,cos,PI,min,max,sqrt}=Math
 const {radius,height:cap,lampLength,lampWidth}=domeSpec
@@ -229,6 +229,12 @@ export function crops(index,lit,distant=false){
 export function shapeLeaves(g){
  const {position:p,normal:n,color:c}=g.attributes
  const blade=new Uint8BufferAttribute(new Uint8Array(4*p.count),4,true)
+ // Preserve the ordered triangle stream for the optical-depth survey.
+ // A blade is a pair of triangles cut from the same sheet. The two
+ // diagonal corners have identical attributes after the bend below.
+ // Reuse them in the eye, prepass and both solar projections.
+ const index=new Uint32Array(p.count)
+ for(let i=0;i<p.count;i++)index[i]=i
  const old=(118/255)**2.17,straw=(120/255)**2.17,grain=(151/255)**2.17,ear=(125/255)**2.17
  for(let i=0;i<p.count;i+=3){
   const red=c.getX(i),green=c.getY(i),blue=c.getZ(i)
@@ -255,8 +261,11 @@ export function shapeLeaves(g){
    const f=1/sqrt(dx*dx+dy*dy+dz*dz)
    n.setXYZ(j,f*dx,f*dy,f*dz)
   }
+  index[i+3]=i
+  index[i+4]=i+2
   i+=3
  }
+ g.setIndex(new BufferAttribute(index,1))
  g.setAttribute('bladeST',blade)
 }
 // Use the same outline in the colour, camera-depth and solar passes.

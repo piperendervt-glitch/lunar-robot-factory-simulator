@@ -149,17 +149,23 @@ export function domeRoom(model){
    view=next;at=plan.domes[i]
    root.position.set(...o());uniforms.place.value.set(...o())
    view.scene.add(root)
-   const houses=view.scene.getObjectByName('glasshouses'),beds=houses.getObjectByName('cultivation'),lamps=houses.getObjectByName('horticultural-lighting')
+   const houses=view.scene.getObjectByName('glasshouses'),lamps=houses.getObjectByName('horticultural-lighting')
    // Leave out the beds and lamps of this house alone.
-   const cut=(g,a,b)=>{hidden.push(g);g.setDrawRange(a,b)}
-   const own=beds.geometry,half=firstHouse(own),lampHalf=firstHouse(lamps.geometry)
+   const cut=(g,a,b)=>{hidden.push([g,g.drawRange.start,g.drawRange.count]);g.setDrawRange(a,b)}
+   // From the indoor passage the last outdoor eye can still be far
+   // away. The first eye inside may switch the bed mesh after entry.
+   // Each level has its own triangle boundary between the two houses.
+   for(const g of houses.userData.visitGeometry()){
+    const half=firstHouse(g)
+    cut(g,i?0:half,i?half:Infinity)
+   }
    const skins=houses.getObjectByName('inner-glazing').geometry,n=skins.attributes.position.count/2
    cut(skins,i?0:n,n)
-   if(i===0){cut(own,half,Infinity);cut(lamps.geometry,whiteLamps(lamps.geometry,0),Infinity)}
-   else{cut(own,0,half);cut(lamps.geometry,0,lampHalf)}
+   if(i===0)cut(lamps.geometry,whiteLamps(lamps.geometry,0),Infinity)
+   else cut(lamps.geometry,0,firstHouse(lamps.geometry))
   },
   leave(){
-   for(const g of hidden)g.setDrawRange(0,Infinity)
+   for(const [g,start,count] of hidden)g.setDrawRange(start,count)
    hidden=[];root.removeFromParent();view=null
    for(const v of visitorLight.value)v.set(0,0,0)
    openGround.value=1

@@ -14,16 +14,24 @@ export {cruise} from './future-drive.mjs'
 const {PI,hypot}=Math
 const {stop}=plan,left=1,right=-1
 const {turn,radius,west,east,south,end}=lookout
+// Put the outside tyre just inside the 5 m graded shoulder. This leaves
+// 0.70 m between the tender and a tanker on the centre line.
+const siding=3.72
 // Turn short of the escort, which keeps its place at the rope rail.
 function outward(){
  return survey({...plan.route.at(-1),k:0})
   .to(east,end+7,7,left).to(west,end+7,7,right).to(west,turn,radius,right)
-  .to(350,turn,7,left).to(350,-1550,7,left).to(192,-1550,7,right).to(192,-1493)
+  .to(350,turn,7,left).to(350,-1550,7,left).to(192,-1550,7,right)
+  // Wait at the gate, eight metres beyond the tanker turnaround.
+  .to(192,plan.transport.at(-1).at(-1).y+8)
 }
 function homeward(start){
  return survey(start)
   .to(192,-1452).go(7*PI/2,-PI/2).go(7*PI*1.5,PI*1.5)
-  .to(192,-1550,7,left).to(350,-1550,7,right).to(350,-2118,7,left)
+  .to(192,-1550,7,left).to(350,-1550,7,right)
+  // The tanker fills on the west. Pass to its east while it is stopped.
+  .to(350,-1570).shift(32,siding).to(350+siding,-1666).shift(32,-siding)
+  .to(350,-2118,7,left)
   .to(passing,-2118,7,right).to(passing,-2160).shift(24,stop.x-passing).to(stop.x,stop.y)
 }
 // The same way as on the first ride from the west road onwards.
@@ -52,6 +60,7 @@ function half(line,marks,previous){
  cues.sort((a,b)=>a.t-b.t)
  const crew=riderMotion(t=>time.at(t).s,time.duration,0,false,line,body.chassis)
  return {line,cues,chassis:body.chassis,duration:time.duration,end:line.at(-1),
+  passing(x,y){return time.when(near(line,x,y))},
   // The place alone, for looking ahead along the timetable.
   sample(t){return rideAt(time.at(t).s,line)},
   car(t){

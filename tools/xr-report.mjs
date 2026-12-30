@@ -3,6 +3,12 @@ import {readFileSync} from 'node:fs'
 // Only print known labels and numbers. Never echo paths or arbitrary fields.
 const number=n=>Number.isFinite(n)&&n>=0?n.toFixed(2):'—'
 const count=n=>Number.isSafeInteger(n)&&n>=0?n:'—'
+function picture(eye){
+ if(!eye||![eye.width,eye.height,eye.viewportWidth,eye.viewportHeight].every(n=>Number.isSafeInteger(n)&&n>0))return '—'
+ const x=number(100*eye.width/eye.viewportWidth),y=number(100*eye.height/eye.viewportHeight)
+ const scale=x===y?x+'%':x+'%×'+y+'%'
+ return eye.width+'×'+eye.height+' ('+scale+', MSAA '+count(eye.samples)+')'
+}
 const phases=[
  ['request','response','要求 → 応答'],
  ['response','referenceSpace','応答 → 参照空間の要求'],
@@ -47,14 +53,24 @@ export function describeXR(report){
  lines.push('GPU 計測 '+(Object.hasOwn(status,report.gpuStatus)?status[report.gpuStatus]:'記録なし'))
  if(segments.length){
   lines.push('区間ごとの時間は ms。開始は記録先頭から。切替は前の条件からの間隔。')
-  lines.push('開始\t区間\t設定Hz\t呼出/秒\t間隔P95\t間隔最大\t処理P95\tGPU平均\tGPU最大\t標本数\t切替\t両眼完了\t未完了\t例外')
+  lines.push('開始\t区間\t設定Hz\t呼出/秒\t間隔P95\t間隔最大\t処理P95\tGPU平均\tGPU最大\t標本数\t切替\t両眼完了\t未完了\t例外\t間隔P99\t左眼\t右眼')
   for(const s of segments){
    const {intervalMs:i,callbackMs:c,gpuMs:g}=s
    lines.push([number(s.fromMs),s.phase==='scene'?'景色':'準備',number(s.sessionHz),
     number(i?.mean>0?1000/i.mean:null),number(i?.p95),number(i?.max),number(c?.p95),
-    number(g?.mean),number(g?.max),count(g?.n??0),number(s.transitionMs),count(s.sign+s.scene),count(s.incomplete),count(s.exceptions)
+    number(g?.mean),number(g?.max),count(g?.n??0),number(s.transitionMs),count(s.sign+s.scene),count(s.incomplete),count(s.exceptions),
+    number(i?.p99),picture(s.left),picture(s.right)
    ].join('\t'))
   }
+  // The file contains rounded percentiles per window, not individual frame times.
+  const measured=segments.filter(s=>s.phase==='scene'&&Number.isFinite(s.intervalMs?.p95)&&s.intervalMs.p95>=0)
+  if(measured.length){
+   const slow=measured.filter(s=>s.intervalMs.p95>13.89)
+   const worst=measured.reduce((a,b)=>a.intervalMs.p95>=b.intervalMs.p95?a:b)
+   lines.push('景色の間隔P95が13.89 msを超えた区間（72 FPS基準） '+slow.length+' / '+measured.length+
+    '、最長のP95 '+number(worst.intervalMs.p95)+' ms（開始 '+number(worst.fromMs)+' ms）')
+  }
+  lines.push('各眼の倍率はWebXRの描画領域に対する幅・高さです。')
  }
  lines.push('両眼完了はアプリ側の回数です。ヘッドセットの表示頻度は測れません。')
  return lines.join('\n')

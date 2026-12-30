@@ -389,6 +389,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const base=shells(plan,kit)
  if(presenting())yield
  const equipment=machines(plan,kit)
+ scene.userData.machineEye=equipment.selectEye
  yield
  const terraces=terraceBuildings(plan,kit)
  if(presenting())yield

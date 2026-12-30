@@ -88,7 +88,7 @@ export function sunStock(scene,models,terrain,works,tag,late=false){
    add(o.children[0])
    fixed.add(o.children[0].geometry)
   }
-  if(['shed','spliceRack','trussLine','driveBench','blockYard','paverBay','wheelRack','deliveredPlates'].includes(o.name))add(o)
+  if(['shed','spliceRack','trussLine','driveBench','blockYard','paverBay','wheelRack','deliveredPlates','inspectionTrays'].includes(o.name))add(o)
  })
  works.traverse(o=>{if(o.isInstancedMesh&&fixed.has(o.geometry))add(o,false)})
  const field=models.field

@@ -26,7 +26,7 @@ export function copySkin(out,source,vertices,used){
 // skin transform across a seam only when every source attribute agrees,
 // including the dust film and bone weights. Hash collisions simply
 // leave an additional copy in the index.
-export function indexedSkin(g){
+function cornerLinks(g,bits=false){
  const n=g.attributes.position.count
  const keys=new Uint32Array(65536),ids=new Uint32Array(n)
  const p=g.attributes.position.array
@@ -38,7 +38,9 @@ export function indexedSkin(g){
   ids[i]=keys[key]
   keys[key]=i+1
  }
- for(const {v,size} of channels(g)){
+ for(const channel of channels(g)){
+  const {size}=channel,a=channel.v
+  const v=bits&&a instanceof Float32Array?new Uint32Array(a.buffer,a.byteOffset,a.length):a
   for(let i=0;i<n;i++){
    const k=ids[i]-1
    if(k<0)continue
@@ -48,6 +50,33 @@ export function indexedSkin(g){
    }
   }
  }
+ return ids
+}
+
+// Rigid, uncharted workshop stock uses the same triangle exporter.
+// Keep every attribute and source corner in place for the manufacturing
+// and survey tools, including signed zeros. Only the GPU references
+// change. Folded sheet shading can depend on gl_VertexID, so exclude it.
+export function shareStock(g){
+ const a=g.attributes,n=a.position.count
+ if(g.index||n<4096||g.userData.detailed||a.skinIndex||Object.keys(g.morphAttributes).length||
+    Object.values(a).some(v=>!v.isBufferAttribute||v.count!==n||v.isInstancedBufferAttribute))return
+ if(a.weather){
+  const w=a.weather
+  if(w.itemSize!==4||!w.normalized||!(w.array instanceof Uint16Array))return
+  for(let j=3;j<w.array.length;j+=4)if(w.array[j]>>3)return
+ }
+ const ids=cornerLinks(g,true)
+ let reused=0
+ for(let i=0;i<n;i++){
+  if(ids[i]){ids[i]=ids[ids[i]-1];reused++}
+  else ids[i]=i
+ }
+ if(reused>n/8)g.setIndex(new T.BufferAttribute(n<65535?new Uint16Array(ids):ids,1))
+}
+
+export function indexedSkin(g){
+ const n=g.attributes.position.count,ids=cornerLinks(g)
  // Resolve chains in source order. The first corner supplies the data.
  const vertices=new Uint32Array(n)
  let used=0

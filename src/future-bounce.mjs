@@ -576,6 +576,12 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
    shader.fragmentShader=shader.fragmentShader.replace('if(receiveShadow)directLight.color*=solarVisibility();',`if(receiveShadow){
      vec3 local=cameraPosition-vViewPosition*mat3(viewMatrix)-${origin};${facing}
      ${pressure&&!metal?`
+     #if defined(TOUR_SOFT_SUN) && defined(SUIT_CONTACT_SHADOW) && defined(OPAQUE) && defined(EVA_FILM)
+      // Both the cloth and its coat multiply the solar term by the
+      // positive incident cosine. The eye has an independent corneal
+      // reflection. Keep it, and all paths inside the pressure lock.
+      beamFacing=inLock||abs(vSuit.y-.78)<.001||dot(geometryNormal,directLight.direction)>0.;
+     #endif
      #if defined(SUIT_CONTACT_SHADOW) && !defined(FLAT_SHADED)
       clothWindow=inLock&&abs(vSuit.y-.94)<.001;
      #endif`:''}

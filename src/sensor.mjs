@@ -319,6 +319,14 @@ vec3 resolveRidges(vec2 p,vec3 c,float depth){
  vec4 edge=smoothstep(.04,.6,contrast);
  float support=abs(dot(edge,sign(sides-y)));
  float share=mix(.094,.16,smoothstep(1.,3.5,support));
+ // When depth resolves to space, the colour can still carry part of
+ // a sunlit rail. Limit spill onto genuinely black sky. Otherwise
+ // toggling a single depth sample lights a whole extra row of pixels.
+ if(depth>.95*planes.y)share*=mix(.3,1.,smoothstep(0.,.001,y));
+ // Across the long descent a bright sliver crossing the pixel should
+ // not excite a second flash on its neighbours. Ease the transfer
+ // down with range, leaving the nearer regolith and the sky alone.
+ else if(nativeRidges)share=mix(share,mix(.085,.15,smoothstep(1.,3.5,support)),smoothstep(165.,280.,depth));
  vec4 weight=share*edge*smoothstep(ridgeBand.x,ridgeBand.y,depth);
  // Bound the influence of a saturated texel using the daylight
  // response Y/(.78/6+Y) before averaging, then undo it analytically.

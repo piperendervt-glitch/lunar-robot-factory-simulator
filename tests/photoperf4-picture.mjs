@@ -6,7 +6,7 @@ import {exposureTarget,histogram,indoorTarget,filmLimit,meterSize,printAim,senso
 import {headsetPictures} from '../src/vr-demo.mjs'
 import {depthRanges,ranges} from '../src/visit-sun.mjs'
 import {tourShadowMaterials} from '../src/future-shadow.mjs'
-import {outsideSun,outsidePicture,roomPictures,floorScale,visitTargets,revealTime} from '../src/visit-picture.mjs'
+import {outsideSun,outsidePicture,roomPicture,roomPictures,floorScale,visitTargets,revealTime} from '../src/visit-picture.mjs'
 import {plan} from '../src/future-plan.mjs'
 import {passage,between,docking} from '../src/trial-pass.mjs'
 
@@ -106,8 +106,12 @@ for(const exteriorScale of [.72,.85,1]){
   assert.equal(rt.width,Math.round(rect.width*exteriorScale))
   assert.equal(rt.height,Math.round(rect.height*exteriorScale))
   outsidePicture(v,outside,lock,lock,true)
-  assert.equal(get(v).width,1189)
-  assert.equal(get(v).samples,0)
+  const dome=roomPicture('dome',outside.graphics)
+  assert.equal(v.sceneScale,dome.sceneScale)
+  assert.equal(v.aa,dome.aa)
+  assert.equal(get(v).width,exteriorScale===1?1651:1189)
+  assert.equal(get(v).samples,exteriorScale===1?4:0)
+  assert.equal(get(v)===rt,exteriorScale===1)
   assert.equal(get({...rect,...roomPictures.cabin},true)===rt,exteriorScale===1)
  }
  assert.equal(views[0],views[1])

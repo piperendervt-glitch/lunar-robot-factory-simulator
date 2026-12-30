@@ -45,7 +45,13 @@ STEPS = [
      await stand({...d,yaw,x:d.x+.3*Math.cos(yaw),y:d.y+.3*Math.sin(yaw)})
    }
    window.front=at()
-   await rear()
+   // Walk under the landing from inside HOME, before pressing A.
+   // Starting at the grips would skip the collision at y=8.1.
+   await stand({x:0,y:5.6,z:0,yaw:Math.PI/2})
+   src(0).gamepad.axes[3]=-1
+   if(!await until(()=>T.walk.e.y>=10.5,12))throw Error('HOME aisle blocked '+at())
+   src(0).gamepad.axes[3]=0
+   await run(.35)
  """),
  ('passage', "await hall();await stand({...T.inside.scene.door('H10'),yaw:Math.PI})"),
  ('to-eleven', """

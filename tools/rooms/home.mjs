@@ -359,7 +359,6 @@ function tree(x,y,z,k=1){
 function rear(){
  reseed(21)
  // Under the landing: washroom, laundry and the door to the passage.
- B(0,8.1,1.49,10,.1,0,M.enamel)
  for(const [x,w] of [[-3.55,2.9],[3.55,2.9]])B(x,8.2,1.485,w,.1,2.97,M.enamel,.01)
  for(const [x,n,t] of [[-3.55,'WASH','blue'],[3.55,'LAUNDRY','moss']]){
   B(x,8.13,1.06,1.0,.06,2.1,M.sand,.012,.01);B(x,8.10,1.5,.36,.02,.5,M.dim,.03);B(x+.38,8.085,1.05,.025,.05,.22,M.steel,.006,.006)

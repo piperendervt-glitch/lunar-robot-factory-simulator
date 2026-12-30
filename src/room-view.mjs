@@ -4,7 +4,7 @@
 // Reflections come from up to three pictures of the room, moved to its
 // walls, and on a smooth floor from the room itself drawn upside down.
 import * as T from 'three'
-import {roomPictures,floorScale} from './visit-picture.mjs'
+import {roomPicture,floorScale} from './visit-picture.mjs'
 import {SENSOR} from './exposure.mjs'
 import {scanSet} from './scan-assets.mjs'
 import {stockLayout,stockMeans} from './scan-finish.mjs'
@@ -641,7 +641,7 @@ export function roomScene(model,host){
   const show=(eye,viewport)=>{
    eye.userData.shutterFade=frame.fade||0
    eye.userData.maxFilmGain=camera.userData.maxFilmGain
-   const picture=viewport&&u.graphics.tourVR&&roomPictures[model.mesh.name]
+   const picture=viewport&&u.graphics.tourVR&&roomPicture(model.mesh.name,u.graphics)
    if(picture)Object.assign(viewport,picture)
    const big=viewport||renderer.getDrawingBufferSize(size2),ratio=picture?floorScale(picture):.45
    if(!network)model.underfoot(eye,big.width*ratio,big.height*ratio)

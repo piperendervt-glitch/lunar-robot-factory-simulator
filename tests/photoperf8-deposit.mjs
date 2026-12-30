@@ -16,10 +16,14 @@ assert.ok(clean.every(q=>q< -3000))
 const first=run(1,8)
 assert.ok(first[0]< -305&&first[0]> -310)
 assert.ok(run(1,11)[0]> -302)
-const gate=run(2,9)
+// The stop is now inside the gate, clear of the tanker turnaround.
+const atGate=run(1,drives[0].duration)[1]
+assert.ok(Math.abs(run(2,0)[1]-atGate)<1e-8)
+assert.ok(run(2,.5)[1]>=atGate-1e-8)
+const gate=run(2,3)
 assert.ok(gate[1]< -1468&&gate[1]> -1476)
-assert.ok(run(2,12)[1]> -1461)
-const edge=run(2,340)
+assert.ok(run(2,7)[1]> -1461)
+const edge=run(2,drives[1].duration-4)
 assert.ok(edge[2]>2198&&edge[2]<2204)
 const parked=run(2,drives[1].duration)[2]
 assert.ok(Math.abs(run(3,0)[2]-parked)<1e-8)

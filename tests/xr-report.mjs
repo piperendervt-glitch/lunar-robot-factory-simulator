@@ -76,6 +76,17 @@ assert.match(lines,/可視時間 300.00 ms、景色の両眼完了 6 回、毎�
 assert.match(lines,/準備\t72.00\t—/)
 assert.match(lines,/景色\t72.00\t25.00/)
 assert.match(lines,/景色\t72.00\t50.00/)
+assert.match(lines,/72 FPS基準） 2 \/ 2、最長のP95 40.00 ms（開始 99200.00 ms）/)
+const eyes=structuredClone(data)
+eyes.segments[1].intervalMs.p95=13.89
+eyes.segments[1].left={width:1651,height:1766,viewportWidth:1651,viewportHeight:1766,samples:4}
+eyes.segments[1].right={width:85,height:72,viewportWidth:100,viewportHeight:100,samples:0}
+eyes.segments[2].left={...eyes.segments[1].left,width:'secret'}
+const detailed=describeXR(eyes)
+assert.match(detailed,/72 FPS基準） 1 \/ 2/)
+assert.match(detailed,/1651×1766 \(100.00%, MSAA 4\)\t85×72 \(85.00%×72.00%, MSAA 0\)/)
+assert.doesNotMatch(detailed,/secret/)
+assert.doesNotMatch(describeXR({...data,segments:data.segments.slice(0,1)}),/72 FPS基準/)
 assert.deepEqual(data.segments[1].gpuMs,{n:1,mean:9.5,max:9.5})
 assert.throws(()=>describeXR({...data,version:2}))
 const old=structuredClone(data)

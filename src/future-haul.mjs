@@ -46,6 +46,11 @@ function schedule(plan){
 // At the zero of the yard's timetable the tanker is on its way north. It
 // comes back to the street of the first factories after the visitors.
 export const headStart=336
+// Midpoint of the outbound filling stop, on the same clock as truckAt.
+export function truckService(plan){
+ const {legs,period}=schedule(plan),dock=legs.find(l=>l.service)
+ return {time:dock.stop+dock.wait/2-headStart,period}
+}
 export function truckAt(plan,since){
  const {legs,period}=schedule(plan),t=since+headStart
  const phase=t-period*Math.floor(t/period),out=phase<=period/2-19

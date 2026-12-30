@@ -49,8 +49,9 @@ function additionalPassages(stop,axle){
   // footprint cannot retreat behind the place where it came to rest.
   if(Math.abs(a.x-stop.x)<.01)
    return value.set(limit,limit,-a.y+Math.max(front-a.s,-axle-landings[0].lag))
-  if(Math.abs(b.x-stop.x)<.01)return value.set(limit,a.y+(front-a.s),-b.y+(front-b.s))
-  return value.set((front-a.s)-a.x+7-7*Math.PI/2,-limit,-limit)
+  if(Math.abs(b.x-stop.x)<.01)return value.set(limit,a.y+Math.max(front-a.s,-axle-landings[0].lag),-b.y+(front-b.s))
+  // The gate stop is beyond the first few metres of this wheel bed.
+  return value.set((front-a.s)-a.x+7-7*Math.PI/2,b.y+(front-b.s),-limit)
  }}
 }
 
