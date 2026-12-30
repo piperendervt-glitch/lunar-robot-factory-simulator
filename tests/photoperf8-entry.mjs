@@ -12,9 +12,9 @@ for(const name of ['home','works','control','bridge','cabin','dome']){
  const raw=gunzipSync(readFileSync(new URL('../src/rooms/'+name+'.bin',import.meta.url)))
  const room=JSON.parse(raw.toString('utf8',4,4+raw.readUInt32LE(0)))
  const day=name==='dome'
- const {defines,uniforms}=roomShaderSettings(room,day)
+ const {defines,uniforms}=roomShaderSettings(room,day,name)
  const floor=room.finishes.findIndex(f=>f.name==='floor')
- const cap=Number(Math.min(900*(room.gain||1),16*room.key).toFixed(1))
+ const cap=name==='cabin'?5400:Number(Math.min(900*(room.gain||1),16*room.key).toFixed(1))
  const finer=room.panes?2:day?1:0
  assert.equal(uniforms.probeCount.value,room.envs.length)
  assert.equal(uniforms.floorId.value,floor)

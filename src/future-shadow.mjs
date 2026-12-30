@@ -246,10 +246,13 @@ export function tourShadowCache(scene,near,far){
   // restored background. The second eye reuses exactly this pair.
   const reduce=ready&&scene.userData.afterCast
   const drive=scene.userData.drive
+  const crop=renderer.xr.isPresenting&&camera.isPerspectiveCamera&&!camera.isArrayCamera&&
+   !scene.overrideMaterial&&scene.userData.cropEye
+  const tower=renderer.xr.isPresenting&&camera.userData?.towerPane&&!scene.overrideMaterial
   const ride=renderer.xr.isPresenting&&drive?.onboard&&camera.isPerspectiveCamera&&!camera.isArrayCamera&&
    !scene.overrideMaterial&&drive.near&&camera.position.distanceToSquared(drive.near.position)<25
   if(ride)scene.userData.signRows?.(camera)
-  if(reduce||ride){
+  if(reduce||ride||crop||tower){
    const render=map.render
    original??=render
    map.render=function(...args){
@@ -259,10 +262,11 @@ export function tourShadowCache(scene,near,far){
     if(reduce)scene.userData.afterCast()
     // This callback is the boundary between build and submission of
     // the eye list, even for the second eye with shadows switched off.
-    if(ride){
+    if(ride||crop||tower){
      const list=renderer.renderLists.get(scene,0).opaque
      prune(list,camera)
-     cabinFirst(list,drive.near,behindCab)
+     if(crop)crop(list,camera)
+     if(ride)cabinFirst(list,drive.near,behindCab)
     }
    }
   }

@@ -52,10 +52,14 @@ export function visitTargets(renderer,make){
   if(!session){
    session=renderer.xr.getSession()
    session.addEventListener('end',release,{once:true})
-   single=make();multi=make()
+   multi=make()
    multi.samples=Math.min(4,renderer.capabilities.maxSamples)
   }
+  // With a full-size dome the entire visit uses the same MSAA
+  // attachment. Do not allocate the unused 72% colour/depth buffers.
+  if(exterior!==1&&!single)single=make()
   for(const t of [single,multi]){
+   if(!t)continue
    const scale=t===single?roomPictures.dome.sceneScale:exterior
    const w=Math.round(viewport.width*scale),h=Math.round(viewport.height*scale)
    if(t.width===w&&t.height===h)continue
@@ -66,7 +70,7 @@ export function visitTargets(renderer,make){
  return (viewport,native,samples,exterior=.72)=>{
   reserve(viewport,exterior)
   if(native&&exterior!==1)return room??=make()
-  if(!samples&&(viewport.sceneScale??.72)===roomPictures.dome.sceneScale)return single
+  if(single&&!samples&&(viewport.sceneScale??.72)===roomPictures.dome.sceneScale)return single
   return multi
  }
 }

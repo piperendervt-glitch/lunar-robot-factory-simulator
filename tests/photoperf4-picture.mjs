@@ -117,7 +117,9 @@ for(const exteriorScale of [.72,.85,1]){
  assert.equal(views[0],views[1])
  session.dispatchEvent(new Event('end'))
 }
-assert.equal(allocated.length,8)
+// The native visit only needs one full-size colour/depth target.
+assert.equal(allocated.length,7)
+assert.deepEqual(allocated.slice(-1),[[1651,1766,4]])
 // The lock, the overlap and the ride must not select new programs.
 // Both range buffers belong to this session, including on a second entry.
 {

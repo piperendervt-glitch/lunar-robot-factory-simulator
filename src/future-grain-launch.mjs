@@ -64,6 +64,12 @@ const mouth=plan.roads.map(line=>line[0]).reduce((a,b)=>
 // Invert rideChain's cruise branch. The lead car reaches the crossing
 // 18 m earlier. Round up past the millimetre and float shader rounding.
 export const lastLaunch=Math.ceil(2+end/speed)
+// Conservative outer bounds on the same two rideChain ramps as the
+// shader. The tender must travel eight metres on the unbroken floor
+// before the first tyre can meet dirt. Leave a millisecond for rounding.
+export const firstSoil=Math.min(4,Math.sqrt(64/speed))-.001
+export const leadStart=(head-18)/speed-.001
+export const leadEnd=Math.ceil(2+(end-18)/speed)
 export const launchGLSL=`
  uniform sampler2D grainTrack,grainFloor;
  uniform float now,grainShare,tenderTime;

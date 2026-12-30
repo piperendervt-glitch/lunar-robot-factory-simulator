@@ -10,6 +10,12 @@ import {visitorLight,openGround} from './room-dome.mjs'
 import {sleeves,sleeve} from './trial-doors.mjs'
 
 const LUX=SENSOR/136000
+// Static signs bend with their mount, just like the four altimeters.
+// Use the centre of the plaque and the same support as room-view's lining().
+const ramp=(a,b,x)=>T.MathUtils.smoothstep(x,a,b)
+export function cabinMount({x,y,z}){
+ return ramp(4.2,4.4,Math.hypot(x,y))*ramp(.08,.43,z)*(1-ramp(2.02,2.35,z))
+}
 // Narrow recessed diffusers beside the carpet and on the steel rim.
 // Separate strips stop short of each sliding joint. All in room metres,
 // with the same depth test and exposure as the destination signs.
@@ -37,6 +43,7 @@ export function bridgeLights(){
 // another room, or null for the Moon outside.
 export function liveRoom(model,{at,doors,share=.5}){
  const {root,mesh,uniforms,room}=model,home=roomGround(room),sh=new Float32Array(12)
+ const attached=mesh.name==='cabin'?model.pictures.map(({p,mesh})=>({p,mesh,k:cabinMount(p)})).filter(q=>q.k):[]
  const grip=sleeves(doors.flatMap(d=>d.rails),.5,.03);root.add(grip)
  const hatch=doors.find(d=>d.from==='tube')
  const path=hatch&&bridgeLights()
@@ -107,11 +114,14 @@ export function liveRoom(model,{at,doors,share=.5}){
   update(u,time){
    place()
    if(mesh.name==='cabin'){
-    const flex=uniforms.flex.value=u.frame.arrival?.p.flex??0
-    for(const {p,mesh} of model.pictures)if(p.name==='DESCENT'){
-     mesh.position.z=p.z+flex
-     mesh.updateMatrix()
-     mesh.material.uniforms.at.value.copy(mesh.matrix)
+    const flex=u.frame.arrival?.p.flex??0
+    if(flex!==uniforms.flex.value){
+     uniforms.flex.value=flex
+     for(const {p,mesh,k} of attached){
+      mesh.position.z=p.z+k*flex
+      mesh.updateMatrix()
+      mesh.material.uniforms.at.value.copy(mesh.matrix)
+     }
     }
    }
    const e=u.walker.w.crew.eva,seat=e.phase==='seat',eye=seat&&u.frame.eye

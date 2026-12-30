@@ -6,7 +6,7 @@ import {shutter} from './optical-scale.mjs'
 import {grainShadow} from './grain-shadow.mjs'
 import {volumeRead} from './future-sun-volume.mjs'
 import {dustOcclusion,grainGeometry} from './future-dust.mjs'
-import {launchGLSL,budgets,branches,drawBudget,contactStrip,lastLaunch} from './future-grain-launch.mjs'
+import {launchGLSL,budgets,branches,drawBudget,contactStrip,lastLaunch,firstSoil,leadStart,leadEnd} from './future-grain-launch.mjs'
 import {wheelTable,wheelGLSL} from './future-wheel-table.mjs'
 import {rideDuration,speed} from './future-ride.mjs'
 
@@ -288,9 +288,24 @@ export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()
  const root=new T.Points(g,mat),viewport=new T.Vector4()
  root.name='wheel-grains'
  root.frustumCulled=false
- let current,range=0
+ let current,range=0,approach=false
  root.onBeforeRender=(renderer,scene,camera)=>{
-  if(!wheels.uniforms.wheelCount.value)ranges(camera,current,range)
+  if(!wheels.uniforms.wheelCount.value){
+   ranges(camera,current,range)
+   // Do not dispatch either set of four wheels before its first
+   // possible birth, or after its last possible particle has landed.
+   // Intersect with this eye's existing mask. Never change the seeds
+   // or the solar pass, and retain both overlapping age intervals.
+   if(approach&&g.drawRange.count){
+    const t=shared.tenderTime.value,l=shared.now.value
+    const ride=carOnly.value!==4&&t>=firstSoil&&t<lastLaunch+flightWindow
+    const lead=carOnly.value!==0&&l>=leadStart&&l<leadEnd+flightWindow
+    if(!ride||!lead){
+     carOnly.value=ride?0:4
+     g.setDrawRange(0,ride||lead?range/2:0)
+    }
+   }
+  }
   grains?.refresh()
   height.value=renderer.getCurrentViewport(viewport).w
   // pi*r*major covers 4.8% of one eye, leaving a rasterization margin.
@@ -317,6 +332,7 @@ export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()
   if(ride)viewer.set(ride.v*Math.cos(ride.yaw),ride.v*Math.sin(ride.yaw),0)
   else viewer.set(0,0,0)
   current=frame
+  approach=headset&&frame?.leg===0
   // The service yards are out of range throughout the approach. Reuse
   // the same linked program and the same slot buffer beyond it.
   const extra=wheels.select(n?null:frame,eye,density)

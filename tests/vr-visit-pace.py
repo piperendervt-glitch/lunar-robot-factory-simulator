@@ -3,6 +3,8 @@
 Measures unpaced callback intervals on the PC. The synthetic headset has
 asymmetric views and a GPU fence, but no headset compositor or Link encoder.
 Use --only to repeat a subset and --right to mirror the previous leftward sweep.
+For the room checks use visit --only control sill dome glass. The glass
+sweep begins facing the side of the greenhouse, 1.5 radians to the right.
 Only the transitions use QA time jumps.
 """
 import argparse
@@ -63,6 +65,7 @@ def route(page, name, only, right):
         print(json.dumps(dict(
             point=key, sweep='right' if right else 'left', frames=len(times), target=b['target'],
             fps=round(1000*len(gaps)/(times[-1]-times[0]), 1),
+            p50_ms=round(gaps[len(gaps)//2], 2),
             p95_ms=round(gaps[math.ceil(.95*len(gaps))-1], 2),
             max_ms=round(gaps[-1], 2),
             over_budget=sum(dt > BUDGET for dt in gaps),
@@ -95,7 +98,8 @@ def route(page, name, only, right):
             measure(f'stop{leg}')
             go('await J.leave()')
         for room in ('home', 'control', 'works', 'dome'):
-            if not only or room in only:
+            extra = {'control': 'sill', 'dome': 'glass'}.get(room)
+            if not only or room in only or extra in only:
                 go(f'await J.enter("{room}")')
                 if room == 'dome':
                     # Even when the outside LOD switches during entry, the interior
@@ -104,6 +108,11 @@ def route(page, name, only, right):
                         .userData.visitGeometry().every(g=>g.drawRange.start>0 ||
                             g.drawRange.count<g.attributes.position.count)""")
                 measure(room)
+                if extra == 'sill' and (not only or extra in only):
+                    go('await J.put({x:0,y:-4.05,z:0,yaw:-Math.PI/2})')
+                    measure('sill')
+                if extra == 'glass':
+                    measure('glass', -1.5)
                 go('await J.pass(T.inside.door,null)')
     assert not only or set(only) == visited, set(only or []) - visited
 

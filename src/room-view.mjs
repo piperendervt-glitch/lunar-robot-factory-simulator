@@ -18,7 +18,7 @@ import {roomRails} from './room-passage.mjs'
 import {doors,sleeves,sleeve} from './trial-doors.mjs'
 import {prepareView} from './prepare-view.mjs'
 import {uploadVisit} from './visit-geometry.mjs'
-import {control} from './future-control.mjs'
+import {towerWindow,controlFloor} from './control-window.mjs'
 import {futureGround} from './future-plan.mjs'
 
 const LUX=SENSOR/136000
@@ -379,12 +379,8 @@ function behindGlass(map,p,shared){
     gl_FragColor=vec4(c,below?vP.z:1.);
    }`})
 }
-// The tower's glass. The view is far enough away to be a picture by
-// direction alone. The glass passes 60 % of a dim scene and darkens where
+// The glass passes 60 % of a dim scene and darkens where
 // the ground or the Sun behind it would dazzle.
-const eastward=control.yaw,sightline=[control.x,control.y,control.z+control.window]
-const turned=(x,y)=>[Math.cos(eastward)*x-Math.sin(eastward)*y,Math.sin(eastward)*x+Math.cos(eastward)*y]
-const facing=[[0,-1],[1,0],[-1,0]]
 function glazing(panes,mirror){
  const g=new T.BufferGeometry(),p=[],n=[]
  for(const [a,b,c,d] of panes){
@@ -392,18 +388,13 @@ function glazing(panes,mirror){
   for(const q of [a,b,c,a,c,d]){p.push(...q);n.push(...k.map(x=>x/l))}
  }
  g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(n,3))
- const m=new T.ShaderMaterial({side:T.DoubleSide,toneMapped:false,uniforms:{front:{value:null},right:{value:null},left:{value:null},lit:{value:false},...mirror},
+ const m=new T.ShaderMaterial({side:T.DoubleSide,toneMapped:false,uniforms:{outside:{value:null},...mirror},
   vertexShader:'varying vec3 vP,vN;void main(){vP=position;vN=normal;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
-  fragmentShader:`uniform sampler2D front,right,left;uniform samplerCube mirror;uniform vec3 mirrorAt,mirrorLo,mirrorHi;uniform bool lit;varying vec3 vP,vN;
+  fragmentShader:`uniform sampler2D outside;uniform samplerCube mirror;uniform vec3 mirrorAt,mirrorLo,mirrorHi;varying vec3 vP,vN;
    void main(){
     vec3 d=normalize(vP-cameraPosition),n=normalize(vN),c=vec3(0.);
     if(dot(n,d)>0.)n=-n;
-    float f=-d.y,s=abs(d.x);
-    if(lit){
-     if(f>=s)c=texture2D(front,.5+.5*vec2(-d.x,d.z)/f).rgb;
-     else if(d.x>0.)c=texture2D(right,.5+.5*vec2(-d.y,d.z)/s).rgb;
-     else c=texture2D(left,.5+.5*vec2(d.y,d.z)/s).rgb;
-    }
+    c=min(texelFetch(outside,ivec2(gl_FragCoord.xy),0).rgb,vec3(3e4));
     float y=dot(c,vec3(.2126,.7152,.0722));
     c*=.6/(1.+y*.10)*vec3(.95,1.,.98);
     vec3 r=reflect(d,n),a=(mirrorHi-vP)/r,b=(mirrorLo-vP)/r,t=max(a,b);
@@ -421,11 +412,12 @@ const cameras={CAM1:()=>[ground(128,-1452,9),ground(212,-1396,7),44],CAM2:()=>[g
 const wait=()=>new Promise(r=>setTimeout(r))
 // The lighting rig is different in the glasshouse. All other differences
 // between rooms are data, including the number of reflection probes.
-export function roomShaderSettings(room,glassed){
+export function roomShaderSettings(room,glassed,name){
  const defines={STOCKS:substrates.length,GREASE:(2*layers.indexOf('SurfaceImperfections015')+1)+'.',...(glassed?{DAY:1}:{})}
  const uniforms={
   probeCount:{value:Math.min(3,room.envs.length)},
-  lampCap:{value:Number(Math.min(900*(room.gain||1),16*room.key).toFixed(1))},
+  // Preserve the reading lamps' baked luminance on the shaded side of the cabin.
+  lampCap:{value:Number(Math.min(900*(room.gain||1),name==='cabin'?Infinity:16*room.key).toFixed(1))},
   floorId:{value:room.finishes.findIndex(f=>f.name==='floor')},
   mirrorBias:{value:room.panes?2:glassed?1:0}
  }
@@ -460,7 +452,7 @@ export async function roomModel(name,renderer){
  // The glasshouse stands in the base itself, where the Sun comes in.
  const glassed=name==='dome'
  if(glassed)for(const [k,value] of Object.entries({sunNear:null,sunFar:null,sunNearAt:new T.Matrix4(),sunFarAt:new T.Matrix4(),sunDir:new T.Vector3(0,0,1),sunLux:new T.Color(0),sunFill:new T.Color(0),sunEdge:new T.Vector4()}))uniforms[k]={value}
- const {defines,uniforms:settings}=roomShaderSettings(room,glassed)
+ const {defines,uniforms:settings}=roomShaderSettings(room,glassed,name)
  uniforms.flex={value:0}
  Object.assign(uniforms,settings)
  const skin=side=>new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,defines,side,toneMapped:false})
@@ -532,9 +524,10 @@ export async function roomModel(name,renderer){
  // The room upside down under its floor, for one eye. Drawn at a share of
  // the picture's size, without scans or mirrors.
  const smooth=room.finishes.some(f=>f.name===(room.floor||'none'))
+ const visibleFloor=name==='control'?controlFloor():null
  function underfoot(eye,width,height){
   uniforms.floorSize.value.set(0,0,0,0)
-  if(!smooth)return
+  if(!smooth||visibleFloor&&!visibleFloor(eye))return
   const w=Math.max(64,Math.round(width)),h=Math.max(64,Math.round(height))
   under??=new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter})
   if(under.width!==w||under.height!==h)under.setSize(w,h)
@@ -578,8 +571,10 @@ export function roomScene(model,host){
  let first=true
  const glass=room.panes?glazing(room.panes,Object.fromEntries(['mirror','mirrorAt','mirrorLo','mirrorHi'].map(k=>[k,model.uniforms[k]]))):null
  if(glass)scene.add(glass)
+ const windowView=glass&&towerWindow(room.panes)
+ let target
  let shots=[]
- // What is outside now, for the glass and the screens. Taken anew each
+ // What is outside now, for the remote camera screens. Taken anew each
  // time somebody comes in, one picture per call.
  function* outlook(u){
   if(network)return
@@ -588,17 +583,8 @@ export function roomScene(model,host){
   const {capture}=host(),old=shots
   if(!capture)return
   shots=[]
-  if(glass){
-   for(const [i,k] of ['front','right','left'].entries()){
-    const f=facing[i],[ex,ey]=turned(f[0]*0,-7.2),[dx,dy]=turned(...f),eye=[sightline[0]+ex,sightline[1]+ey,sightline[2]]
-    const out=capture(u,{eye,target:[eye[0]+dx*50,eye[1]+dy*50,eye[2]],fov:90,width:1536,height:1536,linear:true})
-    shots.push(out);glass.material.uniforms[k].value=out.texture
-    yield
-   }
-   glass.material.uniforms.lit.value=true
-  }
   for(const q of model.pictures)if(cameras[q.p.name]){
-   const [eye,target,fov]=cameras[q.p.name](),out=capture(u,{eye,target,fov,width:640,height:Math.round(640*q.p.h/q.p.w),linear:false})
+   const [eye,target,fov]=cameras[q.p.name](),out=capture(u,{eye,target,fov,width:640,height:Math.round(640*q.p.h/q.p.w)})
    shots.push(out);q.mesh.material.uniforms.map.value=out.texture
    yield
   }
@@ -610,7 +596,7 @@ export function roomScene(model,host){
   for(let j=0;j<4;j++)c[j].set(s[3*j],s[3*j+1],s[3*j+2]).multiplyScalar(LUX*(j?.92:1))
  }
  function draw(u,dt){
-  const {frame}=u,w=u.walker.w,{expose,viewport,detector}=host()
+  const {frame}=u,w=u.walker.w,{expose,viewport,detector,capture}=host()
   viewport(u)
   const flat=u.camera
   let eye
@@ -638,12 +624,30 @@ export function roomScene(model,host){
   camera.userData.maxFilmGain=2048
   // The cool print of the film belongs to the vacuum outside.
   const inner={...u,graphics:{...u.graphics,filmTone:false}}
+  let ready=false
   const show=(eye,viewport)=>{
    eye.userData.shutterFade=frame.fade||0
    eye.userData.maxFilmGain=camera.userData.maxFilmGain
    const picture=viewport&&u.graphics.tourVR&&roomPicture(model.mesh.name,u.graphics)
    if(picture)Object.assign(viewport,picture)
    const big=viewport||renderer.getDrawingBufferSize(size2),ratio=picture?floorScale(picture):.45
+   if(glass){
+    const scale=viewport?.sceneScale??1,width=Math.round(big.width*scale),height=Math.round(big.height*scale)
+    const rect=windowView.project(eye,width,height)
+    glass.visible=!!rect
+    if(rect){
+     // One linear-light scratch image, resolved before the indoor pass.
+     // The indoor detector meters the filtered transmission and reflection together.
+     const aa=viewport?.aa??u.graphics.aa??4,samples=aa>=2?Math.min(renderer.capabilities.maxSamples,aa):0
+     target??=new T.WebGLRenderTarget(width,height,{type:T.HalfFloatType,samples,resolveDepthBuffer:false})
+     if(target.samples!==samples){target.dispose();target.samples=samples}
+     target.setSize(width,height)
+     target.viewport.copy(rect);target.scissor.copy(rect);target.scissorTest=true
+     capture.window(u,windowView.lens,target,ready?null:windowView.anchor(camera))
+     glass.material.uniforms.outside.value=target.texture
+     ready=true
+    }
+   }
    if(!network)model.underfoot(eye,big.width*ratio,big.height*ratio)
    expose(scene,eye,down,identity,viewport?dt/2:dt,inner,viewport,detector.configure(scene,renderer.xr.isPresenting?null:u.graphics))
   }
@@ -681,6 +685,7 @@ export function roomScene(model,host){
   yield
  }
  return {scene,camera,draw,prepare,outlook,room,model,ground:network?.ground??roomGround(room),exits:network?.exits,door:network?.door,
+  leave(){if(target){target.dispose();target=null;glass.material.uniforms.outside.value=null}},
   enter(view,i,d){
    first=true
    if(passageGrip)grip.visible=!!d?.out
@@ -690,14 +695,14 @@ export function roomScene(model,host){
 
 // Start only the reachable rooms. Their mirrors and window views still
 // need the actual light and time at which the visitor enters.
-export function* prepareRooms(rooms,host,live,u,corridor){
- const view=host(),{renderer,detector}=view.host
+export function* prepareRooms(rooms,host,live,u,corridor,renderer=host().host.renderer){
  const names=new Set(doors.map(d=>d.room)),models=new Map()
  if(u.frame.arrival){names.add('cabin');names.add('bridge')}
  let failed
  for(const name of names)if(!rooms.has(name))
   roomModel(name,renderer).then(m=>models.set(name,m),e=>{failed=e})
  yield
+ const view=host(),{detector}=view.host
  if(corridor)for(const name of [u.frame.arrival?'arrival-passage':'passage','crop']){
   names.add(name)
   if(!rooms.has(name))models.set(name,corridor(name))

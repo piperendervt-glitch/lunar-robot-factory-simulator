@@ -247,9 +247,11 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
     const pendingView=warm
     first=false
     warm=(function*(){
-     while(!view&&pendingView&&!pendingView.next().done)yield
-     const indoor=prepareRooms(rooms,()=>view,live,u,corridor)
+     // Overlap the native gzip and bitmap decoders with the first
+     // exterior assembly. No room is attached until the view exists.
+     const indoor=prepareRooms(rooms,()=>view,live,u,corridor,stage.iconRenderer)
      indoor.next()
+     while(!view&&pendingView&&!pendingView.next().done)yield
      // A card may be waiting for only the closed cabin. Reuse all
      // its links, but don't block the outdoor queue on that subset.
      pendingView?.return()
@@ -261,18 +263,25 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    while(valid()&&request===u&&((vr||!first)&&warm||!stocked())){
     if(status)status.textContent=D('Preparing the base ('+Math.floor((performance.now()-begun)/1000)+' s)','基地を準備しています（'+Math.floor((performance.now()-begun)/1000)+' 秒）')
     const until=performance.now()+12
-    let build=!view
+    let build=!view,short=0
     if(warm&&(vr||!first))do{
+     const started=performance.now()
      const step=warm.next()
      if(step.done){warm=null;break}
      if(step.value==='build')build=true
-    }while(!first&&!vr&&performance.now()<until)
+     // Several cheap pieces can share a turn. Never spin on readiness
+     // polls, run a second full build, or suppress the next XR sign.
+     if(vr&&(build||++short>=4||performance.now()-started<.12||performance.now()>=until-8))break
+    }while(!first&&performance.now()<until)
     if(!vr)await next()
     else{
      // Give each build, and any later batch that used the screen's
      // work budget, a chance to show progress. Keep short polls cheap.
      if(build||performance.now()>=until)await yieldToSign(stage.iconRenderer)
-     if(valid())await new Promise(r=>setTimeout(r,0))
+     if(valid()){
+      if((build||short>1)&&globalThis.scheduler?.yield)await globalThis.scheduler.yield()
+      else await new Promise(r=>setTimeout(r,0))
+     }
     }
    }
    if(!valid()||request!==u)return

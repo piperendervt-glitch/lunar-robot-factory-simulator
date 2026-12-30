@@ -85,6 +85,44 @@ export function adapt(ev,target,dt,speed=1){
  return target+(ev-target)*Math.exp(-dt*speed/tau)
 }
 
+// Visit only. The meter records an angular weight in the blue byte.
+// In the descending cabin it records only unobstructed rays through
+// glass. Elsewhere it excludes open space. No mask goes to the print.
+export const visitTau=mode=>mode===2?.56:mode===1?1.45:2.6
+export function visitAdapt(ev,target,dt,speed,mode){
+ const tau=target<ev?.16:visitTau(mode)
+ return target+(ev-target)*Math.exp(-dt*speed/tau)
+}
+function ramp(lo,hi,x){
+ const t=clamp((x-lo)/(hi-lo))
+ return t*t*(3-2*t)
+}
+export function visitField(bytes,mode,room){
+ let weight=0,dim=0,centre=0
+ const key=room?Math.log2(room.key/136000):0
+ for(let i=0;i<bytes.length;i+=4){
+  const w=bytes[i+2],b=bytes[i]
+  weight+=w
+  dim+=w*(1-ramp(98,137,b))
+  if(room)centre+=w*clamp(b/8-30-key,-3,3)
+ }
+ const coverage=weight/(255*bytes.length/4),shade=weight?dim/weight:0
+ const field=mode===2?1-ramp(.004,.032,coverage):
+  ramp(.56,.90,shade)*ramp(.10,.153,coverage)
+ // Keep the room's calibrated grey for an occluded meter. Otherwise
+ // give equal log distance to highlights and shadows about this key.
+ const indoor=room?Math.log2(.18)-key-(room.share??.35)*(weight?centre/weight:0):null
+ return {coverage,shade,field,indoor}
+}
+export function visitAim(aim,mode,field,limit){
+ // The low-sun exit already reaches 2^11.5 while the floor prints
+ // at 3/255. Reserve another three stops for a broad dark field,
+ // easing back to the same daylight ceiling as before.
+ const base=Math.min(limit,aim)
+ const dark=mode===2?Math.min(11.4,limit):Math.min(14.5,base+3)
+ return base+field*(dark-base)
+}
+
 // The full-resolution surround supplies the local adaptation term.
 // The shoulder limits spill from bright terrain. The toe affects every pixel.
 export function response(ev,{limit,photo},peak){

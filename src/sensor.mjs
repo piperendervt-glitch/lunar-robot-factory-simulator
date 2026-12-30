@@ -7,7 +7,8 @@ import {steady} from './steady.mjs'
 import {sashCoverage} from './future-sash.mjs'
 import {SUN_RADIUS} from './physics.mjs'
 import {exposureMotion,motionShader} from './shutter.mjs'
-import {SENSOR,adapt,histogram,exposureTarget,printAim,meterSize,response,defaultOptics,indoorTarget} from './exposure.mjs'
+import {SENSOR,histogram,exposureTarget,printAim,meterSize,response,defaultOptics,indoorTarget} from './exposure.mjs'
+import {visitField,visitAim,visitAdapt,visitTau} from './exposure.mjs'
 import {tourMeter,meterVertex} from './tour-meter.mjs'
 import {visitTargets} from './visit-picture.mjs'
 import {xrDiagnostics} from './xr-diagnostics.mjs'
@@ -213,10 +214,27 @@ function quad(uniforms,code,vertex='void main(){uvFrame=uv;gl_Position=vec4(posi
 
 // Meter the actual linear image before the display curve.
 const measure=`
+uniform int adaptationMode;
+uniform float windowAxis;
+uniform vec2 centre,planes;
 void main(){
  float y=luminance(sampleAt(uvFrame));
  float bin=clamp(round(8.*(log2(max(y,exp2(-30.)))+30.)),0.,255.);
- gl_FragColor=vec4(bin/255.,solarImage(),0.,1.);
+ float attention=0.;
+ if(adaptationMode>0){
+  // Keep the peak on the face axis even for asymmetric XR frusta.
+  vec2 v=2.*(uvFrame-centre);
+  if(adaptationMode==1)v.y+=.18;
+  float s=1.+4.*dot(v,v);
+  float z=textureLod(zMap,uvFrame,0.).r;
+  float metres=planes.x/(1.-z*(1.-planes.x/planes.y));
+  bool sampleRay=adaptationMode==2?metres>8.25:z<1.;
+  // When the pad comes close to the cabin, an exterior ray may
+  // terminate before the far bulkhead. Keep the outward meter open
+  // down the axis of the seated passenger's unshuttered window.
+  attention=(sampleRay?1.:windowAxis)/(s*s);
+ }
+ gl_FragColor=vec4(bin/255.,solarImage(),attention,1.);
 }`
 
 // The meter rounds to the nearest eighth of a stop. A sample in
@@ -818,15 +836,16 @@ export function sensor(renderer){
  const sample=quad(uniforms,measure),output=quad(uniforms,display(false),meterVertex),screenSight=makeSight(false)
  const eyeOutput=quad(uniforms,display(true),eyeVertex),eyeSight=makeSight(true)
  const readings={value:null},sinceReading={value:-1},baseKnee={value:1}
- Object.assign(uniforms,{readings,sinceReading,baseKnee})
+ const adaptationMode={value:0},darkTau={value:2.6},windowAxis={value:0}
+ Object.assign(uniforms,{readings,sinceReading,baseKnee,adaptationMode,darkTau,windowAxis})
  let survey,cardReady=false,failedFence=false
  // Only an explicit inspection or hand-off to CPU metering needs the
  // current exposure back. Never read it during a normal live frame.
- function inspect(texture,elapsed){
+ function inspect(texture,elapsed,mode){
   const values=new Float32Array(4)
   renderer.readRenderTargetPixels(texture.renderTarget,0,0,1,1,values)
   const [day,film,target,aim]=values
-  return {ev:adapt(day,target,elapsed),printEV:adapt(film,aim,elapsed),target,aim}
+  return {ev:visitAdapt(day,target,elapsed,1,mode),printEV:visitAdapt(film,aim,elapsed,1,mode),target,aim}
  }
  const size=new T.Vector2()
  let ev,target=0,pending=false,age=0,printEV,printTarget,meterRun=0,highlightEV,room,roomEV,roomTarget=0
@@ -837,19 +856,25 @@ export function sensor(renderer){
   for(let k=0;k<bytes.length;k+=4)bins[bytes[k]]++
   return p=>Math.PI*136000*2**(meterRank(bins,p*bytes.length/4)/8-30)
  }
- const read=eyeLimit=>{
+ const read=(eyeLimit,mode,limit)=>{
   target=exposureTarget(histogram(bytes),bytes[1]/255)
-  if(room)roomTarget=indoorTarget(bytes,room.key,room.share)
+  const field=mode?visitField(bytes,mode,room):null
+  if(room)roomTarget=field?.indoor??indoorTarget(bytes,room.key,room.share)
+  if(field&&__QA__)globalThis.visitMeter={...field,cabin:mode===2}
   // The eye's linear gain is 6 * 2^ev. Meter the same white-card
   // quantiles as the print in those units, without enabling the
   // screen's grain, motion integration or film development in XR.
   if(eyeLimit!=null){
    const lux=whiteCard(new Uint16Array(256))
    const base=Math.log2(6)
-   target=Math.min(Math.log2(eyeLimit),printAim(base+target,lux(.5),lux(.9)))-base
+   const aim=Math.min(Math.log2(eyeLimit),printAim(base+target,lux(.5),lux(.9)))
+   target=(field?visitAim(aim,mode,field.field,limit):aim)-base
    return
   }
-  if(!uniforms.emulsion.value)return
+  if(!uniforms.emulsion.value){
+   if(field&&!room)target=visitAim(target+Math.log2(6),mode,field.field,limit)-Math.log2(6)
+   return
+  }
   // Spot meter the lit foreground, excluding sky, black shadows and
   // specular glints. In darkness fall back to the whole-frame meter.
   const bins=new Uint16Array(256)
@@ -873,13 +898,22 @@ export function sensor(renderer){
    highlightEV=Math.log2(6.4)+30-top/8
    const day=printTarget
    printTarget=printAim(printTarget,whiteLux(.5),whiteLux(.9))
+   if(field){
+    printTarget=visitAim(Math.min(limit,printTarget,Math.max(printTarget-.5,highlightEV)),mode,field.field,limit)
+    target=visitAim(target+Math.log2(6),mode,field.field,limit)-Math.log2(6)
+    highlightEV=undefined
+   }
    if(__QA__)globalThis.metered={day,aim:printTarget,mid:whiteLux(.5),bright:whiteLux(.9),target,highlightEV,n}
   }
  }
- function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet,filmSample},manual=false,viewport,lighting,warm){
+ function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet,filmSample,walker,frame:visitFrame},manual=false,viewport,lighting,warm){
   const shot=__QA__&&world.userData.lensHood&&!viewport&&!renderer.xr.isPresenting&&!warm&&filmSample
   const hold=shot?.hold&&ev!=null
-  if(room!==world.userData.room){room=world.userData.room;roomEV=null}
+  const mode=walker&&visitFrame?(visitFrame.arrival?.chair?2:1):0
+  const changed=mode!==adaptationMode.value||room!==world.userData.room
+  if(changed){room=world.userData.room;roomEV=null;meterRun++}
+  adaptationMode.value=mode
+  darkTau.value=visitTau(mode)
   uniforms.visor.value=helmet&&!helmet.off?(helmet.visor?2:1):0
   uniforms.bracketed.value=!!camera.userData.bracketed
   uniforms.surfaceView.value=world.userData.lunarGround===true
@@ -989,12 +1023,17 @@ export function sensor(renderer){
    previousWorld=world
    previousRide=now
   }else previousWorld=null
-  if(!hold){
+  // Visit callers split dt equally between the two eyes. Advance once
+  // at the left eye, then lock the setting through the right eye.
+  const pair=mode&&viewport&&viewport.eye!=null
+  if(pair)dt*=2
+  if(!hold&&!(pair&&viewport.eye)){
   age+=dt
   // Reading the meter back waits for the GPU's queue, which a headset feels.
-  const every=renderer.xr.isPresenting?.5:.1
+  const every=renderer.xr.isPresenting?(mode===2?.125:mode?.25:.5):.1
+  const limit=Math.log2(camera.userData.maxFilmGain??65536)
   const eyeLimit=xr&&graphics?.tourVR&&!room&&uniforms.lensHood.value?camera.userData.maxFilmGain:null
-  const entry=world.userData.meterEntry&&!viewport?.eye
+  const entry=(world.userData.meterEntry||mode&&changed)&&!viewport?.eye
   // A fixed-step photograph, entry and unsupported devices retain the
   // CPU reference path. No change to normal play or headset metering.
   const live=print&&uniforms.lensHood.value&&!manual&&!entry&&!viewport&&printEV!=null&&!failedFence&&
@@ -1002,7 +1041,7 @@ export function sensor(renderer){
   if(!live){
    cardReady=false
    if(readings.value&&!entry&&uniforms.lensHood.value){
-    const value=inspect(readings.value,sinceReading.value)
+    const value=inspect(readings.value,sinceReading.value,mode)
     ev=value.ev;printEV=value.printEV
     target=value.target;printTarget=value.aim;highlightEV=undefined
    }
@@ -1013,19 +1052,23 @@ export function sensor(renderer){
    // Consume its card before a new sample can overwrite it.
    cardReady=false
    survey??=tourMeter(renderer,meter)
-   readings.value=survey(ev,printEV,Math.log2(camera.userData.maxFilmGain??65536),
-    sinceReading.value,sinceReading.value<0)
+   readings.value=survey(ev,printEV,limit,sinceReading.value,sinceReading.value<0,mode)
    sinceReading.value=0
   }
   const settle=manual||entry||ev==null||!!room&&roomEV==null
   if(settle||!pending&&age>=every){
+   windowAxis.value=0
+   if(mode===2){
+    const yaw=visitFrame.arrival.chair.yaw,m=camera.matrixWorld.elements
+    windowAxis.value=T.MathUtils.smoothstep(-m[8]*Math.cos(yaw)-m[9]*Math.sin(yaw),.78,.93)
+   }
    renderer.setRenderTarget(meter)
    sample.render(renderer)
   }
   if(settle){
    meterRun++
    renderer.readRenderTargetPixels(meter,0,0,...meterSize,bytes)
-   read(eyeLimit)
+   read(eyeLimit,mode,limit)
    ev??=target
    if(entry){
     ev=target
@@ -1052,7 +1095,7 @@ export function sensor(renderer){
    age=0;pending=true
    const run=meterRun
    renderer.readRenderTargetPixelsAsync(meter,0,0,...meterSize,bytes).then(()=>{
-    if(run===meterRun)read(eyeLimit)
+    if(run===meterRun)read(eyeLimit,mode,limit)
    }).finally(()=>{pending=false})
    // r180 leaves the pack buffer bound while waiting for its fence, then
    // rebinds it for getBufferSubData. Release this binding immediately so
@@ -1061,8 +1104,8 @@ export function sensor(renderer){
    gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null)
   }
   if(sinceReading.value>=0)sinceReading.value+=dt*optics.speed
-  else ev=adapt(ev,target,dt,optics.speed)
-  if(room)roomEV=entry||roomEV==null?roomTarget:adapt(roomEV,roomTarget,dt,optics.speed)
+  else ev=visitAdapt(ev,target,dt,optics.speed,mode)
+  if(room)roomEV=entry||roomEV==null?roomTarget:visitAdapt(roomEV,roomTarget,dt,optics.speed,mode)
   if(sinceReading.value<0&&print&&printTarget!=null){
    let aim=printTarget
    if(uniforms.lensHood.value&&highlightEV!=null){
@@ -1072,8 +1115,8 @@ export function sensor(renderer){
     // would force the midtones below the printable range.
     aim=Math.min(cap,aim,Math.max(aim-.5,highlightEV))
    }
-   printEV=entry?aim:adapt(printEV??aim,aim,dt,optics.speed)
-   uniforms.filmGain.value=Math.min(camera.userData.maxFilmGain??Infinity,2**printEV)
+   printEV=entry?aim:visitAdapt(printEV??aim,aim,dt,optics.speed,mode)
+   uniforms.filmGain.value=mode?2**printEV:Math.min(camera.userData.maxFilmGain??Infinity,2**printEV)
   }
   }
   uniforms.indoor.value=room?2**roomEV:0
@@ -1131,11 +1174,15 @@ export function sensor(renderer){
    else renderer.setViewport(0,0,innerWidth,innerHeight)
   }
   if(__QA__){
-   if(!readings.value)return {ev,target,peak,printEV}
+   if(mode&&globalThis.visitMeter){
+    globalThis.visitMeter.gain=room?2**roomEV:result.gain
+    globalThis.visitMeter.aim=room?roomTarget:target
+   }
+   if(!readings.value)return {ev,target,peak,printEV,roomEV}
    const texture=readings.value,elapsed=sinceReading.value
    let sample
-   const result=()=>sample??=inspect(texture,elapsed)
-   return {peak,get ev(){return result().ev},get printEV(){return result().printEV},get target(){return result().target}}
+   const values=()=>sample??=inspect(texture,elapsed,mode)
+   return {peak,get ev(){return values().ev},get printEV(){return values().printEV},get target(){return values().target}}
   }
  }
  // Use the same linear render target as draw(). Compiling on the

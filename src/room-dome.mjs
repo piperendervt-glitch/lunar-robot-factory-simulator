@@ -9,6 +9,7 @@ import {glazing} from './future-glazing.mjs'
 import {roomGround} from './room-view.mjs'
 import {roomRails} from './room-passage.mjs'
 import {sleeves,sleeve} from './trial-doors.mjs'
+import {domeRanges} from './dome-ranges.mjs'
 
 const LUX=SENSOR/136000
 // The deck lies 25 mm above the ground of the house.
@@ -93,6 +94,10 @@ export function domeRoom(model){
   vertexShader:'uniform vec3 lo;uniform float size;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(lo+position*size,1.);}',
   fragmentShader:'#include <packing>\nvoid main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}'})
  mesh.castShadow=true
+ // The room depth shader decodes immutable room coordinates. Neither
+ // the visitor lighting nor the interior mirror deforms these beds.
+ cast.userData.surveyed=true
+ const ranges=domeRanges(mesh.geometry,uniforms)
  const glass=panes(uniforms),sh=new Float32Array(12)
  root.add(glass)
  let at=plan.domes[0],view=null,hidden=[]
@@ -149,6 +154,7 @@ export function domeRoom(model){
    view=next;at=plan.domes[i]
    root.position.set(...o());uniforms.place.value.set(...o())
    view.scene.add(root)
+   view.scene.userData.cropEye=(list,camera)=>ranges?.(list,camera,mesh)
    const houses=view.scene.getObjectByName('glasshouses'),lamps=houses.getObjectByName('horticultural-lighting')
    // Leave out the beds and lamps of this house alone.
    const cut=(g,a,b)=>{hidden.push([g,g.drawRange.start,g.drawRange.count]);g.setDrawRange(a,b)}
@@ -165,6 +171,7 @@ export function domeRoom(model){
    else cut(lamps.geometry,0,firstHouse(lamps.geometry))
   },
   leave(){
+   if(view)delete view.scene.userData.cropEye
    for(const [g,start,count] of hidden)g.setDrawRange(start,count)
    hidden=[];root.removeFromParent();view=null
    for(const v of visitorLight.value)v.set(0,0,0)

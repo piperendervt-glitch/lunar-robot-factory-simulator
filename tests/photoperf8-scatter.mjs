@@ -134,6 +134,16 @@ assert.equal(waiting.frame.car.v,0)
 dust.update(50,1,false,null,waiting.frame,true,pose)
 near(uniforms.tenderTime.value,0)
 near(uniforms.now.value,50)
+// At 3 s the first car has travelled only 4.69 m. At 5 s it
+// crosses soil but the escort is still parked. The last possible
+// escort birth predates 92 s, so its four-second tail is gone at 97.
+for(const [time,fraction,mask] of [[3,0,null],[5,.5,0],[25,.5,0],[26,1,-1],[50,1,-1],[97,.5,0]]){
+ const frame={...f,run:time,elapsed:time}
+ dust.update(time,1,false,car,frame,true,pose)
+ root.onBeforeRender({getCurrentViewport:v=>v.set(0,0,1651,1766)},null,null)
+ assert.equal(root.geometry.drawRange.count,drawBudget(1)*fraction)
+ if(mask!==null)assert.equal(uniforms.carOnly.value,mask)
+}
 dust.update(50,1,false,null,{car,lead:f.lead},false,pose)
 near(uniforms.tenderTime.value,50)
 console.log('PASS P8 ballistic wheel streams, angular scattering, landing, seek and shared eye selection')

@@ -6,7 +6,6 @@ import {boarder} from './future-boarder.mjs'
 import {tourDisplay} from './tour-display.mjs'
 import {boarding,boardSeconds} from './future-board.mjs'
 import {terrainState} from './terrain.mjs'
-import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {bounceField} from './future-bounce.mjs'
 import {SENSOR,filmLimit} from './exposure.mjs'
 import {surfaceSky} from './planets.mjs'
@@ -962,14 +961,6 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   })
   scene.clear()
  }
- // One picture of the base for a window or a screen indoors: the linear
- // light, or the finished picture. The headset's own frame is untouched.
- let copy
- function windowPass(){
-  return copy??=new FullScreenQuad(new T.ShaderMaterial({uniforms:{map:{value:null}},depthTest:false,depthWrite:false,toneMapped:false,
-   vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=vec4(position.xy,0.,1.);}',
-   fragmentShader:'uniform sampler2D map;varying vec2 q;void main(){gl_FragColor=vec4(min(texture2D(map,q).rgb,vec3(3e4)),1.);}'}))
- }
  function* collectHeadset(job,u){
   // The trial has already laid out the outside rig. Start one normal
   // batch of long links while the CPU builds the two seated suits.
@@ -995,26 +986,55 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    const depth=new T.MeshDepthMaterial({depthPacking:T.RGDepthPacking,side:T.DoubleSide})
    passes.push(Object.assign(Object.create(guest.root.children[0]),{material:depth}))
   }
-  if(u.walker)for(const m of [windowPass().material,...detector.roomPasses()])passes.push(new T.Mesh(new T.BufferGeometry(),m))
+  if(u.walker)for(const m of detector.roomPasses())passes.push(new T.Mesh(new T.BufferGeometry(),m))
   job.collect(new T.Scene(),camera,target,passes)
   // The cab's depth image is shared by both pupils, including the
   // driver and passengers. Prepare the same casts while stationary.
   fieldLight.cabLight(auto.root,true,camera)
   fieldLight.cabLight(auto.root,false,camera)
  }
- function capture(u,{eye,target:to,fov,width,height,linear}){
-  windowPass()
+ // One finished picture of the base for a remote monitor indoors.
+ function capture(u,{eye,target:to,fov,width,height}){
   const out=new T.WebGLRenderTarget(width,height,{type:T.HalfFloatType,depthBuffer:false}),xr=renderer.xr,{enabled,isPresenting}=xr
   const old=renderer.getRenderTarget(),fade=u.frame.fade
   out.texture.anisotropy=4
   xr.enabled=xr.isPresenting=false;u.frame.fade=0
   try{
-   const scene=linear?new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false}):out
    draw({...u,walker:null,hands:null,camera:{eye,target:to,fov},graphics:{...u.graphics,aa:4},helmet:null,
-    snapshot:{x:0,y:0,width,height,aspect:width/height,target:scene,headset:isPresenting}},0)
-   if(linear){copy.material.uniforms.map.value=detector.hdr.texture;renderer.setRenderTarget(out);copy.render(renderer);scene.dispose()}
+    snapshot:{x:0,y:0,width,height,aspect:width/height,target:out,headset:isPresenting}},0)
   }finally{xr.enabled=enabled;xr.isPresenting=isPresenting;u.frame.fade=fade;renderer.setRenderTarget(old)}
   return out
+ }
+ // Draw just the frustum through the tower glass. No second exposure,
+ // extra XR submission, or change to the indoor walker's local position.
+ capture.window=(u,lens,target,anchor)=>{
+  const old=renderer.getRenderTarget(),xr=renderer.xr,enabled=xr.enabled
+  const auto=renderer.shadowMap.autoUpdate,matrices=scene.matrixWorldAutoUpdate
+  xr.enabled=false
+  try{
+   if(anchor){
+    const flat={...u,walker:null,hands:null,camera:anchor,helmet:null}
+    walk(flat,0)
+    layout(flat)
+    fieldLight.update(camera.position,u.graphics,u.frame.door,u.frame.time,u.frame.car.s)
+    fieldLight.cabLight(drive.root,false,camera,drive.speed)
+    renderer.shadowMap.autoUpdate=true
+   }else{
+    renderer.shadowMap.autoUpdate=false
+    scene.matrixWorldAutoUpdate=false
+   }
+   sky.update(lens,direction,false,scene.userData.solarSight)
+   renderer.setOpaqueSort(opaqueOrder)
+   renderer.setRenderTarget(target)
+   renderer.render(scene,lens)
+   scene.userData.airborne?.(renderer,lens,target,!!u.graphics.tourVR)
+  }finally{
+   renderer.setOpaqueSort(null)
+   renderer.setRenderTarget(old)
+   scene.matrixWorldAutoUpdate=matrices
+   renderer.shadowMap.autoUpdate=auto
+   xr.enabled=enabled
+  }
  }
  return {prepare,draw,capture,collectVisit(job,u){for(const _ of collectHeadset(job,u)){}},screenPrograms,dispose,utc,scene,host:{renderer,expose,viewport,detector},prepareLighting:fieldLight.prepare,
   display:tourDisplay(renderer.getContext()),
