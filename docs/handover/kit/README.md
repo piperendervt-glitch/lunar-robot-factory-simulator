@@ -69,13 +69,14 @@
 | `worktree-logs/p6/entry_landing.py`、`logs-photoperf/entry.py` | 入場の待ち（連絡艇、案内） |
 | `worktree-logs/p6b/heading.py` | 走行中の場所を、車の向きをそろえて測る方法 |
 | `worktree-logs/c5/pace.py`、`entry.py`、`day.py`、`common.py` | 9 番の後の確かめ用。札の頭で、開くページが決まる（`c3` は 3 回目の確認、`p8s` は 9 番の前、`p8a` は A だけ、ほかは `qa-final.html`）。`pace-before-tour-3.json` と `pace-final-tour-2.json` が、そろえる向きの元 |
-| `out/c5/check.sh` | 上の道具を、順に 1 つずつ流す（`shots fine entry pace dust day`） |
-| `out/c4c/summary.py` | 結果を 1 枚の表にする |
+| `out/c5/check.sh` | 上の道具を、順に 1 つずつ流す（`shots fine entry pace aonly dust day`）。`work4` の中で動く。段ごとの終了コードを `steps.txt` に残す |
+| `out/c5/summary.py` | 9 番の後の結果を、1 枚の表にする。失敗した段と、無い結果も出す |
+| `out/c4c/check.sh`、`summary.py` | 4 回目の確認の時の物。**見本。そのまま動かさない**（実機テスト用のフォルダー `work` の中で動き、そこへ結果を書く） |
 | `out/c4c/diff.py`、`lattice.py` | 前後の絵の差。規則的な細かい模様が出た場所を探す |
 | `out/c4c/sheet4.py`、`out/c4b/pairsheet.py`、`logs-photoperf/sheet.py` | 依頼主に見せる、前後を並べた絵 |
-| `logs-photoperf/clip.py`、`sidebyside.sh`、`out/c4c/material.sh` | 左眼の短い動画と、前後を左右に並べた動画 |
+| `logs-photoperf/clip.py`、`sidebyside.sh`、`out/c4c/material.sh` | 左眼の短い動画と、前後を左右に並べた動画。`material.sh` は、4 回目の確認の時の見本で、中で `PP_WORK=work` に決めてある。そのまま動かさない |
 | `out/c4c/smoke.py` | 開始ファイルと同じ道（`serve-vr.mjs`）で、両方の入口に入れるかを確かめる |
-| `logs-photoperf/astra_resume.py`、`astra_follow.py` | 止まった仕事を続ける。済んだ仕事の会話に、続きの依頼書を送る |
+| `logs-photoperf/astra_resume.py`、`astra_follow.py` | 止まった仕事を続ける（`--reason` に、止まった本当の理由）。済んだ仕事の会話に、続きの依頼書を送る |
 | `logs-photoperf/waitquiet.py` | PC が静かになるまで待つ |
 | `scan.py` | 見えない文字と、個人の情報にあたる文字列を探す |
 

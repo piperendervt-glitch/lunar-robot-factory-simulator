@@ -5,3 +5,5 @@
 research/ryugu-shape/source/*.obj text eol=crlf
 # Windows batch files need CRLF.
 *.cmd text eol=crlf
+# Shell scripts break under bash when a Windows checkout gives them CRLF.
+*.sh text eol=lf

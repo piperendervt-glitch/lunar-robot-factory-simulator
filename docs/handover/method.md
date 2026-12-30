@@ -52,6 +52,8 @@ python tools/astra.py run logs/<依頼書>.md <名前> --hours 10 --idle 30
 ```
 
 - 出る物：`logs/<名前>.log`（やり取りの全部）、`logs/<名前>.report.md`（最後の言葉）、`logs/<名前>.status.json`（終わり方：`done`、`stalled`、`timeout`）。
+- **`status.json` の読み方。**中身は `{"result": …, "resumes": …, "report": …}` です。`done` は「Codex が正常に終わり、最後の言葉が空でなかった」、`stalled` は「黙って止まり、再開の回数を使い切った」、`timeout` は「`--hours` の上限で止めた」です。`report` は、最後の言葉のファイルが有るかどうかだけです。**`done` でも、頼んだ事が全部済んだとは限りません。**最後の言葉と、作る側が書く詳しい報告（依頼書で決めた場所。9 番は `logs/p8/report.md`）と、途中の覚え書き（9 番は `logs/p8/notes.md`）を読み、依頼書の項目と、1 つずつ突き合わせます。確かめる前は、依頼主に「作る側は終わったと言っている。確かめは、これから」と伝えます。
+- 仕事が動いている間は、`status.json` はありません。無い時は、プロセスの一覧で、その仕事の python（コマンドの行に `tools/astra.py run logs/<依頼書> <名前>` か `astra_resume.py <作業フォルダー> <名前>`）と、`codex exec` が居るかを見ます。居なければ、止められたか、PC が再起動したかです。**どちらか分からない時に、同じ名前で、もう 1 つ起動しません。**
 - 作業環境は `workspace-write` です。作業フォルダーの中だけを書き換えられ、外へ通信できません。**git の操作はさせません。**
 - `--idle 30`：30 分、何も出なければ、止めて、同じ会話を「続けてください」で再開します（3 回まで）。
 - **`--hours` は、そこで止める上限です。**過ぎると、仕事を止めて、最後の言葉のファイルは空のままになります。目安の時間より、余裕を持たせます（目安 7 時間なら 10）。
@@ -60,8 +62,9 @@ python tools/astra.py run logs/<依頼書>.md <名前> --hours 10 --idle 30
 前の進行役の補助の道具（開発 PC の `logs/photoperf/`。写しは `kit/tools/logs-photoperf/`）：
 
 ```sh
-# 止めた仕事、PC の再起動で切れた仕事を、同じ会話のまま続ける
-python logs/photoperf/astra_resume.py <作業フォルダー> <名前> --hours 8
+# 止めた仕事、上限で止まった仕事、PC の再起動で切れた仕事を、同じ会話のまま続ける
+python logs/photoperf/astra_resume.py <作業フォルダー> <名前> --hours 8 \
+  --reason "依頼主の実機テストのために、進行役が止めたため" --note "<途中だった測定、いつまでに区切るか、など>"
 
 # 済んだ仕事の会話に、続きの依頼書を送る（学んだ事を持ったまま直させる）
 python logs/photoperf/astra_follow.py <作業フォルダー> <名前> <続きの依頼書.md> <札> --hours 2
@@ -70,13 +73,18 @@ python logs/photoperf/astra_follow.py <作業フォルダー> <名前> <続き�
 
 どちらも、`logs/<名前>.log` の中の最後の `session id:` を使います。
 
+- `--reason` には、止まった本当の理由を書きます。作る側に、そのまま伝わります。書かないと「進行役が止めたか、時間の上限に達したか、PC が再起動したため」と伝わります。
+- 記録の中に会話の番号が無い時は、何も変えずに終わります（終了コード 2）。その時は、残りを、別の名前の新しい依頼書にします。**同じ名前で `tools/astra.py run` をやり直すと、記録が消えます。**
+- 続きの依頼（`astra_follow.py`）の結果は、札の付いた別のファイルに出ます。元の `status.json` は、元の仕事の物のままです。いちばん新しい実行がどれかは、`logs/<名前>.log` の中の区切りの行（`===== resume …`、`===== follow-up …`）で分かります。
+- 道具は、元のフォルダーから、上の形で呼びます（作業フォルダーの場所を、引数で渡します）。
+
 **止め方**（実機テストの前など）：見張りの python のプロセスを、木ごと止めます。
 
 ```sh
 taskkill /PID <見張りの python の番号> /T /F
 ```
 
-その後、その仕事の chrome と node が残っていない事を確かめます。**自分が起動した物だけを止めます**（[決まりの 13 章](rules.md#13-開発-pc-の使い方)）。
+その後、その仕事の chrome と node が残っていない事を確かめます。**自分が起動した物だけを止めます**（[決まりの 13 章](rules.md#13-開発-pc-の使い方)）。見張りの python は、プロセスの一覧の、コマンドの行（依頼書の名前、作業フォルダー）で見分けます。起動した時に、番号を控えておくと迷いません。
 
 **同時に 1 つだけ。**Astra は、確かめのために、裏で Chrome を開いて GPU を使います。2 つ同時に流すと、速さの数字が両方とも当てにならなくなり、ビデオドライバーが落ちる危険もあります。
 
@@ -135,18 +143,24 @@ taskkill /PID <見張りの python の番号> /T /F
 - **走行中の場所は、測り始めの車の向きをそろえます。**向きが回ごとに 0.2〜0.8 rad 違い、同じページでも 1 コマが 1〜3 ms 動きます（`logs/p6b/heading.py` の方法。`logs/c5/pace.py` は、そろえて測ります）。
 - 見る数字は、1 コマの間隔の**中央の値**と、**遅い 5 %**（95 パーセンタイル）です。72 Hz には 13.9 ms、90 Hz には 11.1 ms が要ります。
 - 模擬ヘッドセットを 72 Hz に合わせて測る方法は、合否には使えません（GPU は、半分の負荷だと遅くなります）。
-- **入場の待ち**：「VR で入る」を押してから、最初の場所が出るまで。空のプロファイルで、押せるようになったらすぐ押します。案内は `logs/photoperf/entry.py <ページ>`、連絡艇は `logs/p6/entry_landing.py <ページ>`。交互に 4 回ずつ。
+- **入場の待ち**：「VR で入る」を押してから、最初の場所が出るまで。空のプロファイルで、押せるようになったらすぐ押します。案内は `logs/photoperf/entry.py <ページ>`、連絡艇は `logs/p6/entry_landing.py <ページ>`。交互に 4 回ずつ。この 2 つを交互に呼ぶのが `logs/c5/entry.py <tour|landing>/<札>` です。札 1 つで「前、後、後、前」の 2 回ずつなので、札を 2 つ（`q1`、`q2`）流します。**同じ札の結果が残っていると、その分を飛ばします。**ページを作り直した後は、古い `logs/c5/entry-*.json` を別の場所へ移してから測ります。
 - **入場後の記録**：`trial.py --trace` と `logs/p6/check_trace.py <記録.json>`。入場した後の、プログラムのリンク、形の登録と破棄、索引と絵の転送、GL のエラーが、どれも 0 である事。
 - **日付の切り替えの待ち**：`logs/c5/day.py`。
 
-まとめて流す道具（9 番の後の確かめ用。1 時間ほど。順に 1 つずつ動きます）：
+まとめて流す道具（9 番の後の確かめ用。1 時間半ほど。順に 1 つずつ動きます。元のフォルダーから呼びます）：
 
 ```sh
-bash logs/photoperf/out/c5/check.sh            # shots fine entry pace dust day の全部
+bash logs/photoperf/out/c5/check.sh            # shots fine entry pace aonly dust day の全部
 bash logs/photoperf/out/c5/check.sh entry pace # 選んで流す
+python logs/photoperf/out/c5/summary.py        # 結果を 1 枚の表にする
 ```
 
-結果は `logs/photoperf/out/c5/` に出ます。読み方は、4 回目の確認の時の `out/c4c/summary.py` と同じ形です（写しは `kit/tools/out/c4c/`。出力の見本が [`kit/results/checkpoint4-quiet-pc.txt`](kit/results/checkpoint4-quiet-pc.txt)）。10 番や客室の時は、`logs/c5/` と `out/c5/check.sh` を写して、ページの名前を直して使います。
+- 動くのは `logs/photoperf/work4` の中です（先頭の `cd` で決めてあります）。出力の文は `logs/photoperf/out/c5/` に、数字と絵は `work4/logs/c5/` に出ます。
+- `aonly` は、A（車輪の土）だけのページ `play/qa-p8a.html` と、前のページを比べます。B で速くなった分に、A で遅くなった分が隠れないようにするためです。
+- **途中の段が失敗しても、次の段へ進みます。**段ごとの終了コードが `out/c5/steps.txt` に残り、失敗した段があると、最後の行に名前が出て、道具は 1 で終わります。`summary.py` は、失敗した段と、無い結果（`missing`）を出します。**`FAILED` と `missing` は、合格にしません。**
+- 表の形は、4 回目の確認の時と同じです（見本が [`kit/results/checkpoint4-quiet-pc.txt`](kit/results/checkpoint4-quiet-pc.txt)）。
+- **`out/c4b/` と `out/c4c/` の道具は、4 回目の確認の時の物で、見本です。そのまま動かしません。**中で、実機テスト用のフォルダー（`work`）へ移って、GPU を使って測り、`work/logs/c4c/` に結果を書きます（`check.sh`、`material.sh`、`summary.py`）。写して使う時は、先頭の `cd`、`PP_WORK`、`R`、ページの名前、出力の場所を、今の作業フォルダーの物に直してからにします。
+- 10 番や客室の時は、`work4/logs/c5/` と `out/c5/` を写して、ページの名前と札を直して使います。
 
 ### 試験
 
@@ -180,15 +194,24 @@ node tools/page.mjs && node tests/run.mjs  # 全部。24 分ほど
 
 ## 6. 保存と送信
 
+体験版の絵の作業（`logs/photoperf/` の下の作業フォルダー）での例です。
+
 ```sh
+git worktree list               # 今いるフォルダーが、どのブランチか
 git status                      # 変わった物を見る。logs/ play/ private/ recordings/ が入っていない事
 git config user.name; git config user.email   # GitHub の noreply の名義である事
 git add <変えたファイル>
 git commit                      # 題は、何が変わったかを英語の 1 行で。これまでの題にならう
+git fetch origin
+git log --oneline HEAD..origin/claude/project-thread-2vffrr   # 向こうにだけある物。何も出なければ、そのまま送れる
 git push origin HEAD:claude/project-thread-2vffrr   # 早送りの送信だけ。強制しない
 ```
 
-- 送信が断られた時（向こうに、こちらに無いコミットがある時）は、強制せずに、`git fetch origin claude/project-thread-2vffrr` の後で `git merge --no-edit FETCH_HEAD` して、もう 1 度送ります。
+- **送信の前に、3 つを照らします。**今いるフォルダー。そのフォルダーのブランチ。送信先。体験版の絵の作業の送信先は `claude/project-thread-2vffrr`、測量ロボットの作業（元のフォルダー）の送信先は `claude/project-thread-jy26ff` だけです。**上の例を、元のフォルダーでそのまま打つと、測量ロボットの変更を、絵のブランチへ送ってしまいます。**
+- **向こうにだけあるコミットが出た時**は、強制しません。まず、何が増えたかを読みます。
+  - 自分の作業の続きである事が分かっている時（例：`work4` のブランチ `photoperf-p8` は 4772e39 から始まっていて、向こうには、その後の引き継ぎの文書のコミットがあります）は、`git merge --no-edit origin/claude/project-thread-2vffrr` で取り込んでから送ります。取り込んだ物が文書だけなら、確かめ直しは要りません。ソースが入っていた時は、取り込んだ後の状態で、試験を流し直してから送ります。
+  - 心当たりの無いコミットの時は、取り込まずに止まり、依頼主に伝えます。
+- 済んだ履歴を書き換えません（送信ずみのコミットの `rebase`、`commit --amend` をしません）。
 - プルリクエストは、依頼主が言うまで作りません。
 - 保存の後、手引き（`docs/visit87.md`、`docs/arrival96.md`、`docs/manual*.md` など）に、遊ぶ人に見える変更が書いてある事を確かめます。Astra に、依頼の中で書かせてきました。
 
