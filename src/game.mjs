@@ -204,6 +204,7 @@ import {trialDesk} from './trial-desk.mjs'
 import {debugMode} from './debug-mode.mjs'
 import {loadingScreen,made,painted} from './loading.mjs'
 import {headsetEntry} from './headset-entry.mjs'
+import {yieldToSign} from './xr-frames.mjs'
 import {suitBreath,breathModes,breathHint} from './breath.mjs'
 import {clearAzimuth} from './clear-view.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
@@ -333,10 +334,15 @@ async function prepareSpacewalk(live){
  const sign=headsetSign=waitingRoom(stage.iconRenderer,D('Spacewalk','月面を歩く'),D('Preparing the base','基地を準備しています'),
   D('The first time takes longer. Please keep the headset on.','初めての時は少し長くかかります。そのままお待ちください'),loading.words,()=>loading.part)
  try{
-  // By the clock, not by the headset's pictures: it sends none while it lies
-  // on the table.
+  // Share the visit's bounded hand-off to the stereoscopic waiting sign.
+  // Keep fence polls cheap. Give each burst of new program links a chance
+  // to reach the compositor before another burst goes on the same queue.
+  const renderer=stage.iconRenderer
   while(live()&&preparingGraphics&&stage.xr&&u.helmet===suit){
+   const began=performance.now(),count=renderer.info.programs.length
    if(preparingGraphics.next().done)preparingGraphics=null
+   else if(renderer.info.programs.length!==count||performance.now()-began>=8)
+    await yieldToSign(renderer)
    await new Promise(r=>setTimeout(r,0))
   }
  }catch(error){
@@ -785,7 +791,7 @@ function preparationMessage(title=waitFor){
  if(label){label.hidden=!preparingGraphics;label.textContent=preparingGraphics?picturing():''}
  if(entering||openDesk()||manual||headset.active?.waiting||headset.active?.closing)return
  // The graphics window tells it in its own place.
- if(!preparingGraphics||label||stage.xr)loading.close()
+ if(!preparingGraphics||label||stage.xr||modal==='vrDemo'&&vrDemo&&!vrDemo.begun)loading.close()
  else if(!w||modal==='vrDemo')loading.open('',{corner:true})
  else if(title)loading.open(title,{over:true})
  // Another quality can still be chosen, which ends this one.
@@ -5203,6 +5209,14 @@ function loop(now,frame){
  if(message<now)$('toast').hidden=true
  // Programs of the flat view are no use in the headset. Put it on while they
  // are still linking, and its own picture comes first.
+ // On the initial spacewalk card there is no desktop view to show yet.
+ // Submitting its shader links here can stall the first XR waiting sign
+ // behind an entire abandoned compile queue. The flat action closes the
+ // card and resumes this same generator with its normal loading message.
+ if(modal==='vrDemo'&&vrDemo&&!vrDemo.begun&&preparingGraphics&&!stage.xr){
+  if(!manual&&!stage.setAnimationLoop)requestAnimationFrame(loop)
+  return
+ }
  if(stage.xr&&preparingGraphics&&!u.helmet?.headset){
   preparingGraphics.return()
   preparingGraphics=null
