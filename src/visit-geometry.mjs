@@ -15,7 +15,7 @@ export function indexMaterial(){
  return new T.MeshBasicMaterial({side:T.DoubleSide,colorWrite:false,depthWrite:false})
 }
 
-export function* uploadVisit(renderer,scene,camera,target,additional,shared){
+export function* uploadVisit(renderer,scene,camera,target,additional,shared,transfers){
  const session=renderer.xr.getSession(),work=new Set(),stock=new Set()
  visitObjects(scene,o=>{
   if(o.userData.visitGeometry)work.add(o.userData.visitGeometry)
@@ -31,7 +31,9 @@ export function* uploadVisit(renderer,scene,camera,target,additional,shared){
  for(const prepare of work){
   if(session&&session!==renderer.xr.getSession())return
   for(const g of prepare(session)||[]){
-   stock.add(g)
+   // A bare yield marks a safe pause after an entire model. Attached
+   // meshes are collected below, in scene order, after all builds.
+   if(g!==undefined)stock.add(g)
    if(performance.now()-start>6){
     yield
     if(session&&session!==renderer.xr.getSession())return
@@ -65,6 +67,15 @@ export function* uploadVisit(renderer,scene,camera,target,additional,shared){
    else picture(u?.value)
   }
  }
+ // Starting a transfer can block on the programs just submitted.
+ // Finish the other rooms and the outdoor cuts on the CPU first.
+ if(transfers){
+  transfers.push(transfer(renderer,session,camera,target,shared,images,stock))
+  if(performance.now()-start>6)yield
+ }else yield* transfer(renderer,session,camera,target,shared,images,stock,start)
+}
+
+function* transfer(renderer,session,camera,target,shared,images,stock,start=performance.now()){
  for(const t of images){
   if(session&&session!==renderer.xr.getSession())return
   renderer.initTexture(t)

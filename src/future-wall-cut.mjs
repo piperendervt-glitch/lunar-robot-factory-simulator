@@ -73,7 +73,55 @@ export function wallCone(){
    if(planes[i]*x+planes[i+1]*y+planes[i+2]*z<=r+planes[i+3])return false
   return n>0
  }
- return {project,covers}
+ // The least dot product over a box is at the corner opposite
+ // the normal. All six faces must be safely inside every half-space.
+ function coversBox({min,max},eye){
+  for(let i=0;i<n;i+=4){
+   const a=planes[i],b=planes[i+1],c=planes[i+2]
+   if(a*((a<0?max:min).x-eye[12])+b*((b<0?max:min).y-eye[13])+
+      c*((c<0?max:min).z-eye[14])<=planes[i+3])return false
+  }
+  return n>0
+ }
+ return {project,covers,coversBox}
+}
+
+// A single static draw spans multiple industrial terraces. Record
+// bounds in site coordinates once, before entry. The stock is packed
+// in triangle order, without an index or vertex displacement.
+export function wallRuns(o){
+ const g=o.geometry,p=g.attributes.position,m=o.material
+ const stride=384*3
+ if(g.index||o.isInstancedMesh||!o.matrixWorld.equals(new Matrix4())||
+    !p.isBufferAttribute||p.itemSize!==3||p.normalized||p.count<8*stride)return
+ const boxes=[],version=p.version
+ for(let i=0;i<p.count;i+=stride){
+  const box=new Box3().setFromArray(p.array.subarray(i*3,(i+stride)*3))
+  boxes.push(box.expandByScalar(.05))
+ }
+ const pose=o.matrixWorld.clone()
+ o.userData.wallRuns=(list,index,visible)=>{
+  const item=list[index]
+  if(item.group||item.material!==m||o.geometry!==g||g.index||g.attributes.position!==p||
+     p.version!==version||!o.matrixWorld.equals(pose)||m.displacementMap||m.wireframe||
+     o.onBeforeRender!==Object3D.prototype.onBeforeRender)return
+  let first=-1,end=0
+  for(let i=0;i<boxes.length;i++){
+   if(!visible(boxes[i]))continue
+   const start=i*stride
+   // Bridge small gaps to avoid trading a few clipped vertices for
+   // another draw. Only the eye's draw groups change, never geometry
+   // or its drawRange (also used for both shadow maps).
+   if(first<0)first=start
+   else if(start-end>=32*stride){
+    list.splice(index++,0,{...item,group:{start:first,count:end-first}})
+    first=start
+   }
+   end=Math.min(start+stride,p.count)
+  }
+  if(first<0)list.splice(index,1)
+  else if(first||end<p.count)item.group={start:first,count:end-first}
+ }
 }
 
 // Treat the other cars, including the seated crew, as single hulls.
@@ -95,6 +143,11 @@ export function wallCut(rows){
  const bounds=boxes.map(b=>new Box3(new Vector3().fromArray(b),new Vector3().fromArray(b,3)))
  const clip=new Matrix4(),volume=new Frustum()
  let count=0,eye,pass=0
+ function spanVisible(box){
+  if(!volume.intersectsBox(box))return false
+  for(let i=0;i<count;i++)if(cones[i].coversBox(box,eye))return false
+  return true
+ }
  function visible(o){
   const bounds=o.isInstancedMesh?o:o.geometry
   if(!bounds.boundingSphere)return true
@@ -143,5 +196,8 @@ export function wallCut(rows){
    list[keep++]=item
   }
   list.length=keep
+  // Work backwards so splitting or removing a range cannot affect
+  // the positions of the remaining unsplit entries.
+  for(let i=keep-1;i>=0;i--)list[i].object.userData.wallRuns?.(list,i,spanVisible)
  }
 }

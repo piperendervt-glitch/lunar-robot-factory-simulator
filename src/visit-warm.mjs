@@ -6,7 +6,7 @@ import {indexMaterial,uploadVisit,visitObjects} from './visit-geometry.mjs'
 // draws. A depth pass can see casters that neither eye can see.
 // Use the same packing and face reversal as Three's WebGLShadowMap.
 export function collectVisit(job,scene,camera,target,additional){
- job.upload=(renderer,indexed)=>uploadVisit(renderer,scene,camera,target,additional,indexed)
+ job.upload=(renderer,indexed,transfers)=>uploadVisit(renderer,scene,camera,target,additional,indexed,transfers)
  scene.userData?.collectSun?.()
  const shadow=[],depth=new Map()
  visitObjects(scene,o=>{
@@ -64,9 +64,16 @@ export function* prepareVisit(view,u,wait,rooms,firstRoom){
  // Relinking and releasing it once per room can race ANGLE's deferred
  // program queries while the rest of the shaders are still compiling.
  const indexed=indexMaterial()
- function* surfaces(){
+ function* surfaces(transfers){
   if(rooms||u.walker)yield* view.prepareLighting()
-  if(u.graphics?.tourVR&&extra.upload)yield* extra.upload(renderer,indexed)
+  if(u.graphics?.tourVR&&extra.upload)yield* extra.upload(renderer,indexed,transfers)
+  if(transfers){
+   let start=performance.now()
+   for(const send of transfers){
+    yield* send
+    if(performance.now()-start>6){yield;start=performance.now()}
+   }
+  }
   view.scene?.userData?.tagSunCuts?.()
  }
  try{
@@ -76,8 +83,11 @@ export function* prepareVisit(view,u,wait,rooms,firstRoom){
    // Submit both sets of links before waiting for either. Both fences
    // and the preview below still precede the end of the loading sign.
    yield* indoor.submit(function*(){
-    yield* indoor.upload(indexed)
-    yield* surfaces()
+    // Keep room order (the first suit owns the shared close geometry).
+    // Prepare the outdoor lighting and LODs while both link queues run.
+    const transfers=[]
+    yield* indoor.upload(indexed,transfers)
+    yield* surfaces(transfers)
    })
   })
  }finally{indexed.dispose()}

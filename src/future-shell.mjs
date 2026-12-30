@@ -268,10 +268,17 @@ export function shells(plan,kit){
   }
  }
  const group=moduleRows(root,units.flatMap(({skin,plates})=>[skin,plates]))
- root.userData.visitGeometry=()=>{
+ root.userData.visitGeometry=function*(){
   prepareRooms?.()
-  for(const p of stocks){shape(p,false);shape(p,true)}
-  return [...bank.values()].flatMap(q=>[q.skin,q.plates])
+  yield
+  // Only complete shells enter the cache. On a retry, reuse those
+  // shapes and keep the original insertion order for the uploads.
+  for(const p of stocks)for(const near of [false,true]){
+   const size=bank.size
+   shape(p,near)
+   if(bank.size!==size)yield
+  }
+  for(const q of bank.values()){yield q.skin;yield q.plates}
  }
  function update(eye,frame,g,lod=1,pixelsPerRad=540*Math.sqrt(3)){
   const active=!!kit.scans&&scanLevel(g)

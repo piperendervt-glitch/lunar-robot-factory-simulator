@@ -199,6 +199,19 @@ for(const fail of [false,true]){
  assert.equal(root.getObjectByName('approach-detail'),undefined)
  show(plan.route[0])
  prepareVisit(true)
+ // The first completed berm survives interruption. Retrying the job
+ // must return the same geometry once, without revealing a hidden cut.
+ const pads=root.getObjectByName('pads'),partial=pads.userData.visitGeometry(session)
+ const firstBerm=partial.next().value
+ partial.return()
+ const detail=pads.children[0].getObjectByName('berm-detail')
+ assert.equal(firstBerm,detail.geometry)
+ const wasVisible=detail.visible
+ const berms=[...pads.userData.visitGeometry(session)]
+ assert.equal(berms.length,plan.pads.length)
+ assert.equal(berms[0],firstBerm)
+ assert.equal(detail.visible,wasVisible)
+ assert.deepEqual(berms,pads.children.map(p=>p.getObjectByName('berm-detail').geometry))
  const ready=new Set(),work=new Set()
  root.traverse(o=>{if(o.userData.visitGeometry)work.add(o.userData.visitGeometry)})
  for(const make of work)for(const g of make(session)||[])ready.add(g)

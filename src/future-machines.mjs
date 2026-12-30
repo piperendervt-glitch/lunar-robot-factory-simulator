@@ -215,9 +215,12 @@ function dress(geometry,m,l){
 // material rebuild. Far machines omit grilles, thin ties and bolt heads.
 function visitLevels(root,levels,model){
  const previous=root.userData.visitGeometry
- root.userData.visitGeometry=()=>{
-  previous?.()
-  for(const l of [0,1])if(!levels[l])model(l).visible=false
+ root.userData.visitGeometry=function*(){
+  if(previous)yield* (previous()??[])
+  for(const l of [0,1])if(!levels[l]){
+   model(l).visible=false
+   yield
+  }
  }
 }
 function batch(root,kit,name,sites,draw){

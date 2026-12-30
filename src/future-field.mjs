@@ -397,7 +397,9 @@ function landingField(parent,plan,kit){
   }
   return a.fine
  }
- root.userData.visitGeometry=()=>list.map(a=>closeBerm(a).geometry)
+ root.userData.visitGeometry=function*(){
+  for(const a of list)yield closeBerm(a).geometry
+ }
  const origin=plan.lander,lander=add(parent,'lander')
  const {p,group:apron}=list[origin.pad]
  const floods=floodRacks(apron,p,kit)

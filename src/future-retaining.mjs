@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {box as B,cyl as C,rod as R,group,tilt} from './mesh.mjs'
 import {solarBox} from './future-batches.mjs'
+import {wallRuns} from './future-wall-cut.mjs'
 import {processing} from './future-processing.mjs'
 import {skyline} from './future-skyline.mjs'
 import {SENSOR} from './exposure.mjs'
@@ -797,6 +798,9 @@ export function terraceBuildings(plan,kit){
  // Fixed survey coordinates, including the batched fittings. The eye
  // carries the shadow projections. No attachment here moves with it.
  root.updateMatrixWorld(true)
- root.traverse(o=>{o.matrixAutoUpdate=o.matrixWorldAutoUpdate=false})
+ root.traverse(o=>{
+  o.matrixAutoUpdate=o.matrixWorldAutoUpdate=false
+  if(o.isMesh&&o.material?.defines?.PLANE_RECEIVER)wallRuns(o)
+ })
  return {root}
 }
