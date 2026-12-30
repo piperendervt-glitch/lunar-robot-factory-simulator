@@ -7,18 +7,16 @@ import {surveyed} from './lola.mjs'
 import {townBlocked} from './town-space.mjs'
 import {mappingCargo} from './town-cargo.mjs'
 import {economy} from './economy.mjs'
-import {WORM as W,PILLAR as P,CHARGER,TENDER as T} from './mapping-spec.mjs'
+import {WORM as W,PILLAR as P,CHARGER} from './mapping-spec.mjs'
 import {ensureMapping,coverage} from './mapping-record.mjs'
 import {lanePlan} from './mapping-route.mjs'
-import {newWorm,startLanes,wormHome,carPoses,wormPack,wormMass,hanging,wormInterval,wormEnd,recruit,requestJoin} from './worm.mjs'
-import {newPillar,pillarCommand,pillarInterval,pillarEnd,pillarAwake,pillarSleep,pillarRadius,pillarSpec} from './pillar.mjs'
-import {newTender,tenderCommand,tenderInterval,tenderEnd,tenderOffer,tenderStop,tenderMass} from './tender.mjs'
-import {mend,mendReason,mendStep,wearInterval,wearStep,failUnit} from './mapping-fault.mjs'
+import {newWorm,startLanes,wormHome,carPoses,wormPack,wormInterval,wormEnd} from './worm.mjs'
+import {newPillar,pillarCommand,pillarInterval,pillarEnd,pillarAwake,pillarSleep} from './pillar.mjs'
 
 export {breakCar} from './worm.mjs'
-const units=m=>[...m.worms,...m.pillars,...m.tenders||[]]
+const units=m=>[...m.worms,...m.pillars]
 const capacity=t=>t.cars?wormPack(t):P.pack
-const radius=t=>t.cars?.33:t.rack?T.half:pillarRadius(t)
+const radius=t=>t.cars?.33:t.mast>0?.9:P.half
 const near=(x,y,p,r)=>Math.abs(x-p.x)<r&&Math.abs(y-p.y)<r&&(x-p.x)**2+(y-p.y)**2<r*r
 
 // Keep the old manifest and tariff snapshot byte-for-byte until a flight
@@ -43,21 +41,14 @@ export function mappingQuote(w,items){
  return {...w,plan:{...w.plan,items:initial},equipment,economy:{...w.economy,prices}}
 }
 
-function fleet(w){
- const m=ensureMapping(w)
- m.tenders??=[]
- m.stock??=[]
- return m
-}
 export function restoreMapping(w){
  if(!w.mapping)return
- const m=fleet(w)
+ const m=ensureMapping(w)
  const items=[...units(m),...m.areas]
  for(const p of items)if(Number.isInteger(p.id))m.next=Math.max(m.next,p.id+1)
  for(const p of items)p.id??=m.next++
  for(const t of units(m)){
-  const base=m.worms.includes(t)?newWorm(t.id,t.x,t.y,t.a||0):
-   m.tenders.includes(t)?newTender(t.id,t.x,t.y):newPillar(t.id,t.x,t.y)
+  const base=m.worms.includes(t)?newWorm(t.id,t.x,t.y,t.a||0):newPillar(t.id,t.x,t.y)
   if(t.cars)base.kwh=wormPack(t)
   for(const [k,v] of Object.entries(base))if(t[k]===undefined)t[k]=v
   if(t.cars)for(const [i,c] of t.cars.entries()){
@@ -71,14 +62,10 @@ export function restoreMapping(w){
   a.lanes??=[]
  }
 }
-export function breakMachine(w,id,kind){
- const t=w.mapping&&units(w.mapping).find(q=>q.id===id)
- return failUnit(w,t,kind,t?obstacles(w,id):[])
-}
 
-function bodies(m,skip,second){
+function bodies(m,skip){
  const list=[]
- for(const t of units(m))if(t.id!==skip&&t.id!==second){
+ for(const t of units(m))if(t.id!==skip){
   const r=radius(t)
   for(const {x,y} of t.cars?carPoses(t):[t])list.push({x,y,r})
  }
@@ -93,8 +80,8 @@ export function mappingContact(w,x,y,r,from){
 
 // Use the same landing legs and machine footprints for siting and travel.
 // A row of overlapping discs also lets the route solver clear long decks.
-function obstacles(w,skip,second){
- const list=w.mapping?bodies(w.mapping,skip,second):[]
+function obstacles(w,skip){
+ const list=w.mapping?bodies(w.mapping,skip):[]
  const add=(p,r)=>list.push({x:p.x,y:p.y,r})
  for(let x=-7;x<=-1;x+=2)add({x,y:0},2.25)
  for(const p of w.rovers)add(p,.418+vehicle(p).D/2)
@@ -117,9 +104,9 @@ function obstacles(w,skip,second){
  }
  return list
 }
-function berth(w,worm,tender){
+function berth(w,worm){
  const avoid=obstacles(w)
- const r=worm?W.half:tender?T.half:P.half
+ const r=worm?W.half:P.half
  for(const p of w.mapping?.left||[])avoid.push({x:p.x,y:p.y,r:.22})
  for(const a of [0,Math.PI/2,-Math.PI/2,Math.PI]){
   const c=Math.cos(a),s=Math.sin(a)
@@ -136,28 +123,15 @@ function berth(w,worm,tender){
   }
  }
 }
-function cars(w){
- const m=fleet(w)
- for(let i=0;i<5;i++)m.stock.push({id:'spare'+m.next++,kwh:W.cell,fault:''})
- w.equipment.groundCars--
- w.rev++
-}
-function unpack(w,{kind,size=P.height}){
- const worm=kind==='worm',tender=kind==='tender'
- const item=worm?'groundWorm':tender?'serviceRobot':kind==='cars'?'groundCars':
-  kind==='pillar'&&(size===1.8?'watchPillarShort':size===5?'watchPillarTall':size===3&&'watchPillar')
- if(!item)return 'invalid'
+function unpack(w,kind){
+ const worm=kind==='worm',item=worm?'groundWorm':'watchPillar'
+ if(!worm&&kind!=='pillar')return 'invalid'
  if(!(w.equipment[item]>=1))return 'missing'
- if(kind==='cars'){
-  cars(w)
-  return ''
- }
- const p=berth(w,worm,tender)
+ const p=berth(w,worm)
  if(!p)return 'space'
- const m=fleet(w)
+ const m=ensureMapping(w)
  if(worm)m.worms.push(newWorm(m.next++,p.x,p.y,p.a))
- else if(tender)m.tenders.push(newTender(m.next++,p.x,p.y))
- else m.pillars.push(newPillar(m.next++,p.x,p.y,size))
+ else m.pillars.push(newPillar(m.next++,p.x,p.y))
  w.equipment[item]--
  w.rev++
  return ''
@@ -182,7 +156,7 @@ function assign(w,{x0,y0,x1,y1,worms}){
 }
 function order(w,a){
  if(!a)return 'invalid'
- if(a.do==='unpack')return unpack(w,a)
+ if(a.do==='unpack')return unpack(w,a.kind)
  if(a.do==='area')return assign(w,a)
  const m=w.mapping
  if(a.do==='drop'){
@@ -192,9 +166,7 @@ function order(w,a){
    t.area=null
    delete t.resume
    delete t.hold
-   delete t.help
-   delete t.retry
-   if(t.cars.some(c=>c.fault))t.after='home'
+   if(t.phase==='repair')t.after='home'
    else if(!t.cars[0].fault)wormHome(t)
   }
   m.areas.splice(i,1)
@@ -202,22 +174,8 @@ function order(w,a){
  }
  const t=m&&units(m).find(t=>t.id===a.id)
  if(!t)return 'missing'
- if(a.do==='mend')return mend(w,t)
- if(a.do==='join'){
-  const q=m.worms.find(p=>p.id===a.to)
-  const [broken,helper]=q?.cars[0].fault?[q,t]:[t,q]
-  if(available(w,broken))return 'busy'
-  return requestJoin(w,broken,helper)
- }
- if(t.phase==='couple')return 'busy'
- if(t.mend||t.phase==='work'||tenderStop(m.tenders||[],t))return 'busy'
- if(a.do==='length'){
-  if(!t.cars||!Number.isInteger(a.n)||a.n<W.min||a.n>W.max)return 'invalid'
-  t.target=a.n
-  return ''
- }
  if(a.do==='hold'){
-  if(t.phase==='hold'||t.phase==='repair'||t.phase==='tow'||t.cars?.[0].fault)return 'busy'
+  if(t.phase==='hold'||t.phase==='repair')return 'busy'
   t.hold=t.phase
   t.phase='hold'
   return ''
@@ -234,13 +192,11 @@ function order(w,a){
   if(t.phase!=='wait')t.why=''
   return ''
  }
- if(t.rack)return tenderCommand(w,t,a,obstacles(w,t.id))
  if(!t.cars)return pillarCommand(w,t,a,obstacles(w,t.id))
  if(a.do!=='home')return 'invalid'
- if(t.cars.some(c=>c.fault))return 'busy'
+ if(t.phase==='repair'||t.cars[0].fault)return 'busy'
  if(!t.kwh)return 'power'
  if(t.area&&!t.resume)t.resume={x:t.x,y:t.y,a:t.a}
- delete t.help
  wormHome(t)
  return ''
 }
@@ -248,10 +204,6 @@ export function mappingCommand(w,a){
  const err=order(w,a)
  if(!err)w.span=null
  return err
-}
-function available(w,q){
- return w.mapping.tenders?.some(t=>t.job?.id===q.id&&t.job.kind==='lead'||
-  !tenderOffer(w,{...t,job:null,parts:T.parts},q,'lead',obstacles(w,t.id)))
 }
 
 export function mappingLoads(w,load){
@@ -265,7 +217,7 @@ export function mappingLoads(w,load){
 function sweep(t,leg,avoid,reserved){
  const d=Math.hypot(leg.x-t.x,leg.y-t.y)
  if(!d&&leg.mast!==1)return true
- const count=Math.max(1,Math.ceil(d/.2)),r=leg.mast===1?pillarRadius(t,1):radius(t)
+ const count=Math.max(1,Math.ceil(d/.2)),r=leg.mast===1?.9:radius(t)
  const path=[]
  for(let i=1;i<=count;i++){
   const x=t.x+(leg.x-t.x)*i/count,y=t.y+(leg.y-t.y)*i/count
@@ -282,10 +234,7 @@ function sweep(t,leg,avoid,reserved){
 // Plan against private state and commit its changes only at the boundary.
 export function mappingInterval(w,s,until){
  const m=w.mapping,states=s.mapping=[],reserved=[]
- const plans=[],tenders=m.tenders||[]
- const claimed=new Set(tenders.filter(t=>t.job).map(t=>t.job.id))
- if(w.equipment.groundCars>0)until(1/30)
- for(const unit of [...tenders,...m.worms,...m.pillars]){
+ for(const unit of units(m)){
   const t={...unit}
   // Another machine's command can end a saved span before its boundary.
   // Carry the elapsed time without editing the committed leg mid-span.
@@ -299,12 +248,7 @@ export function mappingInterval(w,s,until){
    delete t.traffic
   }
   const avoid=obstacles(w,t.id)
-  const stop=tenderStop(plans,t)||t.rack&&tenderStop(tenders,t)
-  if(t.mend)until(t.mend.seconds)
-  let {leg,watts,solar}=stop||t.mend?{leg:null,watts:stop==='jump'?0:t.cars?W.head+(t.cars.length-1)*W.board:P.awake,solar:0}:
-   t.rack?tenderInterval(w,t,until,avoid,claimed):
-   t.cars?wormInterval(w,t,avoid):pillarInterval(w,t,until,avoid)
-  if(t.rack)plans.push(t)
+  let {leg,watts,solar}=t.cars?wormInterval(w,t,avoid):pillarInterval(w,t,until,avoid)
   if(leg&&!sweep(t,leg,avoid.concat(reserved),reserved)){
    t.traffic=t.phase
    t.phase='wait'
@@ -314,7 +258,7 @@ export function mappingInterval(w,s,until){
   }
   if(leg)until(leg.seconds)
   const l=s.rates?.loads?.find(a=>a.id==='mapCharge'+t.id)
-  const kw=stop==='jump'?T.jump:batteryKW((l?1000*l.kw*l.fraction:0)+solar-watts),cap=capacity(t)
+  const kw=batteryKW((l?1000*l.kw*l.fraction:0)+solar-watts),cap=capacity(t)
   if(kw>0&&t.kwh<cap)until((cap-t.kwh)*3600/kw)
   if(kw<0&&t.kwh>0)until(-t.kwh*3600/kw)
   if(t.phase==='charge'&&t.kwh>=cap)until(1/30)
@@ -322,11 +266,7 @@ export function mappingInterval(w,s,until){
   const set={}
   for(const k in t)if(t[k]!==unit[k])set[k]=t[k]
   const remove=Object.keys(unit).filter(k=>!(k in t))
-  const state={id,x,y,kwh,metres,used,mast:unit.mast||0,kw,cap,watts,leg,set,remove,elapsed:unit.elapsed||0}
-  if(stop)state.stop=stop
-  const wear=wearInterval(w,t,leg,until)
-  if(wear)state.wear=wear
-  states.push(state)
+  states.push({id,x,y,kwh,metres,used,mast:unit.mast||0,kw,cap,watts,leg,set,remove,elapsed:unit.elapsed||0})
  }
  if(w.heavy?.length)s.mapHeavy=w.heavy.filter(t=>t.ready&&t.metres!=null).map(({id,x,y,a,metres})=>({id,x,y,a,metres}))
 }
@@ -363,84 +303,30 @@ export function mappingStep(w,s,dt,end,event=()=>{}){
    t.metres=o.metres+Math.hypot(dx,dy)*u
    if(leg.mast!=null)t.mast=finish?leg.mast:o.mast+(leg.mast-o.mast)*u
   }
-  if(!end){
-   wearStep(w,t,o,dt,false)
-   continue
-  }
+  if(!end)continue
   Object.assign(t,o.set)
   for(const k of o.remove)delete t[k]
   if(leg)t.leg=finish?null:{...leg,seconds:leg.seconds-dt}
-  const failed=wearStep(w,t,o,dt,true)
-  done.push([t,finish&&!failed?leg:null,o.stop])
+  done.push([t,finish?leg:null])
  }
- if(!end)return
- while(w.equipment.groundCars>=1)cars(w)
  if(end&&s.mapHeavy)protectHeavy(w,s)
  // Every radio test sees the same end-of-interval positions.
- for(const [t,leg,stop] of done){
-  if(t.mend){
-   mendStep(w,t,dt)
-   continue
-  }
-  if(stop||t.phase==='hold')continue
-  if(t.rack)tenderEnd(w,t,leg,event)
-  else if(t.cars)wormEnd(w,t,leg,event,leg?.k!=null||leg?.lead?obstacles(w,t.id,t.help):null)
+ for(const [t,leg] of done){
+  if(t.phase==='hold')continue
+  if(t.cars)wormEnd(w,t,leg,event,leg?.k!=null?obstacles(w,t.id):null)
   else pillarEnd(w,t,leg,event)
   if(!t.kwh&&t.phase!=='charge'&&t.phase!=='idle'&&t.phase!=='watch'){
-   if(t.cars&&t.why!=='power'){
-    t.after??=t.phase
-    t.reason??=t.why
-   }
    t.phase='blocked'
    t.why='power'
   }
-  if(t.cars&&['idle','charge'].includes(t.phase)&&Math.hypot(t.x,t.y)<=CHARGER.radius){
-   while(t.cars.length>t.target){
-    const kwh=t.kwh*W.cell/wormPack(t)
-    w.mapping.stock.push({...t.cars.pop(),kwh})
-    t.kwh=Math.min(wormPack(t),t.kwh-kwh)
-   }
-  }
  }
- for(const q of w.mapping.worms)if(q.cars[0].fault&&!available(w,q))recruit(w,q)
 }
 export function mappingReport(w){
  const m=w.mapping
- if(!m)return {worms:[],pillars:[],areas:[],news:[],left:[]}
- const tenders=m.tenders||[]
- const offer=(q,kind)=>{
-  let reason='tender'
-  for(const t of tenders)if(t!==q){
-   const why=tenderOffer(w,t,q,kind,obstacles(w,t.id))
-   if(!why)return ''
-   if(reason==='tender'||reason==='busy')reason=why
-  }
-  return reason
- }
- function status(t){
-  const fault=t.cars?t.cars.find(c=>c.fault)?.fault||'':t.fault
-  const jumpWhy=t.kwh?'busy':offer(t,'jump')
-  const baseWhy=t.cars?'busy':mendReason(w,t)
-  const mendWhy=!fault?'busy':!baseWhy?'':t.cars&&!t.cars[0].fault?'busy':offer(t,t.cars?'lead':'mend')
-  const info={id:t.id,x:t.x,y:t.y,a:t.a,phase:t.phase,why:t.why,kwh:t.kwh,pack:capacity(t),
-   fault,metres:t.metres,used:t.used,canJump:!jumpWhy,jumpWhy,canMend:!mendWhy,mendWhy,
-   canBaseMend:!baseWhy,baseWhy}
-  if(t.cars){
-   const n=t.cars.length,attachWhy=n>=t.target||fault?'busy':offer(t,'attach')
-   return {...info,cars:carPoses(t).map((p,i)=>({...p,id:t.cars[i].id,fault:t.cars[i].fault})),
-    lane:t.lane,area:t.area,target:t.target,length:(n-1)*W.gap,mass:wormMass(n),hanging:hanging(n),
-    canAttach:!attachWhy,attachWhy,help:t.help??null}
-  }
-  if(t.rack)return {...info,mass:tenderMass(t),parts:t.parts,rack:structuredClone(t.rack),
-   job:structuredClone(t.job),post:{...t.post}}
-  return {...info,mast:t.mast,awake:pillarAwake(w,t),night:t.night,next:t.next,size:t.size??P.height,
-   mass:pillarSpec(t.size).mass,radius:radius(t)}
- }
- return {worms:m.worms.map(status),pillars:m.pillars.map(status),tenders:tenders.map(status),
-  spares:w.spares,stock:structuredClone(m.stock||[]),boxes:w.equipment.groundCars||0,
-  areas:m.areas.map(a=>({...a,lanes:structuredClone(a.lanes),known:a.t==null?coverage(w,a):a.known})),
-  left:m.left.map(c=>{
-   const pickWhy=offer(c,'pick')
-   return {...c,canPick:!pickWhy,pickWhy}
-  }),news:structuredClone(m.news)}
+ const status=t=>({id:t.id,x:t.x,y:t.y,a:t.a,phase:t.phase,why:t.why,kwh:t.kwh,pack:capacity(t),
+  metres:t.metres,used:t.used,...(t.cars?{cars:carPoses(t),lane:t.lane,area:t.area}:
+   {mast:t.mast,awake:pillarAwake(w,t),night:t.night,next:t.next})})
+ return {worms:m?.worms.map(status)||[],pillars:m?.pillars.map(status)||[],
+  areas:m?.areas.map(a=>({...a,lanes:structuredClone(a.lanes),known:a.t==null?coverage(w,a):a.known}))||[],
+  left:structuredClone(m?.left||[]),news:structuredClone(m?.news||[])}
 }

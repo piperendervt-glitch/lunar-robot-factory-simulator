@@ -1,7 +1,7 @@
 // Lunar side of the instrument. Only the packet returned by capture crosses
 // the radio. Calibration, ray tracing and noise are independent of rendering.
 import {roverSpec} from './rover.mjs'
-import {ground,rocksAt} from './terrain.mjs'
+import {ground} from './terrain.mjs'
 import {draw} from './incidents.mjs'
 import {cameraPose,defaultCamera} from './predict.mjs'
 import {pose,carrying,carriedCentre,traveller} from './sim.mjs'
@@ -55,28 +55,6 @@ function boxDepth(o,[x,y,z],[dx,dy,dz]){
  }
  return a>0?a:Infinity
 }
-function rocks(w,{eye,forward,right,up},targets){
- const {width,height,fov}=defaultCamera
- const sy=Math.tan(fov*Math.PI/360),sx=sy*width/height
- const mx=Math.hypot(1,sx),my=Math.hypot(1,sy)
- for(const {x,y,d,h,a} of rocksAt(w,eye[0],eye[1],range+1.5)){
-  const z=ground(x,y,w),u=x-eye[0],v=y-eye[1],t=z-eye[2]
-  // Keep a full bounding radius at each edge, including behind the eye.
-  const dot=p=>u*p[0]+v*p[1]+t*p[2],f=dot(forward)
-  if(f< -h||Math.abs(dot(right))>sx*f+mx*h||Math.abs(dot(up))>sy*f+my*h)continue
-  // Transform the buried ellipsoid to a sphere once for all rays. Boxes
-  // would hide the ground through all four empty corners.
-  const r=d/2,k=r/h
-  targets.push({type:'rock',x,y,z,r,h,a,u,v,t:t*k*k,k,q:u*u+v*v+(t*k)**2-r*r})
- }
-}
-function rockDepth(o,d){
- const b=o.u*d[0]+o.v*d[1]+o.t*d[2],a=1+(o.k*o.k-1)*d[2]*d[2]
- const disc=b*b-a*o.q
- if(b<=0||disc<0)return Infinity
- const depth=(b-Math.sqrt(disc))/a
- return depth>0?depth:Infinity
-}
 // First visible surface, including intervening terrain. Refine the bracket
 // locally rather than sampling the hidden ground at a projected footprint.
 export function terrainDepth(w,[x,y,z],[dx,dy,dz],limit=range){
@@ -117,13 +95,12 @@ export function capture(w,body,fps){
  if(!fps)return obs
  const camera=cameraPose({...body,camera:obs.camera}),measured=cameraPose(obs)
  const targets=bodies(w,kind).filter(o=>Math.hypot(o.x-body.x,o.y-body.y)<range+o.width)
- if(w.terrain?.rough)rocks(w,camera,targets)
  const seen=new Set()
  for(let j=0;j<rows;j++)for(let i=0;i<columns;i++){
   const d=ray(camera,i,j),index=j*columns+i
   let closest=range,hit
   for(const o of targets){
-   const depth=o.type==='rock'?rockDepth(o,d):boxDepth(o,camera.eye,d)
+   const depth=boxDepth(o,camera.eye,d)
    if(depth<closest){closest=depth;hit=o}
   }
   const depth=terrainDepth(w,camera.eye,d,closest)
@@ -137,8 +114,8 @@ export function capture(w,body,fps){
  }
  for(const o of seen){
   const b={type:o.type}
-  if(o.type!=='base')b.r=quantize(o.r??o.width/2,.005)
-  for(const key of ['x','y','z','width','depth','h','vx','vy','vz','a'])
+  if(o.type!=='base')b.r=quantize(o.width/2,.005)
+  for(const key of ['x','y','z','width','depth','h','vx','vy','vz'])
    if(Number.isFinite(o[key]))b[key]=sample('object'+obs.objects.length+key,o[key],.005)
   obs.objects.push(b)
  }

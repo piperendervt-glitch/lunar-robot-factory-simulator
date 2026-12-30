@@ -1,4 +1,4 @@
-import {box as B,cyl as C,rod as R,group,lathe,sheet,along,place,loft,stock} from './mesh.mjs'
+import {box as B,cyl as C,rod as R,group,lathe,sheet,along,place,loft} from './mesh.mjs'
 
 const {PI,sin,cos}=Math,tau=2*PI,both=[-1,1]
 const cloth='dcdcd8',seam='c2c4c2',white='e3e2dc',metal='bdc4c8',bright='b9bdc0',steel='7f7b74'
@@ -24,22 +24,9 @@ function wrap(l,lo,hi,r){
  })
 }
 
-// The collar turns inwards so the same extrusion can nest at any diameter.
-export function tube(l){
- if(l===2){
-  wrap(l,0,.974,.12)
-  return lathe([[.974,.12],[1,.12]],bright,12)
- }
- const n=l?16:36
- wrap(l,0,.974,.12)
- lathe([[.974,.12],[.975,.118],[.978,.118],[.98,.12],[.997,.12],[1,.117],[1,.105]],bright,n)
- lathe([[1,.105],[.999,.103],[.989,.103]],black,n)
- if(!l)spin(12,()=>R([.12,0,.988],[.121,0,.988],.003,steel,6))
-}
-
 export function column(l,upper){
  const r=upper?.10:.12,lo=upper?1.37:.30,hi=upper?2.89:1.45
- group([0,0,lo],0,()=>stock(r/.12,hi-lo,()=>tube(l)))
+ wrap(l,lo,hi,r)
 }
 
 export function waist(l){
@@ -48,7 +35,7 @@ export function waist(l){
  wrap(l,.198,.40,.169)
  const floor=l?.18:.182
  lathe([[.20,0],[.20,.138],[floor,.138],[floor,.155],[.185,.17],[.198,.17]],metal,n)
- lathe([[.40,.17],[.412,.17],[.42,.16],[.42,.132]],bright,n)
+ lathe([[.40,.17],[.412,.17],[.42,.16],[.42,.121]],bright,n)
  if(l)return
  lathe([[.192,.1702],[.195,.1702]],dark,n)
  lathe([[.30,.169],[.30,.17],[.305,.17],[.305,.169]],seam,n)
@@ -71,11 +58,8 @@ export function panel(l,upper){
  face(x,z,()=>{
   B(0,0,.006,.28,1,.012,metal,l?0:.009,l?0:.001)
   if(l){
-   B(0,0,.01275,.252,.968,.0015,cell)
-   if(l===2){
-    for(let i=-3;i<=3;i++)sheet([i*.121-.002,i*.121+.002].map(y=>[[-.126,y,.0137],[.126,y,.0137]]),metal)
-    sheet([-.484,.484].map(y=>[[-.002,y,.014],[.002,y,.014]]),steel)
-   }else{
+   B(0,0,.01275,.252,.968,l===2?.0025:.0015,cell)
+   if(l===1){
     for(const y of [-.088,-.038,0,.038,.088])B(y,0,.0136,y?.0015:.004,.968,.0002,steel)
     for(let j=-3;j<=3;j++)B(0,j*.121,.01385,.252,.003,.0003,metal)
    }
@@ -97,6 +81,25 @@ export function panel(l,upper){
  })
 }
 
+function arrays(l,upper){
+ if(upper&&l!==2)lathe([[2.594,.099],[2.594,.108],[2.636,.108],[2.636,.099]],metal,l?16:32)
+ spin(3,()=>{
+  panel(l,upper)
+  if(l===2)return B(upper?.132:.124,0,upper?2.615:1.4,upper?.066:.024,.075,.034,steel)
+  for(const s of both){
+   if(upper){
+    B(.132,.034*s,2.615,.066,.018,.034,metal,.003)
+    if(!l)R([.094,.034*s,2.57],[.165,.034*s,2.606],.006,steel,8)
+   }else for(const z of [.55,1.4])B(.125,.034*s,z,.022,.02,.035,steel,.003)
+  }
+  if(!l){
+   const z=upper?2.62:.55
+   R([upper?.099:.119,0,z],[upper?.165:.136,0,z],.005,black,8)
+   B(upper?.156:.13,0,z,.012,.019,.033,steel,.003)
+  }
+ },PI/3)
+}
+
 function joint(l,r,z,w){
  const n=l?8:16
  for(const s of both)B(r-.018,s*w,z,.054,.009,2*w,metal,.004,l?0:.002)
@@ -106,13 +109,20 @@ function joint(l,r,z,w){
 
 export function base(l){
  waist(l)
+ column(l,false)
+ arrays(l,false)
  if(l===2)return spin(3,()=>{
   B(.175,0,.42,.11,.066,.055,steel)
   B(.14,0,.75,.05,.032,.032,metal)
  })
  const n=l?16:36
- lathe([[.42,.141],[.441,.141],[.446,.132],[.446,.118]],metal,n)
- lathe([[.73,.118],[.73,.134],[.77,.134],[.77,.118]],metal,n)
+ lathe([[.42,.129],[.441,.129],[.446,.12]],metal,n)
+ lathe([[.73,.12],[.73,.127],[.77,.127],[.77,.12]],metal,n)
+ lathe([[1.416,.12],[1.416,.126],[1.445,.126],[1.45,.121],[1.45,.104]],bright,n)
+ if(!l){
+  lathe([[1.45,.104],[1.45,.1005]],black,n)
+  spin(12,()=>R([.126,0,1.432],[.13,0,1.432],.004,steel,6))
+ }
  spin(3,()=>{
   joint(l,.22,.42,.031)
   joint(l,.16,.75,.018)
@@ -125,22 +135,17 @@ export function base(l){
    }))
    sheet(folds,gold)
   })
-  for(const z of [.736,.764])R([.133,0,z],[.14,0,z],.004,steel,6)
+  for(const z of [.736,.764])R([.126,0,z],[.133,0,z],.004,steel,6)
  })
 }
 
 // Leave the openings in front of the black baffle clear for the rotating lens.
 export function lantern(l){
- const n=l?16:40
- if(l===2){
-  lathe([[2.89,.086],[2.89,.122],[2.932,.18],[2.946,.18]],white,12)
-  lathe([[3.054,.18],[3.069,.18],[3.098,.114],[3.11,0]],white,12)
-  lathe([[2.946,.179],[3.054,.179]],glass,8,-PI/8)
-  return spin(8,()=>sheet([2.946,3.054].map(z=>[[.179,-.006,z],[.179,.006,z]]),metal),PI/8)
- }
- lathe([[2.89,.086],[2.89,.122],[2.932,.18],[2.946,.18],[2.946,.155]],white,n)
+ const n=l===2?12:l?16:40
+ lathe([[2.89,.098],[2.89,.112],[2.932,.18],[2.946,.18],[2.946,.155]],white,n)
  lathe([[3.054,.155],[3.054,.18],[3.069,.18],[3.098,.114],[3.11,.056],[3.11,0]],white,n)
  lathe([[2.946,.091],[3.054,.091]],glass,8,-PI/8)
+ if(l===2)return spin(8,()=>B(.165,0,3,.013,.012,.108,metal),PI/8)
  spin(8,()=>{
   for(const s of both){
    B(.156,s*.053,3,.002,.022,.098,glass)
@@ -194,12 +199,15 @@ export function aerial(l){
 }
 
 export function mast(l){
+ column(l,true)
+ arrays(l,true)
  lantern(l)
  C(.086,0,3.103,.016,.014,white,l?8:16)
+ aerial(l)
  C(0,0,3.116,.035,.012,steel,l?8:20)
  C(0,0,3.138,.023,.032,amber,l?8:20,l?0:.004)
  if(l===2)return
- lathe([[2.867,.089],[2.867,.102],[2.89,.102]],metal,l?12:32)
+ lathe([[2.867,.1],[2.867,.105],[2.89,.105]],metal,l?12:32)
  if(!l){
   spin(8,()=>R([.105,0,2.879],[.108,0,2.879],.003,steel,6))
   const cable=[[.132,0,2.9],[.133,0,2.855],[.131,0,2.816],[.12,0,2.775],[.099,0,2.724]]
@@ -238,15 +246,14 @@ export function brace(l){
 // The steering bearing sits above the tread, so its fork can turn through
 // a right angle while the radial leg and its brace stay in the same plane.
 export function fork(l){
- const n=l===2?5:l?7:16
+ const n=l===2?5:l?10:16
  C(0,0,.248,.032,.064,steel,n)
  B(0,0,.225,.044,.165,.022,metal,l?0:.007,l?0:.003)
  for(const s of both){
-  const edge=l?[[0,.026],[.22,.021]]:[[0,.026],[.044,.017],[.185,.014],[.22,.021]]
-  loft(edge.map(([z,w])=>
+  loft([[0,.026],[.044,.017],[.185,.014],[.22,.021]].map(([z,w])=>
    [[-w,-.007],[w,-.007],[w,.007],[-w,.007]].map(([x,y])=>[x,y+s*.078,z])),metal)
   if(l===2)continue
-  R([0,s*.060,0],[0,s*.09,0],.026,steel,l?6:n)
+  R([0,s*.060,0],[0,s*.09,0],.026,steel,n)
   if(l)continue
   R([0,s*.090,0],[0,s*.094,0],.017,bright,n)
   R([0,s*.094,0],[0,s*.099,0],.01,steel,6)

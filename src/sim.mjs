@@ -241,7 +241,6 @@ export function restorePower(w){
    if(w.v>=38)continue
    for(const k of ['prices','contracts','service'])b.economy[k]={...defaults[k],...b.economy[k]}
    for(const k of Object.keys(fittings)){b.equipment[k]??=0;b.plan.items[k]??=0}
-   omitMappingCargo(b)
    migratePods(b)
    migrateDriver(b)
    if(w.v>=33)continue
@@ -968,9 +967,9 @@ function impactStep(w,tick,bus){
 // limit are closed, so the path follows what the wheels can actually climb.
 const GX=-10,GS=.5,NX=43,NY=19,LIMIT=.2
 const routeCache=new WeakMap()
-export function tripEstimate(w,r,point,path){
+export function tripEstimate(w,r,point){
  if(!r||!point||w.terrain.estimated)return null
- if(path===undefined)path=plan(w,r,point)
+ const path=plan(w,r,point)
  return path&&estimatePath(w,r,[r,...path,point])
 }
 export function plan(w,a,b){
@@ -1293,7 +1292,7 @@ function dockInUse(w,r){
 // Keep the suspended instruction, load and hoist reservation aboard. A wait
 // never moves the vehicle or finishes a job. Resume at the interrupted fix.
 function manageCharge(w,r,i){
- if(r.goal?.scan||r.serviced||r.remote||r.hold||r.ramp||r.installing||r.unloading||r.loading||r.service&&r.service!=='haul')return
+ if(r.serviced||r.remote||r.hold||r.ramp||r.installing||r.unloading||r.loading||r.service&&r.service!=='haul')return
  const teaching=w.teaching?.run?.i===i
  const job=teaching||r.quarry||r.haul||r.freight||r.goal?.id===-4||(!w.fieldControl&&(i?!r.standby:w.aiAuto))
  const parked=!awake(r)&&!r.operation&&w.camera!==i&&!docked(r)
@@ -1491,9 +1490,7 @@ function stalled(w,r,cause,obstacle){
  stallReport(w,r,cause,obstacle)
 }
 function roverLook(w,r,i,forward){
- const first=!w.mapping
  look(w,{x:r.x,y:r.y,height:1.4,detail:.05,rays:72,by:-(i+1),forward,range:forward?3:Infinity})
- if(first)restoreMapping(w)
 }
 function rockStop(w,r,i,speed){
  const d=r.goal
@@ -1777,10 +1774,9 @@ function drive(w,r,i,keys,powerShare,bus){
    tx=p.x-r.x;ty=(d.tight&&p.y===-2&&p.x> -8.8&&p.x<.75?-2.04:p.y)-r.y
    throttle=precise?clamp((len-.02)*.65,.105,len>3&&(Math.abs(d.y)>26||Math.abs(d.x)>26)?1:.55):clamp((len-.35)*.9,.22,1)
    if((d.tight||rough)&&p!==d)throttle=Math.min(throttle,clamp(near(r,p)*.9,.22,1))
-   // Limit cruise speed before braking for a corner. Halving the
-   // minimum approach speed too can strand a rover on loose sand.
-   if(rough&&!routeKnownAt(w,r.x,r.y))throttle=w.realism?.drive?.5:Math.max(.105,throttle/2)
-   else if(w.realism?.drive)throttle=Math.max(rough?.8:.5,throttle)
+   // Keep an approach fast enough to overcome static rolling resistance.
+   if(w.realism?.drive)throttle=Math.max(rough?.8:.5,throttle)
+   if(rough&&!routeKnownAt(w,r.x,r.y))throttle=Math.min(throttle,.5)
   }
  }
  if(r.dig){

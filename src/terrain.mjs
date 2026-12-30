@@ -2,7 +2,7 @@ import {SOIL,clamp,reloadFactor} from './physics.mjs'
 import {SITES,elevation} from './lola.mjs'
 import {worksDelta,earthHeight} from './earthworks.mjs'
 import {slabSurface,slabbed} from './slabs.mjs'
-import {roughHeight,rocksNear,rocksInSquare,roughSoil} from './rough.mjs'
+import {roughHeight,rocksNear,roughSoil} from './rough.mjs'
 
 export const crater=[[-6,-7,2.3,.63],[5,-6,1.72,.45],[6,3.8,1.95,.7],[1,6,2.3,.5],[-10,4,2.5,.54],[13,-3,3.5,1.2]]
 // The distant deposit is on a measured slope. The near one is a
@@ -142,18 +142,12 @@ export function looseSoil(w,x,y){
  const {f,phi,c}=roughSoil(w.terrain.rough,x,y)
  return f===1&&phi===SOIL.phi&&c===SOIL.c?SOIL:{...SOIL,kc:SOIL.kc*f,kphi:SOIL.kphi*f,phi,c}
 }
-export function rockVisible(w,{x,y}){
- const t=w.terrain
- return !!t?.rough&&!sample(t.dz,x,y)&&!sample(t.road,x,y)&&!paved(w,x,y)&&
-  !(t.slabs?.length&&slabSurface(t.slabs,x,y)[1])&&!t.works?.some(e=>earthHeight(e,x,y))
-}
-export function rocksInTile(w,i,j,min=0){
- const list=rocksInSquare(w.terrain?.rough,i,j,min)
- return list.length?list.filter(p=>rockVisible(w,p)):list
-}
 export function rocksAt(w,x,y,r){
- const rough=w.terrain?.rough
- return rough?rocksNear(rough,x,y,r).filter(p=>rockVisible(w,p)):[]
+ const t=w.terrain
+ if(!t?.rough)return []
+ return rocksNear(t.rough,x,y,r).filter(({x,y})=>
+  !sample(t.dz,x,y)&&!sample(t.road,x,y)&&!paved(w,x,y)&&
+  !(t.slabs?.length&&slabSurface(t.slabs,x,y)[1])&&!t.works?.some(e=>earthHeight(e,x,y)))
 }
 // A turning wheel can leave the chord by at most bend*t*(1-t). Bound
 // the squared contact radius by R² + extra*t*(1-t), exact at both
