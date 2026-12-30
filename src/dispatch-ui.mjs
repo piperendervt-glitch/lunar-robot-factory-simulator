@@ -13,7 +13,7 @@ import {roverState} from './cockpit.mjs'
 import {movingTool} from './machine-duty.mjs'
 import {rates} from './power.mjs'
 import {builderPoint,sockets,metalSockets} from './selection.mjs'
-import {cell,roverInventory} from './sim.mjs'
+import {cell,roverInventory,plan as roverPath,tripEstimate} from './sim.mjs'
 import {placed} from './yards.mjs'
 import {contracts} from './contracts.mjs'
 import {incidentLabel,jobLabel} from './station-panel.mjs'
@@ -23,7 +23,7 @@ import {bench,billShortcut,demoDetails,demoId,machineCondition,exchangeLink} fro
 import {metalName} from './metallurgy.mjs'
 import {winterBays} from './winter-rig.mjs'
 import {ground,ICE_BASIN} from './terrain.mjs'
-import {groundObservation} from './atlas-route.mjs'
+import {groundObservation,routeKnown} from './atlas-route.mjs'
 import {network,lineName,lineStatus,lineFocus} from './line-ui.mjs'
 import {fold,actions,overview} from './panel.mjs'
 
@@ -80,6 +80,7 @@ function vehicle(w,kind,i,ui,bus){
   builder?w.lineWork?.who===i?w.lineWork.replace?D('Repairing route','路線を修理中'):w.lineWork.strip?D('Taking up route','路線を撤去中'):D('Laying route','敷設中'):w.lost.includes(i)?D('Lost','脱落'):w.driver?.shot?.who===i?D('Loading the mass driver','マスドライバーに積み込み中'):!job?idle:
    (job.stuck?D('Stopped','停止'):job.p<1?D('Firing','焼結中'):job.phase==='back'?D('Returning','基地に戻っています'):sidingStatus(job,D)||D('Handling','施工中'))+' #'+job.id:
   r.stale?D('No signal','通信途絶'):r.remote?D('Under manual control','遠隔操縦中'):r.stalled?D('Stuck','立ち往生'):
+  r.goal?.scan?D('Stopped at a rock. Scanning the ground.','岩の手前で止まり、まわりを測っています'):
   r.retreat||r.jumpIn!=null||r.kwh===0||r.sliding||movingTool(r)||r.operation||r.cutDepth?roverState(w,r,i,D):
   w.teaching?.run?.i===i?D('Repeating step ','くり返し中　操作 ')+w.teaching.run.pc:
   r.lowered&&!r.goal&&!r.v?D('Bucket down','バケットを下げて待機中'):
@@ -102,6 +103,15 @@ function siteRole(w,i,{D,button}){
  if(i===leadIndex(w))return w.rovers.length>1?button('siteLead:'+i,D('Site rover','工事担当'),'sel',true):''
  return button('siteLead:'+i,D('Make site rover','工事担当にする'))
 }
+function destinationNote(w,i,p,D,estimate=false){
+ const r=w.rovers[i]
+ if(!w.terrain.rough||w.terrain.estimated||!r||r.stale||!p)
+  return estimate?tripNote(w,i,p,D):''
+ const path=roverPath(w,r,p)
+ const note=estimate?tripNote(w,i,p,D,()=>tripEstimate(w,r,p,path)):''
+ const warning=path&&surveyWarning(routeKnown(w,[r,...path,p]).unknown,D)
+ return note+(warning?'<small class="caution">'+warning+'</small>':'')
+}
 export function fleet(w,plan,ui){
  const {D,button}=ui,bus=rates(w)
  const row=(kind,i)=>{
@@ -119,7 +129,7 @@ export function fleet(w,plan,ui){
  const destination=k=>k==='dock'?dock:k==='ice'?ICE_BASIN:w.sites.find(s=>s.id===+k)
  const list=plan.map(({i,k},index)=>'<div class="spread wrap"><b>'+D('Job ','指示 ')+(index+1)+D(' · Mining rover ',' ・ 採掘ローバー ')+num(i)+' → '+task(k)+'</b><div class="buttons">'+
   button('raise:'+index,D('Move up','上へ'),'',!index)+button('drop:'+index,D('Remove','取り消す'))+
-  button('issue:'+index,D('Send','指示を送る'),'hot',!canAssign(w,i))+'</div></div><small class="tripNote">'+tripNote(w,i,destination(k),D)+'</small>').join('')
+  button('issue:'+index,D('Send','指示を送る'),'hot',!canAssign(w,i))+'</div></div><small class="tripNote">'+destinationNote(w,i,destination(k),D,true)+'</small>').join('')
  const sites=w.sites.filter(s=>s.m>0).map(s=>'<option value="'+s.id+'">'+task(s.id)+' · '+Math.floor(s.m)+' kg</option>').join('')
  const options=w.rovers.map((r,i)=>'<option value="'+i+'">'+D('Mining rover ','採掘ローバー ')+num(i)+'</option>').join('')
  const count=roverInventory(w)
@@ -147,8 +157,11 @@ export function inspector(w,obj,ui){
  const service=w.health?.[key]?button('asset:'+key,D('Service','保守')):''
  let title='',info='',actions=''
  const line=(label,value)=>'<div class="spread wrap"><small>'+label+'</small><b>'+value+'</b></div>'
- const routeButtons=()=>w.rovers.map((r,i)=>button('assign:'+i+':'+(kind==='ground'?'point':id),
-  num(i)+D(' · Move here',' をここへ移動'),i?'':'hot',!canAssign(w,i))).join('')
+ const routeButtons=()=>w.rovers.map((r,i)=>{
+  const enabled=canAssign(w,i)
+  return button('assign:'+i+':'+(kind==='ground'?'point':id),num(i)+D(' · Move here',' をここへ移動'),i?'':'hot',!enabled)+
+   (enabled?destinationNote(w,i,at,D):'')
+ }).join('')
  if(kind==='line'){
   const l=w.lines.find(l=>l.id===id)
   if(!l)return ''
@@ -274,7 +287,7 @@ export function inspector(w,obj,ui){
 // Only the received event stream is sampled. The saved incident ledger and
 // contract receipts remain authoritative for their own timestamps.
 import {failure as railFailure} from './driver-ui.mjs'
-import {routeReport} from './route-report.mjs'
+import {routeReport,surveyWarning} from './route-report.mjs'
 export function noticeRows(w,transient){
  const list=(w.history||[]).filter(e=>e.type!=='command').map(e=>{
   const part=/^(rover|builder|cell)(\d+)$/.exec(e.id)

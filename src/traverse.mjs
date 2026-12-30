@@ -445,7 +445,10 @@ export function polarRoute(w,start,end,vehicle,footprint,guest){
   const dist=Math.min(Math.max(Math.abs(tx-p.i),Math.abs(ty-p.j)),Math.max(Math.abs(p.i),Math.abs(p.j)))
   // Long straight regional edges rarely fit between metre-scale rocks.
   const jump=!regional||dist<=48?1:rough?4:dist<320?16:64
-  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+  // An off-grid stop between a slope and a rock may have just one
+  // tangential exit. Test the next ring as well on the first step.
+  const n=rough&&p===source&&cellAt(w,p.x,p.y)?2:1
+  for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){
    const q=node((Math.round(p.i/jump)+i)*jump,(Math.round(p.j/jump)+j)*jump)
    if(!q||q.closed||p.i!==q.i&&(inLane(q.x,q.y)||inLane(p.x,p.y)))continue
    const d=rough||jump>1?Math.hypot(p.x-q.x,p.y-q.y):i&&j?Math.SQRT1_2:.5,grade=Math.abs(q.z-p.z)/d

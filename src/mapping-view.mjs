@@ -26,10 +26,11 @@ const builders={
  head:l=>chassis(l,true),car:l=>chassis(l,false),
  wheel:worm.wheel,spike:worm.spike,arm:worm.arm,strut:worm.strut,
  fold:worm.ridge,cone:worm.cone,lid:worm.lid,
- lamp:()=>cyl(-.087,-.075,.2725,.0045,.009,'4de3af',10),
+ lamp:()=>cyl(0,0,0,1,1,'b86e08',12),
  ink:()=>facets([[[-.5,-.5,0],[.5,-.5,0],[.5,.5,0],[-.5,.5,0]]],'1c1e20'),
  base:tower.base,mast:tower.mast,leg:tower.leg,brace:tower.brace,
- big:l=>worm.wheel(l,true),fork:tower.fork,lens:tower.lens,beacon:tower.beacon,
+ big:l=>worm.wheel(l,true),fork:tower.fork,lens:tower.lens,
+ tube:tower.tube,panel:tower.panel,aerial:tower.aerial,
  shaft:()=>cyl(0,0,.5,1,1,'bdc4c8',4),
  print:()=>{
   const strip=(x,u,c)=>facets([[[x,-.5,0],[u,-.5,0],[u,.5,0],[x,.5,0]]],c)
@@ -51,7 +52,7 @@ function shape(key,l){
  const {position:p,color:c,finish:f,surf:s,dust}=g.attributes
  for(let i=0;i<p.count;i++){
   const z=p.getZ(i)
-  if(key==='beacon'){
+  if(key==='lamp'){
    s.setZ(i,1)
    c.setXYZ(i,1,.4,.045)
   }
@@ -89,7 +90,8 @@ function pick(ray,hits){
 
 function batches(scene,metal){
  const list=new Map()
- function put(key,l,m,id){
+ const black=new T.Color(.027,.027,.027),white=new T.Color(1,1,1)
+ function put(key,l,m,id,dark=false){
   const name=key+l
   let o=list.get(name)
   if(!o||o.count===o.instanceMatrix.count){
@@ -104,6 +106,10 @@ function batches(scene,metal){
    if(key!=='print')next.raycast=pick
    if(o){
     next.instanceMatrix.array.set(o.instanceMatrix.array)
+    if(o.instanceColor){
+     next.setColorAt(0,white)
+     next.instanceColor.array.set(o.instanceColor.array)
+    }
     scene.remove(o)
     o.dispose()
    }
@@ -112,7 +118,8 @@ function batches(scene,metal){
    list.set(name,o)
    scene.add(o)
   }
-  if(id!==undefined&&!o.count)tag(o,'mapping',id)
+  if(key==='lens')o.setColorAt(o.count,dark?black:white)
+  if(id!==undefined&&(!o.count||!o.userData.selection))tag(o,'mapping',id)
   o.userData.instances[o.count]=id
   o.setMatrixAt(o.count++,m)
  }
@@ -127,6 +134,7 @@ function batches(scene,metal){
    o.instanceMatrix.clearUpdateRanges()
    o.instanceMatrix.addUpdateRange(0,o.count*16)
    o.instanceMatrix.needsUpdate=true
+   if(o.instanceColor)o.instanceColor.needsUpdate=true
    o.boundingSphere=null
   }
  }
@@ -156,9 +164,9 @@ function car(put,q,l){
  const {owner:id,p,X,Y,Z,head}=q
  const m=axes(p,X,Y,Z)
  put(head?'head':'car',l,m,id)
- if(q.lit&&l<2)put('lamp',0,m,id)
+ if(q.lit&&l<2)put('lamp',0,scale(m.clone().multiply(move(-.087,-.075,.2725)),.0045,.0045,.009),id)
  if(!head){
-  if(l<2)for(const [x,y,z,w,h] of worm.bars(Number(String(q.id).split('.').at(-1))))
+  if(l<2)for(const [x,y,z,w,h] of worm.bars(q.number??Number(String(q.id).split('.').at(-1))))
    put('ink',0,scale(m.clone().multiply(move(x,y,z)),w,h,1),id)
   tube(put,q,l)
  }
@@ -182,19 +190,44 @@ function car(put,q,l){
 function pillar(put,q,l){
  const {owner:id,x,y,z,a,eye}=q
  const cap=move(x,y,z+eye-3).multiply(yaw(a))
- put('base',l,move(x,y,z).multiply(yaw(a)),id)
- put('mast',l,cap,id)
- if(l<2)put('lens',0,move(x,y,z+eye).multiply(yaw(a+q.scan)).multiply(pitch(q.dip)),id)
- if(q.flash)put('beacon',1,cap,id)
+ const root=move(x,y,z).multiply(yaw(a)),stock=l?2:0
+ put('base',stock,root,id)
+ put('mast',stock,cap,id)
+ for(const [r,h,d] of q.tubes)
+  put('tube',stock,scale(move(x,y,z+h).multiply(yaw(a)),r/.12,r/.12,d),id)
+ for(let i=0;i<3;i++){
+  const face=root.clone().multiply(yaw((1+i*2)*PI/3))
+  for(const [j,[r,v,h,b]] of q.panels.entries()){
+   put('panel',stock,face.clone().multiply(move(r-.136,v,h-1.02)),id)
+   // Hang the outer frame above the lower rim throughout its travel.
+   const top=q.tubes.length===1?1.61:h+.474
+   if(l===2)continue
+   for(const s of [-1,1]){
+    const y=s*.024
+    put('shaft',0,face.clone().multiply(along([b-.006,y,top],[r-.003,v+y,top],.009)),id)
+    if(q.tubes.length===1)
+     put('shaft',0,face.clone().multiply(along([r-.003,v+y,top],[r-.003,v+y,h+.48],.009)),id)
+   }
+  }
+ }
+ if(l<2){
+  put('lens',0,move(x,y,z+eye).multiply(yaw(a+q.scan)).multiply(pitch(q.dip)),id,q.dark)
+  put('aerial',0,cap.clone().multiply(move(.086,0,3.11)).multiply(pitch(q.aerial)).multiply(move(-.086,0,-3.11)),id)
+ }else{
+  const mast=cap.clone().multiply(move(.086,0,3.11)).multiply(pitch(q.aerial))
+  put('shaft',0,scale(mast,.005,.005,.35),id)
+ }
+ if(q.flash)put('lamp',0,scale(cap.clone().multiply(move(0,0,3.139)),.024,.024,.034),id)
  for(const w of q.wheels){
   const axle=move(...w.p).multiply(yaw(w.steer))
+  if(w.tilt)axle.multiply(new T.Matrix4().makeRotationX(w.tilt))
   put('fork',l?1:0,axle,id)
   put('big',l,axle.multiply(pitch(q.roll)),id)
   if(l===2){
    put('shaft',0,along(w.pin,w.end,.027),id)
    put('shaft',0,along(w.root,w.brace,.012),id)
   }else{
-   put('leg',l,along(w.pin,w.end),id)
+   put('leg',0,along(w.pin,w.end),id)
    put('brace',0,along(w.root,w.brace),id)
   }
  }

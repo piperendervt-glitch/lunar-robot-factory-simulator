@@ -16,15 +16,21 @@ export function wheelSoil(soil=SOIL){
 
 // The hose carries the difference between each axle's thrust and load.
 // Solve for one slip at which the sum of these differences vanishes.
+export const towForce=grade=>(W.tail+W.hose)*MOON.g*(W.friction*Math.cos(grade)+Math.sin(grade))
 function traction(points,D,b){
  let drag=0
- const contacts=points.map(({mass,n,grade,soil})=>{
+ const contacts=[]
+ for(const {mass,n,grade,soil,fault} of points){
+  if(fault){
+   drag+=towForce(grade)
+   continue
+  }
   const normal=mass*MOON.g*Math.cos(grade)/n
   const sand=wheelSoil(soil)
   const q=wheel(normal,1,D,b,sand)
   drag+=n*q.Rc+mass*MOON.g*Math.sin(grade)
-  return {normal,n,sand}
- })
+  contacts.push({normal,n,sand})
+ }
  const pull=s=>{
   let force=0
   for(const p of contacts)force+=p.n*wheel(p.normal,s,D,b,p.sand).H
@@ -42,13 +48,15 @@ function traction(points,D,b){
 }
 export const wormGrip=(points,D=W.D,b=W.b)=>traction(points,D,b).slip
 export const wormPack=t=>W.pack+(t.cars.length-1)*W.cell
+export const wormMass=n=>W.mass+(n-1)*(W.tail+W.hose)
+export const hanging=n=>Math.max(0,Math.floor((n*W.spike-17.5+8.34)/(W.spike+8.34)))
 const loss=temp=>Math.max(W.board,heater(temp,W.surface,W.inside))
 export function wormWatts(temp,n,walk,drag,slip){
  return W.head+(n-1)*loss(temp)+(walk?W.hammer:drag*W.speed/(1-slip)/.5)
 }
 export function newWorm(id,x,y,a=0){
  const cars=Array.from({length:W.cars},(_,k)=>({id:id+'.'+k,fault:''}))
- return {id,x,y,a,cars,home:{x,y},phase:'idle',kwh:W.pack+(W.cars-1)*W.cell,inside:W.inside,
+ return {id,x,y,a,cars,target:W.cars,home:{x,y},phase:'idle',kwh:W.pack+(W.cars-1)*W.cell,inside:W.inside,
   trail:[[x-W.gap*W.cars*Math.cos(a),y-W.gap*W.cars*Math.sin(a)],[x,y]],path:[],leg:null,area:null,lane:0,entry:true,
   used:0,metres:0,why:''}
 }
@@ -98,7 +106,8 @@ function nextLane(w,t){
  t.lane=area?.lanes.findIndex(l=>l.worm===t.id&&!l.done)??-1
  t.entry=true
  delete t.retries
- if(t.lane<0){
+ if(t.help)t.phase='assist'
+ else if(t.lane<0){
   t.area=null
   t.phase=home(t)?'charge':'home'
  }else t.phase='survey'
@@ -143,7 +152,49 @@ const blocked=(t,why)=>{
  t.path=[]
  t.leg=null
 }
-function reconnect(t){
+function slope(w,{x,y,a}){
+ const dx=W.sample*Math.cos(a),dy=W.sample*Math.sin(a)
+ return Math.atan2(ground(x+dx,y+dy,w)-ground(x-dx,y-dy,w),2*W.sample)
+}
+function couplingSlope(w,t,k,n){
+ return Math.max(...carPoses(t).slice(k-1,k+n+1).map(p=>Math.abs(slope(w,p))))
+}
+function anchor(w,t){
+ let hold=0
+ for(const [i,p] of carPoses(t).entries()){
+  const g=slope(w,p)
+  if(t.cars[i].fault)hold-=towForce(g)
+  else hold+=W.spike-(i?W.tail+W.hose:W.mass)*MOON.g*Math.sin(g)
+ }
+ return hold>=W.spike
+}
+// Move the whole string, not just the broken axle. Look no farther
+// than the camera can resolve, following the bends already planned.
+function towPath(w,t,k,n){
+ if(!anchor(w,t))return null
+ const path=[],probe={...t}
+ let left=Math.sqrt(W.height*W.detail/MAP.pixel)
+ for(let j=0;left>1e-8;j++){
+  const [x,y]=t.path[j]??[probe.x+W.step*Math.cos(probe.a),probe.y+W.step*Math.sin(probe.a)]
+  const d=distance(probe,{x,y})
+  if(!d)continue
+  const u=probe.x,v=probe.y
+  probe.a=Math.atan2(y-v,x-u)
+  const end=Math.min(left,d,W.step)
+  for(let s=0;s<end;){
+   s=Math.min(end,s+W.sample)
+   probe.x=u+(x-u)*s/d
+   probe.y=v+(y-v)*s/d
+   if(!mappedClear(w,[u,v],probe,W)||Math.abs(slope(w,probe))>W.grade)return null
+   if(couplingSlope(w,probe,k,n)<=W.roll)return [...path,[probe.x,probe.y]]
+  }
+  left-=end
+  path.push([probe.x,probe.y])
+  trace(probe)
+ }
+ return null
+}
+function reconnect(w,t){
  delete t.elapsed
  const k=t.cars.findIndex(c=>c.fault)
  if(k<0)return false
@@ -154,10 +205,35 @@ function reconnect(t){
  let n=1
  while(t.cars[k+n]?.fault)n++
  const last=k+n===t.cars.length
- const seconds=last?W.detach:2*W.detach+W.bypass/W.speed
+ const grade=couplingSlope(w,t,k,n)
+ const walk=grade>W.roll
+ if(walk){
+  const path=towPath(w,t,k,n)
+  if(path){
+   t.phase='tow'
+   t.path=path
+   t.leg=null
+   return true
+  }
+  if(grade>W.grade||!anchor(w,t)){
+   blocked(t,'slope')
+   return true
+  }
+ }
+ const seconds=last?W.detach:2*W.detach+W.bypass/(walk?W.walk:W.speed)
+ t.path=[]
  t.phase='repair'
- t.leg={k,n,last,seconds,x:t.x,y:t.y}
+ t.leg={k,n,last,walk,seconds,x:t.x,y:t.y}
+ if(walk)t.leg.watts=wormWatts(w.temp,t.cars.length,true)
  return true
+}
+export function resumeWorm(w,t){
+ if(reconnect(w,t))return
+ t.phase=t.after??(t.area?'survey':home(t)?'charge':'home')
+ t.why=t.reason??''
+ delete t.after
+ delete t.reason
+ if(!t.kwh)blocked(t,'power')
 }
 export function breakCar(w,id,k,why='fault'){
  const t=w.mapping?.worms.find(a=>a.id===id)
@@ -165,13 +241,12 @@ export function breakCar(w,id,k,why='fault'){
  if(t.cars[k].fault)return 'busy'
  trace(t)
  t.cars[k].fault=why||'fault'
- if(t.phase!=='repair'){
+ if(t.phase!=='repair'&&t.phase!=='tow'){
   t.after=t.phase==='back'?'wait':t.phase
   t.reason=t.phase==='back'?'radio':t.why
  }
- t.path=[]
  t.why=''
- if(t.phase!=='repair'||!k||k===t.leg.k-1||k===t.leg.k+t.leg.n)reconnect(t)
+ if(t.phase!=='repair'||!k||k===t.leg.k-1||k===t.leg.k+t.leg.n)reconnect(w,t)
  w.span=null
  return ''
 }
@@ -180,7 +255,7 @@ export function breakCar(w,id,k,why='fault'){
 // must continue around the discarded module after the couplers close.
 function join(w,t,leg,avoid){
  const {k,n,last}=leg,poses=carPoses(t)
- const left=poses.slice(k,k+n).map(({x,y,a},i)=>({id:t.cars[k+i].id,x,y,a}))
+ const left=poses.slice(k,k+n).map(({x,y,a},i)=>({...t.cars[k+i],x,y,a,kwh:t.kwh*W.cell/wormPack(t)}))
  if(!last){
   const obstacles=knownRocks(w,left[0].x,left[0].y,3+n)
   for(const p of avoid)obstacles.push({x:p.x,y:p.y,d:2*p.r})
@@ -201,7 +276,7 @@ function join(w,t,leg,avoid){
   const arc=around(1)
   const detour=good(arc)?arc:around(-1)
   if(!good(detour)){
-   blocked(t,'route')
+   blocked(t,leg.walk?'slope':'route')
    return
   }
   const trail=[]
@@ -217,15 +292,77 @@ function join(w,t,leg,avoid){
  }
  const charge=t.kwh/wormPack(t)
  t.cars.splice(k,n)
- t.kwh=charge*wormPack(t)
+ if(leg.lead){
+  left[0].lead=true
+  left[0].kwh=leg.charge
+  t.kwh-=leg.charge
+ }else t.kwh=charge*wormPack(t)
  w.mapping.left.push(...left)
  scan(w,t)
- if(!reconnect(t)){
-  t.phase=t.after
-  t.why=t.reason
-  delete t.after
-  delete t.reason
+ if(!leg.lead)resumeWorm(w,t)
+ return true
+}
+
+const pair=(w,t)=>w.mapping.worms.find(q=>q.id===t.help)
+const fits=(t,q)=>t.cars.length+q.cars.length-1<=W.max
+const mobile=t=>t.kwh>0&&!t.help&&!t.cars.some(c=>c.fault)
+export function requestJoin(w,q,t){
+ if(!t||!q?.cars||!t.cars)return 'missing'
+ if(!q.cars[0].fault||q===t||!fits(t,q))return 'invalid'
+ if(!mobile(t)||t.area||!['idle','charge'].includes(t.phase)||
+  w.mapping.worms.some(p=>p.help===q.id))return 'busy'
+ t.help=q.id
+ t.phase='assist'
+ t.scan=true
+ t.path=[]
+ return ''
+}
+export function recruit(w,q){
+ if(!q.area||w.mapping.worms.some(t=>t.help===q.id))return
+ const helpers=w.mapping.worms.filter(t=>t.area===q.area&&mobile(t)&&fits(t,q)&&
+  t.phase==='survey'&&!q.tried?.includes(t.id))
+ const best=helpers.sort((a,b)=>distance(a,q)-distance(b,q)||a.id-b.id)[0]
+ if(best)best.help=q.id
+}
+function release(w,t,q){
+ if(q)q.tried=[...q.tried||[],t.id]
+ delete t.help
+ t.why=''
+ nextLane(w,t)
+}
+function alongside(w,t,q,avoid){
+ const opt={...W,avoid}
+ const poses=carPoses(q).reverse()
+ for(const side of [1,-1]){
+  const line=poses.map(({x,y,a})=>[x-side*Math.sin(a),y+side*Math.cos(a)])
+  const front=(d,h=0)=>[q.x+d*Math.cos(q.a)-side*h*Math.sin(q.a),q.y+d*Math.sin(q.a)+side*h*Math.cos(q.a)]
+  // Keep the last axle clear of the dead nose as it comes back in line.
+  line.push(front(.56,.76),front(W.gap,.2),front(W.gap))
+  for(let i=1;i<t.cars.length;i++)line.push(front((i+1)*W.gap))
+  if(line.some((p,i)=>i&&!mappedClear(w,line[i-1],p,opt)))continue
+  const goal={...point(line[0]),a:poses[0].a}
+  const path=mappedRoute(w,t,goal,opt)
+  if(path)return path.concat(line.slice(1))
  }
+ return null
+}
+function unite(w,t,q,avoid){
+ if(!q?.cars[0].fault||!fits(t,q))return release(w,t,q)
+ const k=t.cars.length
+ const leg={k,n:1,lead:true,charge:Math.min(W.pack,q.kwh)}
+ const both={...t,trail:[...q.trail,[t.x,t.y]],cars:t.cars.concat(q.cars),kwh:t.kwh+q.kwh}
+ if(!join(w,both,leg,avoid))return release(w,t,q)
+ Object.assign(t,both)
+ t.target=Math.max(t.target,t.cars.length)
+ t.area=q.area
+ delete t.help
+ const area=areaOf(w,t)
+ if(area)for(const [i,l] of area.lanes.entries())if(l.worm===q.id&&!l.done){
+  if(i===q.lane&&!q.entry)l.resume=[q.x,q.y]
+  l.worm=t.id
+ }
+ w.mapping.worms.splice(w.mapping.worms.indexOf(q),1)
+ nextLane(w,t)
  return true
 }
 
@@ -233,24 +370,58 @@ function join(w,t,leg,avoid){
 // wheel line before the turning circle would run into the near rim.
 function profile(w,t){
  let x=t.x,y=t.y,z=ground(x,y,w),ahead=0
- const steps=[]
- for(const [u,v] of t.path){
+ const steps=[],span=[],limit=hanging(t.cars.length)*W.gap
+ let run=0,walk=false
+ function finish(){
+  if(span.length&&(!t.climb||run>=limit))steps.push(...span)
+  span.length=0
+  run=0
+ }
+ for(let j=0;j<=t.path.length;j++){
+  // Include the departure from a lane entrance. Otherwise a lip just
+  // beyond the last waypoint leaves no room for a turn on arrival.
+  let target=t.path[j]
+  if(!target){
+   if(t.phase!=='survey'||!t.entry)break
+   const [a,b]=t.path.at(-2)??[t.x,t.y]
+   const angle=Math.atan2(y-b,x-a)
+   for(const side of [-1,1]){
+    const u=destination(w,t).a+side*Math.PI/12
+    const dx=W.sample*Math.cos(u),dy=W.sample*Math.sin(u)
+    let h=z
+    for(let i=1;i<=3;i++){
+     const next=ground(x+dx*i,y+dy*i,w)
+     if(Math.abs(next-h)>W.sample*Math.tan(W.grade))
+      steps.push({x:x+dx*(i-.5),y:y+dy*(i-.5),d:W.sample,h:1,step:true})
+     h=next
+    }
+   }
+   target=[x+W.peek*Math.cos(angle),y+W.peek*Math.sin(angle)]
+  }
+  const [u,v]=target
   const dx=u-x,dy=v-y,d=Math.hypot(dx,dy)
   if(!d)continue
   const n=Math.ceil(d/W.sample-1e-9),ds=d/n
   for(let i=1;i<=n;i++){
    const a=x+dx*i/n,b=y+dy*i/n,h=ground(a,b,w)
    if(Math.abs(h-z)>ds*Math.tan(W.grade)+1e-9){
-    steps.push({x:a-dx/(2*n),y:b-dy/(2*n),d:W.sample,h:1,step:true})
-   }
+    run+=Math.hypot(ds,h-z)
+    if(Math.abs(h-z)>ds*Math.tan(W.limit)+1e-9)run=Infinity
+    span.push({x:a-dx/(2*n),y:b-dy/(2*n),d:W.sample,h:1,step:true})
+    if(!j)walk=true
+   }else if(span.length)finish()
    z=h
    ahead+=ds
-   if(ahead>=W.peek-1e-9)return steps
+   if(ahead>=W.peek-1e-9&&(!span.length||!t.climb||run>=limit||ahead>=Math.sqrt(W.height*W.detail/MAP.pixel))){
+    finish()
+    return {steps,walk}
+   }
   }
   x=u
   y=v
  }
- return steps
+ finish()
+ return {steps,walk}
 }
 function mapSteps(w,t,steps){
  const tile=x=>Math.floor((x+.5)/MAP.size)
@@ -263,16 +434,16 @@ function mapSteps(w,t,steps){
   if(!cellAt(w,p.x,p.y))feel(w,p.x,p.y,{by:t.id})
  }
 }
-function motion(w,t,dest,reverse=false){
+function motion(w,t,dest,reverse=false,spikes=false){
  const a=Math.atan2(dest.y-t.y,dest.x-t.x)
  const points=carPoses(t).map(({x,y,a:heading},i)=>{
   const u=i?heading+(reverse?Math.PI:0):a,dx=.2*Math.cos(u),dy=.2*Math.sin(u)
   const grade=Math.atan2(ground(x+dx,y+dy,w)-ground(x-dx,y-dy,w),.4)
-  return {mass:i?W.tail+W.hose:W.mass,n:i?2:W.n,grade,soil:roughSoil(w.terrain.rough,x,y)}
+  return {mass:i?W.tail+W.hose:W.mass,n:i?2:W.n,grade,fault:t.cars[i].fault,soil:roughSoil(w.terrain.rough,x,y)}
  })
  const d=distance(t,dest)
  const {slip,drag}=traction(points,W.D,W.b)
- const walk=slip===null||slip>W.slip||points.some(p=>Math.abs(p.grade)>W.grade)
+ const walk=spikes||slip===null||slip>W.slip||points.some(p=>Math.abs(p.grade)>W.grade)
  const watts=wormWatts(w.temp,t.cars.length,walk,drag,slip)
  return {...dest,from:{x:t.x,y:t.y,a:t.a},walk,slip,watts,seconds:d/(walk?W.walk:W.speed)}
 }
@@ -283,11 +454,30 @@ function destination(w,t){
  const lane=areaOf(w,t)?.lanes[t.lane]
  if(!lane)return null
  if(!t.entry)return point(lane.b)
- return {...point(lane.a),a:lane.b[0]>lane.a[0]?0:Math.PI}
+ return {...point(lane.resume??lane.a),a:lane.b[0]>lane.a[0]?0:Math.PI}
+}
+function road(t,avoid){
+ return {...W,unknown:t.phase!=='home',avoid,grade:t.climb?W.limit:W.grade}
+}
+function ahead(w,t,avoid){
+ const opt=road(t,avoid)
+ if(mappedAhead(w,t,t.path,opt))return true
+ if(t.climb||!hanging(t.cars.length)||!mappedAhead(w,t,t.path,{...opt,grade:W.limit}))return false
+ if(profile(w,{...t,climb:true}).steps.length)return false
+ t.climb=true
+ return true
 }
 function route(w,t,goal,avoid){
- const opt={...W,unknown:t.phase!=='home',avoid}
+ const opt=road(t,avoid)
  let path=mappedRoute(w,t,goal,opt)
+ // The four independently steered front wheels can leave a tight
+ // turnaround at an angle while the next axle holds its spikes down.
+ if(!path&&mappedClear(w,goal,goal,opt)){
+  for(const side of [1,-1]){
+   path=mappedRoute(w,{...t,a:t.a+side*Math.PI/4},goal,opt)
+   if(path)break
+  }
+ }
  // A narrow surveyed approach may lead away from the direct bearing
  // for an entire lane. Split the bounded search at its measured mouth.
  if(!path&&t.phase==='home'&&t.via){
@@ -314,9 +504,14 @@ function route(w,t,goal,avoid){
   for(let r=.5;r<=3;r+=.5)for(let i=0;i<8;i++){
    const a=i*Math.PI/4
    const p={x:goal.x+r*Math.cos(a),y:goal.y+r*Math.sin(a)}
+   if(!t.entry&&!mappedClear(w,p,p,{...W,half:W.half+.15}))continue
    path=mappedRoute(w,t,p,opt)
    if(path)return path
   }
+ }
+ if(!path&&!t.climb&&hanging(t.cars.length)){
+  path=mappedRoute(w,t,goal,{...opt,grade:W.limit})
+  if(path)t.climb=true
  }
  return path
 }
@@ -356,7 +551,10 @@ function reserve(w,t,avoid){
 }
 
 function arrive(w,t,event,missed=false){
- if(t.phase==='home'){
+ if(t.phase==='assist'){
+  t.phase='couple'
+  t.leg={x:t.x,y:t.y,lead:true,seconds:2*W.detach+W.bypass/W.speed}
+ }else if(t.phase==='home'){
   t.phase='charge'
   t.path=[]
  }else if(t.phase==='resume'){
@@ -401,10 +599,27 @@ function legFor(w,t,avoid){
  }
  if(t.leg)return t.leg
  if(t.scan)return {x:t.x,y:t.y,seconds:1/30,scan:true}
+ if(t.phase==='tow'){
+  if(!anchor(w,t)||!mappedClear(w,t,t.path[0],{...W,avoid})){
+   blocked(t,'slope')
+   return null
+  }
+  return {...motion(w,t,point(t.path[0])),tow:true}
+ }
+ if(t.phase==='assist'){
+  const q=pair(w,t)
+  if(!q?.cars[0].fault||!fits(t,q))return {x:t.x,y:t.y,seconds:1/30,cancel:true}
+  if(!t.path.length||!mappedAhead(w,t,t.path,{...W,avoid}))t.path=alongside(w,t,q,avoid)||[]
+  if(!t.path.length)return {x:t.x,y:t.y,seconds:1/30,cancel:true}
+  const {steps}=profile(w,t)
+  if(steps.length)return {x:t.x,y:t.y,seconds:1/30,steps}
+  return motion(w,t,point(t.path[0]))
+ }
  if(!['home','survey','resume'].includes(t.phase))return null
  const goal=destination(w,t)
  if(!goal)return null
- if(!t.path.length||!mappedAhead(w,t,t.path,{...W,unknown:t.phase!=='home',avoid})){
+ if(!t.path.length||!ahead(w,t,avoid)){
+  delete t.climb
   const path=route(w,t,goal,avoid)
   if(!path){
    if(avoid.length&&route(w,t,goal,[])){
@@ -418,9 +633,9 @@ function legFor(w,t,avoid){
   t.path=path
  }
  if(!t.path.length)return {x:t.x,y:t.y,seconds:1/30}
- const steps=profile(w,t)
+ const {steps,walk}=profile(w,t)
  if(steps.length)return {x:t.x,y:t.y,seconds:1/30,steps}
- return motion(w,t,point(t.path[0]))
+ return motion(w,t,point(t.path[0]),false,walk)
 }
 export function wormInterval(w,t,avoid){
  const leg=legFor(w,t,avoid)
@@ -440,6 +655,11 @@ export function wormEnd(w,t,leg,event=()=>{},avoid=[]){
   return
  }
  if(!leg)return
+ if(leg.cancel)return release(w,t,pair(w,t))
+ if(leg.lead){
+  if(unite(w,t,pair(w,t),avoid))event(w,'rejoined')
+  return
+ }
  if(leg.steps){
   mapSteps(w,t,leg.steps)
   t.retries=(t.retries||0)+1
@@ -466,6 +686,12 @@ export function wormEnd(w,t,leg,event=()=>{},avoid=[]){
  }
  if(leg.from){
   scan(w,t,leg)
+  if(leg.tow){
+   trace(t)
+   t.path.shift()
+   if(!t.path.length)reconnect(w,t)
+   return
+  }
   if(t.phase!=='home'&&!linked(w,t,t)){
    t.signal={x:t.x,y:t.y}
    t.task=t.phase
