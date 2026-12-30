@@ -6,6 +6,7 @@ import {supportBelow} from './eva-walk.mjs'
 import {bootArchive} from './track-surface.mjs'
 import {suitFit} from './suit-model.mjs'
 import {suitGait} from './suit-gait.mjs'
+import {controllerPose} from './suit-fingers.mjs'
 import {hangingPalm} from './suit-rig.mjs'
 
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
@@ -23,8 +24,7 @@ export function handTargets(s,eye,az,pose){
   const actual=g&&at(g),lock=s.feet?.locks[side]??s.releasing?.[side]
   // WebXR +Y is up and -Z forward. Rotate the grip into the same world
   // basis as its position, leaving the native pose for walking and picking.
-  if(actual&&grip.orientation)actual.orientation=new T.Quaternion()
-   .setFromEuler(new T.Euler(Math.PI/2,0,az,'ZXY')).multiply(new T.Quaternion().copy(grip.orientation))
+  if(actual)Object.assign(actual,controllerPose(s,side,az))
   if(!lock||!pose){hands[side]=actual||null;continue}
   // The hand is busy as a boot. Its arm hangs at the side of the suit.
   const held=hangingPalm(side==='left'?-1:1,pose)

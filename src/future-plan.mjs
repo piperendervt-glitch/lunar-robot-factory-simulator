@@ -14,7 +14,7 @@ import {towerRoad,watchNetwork} from './future-control.mjs'
 import {earthHeight} from './earthworks.mjs'
 import {natural,distanceFromTrail,gradedApron} from './future-relief.mjs'
 import {trail} from './future-trail.mjs'
-import {survey} from './future-drive.mjs'
+import {survey,drivingLine,drivingPoint} from './future-drive.mjs'
 import {growthSites,growthYard,platforms,lookout,lookoutHill,courierLanes} from './future-growth.mjs'
 import {clamp,SUPPLY} from './physics.mjs'
 import {PARK,seatPark} from './park.mjs'
@@ -151,8 +151,10 @@ const onward=start=>survey({...start,yaw:-PI,k:0})
  .to(350,lookout.turn,lookout.radius,1).to(lookout.west,lookout.turn-lookout.radius,lookout.radius,1)
  .to(lookout.west,lookout.south).go(PI*lookout.radius,PI).to(lookout.east,lookout.end)
 const court=point(692,-2219,stop.z-.136,PI)
-const {line:track,dress}=trail(trailStations,airlock,court,last=>onward(last).line)
-const route=[...track,...onward(track.at(-1)).line.slice(1)]
+const {line:surveyed,dress}=trail(trailStations,airlock,court,last=>onward(last).line)
+export const tenderLine=line=>drivingLine(line,...carSpec.wheels.at(-1))
+const route=tenderLine([...surveyed,...onward(surveyed.at(-1)).line.slice(1)])
+const track=route.slice(0,surveyed.length)
 const length=route.at(-1).s
 const climb=path(point(factory.x,factory.y+90,factory.z,half)).draw(162,0,1).line
 // Level for the width of the street that joins from the crossing.
@@ -178,7 +180,9 @@ export function rideAt(s,line=route){
  }
  const a=line[lo],b=line[hi],u=clamp((s-a.s)/(b.s-a.s))
  const lerp=k=>a[k]+u*(b[k]-a[k])
- return {x:lerp('x'),y:lerp('y'),z:lerp('z'),yaw:lerp('yaw'),s:lerp('s')}
+ const at=lerp('s'),yaw=lerp('yaw'),q=drivingPoint(line,at,yaw)
+ if(q){q.s=at;q.z=lerp('z');return q}
+ return {x:lerp('x'),y:lerp('y'),z:lerp('z'),yaw,s:at}
 }
 
 // Connect the northern airfield and solar rows. For the long access roads,

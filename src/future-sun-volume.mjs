@@ -9,7 +9,10 @@ export function sunlight(scene){
 }
 const extent=spacing*sections
 // One metre of vertical detail per ten rows around the road. Outside
-// that band the pitch grows geometrically, up to and above the towers.
+// that band, double the pitch every five rows. Doubling at each row
+// put the 13 m crown between samples 4 m apart, then 8 m apart.
+// The datum follows the terrain, so that error bent a straight shadow
+// across a wall on a stepped foundation. Keep the same atlas footprint.
 // The first two rows encode a signed datum in centimetres. Interpolate
 // visibility, never the packed datum, between neighbouring columns.
 export const volumeBake=`
@@ -36,6 +39,15 @@ export const volumeBake=`
   }
   return sqrt(top/16.);
  }
+ float sectionAt(vec2 uv){
+  #ifndef MANUAL_SURVEY_FILTER
+   return textureLod(cuts,uv,0.).r;
+  #else
+   vec2 q=uv*vec2(textureSize(cuts,0))-vec2(0.,.5);
+   ivec2 k=ivec2(q);
+   return mix(texelFetch(cuts,k,0).r,texelFetch(cuts,k+ivec2(0,1),0).r,fract(q.y));
+  #endif
+ }
  float sectionLight(){
   float plane=floor(gl_FragCoord.y/cutHeight);
   if(plane>=${sections}.)return localBed();
@@ -43,16 +55,16 @@ export const volumeBake=`
   float a=(plane+.5-${sections/2}.)*${spacing}.;
   float b=(coord.x-.5)*${extent}.;
   vec2 uv=vec2((plane+.5/${samples+1}.)/${sections}.,.5+b/${posts}.);
-  float base=textureLod(cuts,uv,0.).r;
+  float base=sectionAt(uv);
   float code=floor((base+400.)*100.+.5);
   if(row<2.)return strip==0.?(row==0.?floor(code/256.):mod(code,256.))/255.:0.;
   float t=(row-2.)*79./(cutHeight-3.)-16.;
   float h=.1*t;
-  if(t>54.)h=5.4+.25*(exp2(t-54.)-1.);
+  if(t>26.)h=2.6+.78*(exp2((t-26.)*.2)-1.);
   if(t< -10.)h=-1.-.25*(exp2(-t-10.)-1.);
   float z=code*.01-400.+h;
   uv.x+=(${samples}.-strip)/${sections*(samples+1)}.;
-  float ridge=textureLod(cuts,uv,0.).r;
+  float ridge=sectionAt(uv);
   vec2 xy=axis*a+vec2(-axis.y,axis.x)*b;
   vec3 p=vec3(xy+vec2(${centre[0]}.,${centre[1]}.),z);
   vec3 q=(sunAt*vec4(p,1.)).xyz*.5+.5;
@@ -72,7 +84,7 @@ export const volumeRead=`
   float code=256.*texelFetch(surveyLight,cell,0).g+texelFetch(surveyLight,cell+ivec2(0,1),0).g;
   float h=max(z+400.-code*2.55,floorH);
   float t=10.*h;
-  if(h>5.4)t=54.+log2(1.+4.*(h-5.4));
+  if(h>2.6)t=26.+5.*log2(1.+(h-2.6)/.78);
   if(h< -1.)t=-10.-log2(1.+4.*(-1.-h));
   float y=2.+clamp((t+16.)/79.,0.,1.)*(height-3.);
   return textureLod(surveyLight,(vec2(cell)+vec2(.5,.5+y))/dims,0.).g;

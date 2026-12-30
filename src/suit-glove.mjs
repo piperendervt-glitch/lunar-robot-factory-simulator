@@ -142,6 +142,7 @@ export function forearmParts(far,side,tape,raised=false,fallen=false){
 // Three bending zones. The compressed side gathers, but the facing
 // stretches uninterrupted over the back of each knuckle.
 function digit(parts,far,side,curve,radius,index,roll=0){
+ const first=parts.length
  const thumb=index===4,n=far?6:thumb?36:28
  const frame=t=>{
   const axis=axisAt(curve,t,index===3?.18:.13),u=V().crossVectors(axis,V(0,1,0)).normalize()
@@ -196,6 +197,7 @@ function digit(parts,far,side,curve,radius,index,roll=0){
   return point(capFrames[j],a,r*(1-.113*inside**3),radius*(h-.088*inside*r),
    far?.96:j<2?.48:j===2?.95+.046*sin(5*a+index):1+.025*sin(4*a+index)-.07*inside-.12*contact-.19*occlusion*r)
  },true,'end'))
+ parts[first][1].userData.digit=index
  if(far)return
  // Locate the return on the actual polygon edge. At the raised side
  // seam, sampling a smooth arc can leave a yarn above the cloth.

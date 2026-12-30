@@ -58,7 +58,7 @@ import {machines} from './future-machines.mjs'
 import {ports} from './future-ports.mjs'
 import {field} from './future-field.mjs'
 import {lightingLayout} from './future-network.mjs'
-import {plan as sitePlan,futureGround,rideAt,cleared} from './future-plan.mjs'
+import {plan as sitePlan,futureGround,cleared} from './future-plan.mjs'
 import {distantPhase,distantGlobe,earthDistance} from './future-sky.mjs'
 import {seenUtc,daylightAt,earthSpin} from './future-date.mjs'
 import {planet} from './planets.mjs'
@@ -508,6 +508,18 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  }
  const reachIn=new T.Matrix4(),palm=V(),reachAt=V(),seatRoot=new T.Group()
  scene.add(seatRoot)
+ function seatedHands(u,host){
+  reachIn.copy(host.matrixWorld).invert()
+  const local=p=>palm.set(...p).applyMatrix4(reachIn).toArray()
+  const hands=['left','right'].map((k,i)=>{
+   if(!u.hands[k])return lap.hands[i]
+   const p=local(u.hands[k]),control=u.hands.controllers?.[k]
+   if(control?.orientation)p.orientation=new T.Quaternion().setFromRotationMatrix(reachIn).multiply(control.orientation)
+   p.fingers=control?.fingers
+   return p
+  })
+  visitor.pose({...lap,eye:local(u.frame.eye),hands},true)
+ }
  function layout(u){
   // Per-frame QA traces otherwise outlive every stop and every seek.
   // Keep a bounded window, clearing only the two owned measurements.
@@ -543,9 +555,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    seatRoot.position.set(...lap.eye).applyAxisAngle(camera.up,chair.yaw).negate().add(reachAt.set(...frame.rear))
    seatRoot.updateMatrixWorld()
    if(u.hands){
-    reachIn.copy(seatRoot.matrixWorld).invert()
-    const local=p=>palm.set(...p).applyMatrix4(reachIn).toArray()
-    visitor.pose({...lap,eye:local(frame.eye),hands:['left','right'].map((k,i)=>u.hands[k]?local(u.hands[k]):lap.hands[i])},true)
+    seatedHands(u,seatRoot)
     lapFitted=false
    }else{if(!lapFitted)visitor.pose(lap,true);lapFitted=true}
   }else if(frame.boarding?.hip){
@@ -564,9 +574,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    if(u.hands){
     // Tracked hands of a seated visitor. The rest stays on the saddle.
     auto.root.updateMatrixWorld()
-    reachIn.copy(auto.root.matrixWorld).invert()
-    const local=p=>palm.set(...p).applyMatrix4(reachIn).toArray()
-    visitor.pose({...lap,eye:local(frame.eye),hands:['left','right'].map((k,i)=>u.hands[k]?local(u.hands[k]):lap.hands[i])},true)
+    seatedHands(u,auto.root)
     lapFitted=false
    }else{
     if(!lapFitted)visitor.pose(lap,true)
@@ -579,8 +587,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   // Own footprints need a finer map than the ruts of a passing tender.
   if(worn)site.treads.printMetres=16
   if(__QA__)performance.measure('tour tracks',{start:wheelTime,end:performance.now()})
-  const other=rideAt(Math.min(plan.route.at(-1).s,p.s+3))
-  auto.roll(p.s,Math.atan2(Math.sin(other.yaw-p.yaw),Math.cos(other.yaw-p.yaw)),p)
+  auto.roll(p.s,p.steer,p)
   // The rear cap closes the full bore. Beyond 225 m on its dry side
   // the interior plumbing is behind opaque stock, even with the door open.
   const rear=eye.x<start.x-start.length/2

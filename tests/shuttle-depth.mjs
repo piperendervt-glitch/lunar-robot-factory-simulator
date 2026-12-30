@@ -25,6 +25,9 @@ try{
  assert.equal(depth.uniforms.extensionS,colour.uniforms.extensionS)
  settleLegs(lower,.0225)
  assert.equal(depth.uniforms.extensionS.value,.0225)
+ settleLegs(lower,-.03)
+ assert.ok(lower.customDepthMaterial)
+ assert.equal(depth.uniforms.extensionS.value,-.03)
  settleLegs(lower,0)
  assert.equal(lower.customDepthMaterial,undefined)
 }finally{

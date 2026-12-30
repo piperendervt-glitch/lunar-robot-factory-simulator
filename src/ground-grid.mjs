@@ -7,6 +7,15 @@ import {SCALE} from './terrain.mjs'
 // slope supporting the remote reactor, even when its feet were correct.
 export const N=385
 const mid=(N-1)/2,segments=128
+// Graded approaches have metre-scale features well beyond the square.
+// Sample each ring from the same survey as the 10 cm cells. Retain
+// twice the angular resolution through the approach to the workshops.
+const fineEnd=240
+const fineRows=(80-48)+(156-80)/2+(fineEnd-156)/4-1
+function ringStep(r,trail){
+ if(trail)return r<80?1:r<156?2:r<600?4:12
+ return r<100?2:r<600?4:12
+}
 // Reuse a compact membership table on the excursion. Each wheel can
 // touch the same 10 cm cell several times in one frame. This set holds
 // only indices of the square centre and its neighbours, never the rings.
@@ -66,23 +75,43 @@ export function ringHeight(p,outer,x,y,survey,trail=false){
  // Outside the last regular ring of the tour only a display shell
  // remains. It has no regular row indices and supplies no contacts.
  if(r<50||r>=(trail?2816:6400)||r>=768&&!outer)return survey
- let origin=50,spacing=2,row=0,first=N*N
+ let origin=50,spacing=2,row=0,first=N*N,width=segments
  if(r>=768){
   p=outer;first=0;origin=768;spacing=16
   if(r>=1280){row=32;origin=1280;spacing=64}
  }else if(trail){
-  if(r<156)return survey
-  first+=1024*53
-  origin=156;spacing=4
-  if(r>=600){row=111;origin=600;spacing=12}
+  if(r<fineEnd){
+   width=256
+   origin=49;spacing=1
+   if(r>=80){row=31;origin=80;spacing=2}
+   if(r>=156){row=69;origin=156;spacing=4}
+  }else{
+   first+=1024*fineRows
+   origin=fineEnd;spacing=4
+   if(r>=600){row=(600-fineEnd)/4;origin=600;spacing=12}
+  }
  }else if(r>=600){row=150;origin=600;spacing=12}
  else if(r>=100){row=25;origin=100;spacing=4}
  const band=Math.floor((r-origin)/spacing),low=origin+band*spacing
  const side=y===r?0:x===r?1:y===-r?2:3
- const u=(1+[x,-y,-x,y][side]/r)*segments/2
+ const u=(1+[x,-y,-x,y][side]/r)*width/2
  const i=Math.floor(u),s=u-i,t=(r-low)/spacing
- const n=segments*4,k=(side*segments+i)%n,j=(k+1)%n
+ const n=width*4,k=(side*width+i)%n,j=(k+1)%n
  const base=first+n*(row+band)
+ // The last fine row meets the coarse ring with three triangles
+ // per coarse edge. Interpolate the two wedges and the middle fan.
+ if(width===256&&low===fineEnd-spacing){
+  const left=k-k%2,mid=p.getZ(base+left+1)
+  const out=base+n,a=p.getZ(out+left/2),b=p.getZ(out+(left/2+1)%(n/2))
+  const u=(s+k%2)*r
+  if(u<=low*(1-t))return a*t+mid*u/low+p.getZ(base+left)*(1-t-u/low)
+  if(2*r-u<=low*(1-t)){
+   const v=(2*r-u)/low
+   return b*t+mid*v+p.getZ(base+(left+2)%n)*(1-t-v)
+  }
+  const v=(u-low*(1-t))/(2*fineEnd)
+  return mid*(1-t)+a*(t-v)+b*v
+ }
  const a=p.getZ(base+n+k),d=p.getZ(base+j)
  const along=s*r/low
  if(along+t<=1)return p.getZ(base+k)*(1-along-t)+d*along+a*t
@@ -113,8 +142,8 @@ export function terrainMesh(trail=false){
  const indices=Array.from(mesh.index.array),xy=[]
  for(let j=0;j<N;j++)for(let i=0;i<N;i++)xy.push(axis(i-mid,trail),axis(mid-j,trail))
  const first=xy.length/2
- for(let r=50;r<=768;r+=trail&&r<156?2:r<100?2:r<600?4:12){
-  const segments=trail&&r<156?256:128
+ for(let r=48+ringStep(48,trail);r<=768;r+=ringStep(r,trail)){
+  const segments=trail&&r<fineEnd?256:128
   const outer=xy.length/2,inner=outer-4*segments
   for(let side=0;side<4;side++){
    const row=side*segments
@@ -136,7 +165,7 @@ export function terrainMesh(trail=false){
       indices.push(edge(k),edge(k+1),b)
       k++
      }
-    }else if(trail&&r===156){
+    }else if(trail&&r===fineEnd){
      const prior=j=>outer-1024+(2*(row+i)+j)%1024
      indices.push(prior(0),prior(1),a,a,prior(1),b,b,prior(1),prior(2))
     }else{

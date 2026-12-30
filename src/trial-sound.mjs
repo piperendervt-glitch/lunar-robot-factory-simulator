@@ -4,17 +4,19 @@
 // saddle, the doors through the boots. The guide speaks on the radio.
 import {captions} from './trial-script.mjs'
 import {vibrate} from './trial-touch.mjs'
+import {vrOptions} from './vr-options.mjs'
 
 const recordings=typeof __TRIAL_AUDIO__==='undefined'?{}:__TRIAL_AUDIO__
 const loops=['engine','lock','ride','home','control','works','dome']
 // Rooms that hum like another one.
-const alike={cabin:'home',bridge:'home'}
+const alike={office:'home',crop:'dome',cabin:'home',bridge:'home',passage:'home','arrival-passage':'home'}
 const clamp=v=>Math.max(0,Math.min(1,v))
 // Sound power at the ear falls with the density of the air it crosses. The
 // helmet passes mostly the low part, more so as the air thins.
 export const airGain=p=>p<=0?0:p**.8
 export const airCut=p=>180+7800*p**1.4
 export function trialSound(files=recordings,device=globalThis){
+ let master,active=false,touched=false,nextPulse=0
  let ctx,air,filter,body,radio,on=false,line='',until=0,whole=1,gap=0,talk=null,queue=[],level=.65,inside=null
  const ready=new Map(),live=new Map(),announced=new Set(),effects=new Set(),delayed=new Set()
  let local=null,pending=null
@@ -61,19 +63,21 @@ export function trialSound(files=recordings,device=globalThis){
   stop()
   announced.clear()
   level=volume
+  active=true;touched=false;nextPulse=0
   if(!Context)return
   // Request the platform list while the visit is still preparing.
   try{device.speechSynthesis?.getVoices()}catch{}
   if(!ctx){
    ctx=new Context()
-   const out=ctx.createGain()
+   const out=master=ctx.createGain()
    out.connect(ctx.destination)
    filter=ctx.createBiquadFilter();filter.type='lowpass'
    air=ctx.createGain();air.gain.value=0;filter.connect(air).connect(out)
    body=ctx.createGain();body.connect(out)
    radio=ctx.createGain();radio.connect(out)
-   for(const id of [...loops,'vent','fill','doors','grab','sit','belt','hatch','helmet-off','helmet-dock','helmet-on','shuttle-touchdown','contact'])get(id)
+   for(const id of [...loops,'vent','fill','doors','grab','sit','belt','hatch','helmet-off','helmet-dock','helmet-on','shuttle-touchdown','shuttle-rumble','shuttle-strut','contact'])get(id)
   }
+  master.gain.value=level?1:0
   ctx.resume?.()
   on=true;line='';queue=[];until=gap=0;inside=null
  }
@@ -87,6 +91,7 @@ export function trialSound(files=recordings,device=globalThis){
   delayed.add(timer)
  }
  function stop(){
+  active=false
   for(const timer of delayed)clearTimeout(timer)
   delayed.clear()
   on=false;queue=[];line='';hush()
@@ -108,13 +113,13 @@ export function trialSound(files=recordings,device=globalThis){
   }
   v.gain.gain.setTargetAtTime(want,ctx.currentTime,.08)
  }
- function once(id,to,gain=1){
+ function once(id,to,gain=1,delay=0){
   const buffer=on&&get(id)
   if(!buffer)return
   const source=ctx.createBufferSource(),g=ctx.createGain()
   effects.add(source);source.onended=()=>effects.delete(source)
   source.buffer=buffer;g.gain.value=gain
-  source.connect(g).connect(to);source.start()
+  source.connect(g).connect(to);source.start(ctx.currentTime+delay)
  }
  function say(id,language,now=false){
   if(!on||!captions[id])return
@@ -151,6 +156,11 @@ export function trialSound(files=recordings,device=globalThis){
   get part(){return line?clamp(1-until/whole):0},
   get context(){return ctx},
   event(e,language='en'){
+   if(e.type==='touchdown'){
+    if(!active||touched)return
+    touched=true
+    if(vrOptions.haptics)vibrate(.9,160)
+   }
    if(!on||!ctx)return
    if(e.type==='vent')once('vent',filter,1.15)
    if(e.type==='doors')once('doors',body)
@@ -162,7 +172,12 @@ export function trialSound(files=recordings,device=globalThis){
    if(e.type==='fill')once('fill',filter)
    // Legs on the paving, and the bridge on the hull, through the structure.
    if(e.type==='chair')say('shuttle-start',language)
-   if(e.type==='touchdown'){once('shuttle-touchdown',body,1.1);vibrate(.9,160);say('shuttle-landed',language)}
+   if(e.type==='touchdown'){
+    once('shuttle-touchdown',body,1.1)
+    once('shuttle-strut',body,1,.08)
+    say('shuttle-landed',language)
+    gap=.8
+   }
    if(e.type==='contact'){once('contact',body,.7);vibrate(.4,120)}
    if(e.type==='latch'){once('doors',body,.5);vibrate(.3,60)}
    if(e.type.startsWith('helmet-')){once(e.type,body);vibrate(.5,40)}
@@ -170,7 +185,19 @@ export function trialSound(files=recordings,device=globalThis){
   // room: name of the loop that belongs to the place, pressure: 0 to 1.
   // bare: the helmet is off, so the ears are in the room.
   update({dt,frame,stage,volume,room,pressure,bare}){
+   // Short pulses on the visit clock. Never queue a backlog after
+   // tracking pauses or let the strut response cancel first contact.
+   const a=stage==='seat'?frame.arrival:null
+   if(active&&vrOptions.haptics&&a&&a.t>=nextPulse){
+    const age=a.landed==null?-1:a.t-a.landed
+    if(age<0&&a.t>=90&&a.p.rumble>0){
+     vibrate(.32*a.p.rumble,75);nextPulse=a.t+.13
+    }else if(age>=.18&&age<1.6){
+     vibrate(.52*Math.exp(-1.8*age),95);nextPulse=a.t+.18
+    }
+   }
    if(!on)return
+   if(!!level!==!!volume)master.gain.value=volume?1:0
    level=volume
    if(!level&&(local||pending))hush()
    // Some devices populate getVoices without dispatching voiceschanged.
@@ -193,6 +220,7 @@ export function trialSound(files=recordings,device=globalThis){
    // The one large engine under the floor, felt more than heard.
    const push=stage==='seat'&&frame.arrival?.p.push||0
    loop('engine',push?.16+.10*push:0,body)
+   loop('shuttle-rumble',a?.p.rumble||0,body)
    live.get('engine')?.source.playbackRate.setTargetAtTime(.62+.06*push,t,.3)
    const s=live.get('ride')?.source
    if(s)s.playbackRate.setTargetAtTime(.72+.38*v,t,.2)

@@ -70,6 +70,11 @@ export function trialState({free=()=>true}={}){
   if(!leg){const p=rideCar(t);p.crew=occupants(t||Math.min(0,-.5));return p}
   const p=drives[leg-1].car(t)
   p.lap=lap
+  // The survey starts over on each circuit. Wheel angles carry on.
+  if(lap>1)for(const w of p.wheels){
+   const side=w.side>0?'left':'right'
+   w.offset+=(lap-1)*(drives[2].end[side]-drives[0].line[0][side])
+  }
   return p
  }
  const tell=(type,data={})=>events.push({type,...data})

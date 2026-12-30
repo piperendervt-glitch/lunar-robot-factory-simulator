@@ -30,6 +30,7 @@ const page=testing?Buffer.from(built.toString('utf8').replace('<meta charset="ut
 const walk=process.argv.includes('--walk'),arrival=process.argv.includes('--arrival'),visit=arrival||process.argv.includes('--visit')
 const port=Number(process.argv.slice(2).find((a,i,all)=>/^\d+$/.test(a)&&!all[i-1]?.startsWith('--rover-'))||8080)
 const quiet=process.argv.includes('--no-open')
+const diagnostics=process.argv.includes('--xrdiag')
 const launch=!quiet&&(debug||walk||visit||distant||testing)
 let bridge=null
 const server=createServer((req,res)=>{
@@ -40,7 +41,7 @@ const server=createServer((req,res)=>{
  if(bridge&&local&&req.url.startsWith('/rover/'))return bridge.request(req,res)
  if(records&&local&&req.url.startsWith('/record/'))return records(req,res)
  if(checks&&local&&req.url.startsWith('/checks/'))return checks(req,res)
- if(!local||!['GET','HEAD'].includes(req.method)||req.url!=='/'){
+ if(!local||!['GET','HEAD'].includes(req.method)||!['/','/?xrdiag=1'].includes(req.url)){
   res.writeHead(404).end()
   return
  }
@@ -51,7 +52,7 @@ const server=createServer((req,res)=>{
 })
 // Windows finds Chrome by its registered name, wherever it is installed.
 function open(){
- const address='http://127.0.0.1:'+(server.address()?.port||port)+'/'+(debug?'#debug':testing?'#checks':arrival?'#arrival':visit?'#visit':walk?'#moonwalk':distant?'#testyard':'')
+ const address='http://127.0.0.1:'+(server.address()?.port||port)+(diagnostics?'/?xrdiag=1':'/')+(debug?'#debug':testing?'#checks':arrival?'#arrival':visit?'#visit':walk?'#moonwalk':distant?'#testyard':'')
  console.log('PCVR · '+address)
  if(!launch||process.platform!=='win32')return
  spawn('cmd',['/c','start','','chrome','--new-window',address],{stdio:'ignore',windowsHide:true})

@@ -41,13 +41,14 @@ for(let j=0;j<=24;j++){
  weights.push(f(j+1)-f(j))
 }
 // Every surveyed line has its own samples of the ground beneath it.
-export function carriage(line){
+export function carriage(line,previous){
  const end=line.at(-1).s
  function routePoint(s){
   const p=rideAt(s,line)
   if(s>end){
    p.x+=cos(p.yaw)*(s-end)
    p.y+=sin(p.yaw)*(s-end)
+   p.curvature=0
   }
   return p
  }
@@ -103,6 +104,12 @@ export function carriage(line){
    p.accel+=dw[j]*q.z
   }
   p.accel*=(velocity/ds)**2
+  // At a stop the old leg and the new one have different histories.
+  // Keep the loaded suspension continuous over its first wheelbase.
+  if(previous&&s<line[0].s+2*a){
+   const parked=previous(line[0].s),f=smooth((s-line[0].s)/(2*a))
+   for(const k of ['z','pitch','roll','accel'])p[k]=parked[k]+(p[k]-parked[k])*f
+  }
   return p
  }
 
@@ -111,10 +118,12 @@ export function carriage(line){
   const at=localFrame(p),vertical=cos(p.pitch)*cos(p.roll)
   const bed=soil(p)
   p.pressure=bed.pressure
-  const front=rideAt(s+2*a,line),da=front.yaw-p.yaw
-  p.steer=Math.atan2(sin(da),cos(da))
+  // All four forks share the same instantaneous centre of rotation.
+  // steer is the equivalent single-track command for the driver's lever.
+  const k=p.curvature||0
+  p.steer=Math.atan(2*a*k)
   p.wheels=spec.wheels.map(([u,v])=>{
-   const steering=u>0?p.steer:0
+   const steering=Math.atan2(u*k,1-v*k)
    let travel=0,h=0,q=at(u,v,0)
    if(contact){
     for(let j=0;j<3;j++){
@@ -126,7 +135,7 @@ export function carriage(line){
     }
    }
    const yaw=p.yaw+steering
-   return {...q,h,travel,steering,c:cos(yaw),s:sin(yaw),side:Math.sign(v)}
+   return {...q,h,travel,steering,offset:((v>0?p.left:p.right)??p.s)-p.s,c:cos(yaw),s:sin(yaw),side:Math.sign(v)}
   })
   // A restrained pilot and a passenger on a flexible backrest recover
   // with a slight lag. Keep the pilot's hand motion within the grip depth.

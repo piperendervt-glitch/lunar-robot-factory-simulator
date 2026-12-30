@@ -15,6 +15,7 @@ export function wearerPose(root,rig){
   if(!grip)return grip
   const p=grip.clone().applyMatrix4(world)
   if(grip.orientation)p.orientation=grip.orientation.clone().premultiply(inverse)
+  p.fingers=grip.fingers
   p.hang=grip.hang
   return p
  }

@@ -23,7 +23,7 @@ export function settleLegs(lower,travel){
  if(!extension)return
  extension.value=travel
  // Return to the ordinary, cacheable depth pass once the hull is at rest.
- lower.customDepthMaterial=travel>0?legDepth.get(lower.material):undefined
+ lower.customDepthMaterial=travel!==0?legDepth.get(lower.material):undefined
 }
 
 export function registerCrew(group,fine){

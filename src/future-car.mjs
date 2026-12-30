@@ -811,7 +811,7 @@ function* buildCar(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead=
   for(const [idx,h] of hubs.entries()){
    const {fork,spin,x,y,z}=h
    const q=p?.wheels?.[idx],dh=q?.travel||0,a=q?.steering??(x>0?steer:0)
-   spin.rotation.y=metres/spec.radius
+   spin.rotation.y=(metres+(q?.offset??0))/spec.radius
    if(h.steer===a&&h.travel===dh)continue
    h.travel=dh;h.steer=a;dirty=true
    fork.rotation.z=a

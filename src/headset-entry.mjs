@@ -1,5 +1,6 @@
 // A request may outlive its card. Only its owner can show a warning or
 // hand control to the next screen. The old session must end before retry.
+import {xrDiagnosticsEnabled,xrReport,diagnosticButton} from './xr-diagnostics.mjs'
 export function headsetEntry(D,loading,startXR){
  let current,closing,panel
  function dismiss(){panel?.remove();panel=null}
@@ -27,6 +28,8 @@ export function headsetEntry(D,loading,startXR){
    failed(Error(D('A previous VR request is still pending.','前の VR 接続が終わるまでお待ちください。')))
    return false
   }
+  const diagnostics=xrDiagnosticsEnabled?xrReport():null
+  if(diagnostics)queueMicrotask(()=>diagnosticButton(D,diagnostics.report))
   dismiss()
   const controller=new AbortController(),signal=controller.signal
   let connected=false,after,preparing=true
@@ -54,6 +57,7 @@ export function headsetEntry(D,loading,startXR){
     current=null
     loading.close(true)
    }
+   diagnostics?.mark('cancel')
    controller.abort()
    if(!connected){cleanup?.();next()}
   }
@@ -66,7 +70,7 @@ export function headsetEntry(D,loading,startXR){
   started?.(entry)
   loading.open(D('Connecting to the headset','ヘッドセットに接続しています'),{scene,way,back:entry.back,connecting:true})
   try{
-   await startXR({signal,waiting:()=>preparing,beforeSetup:beforeSetup&&(session=>beforeSetup(signal,session)),ended:finish,
+   await startXR({signal,diagnostics,waiting:()=>preparing,beforeSetup:beforeSetup&&(session=>beforeSetup(signal,session)),ended:finish,
     endFailed(error,retryEnd){
      // Even a cancelled request may acquire a session late. Keep its
      // slot until end, without replacing the PC screen it returned to.
@@ -91,12 +95,15 @@ export function headsetEntry(D,loading,startXR){
       }),()=>leave(flat))
     }})
    if(!live())return false
+   diagnostics?.mark('prepare')
    await prepare(live)
    if(!live())return false
+   diagnostics?.mark('prepared')
    preparing=false
    loading.close()
    return true
   }catch(error){
+   diagnostics?.mark('entryRejected')
    if(signal.aborted){
     if(!connected&&closing===entry){closing=null;dismiss()}
     return false

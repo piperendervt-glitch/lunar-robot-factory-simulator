@@ -9,7 +9,8 @@ import {trialGround} from './trial-ground.mjs'
 import {trialMovers} from './trial-movers.mjs'
 import {trialSound} from './trial-sound.mjs'
 import {captions} from './trial-script.mjs'
-import {passage,between,docking,needsRoomNotice,finishRoomNotice} from './trial-pass.mjs'
+import {annexRoom,annexScene,officeLift,liftWall,transfer} from './trial-annex.mjs'
+import {docking,needsRoomNotice,finishRoomNotice} from './trial-pass.mjs'
 import {headsetPictures} from './vr-demo.mjs'
 import {walkOptions,vrOptions,helmetOption,modeName} from './vr-options.mjs'
 import {preset} from './graphics.mjs'
@@ -20,7 +21,9 @@ import {doors,nearDoor} from './trial-doors.mjs'
 import {prepareVisit} from './visit-warm.mjs'
 import {revealTime} from './visit-picture.mjs'
 import {roomModel,roomScene,prepareRooms} from './room-view.mjs'
-import {domeRoom} from './room-dome.mjs'
+import {passageModel,cropModel} from './room-passage.mjs'
+import {roomExits,rearSpawn} from './trial-passages.mjs'
+import {domeRoom,visitorLight,openGround} from './room-dome.mjs'
 import {liveRoom} from './room-live.mjs'
 import {descent} from './room-pictures.mjs'
 import {arrivalState,arrivalGround,bridgeDoor,cabinDoor,bridgeExits,cabinExits,bridgeAt,cabinAt} from './trial-arrival.mjs'
@@ -94,7 +97,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   movers=trialMovers(()=>trial.frame)
   inside=pass=null;greeted.clear()
   const floor=()=>inside?.scene.ground||(landing?paved:ground)
-  walk=moonWalk({support:(...a)=>floor().support(...a),solid:(...a)=>floor().solid(...a),movers:()=>inside?[]:movers()})
+  walk=moonWalk({support:(...a)=>floor().support(...a),solid:(x,y,z,r)=>!inside&&liftWall(x,y,r)||floor().solid(x,y,z,r),movers:()=>inside?[]:movers()})
   trial=(landing?arrivalState:trialState)({free:(x,y,z)=>walk.free(x,y,z)})
   leaving=time=0;first=choosing=opened=false;change=null
   u={frame:trial.frame,graphics:headsetPictures.smooth('visit',landing),renderScale:100,alt:-.04,az:-Math.PI/2,walker:walk,grips:false,
@@ -245,7 +248,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
     first=false
     warm=(function*(){
      while(!view&&pendingView&&!pendingView.next().done)yield
-     const indoor=prepareRooms(rooms,()=>view,live,u)
+     const indoor=prepareRooms(rooms,()=>view,live,u,corridor)
      indoor.next()
      // A card may be waiting for only the closed cabin. Reuse all
      // its links, but don't block the outdoor queue on that subset.
@@ -414,9 +417,19 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  function doorway(){
   if(pass||trial.stage!=='foot'||trial.busy)return null
   const {x,y,z}=walk.e
-  if(!inside)return nearDoor(x,y,z,landing?[...doors,bridgeDoor]:doors)
-  const own=inside.scene.exits
-  if(own)return own.map(d=>[d,Math.min(...d.rails.map(p=>Math.hypot(p[0]-x,p[1]-y)))]).filter(q=>q[1]<1.5).sort((a,b)=>a[1]-b[1])[0]?.[0]||null
+  if(!inside)return nearDoor(x,y,z,landing?[...doors,officeLift,bridgeDoor]:[...doors,officeLift])
+  const own=inside.exits??inside.scene.exits
+  if(own){
+   // Keep the lock's original reach. Never activate a ground-floor
+   // passage from the gallery directly overhead.
+   let best=null,reach=inside.door.stop?1.7:1.5
+   for(const door of own)for(const [a,b,c] of door.rails){
+    if(inside.door.stop&&Math.abs(c-z-1.2)>.9)continue
+    const d=Math.hypot(a-x,b-y)
+    if(d<reach){best=door;reach=d}
+   }
+   return best
+  }
   return rails(inside.door,true).some(p=>Math.hypot(p[0]-x,p[1]-y)<1.7)?inside.door:null
  }
  const rails=(d,from)=>!from||d.to!==undefined?d.rails:d.back||[inside.scene.room.grip]
@@ -432,11 +445,14 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    liveRoom(model,{at:()=>cabinAt(trial.frame.arrival.p),doors:cabinExits(model.room),share:.35}):
    liveRoom(model,{at:bridgeAt,doors:bridgeExits(doors),share:.25})
  }
+ const corridor=name=>name==='crop'?cropModel():passageModel(name==='arrival-passage'?bridgeDoor:null)
  function* load(name){
+  if(annexRoom(name))return annexScene(name,landing,visitorLight,openGround)
   if(rooms.has(name)){const s=rooms.get(name);if(s.outlook)yield* outside(s);else yield* s.prepare(view);return s}
   let model,failed
   made('build')
-  roomModel(name,view.host.renderer).then(m=>{model=m},e=>{failed=e})
+  if(name==='crop'||name.endsWith('passage'))model=corridor(name)
+  else roomModel(name,view.host.renderer).then(m=>{model=m},e=>{failed=e})
   while(!model){if(failed)throw failed;yield}
   made('light')
   if(name==='dome'||name==='cabin'||name==='bridge'){
@@ -458,7 +474,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   // lead from the Moon in, or back out the way one came.
   const next=door.to||(inside?null:door),out=!next
   pass={t:0,cue:0,door:next||inside.door,out,back:out&&door.out,at:next?.at||door.from,job:next?kept(load(next.room)):null,
-   way:inside&&next?between:passage(out,inside?u.helmet.off:vrOptions.bare)}
+   way:transfer(inside,next,u.helmet.off,vrOptions.bare),vacuum:out||next?.room==='kiln'}
   log.mark(out?'door-out':'door-in',pass.door.room)
   return true
  }
@@ -468,13 +484,20 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(out){inside=null;walk.put(u,pass.back||door.out)}
   else{
    trial.stand?.()
-   inside={door,scene};scene.enter(view,door.dome);walk.put(u,scene.door?.(pass.at??door.dome)||scene.room.door)
+   inside={door,scene}
+   scene.enter(view,door.dome,door)
+   if(door.stop&&!annexRoom(door.room)){
+    inside.exits=roomExits(door,scene.room,landing)
+    inside.arrived=time
+   }
+   const entry=door.room==='home'&&pass.at==='passage'?rearSpawn:scene.door?.(door.dome??pass.at)||scene.room.door
+   walk.put(u,entry)
   }
   aboard()
-  walk.w.room=!!inside
-  if(vr)u.helmet.lockRails=inside&&(scene.exits?.flatMap(d=>d.rails)??rails(door,true))
+  walk.w.room=!!inside&&!inside.scene.vacuum
+  if(vr)u.helmet.lockRails=inside&&((inside.exits??scene.exits)?.flatMap(d=>d.rails)??rails(door,true))
   u.alt=-.03
-  if(inside&&!landing&&!greeted.has(door.room)){greeted.add(door.room);pass.line='in-'+door.room}
+  if(inside&&!landing&&!scene.model.network&&!greeted.has(door.room)){greeted.add(door.room);pass.line='in-'+door.room}
  }
  // What the site, the screens and the doors of the bridge have to know.
  function aboard(){
@@ -513,7 +536,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    // door opens.
    pass.slow||=!loaded
    if(pass.late&&(!pass.slow||loaded&&pass.t>=hold)){finishRoomNotice(pass,u.helmet.tracking);loading?.close()}
-   if(pass.t>=.4+hold-.4&&loaded){pass.moved=true;if(!pass.failed)arrive(pass.scene);if(pass.at!=='landing')sound.event({type:'hatch',air:!pass.out});if(pass.failed)u.helmet.off=false}
+   if(pass.t>=.4+hold-.4&&loaded){pass.moved=true;if(!pass.failed)arrive(pass.scene);if(pass.at!=='landing')sound.event({type:'hatch',air:!pass.vacuum});if(pass.failed)u.helmet.off=false}
    return 1
   }
   const f=1-(vr?revealTime(pass,dt):pass.t-.4-hold)/.62
@@ -533,7 +556,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  }
  // Air round the helmet, 0 to 1.
  function air(){
-  if(!pass)return inside?1:trial.frame.pressure
+  if(!pass)return inside?inside.scene.vacuum?0:1:trial.frame.pressure
   return pass.way.air(pass.t-.4)
  }
  function use(){
@@ -597,6 +620,11 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    return inside?vr?D('Grip the lit handrail, or press A, to go out','光る手すりを握るか、A を押すと外へ出ます'):D('E: go outside','E で外へ出る'):
     name+D(' · ','　')+(vr?D('grip the lit handrail, or press A, to go in','光る手すりを握るか、A を押すと中へ入れます'):D('E: go in','E で中へ入る'))
   }
+  if(inside?.door.stop&&time-inside.arrived<7){
+   const location=inside.door.name[japanese()?1:0]
+   if(inside.door.room==='crop')return location+D(' · Return through the passage','　出入りは連絡通路から')
+   return location+(inside.door.room==='home'?D(' · Indoor passage at the back','　奥の扉から連絡通路へ'):D(' · Use the HOMES handrail at the lock','　気密扉の「連絡通路」の手すりへ'))
+  }
   if(trial.canLeave())return vr?D('A or grip: get off','A か、握るボタンで降ります'):D('E: get off','E で降りる')
   return ''
  }
@@ -656,7 +684,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    const f=changing(dt)
    u.frame.fade=f
    // The screen has the loading picture for it.
-   say(vr&&f>=1?D('Changing the day…','日付を変えています…')+(change?.done?'':percent()):'')
+   u.frame.blackNotice=vr&&f>=1?D('Changing the day…','日付を変えています…')+(change?.done?'':percent()):''
+   say(u.frame.blackNotice)
    if(!vr||view)draw(0)
    return
   }
@@ -711,6 +740,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   v.marks=landing?[]:[{name:'LTV',x:f.car.x,y:f.car.y}]
   dayBoard(dt)
   say(choosing?'':prompt())
+  f.blackNotice=pass?.late?pass.roomNotice:''
   sound.update({dt,frame:f,stage:trial.stage,volume:volume(),room:pass?.door.room||inside?.door.room||'lock',pressure:air(),bare:v.off})
   const line=sound.line
   subtitle(line&&!(vr&&landing)?captions[line][japanese()?1:0]:'')

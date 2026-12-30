@@ -84,7 +84,7 @@ export function suitModel(options){
  return step.value
 }
 export function* assembleSuit({fallen=false,far=false,visor=true,tape=tapes[0],driving=false,riding=false,person=1,firstPerson=false,head=false,
- farLegs=far,farForearms=far,farBoots=farLegs,holding=driving||riding}={}){
+ farLegs=far,farForearms=far,farBoots=farLegs,articulated=firstPerson,holding=driving||riding||articulated}={}){
  const seated=driving||riding
  const p=fallen?poses.kneel:seated?(driving?driver:passenger):poses.stand
  const parts=[],links=[]
@@ -96,6 +96,7 @@ export function* assembleSuit({fallen=false,far=false,visor=true,tape=tapes[0],d
   if(parent)matrix.premultiply(parent.matrix)
   const frame={name,parent:parent?.name,offset,matrix,first}
   for(const [kind,g] of pieces){
+   if(articulated&&holding&&g.userData.digit!==undefined)(frame.digits??=[])[g.userData.digit]??=first
    g.applyMatrix4(matrix)
    parts.push([kind,g])
    if(kind!=='glass'&&!g.userData.film)first+=g.attributes.position.count
@@ -133,7 +134,14 @@ export function* assembleSuit({fallen=false,far=false,visor=true,tape=tapes[0],d
   const elbow=[0,0,-upperLength]
   link('elbow'+s,arm,elbow,[p.elbow/2,s*p.inward/2,0],jointPad(far,false,p.elbow,s,null,fallen))
   const forearm=link('forearm'+s,arm,elbow,[p.elbow,s*p.inward,0],forearmParts(farForearms,s,tape,false,fallen))
-  link('hand'+s,forearm,[0,0,-forearmLength],[p.wrist,0,s*p.roll],gloveParts(farForearms,s,holding))
+  const hand=link('hand'+s,forearm,[0,0,-forearmLength],[p.wrist,0,s*p.roll],gloveParts(farForearms,s,holding))
+  if(hand.digits&&holding){
+   // Identical bone order for the close fabric and its coarse shadow.
+   // These pivots deform the existing mesh without extra draw calls.
+   for(let i=0;i<17;i++)link((i===16?'thumb':'finger'+i)+(s<0?'':'R'),hand,origin,level,[])
+   link('deltoid'+s,arm,origin,level,[])
+   link('radius'+s,forearm,origin,level,[])
+  }
   yield
   const lateral=(p.lateral??0)*rad
   const cut=fallen?null:legFit(s,p.thigh,p.shin,lateral)

@@ -7,6 +7,7 @@ import {plan} from './future-plan.mjs'
 import {domeSpec} from './future-dome-spec.mjs'
 import {glazing} from './future-glazing.mjs'
 import {roomGround} from './room-view.mjs'
+import {roomRails} from './room-passage.mjs'
 import {sleeves,sleeve} from './trial-doors.mjs'
 
 const LUX=SENSOR/136000
@@ -87,7 +88,7 @@ export function lightVisitor(m){
 }
 export function domeRoom(model){
  const {root,mesh,uniforms,room}=model,home=roomGround(room)
- const grip=sleeves([[...room.grip,2]],.5,.03);root.add(grip)
+ const grip=sleeves([[...room.grip,2],...roomRails(root,'dome')],.5,.03);root.add(grip)
  const cast=mesh.customDepthMaterial=new T.ShaderMaterial({uniforms:{lo:uniforms.lo,size:uniforms.size},side:T.DoubleSide,
   vertexShader:'uniform vec3 lo;uniform float size;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(lo+position*size,1.);}',
   fragmentShader:'#include <packing>\nvoid main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}'})

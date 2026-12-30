@@ -18,7 +18,7 @@ export function outsidePicture(viewport,u,eye,lock,indoor){
  // still belongs to the cabin, even while the outdoor meter is in use.
  if(f.arrival?.inside)return Object.assign(viewport,roomPictures[f.arrival.inside])
  if(indoor)return Object.assign(viewport,roomPictures.dome)
- viewport.sceneScale=.72
+ viewport.sceneScale=u.graphics.exteriorScale??.72
  viewport.aa=u.primeAA??u.graphics.aa
 }
 
@@ -34,30 +34,33 @@ export function revealTime(pass,dt){
 
 // Single-sample and multisample HDR use different renderbuffers. Keep
 // the pair across steps and window captures, but only for this XR session.
-// The room target is separate, so returning outdoors never evicts the pair.
+// The dome keeps its single-sample size. At native resolution rooms and
+// outdoors share the same multisample target, never two full-size copies.
 export function visitTargets(renderer,make){
  let single,multi,room,session
  function release(){
   for(const t of [single,multi,room])t?.dispose()
   single=multi=room=session=null
  }
- function reserve(viewport){
+ function reserve(viewport,exterior){
   if(!session){
    session=renderer.xr.getSession()
    session.addEventListener('end',release,{once:true})
    single=make();multi=make()
    multi.samples=Math.min(4,renderer.capabilities.maxSamples)
   }
-  const w=Math.round(viewport.width*.72),h=Math.round(viewport.height*.72)
   for(const t of [single,multi]){
+   const scale=t===single?roomPictures.dome.sceneScale:exterior
+   const w=Math.round(viewport.width*scale),h=Math.round(viewport.height*scale)
    if(t.width===w&&t.height===h)continue
    t.setSize(w,h)
    renderer.initRenderTarget(t)
   }
  }
- return (viewport,indoor,samples)=>{
-  reserve(viewport)
-  if(indoor)return room??=make()
-  return samples?multi:single
+ return (viewport,native,samples,exterior=.72)=>{
+  reserve(viewport,exterior)
+  if(native&&exterior!==1)return room??=make()
+  if(!samples&&(viewport.sceneScale??.72)===roomPictures.dome.sceneScale)return single
+  return multi
  }
 }

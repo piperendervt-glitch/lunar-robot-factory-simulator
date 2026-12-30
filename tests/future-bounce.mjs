@@ -118,3 +118,51 @@ for(const n of [96,48]){
  console.log('PASS reflected ground',n,'directions, irradiance (%)',
   nominal.map(f=>+(100*f).toFixed(4)),'max error (%)',worst.map(e=>+(100*e).toFixed(2)))
 }
+
+// The back of the process block opposite HOME10. The terrace drops
+// several metres at the footing. A flat wall there must not reflect a
+// point image of the sloping ground as if the wall itself were bent.
+{
+ const {plan,futureGround}=await import('../src/future-plan.mjs')
+ const {pack}=await import('../src/assemblies.mjs')
+ const {box}=await import('../src/mesh.mjs')
+ const {profileEdges}=await import('../src/future-cladding.mjs')
+ const {daylightAt,rideDay}=await import('../src/future-date.mjs')
+ const q=plan.terraces.find(p=>p.x===561&&p.tier===2)
+ const y=q.y+q.length/2
+ near(y,-1950,1e-9)
+ assert.ok(daylightAt(rideDay).direction[1]<0)
+ assert.ok(futureGround(557,y)-futureGround(557,y-1)>3)
+ const g=pack(()=>box(q.x,q.y,q.z+q.height/2,q.width,q.length,q.height,'aba798'))
+ profileEdges(g,plan.terraces)
+ const {surf,normal}=g.attributes
+ let face=0
+ for(let i=0;i<normal.count;i++)if(normal.getY(i)>.999){
+  face++
+  assert.ok(surf.getY(i)>.42&&abs(normal.getZ(i))<.12)
+ }
+ assert.equal(face,6)
+ g.dispose()
+ // The projected GGX density is 1 / (2 (1+u²)^(3/2)).
+ // Compare the shader's closed form with a numerical integral.
+ const rough=surf.getY(0),spread=2*rough*rough
+ const wall=(x,y,z,sides)=>{
+  const avg=sides.reduce((a,b)=>a+b,0)/2
+  const band=2*(sides[x>=0?0:2]*x*x+sides[y>=0?1:3]*y*y)+avg*z*z
+  const share=.5-.5*z/hypot(z,spread*x,spread*y)
+  return (band*(1-rough**2)+avg*rough**2)*share
+ }
+ const uniform=[.5,.5,.5,.5]
+ for(const slope of [-1,-.25,0,.25,1]){
+  const w=hypot(1,slope),u=slope/spread
+  let expected=.5
+  for(let i=0;i<1000;i++)expected-=u/2000/(1+((i+.5)*u/1000)**2)**1.5
+  for(const a of [0,.4,PI/2,PI,1.75*PI])
+   near(wall(Math.cos(a)/w,Math.sin(a)/w,slope/w,uniform),expected,1e-6)
+ }
+ near(wall(0,0,1,uniform),0,1e-9)
+ near(wall(0,0,-1,uniform),1,1e-9)
+ near(wall(0,1,0,[0,0,0,0]),0,1e-9)
+ assert.ok(wall(0,1,0,[0,1,0,0])>wall(0,-1,0,[0,1,0,0]))
+ console.log('PASS north retaining wall, GGX horizon and directional ground return')
+}

@@ -46,6 +46,18 @@ try{
  assert.doesNotMatch(trial.card()[1],/vrWalk:filmTone/)
  await trial.action('more')
  assert.match(trial.card()[1],/ヘッドセットの絵.*映画の色調 · 切/)
+ for(const n of [85,100,72]){
+  assert.ok(trial.card()[1].includes('vrWalk:exterior:'+n))
+  chooseWalk('vrWalk:exterior:'+n)
+  read()
+  assert.equal(device.vrExterior,n)
+  for(const g of [visit(),arrival()])assert.equal(g.exteriorScale??.72,n/100)
+  assert.deepEqual(headsetPictures.smooth(),plain)
+  assert.deepEqual(device.graphics,preset('high'))
+ }
+ device.vrExterior=125
+ read()
+ assert.equal(visit().exteriorScale,undefined)
  chooseWalk('vrWalk:bare')
  read()
  assert.equal(vrOptions.bare,true)

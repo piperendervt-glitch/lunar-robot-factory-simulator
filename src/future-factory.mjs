@@ -2,7 +2,7 @@
 // All machine geometry is built in metres. +Y of a site faces the road.
 import * as T from 'three'
 import {group,tilt,along,sheet,box as B,cyl as C,rod as R,withDetail} from './mesh.mjs'
-import {beaconWing} from './future-depot.mjs'
+import {beaconWing,pointVertex,pointOptics} from './future-depot.mjs'
 import {model} from './assemblies.mjs'
 import * as H from './hardware.mjs'
 import * as M from './heavy-geometry.mjs'
@@ -947,6 +947,7 @@ function weldingLights(root,plan){
  g.setAttribute('seed',new T.Float32BufferAttribute(seed,1))
  const material=new T.ShaderMaterial({transparent:true,blending:T.AdditiveBlending,depthWrite:false,
   uniforms:{time,bridgeY,power},vertexShader:`
+   ${pointVertex}
    attribute float seed;
    uniform float time,bridgeY;
    uniform vec2 power;
@@ -978,17 +979,20 @@ function weldingLights(root,plan){
     }
     vec4 q=modelViewMatrix*vec4(p,1.);
     gl_Position=projectionMatrix*q;
-    gl_PointSize=clamp(size*540.*projectionMatrix[1][1]/max(.1,-q.z),2.,seed== -1.?128.:64.);
+    float diameter=clamp(size*540.*projectionMatrix[1][1]/max(.1,-q.z),2.,seed== -1.?128.:64.);
+    pointImage(diameter,port>.5?vec2(212.,24.):vec2(61.,5.7));
    }`,fragmentShader:`
+   varying vec4 lobes;
    varying vec4 tint;
    varying float port;
    void main(){
     vec2 d=2.*gl_PointCoord-1.;
     float r=dot(d,d);
-    float profile=port>.5?(.65*exp(-212.*r)+${beaconWing}*exp(-24.*r))
-     :(exp(-61.*r)+.085*exp(-5.7*r));
+    vec2 peaks=port>.5?vec2(.65,${beaconWing}):vec2(1.,.085);
+    float profile=dot(peaks*lobes.xy,exp(-lobes.zw*r));
     gl_FragColor=vec4(tint.rgb*${SENSOR.toFixed(1)},tint.a*profile);
    }`})
+ pointOptics(material)
  const points=add(root,new T.Points(g,material))
  return (t,y,visible)=>{
   points.visible=visible

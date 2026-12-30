@@ -2,6 +2,7 @@
 // Keep the skeleton in that frame too: subtracting large world coordinates
 // in a float bone texture is enough to move a planted sole visibly.
 import * as T from 'three'
+import {fingerWeights,poseFingers} from './suit-fingers.mjs'
 import {cloth} from './suit-cloth-data.mjs'
 import {suitFit} from './suit-model.mjs'
 
@@ -51,7 +52,8 @@ function weights(g,links,firstPerson){
   back[name]=matrix.clone().invert()
  }
  const v=vector(),at=vector()
- for(const {name,first,end} of links){
+ for(const link of links){
+  const {name,first,end}=link
   const s=name.endsWith('-1')?-1:1
   const leg=/^(thigh|knee|shin)/.test(name),sleeve=/^(arm|elbow|forearm)/.test(name)
   const joint=(leg?'knee':'elbow')+s,upper=(leg?'thigh':'arm')+s,lower=(leg?'shin':'forearm')+s
@@ -78,6 +80,18 @@ function weights(g,links,firstPerson){
     b=ids.hut
     t=smoothstep(at.copy(v).applyMatrix4(back.hut).z,-.082,-.012)
    }
+   if(sleeve&&ids['radius'+s]!=null){
+    // Split the heavy shoulder fold over two rotations. A single
+    // linear blend collapses its diameter as the arm reaches overhead.
+    if(b===ids['shoulder'+s]){
+     if(t<.5){b=ids['deltoid'+s];t*=2}
+     else{a=ids['deltoid'+s];t=2*t-1}
+    }else if(b===ids[lower])b=ids['radius'+s]
+    else if(a===ids[lower]){
+     const z=at.copy(v).applyMatrix4(back[lower]).z
+     a=ids['radius'+s];b=ids[lower];t=smoothstep(-z,.127,.203)
+    }
+   }
    index.setXY(i,a,b)
    const k=Math.round(t*255)
    weight.array[4*i]=255-k
@@ -96,6 +110,10 @@ function weights(g,links,firstPerson){
  }
  g.setAttribute('skinIndex',index)
  g.setAttribute('skinWeight',weight)
+ for(const link of links)if(link.digits){
+  const s=link.name.endsWith('-1')?-1:1
+  fingerWeights(g,link,ids[s<0?'finger0':'finger0R'],s,back[link.name],v)
+ }
  if(lining)g.setAttribute('lining',lining)
 }
 
@@ -173,7 +191,7 @@ function aim(from,to,reference){
 // forearm axis, not on it. Account for that angle even at full flexion.
 const toGrip=Math.hypot(forearmLength+.096,.044),cant=Math.atan2(.044,forearmLength+.096)
 const folded=Math.sqrt(upperLength**2+toGrip**2+2*upperLength*toGrip*Math.cos(150*rad-cant))
-function trackedArm(s,shoulder,target,orientation,mid){
+export function trackedArm(s,shoulder,target,orientation,mid){
  // Keep a hand brought to the breastplate in front of its switches and
  // give a raised sleeve room to pass outside the helmet.
  const high=smoothstep(target.z-shoulder.z,.16,.46)
@@ -223,10 +241,14 @@ function trackedArm(s,shoulder,target,orientation,mid){
   // Extract only twist about the reach axis. A tilt of the controller
   // cannot break the wrist, and a backwards grip has no stable twist.
   const q=lower.clone().invert().multiply(orientation)
-  // sin(twist) weighted by the squared projection fades continuously
-  // through both the reversed grip and the +/- pi angle boundary.
-  const roll=2*q.z*q.w
-  lower.multiply(turn(roll*(1+.35*roll*roll)))
+  // sin(twist) alone unwinds a wrist as it turns past 90 degrees.
+  // Follow the signed axial angle, easing only at the anatomical limit
+  // and fading the ambiguous half-turn and reversed controller.
+  const angle=Math.atan2(2*q.z*q.w,q.w*q.w-q.z*q.z)
+  const m=Math.abs(angle),limit=1.25
+  const roll=Math.min(m,limit)+.56*Math.tanh(Math.max(0,m-limit)/.56)
+  lower.multiply(turn(Math.sign(angle)*roll*(1-smoothstep(m,2.35,Math.PI))
+   *smoothstep(q.w*q.w+q.z*q.z,.04,.57)))
  }
  lower.multiply(bank(-s*cant))
  return {upper,lower}
@@ -316,6 +338,28 @@ export function suitRig(root,{firstPerson=false}={}){
   set('boot'+s,end,quaternion().setFromEuler(new T.Euler(foot.pitch,foot.roll,yaw,'ZXY')))
  }
  const relaxed=(s,lower)=>lower.clone().multiply(rest['forearm'+s].q.clone().invert()).multiply(rest['hand'+s].q)
+ // Separate forearm roll from the elbow facing and carry the shoulder
+ // fold around the actual moving socket, including protraction.
+ function sleeve(s,tracked,frame){
+  const arm='arm'+s,fore='forearm'+s,port='shoulder'+s
+  const a=joints[arm],b=joints[fore],radius='radius'+s
+  if(!joints[radius]){
+   bisect('elbow'+s,b.position,arm,fore,tracked)
+   return
+  }
+  const anchor=vector().setFromMatrixPosition(relative[arm]).applyMatrix4(joints[port].matrixWorld)
+  // In a seat use the same quaternion sign that carried the arm.
+  // Re-extracting it from the port matrix can flip at a half turn.
+  const delta=frame?.clone()??joints[port].quaternion.clone().multiply(rest[port].q.clone().invert())
+  const neutral=delta.multiply(rest[arm].q)
+  const q=a.quaternion
+  if(tracked)neutral.set(neutral.x+q.x,neutral.y+q.y,neutral.z+q.z,neutral.w+q.w).normalize()
+  else neutral.slerp(q,.5)
+  set('deltoid'+s,anchor.lerp(a.position,.5),neutral)
+  const proximal=tracked?aim(b.position,joints['hand'+s].position,q).slerp(b.quaternion,.32):b.quaternion
+  set(radius,b.position,proximal)
+  bisect('elbow'+s,b.position,arm,radius,tracked)
+ }
  // `grip.hang` is how far a tracked hand has gone over to a hanging one.
  function arm(s,grip,weight,swing,eye,shift){
   const port='shoulder'+s,arm='arm'+s,fore='forearm'+s,hand='hand'+s
@@ -375,7 +419,8 @@ export function suitRig(root,{firstPerson=false}={}){
    fist=relaxed(s,lower)
   }
   set(arm,shoulder,upper);set(fore,elbow,lower);set(hand,wrist,fist)
-  bisect('elbow'+s,elbow,arm,fore,!!shift)
+  sleeve(s,!!shift)
+  if(joints.thumb)poseFingers(joints,s,shift&&grip?.fingers,grip?.hang)
   if(!grip&&!shift||!eye)return null
   // Use one binocular decision even if only one eye would be enveloped.
   const centre=shift?eye.clone().sub(shift):eye
@@ -425,5 +470,5 @@ export function suitRig(root,{firstPerson=false}={}){
   if(lining)lining.draw(l,r)
   return {display:panel}
  }
- return {pose,joints,dispose:()=>skeleton.dispose()}
+ return {pose,joints,sleeve,dispose:()=>skeleton.dispose()}
 }

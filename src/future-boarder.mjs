@@ -2,7 +2,8 @@
 // here too, so a planted foot never subtracts world-space float positions.
 import * as T from 'three'
 import {suitModel,soilSuit,suitFit,drivingFit} from './suit-model.mjs'
-import {suitRig} from './suit-rig.mjs'
+import {poseFingers} from './suit-fingers.mjs'
+import {suitRig,trackedArm} from './suit-rig.mjs'
 import {wearer} from './suit-optics.mjs'
 import {cabinMirror} from './future-visor.mjs'
 import {indexedSkin} from './future-crew.mjs'
@@ -21,53 +22,17 @@ const sides=[-1,1]
 // On the left glove, the 58 mm rail goes through (.044, y, -.084).
 // Compress the underside of the pads against its actual jacket. The
 // shaft is on the inboard side of the palm, 55 mm from its centre.
-function glove(mesh,link,joint){
- const g=mesh.geometry,{position:p,skinIndex,skinWeight,surf}=g.attributes
+function fitRail(mesh,link){
+ const p=mesh.geometry.attributes.position
+ // Leave 1 mm at the vertices for chord sag across the jacket.
+ const radius=.030
  const inv=link.matrix.clone().invert(),v=V()
- const base=mesh.skeleton
- // Sample the curled fingers along their 40 mm neutral radius. The
- // thumb lies on the opposite side of the handle and opens separately.
- const pads=Array.from({length:5},(_,i)=>{
-  const bone=new T.Bone()
-  bone.name=i===4?'thumb':'finger'+i
-  joint.add(bone)
-  return bone
- })
- joint.updateMatrixWorld()
- const id=base.bones.length
- mesh.skeleton=new T.Skeleton([...base.bones,...pads],[...base.boneInverses,...pads.map(()=>inv)])
- let cap=false,caps=0
  for(let i=link.first;i<link.end;i++){
-  const tip=Math.abs(surf.getY(i)-.57)<.001
-  if(!cap&&tip)caps++
-  cap=tip
   v.fromBufferAttribute(p,i).applyMatrix4(inv)
-  const x=v.x-.044,y=v.y,z=v.z+.084,r=Math.hypot(x,z)
-  if(r<.029&&r>0){
-   v.set(.044+.029*x/r,v.y,-.084+.029*z/r).applyMatrix4(link.matrix)
+  const x=v.x-.044,z=v.z+.084,r=Math.hypot(x,z)
+  if(r<radius&&r>0){
+   v.set(.044+radius*x/r,v.y,-.084+radius*z/r).applyMatrix4(link.matrix)
    p.setXYZ(i,v.x,v.y,v.z)
-  }
-  if(caps>=4&&y>.002){
-   const f=T.MathUtils.smoothstep(x+.044,.009,.053)
-   skinIndex.setY(i,id+4)
-   skinWeight.setXY(i,1-f,f)
-  }else if(z<0){
-   const k=Math.min(4,Math.atan2(-z,-x)/.69),j=Math.min(3,Math.floor(k))
-   const f=k-j
-   skinIndex.setXY(i,j?id+j-1:skinIndex.getX(i),id+j)
-   skinWeight.setXY(i,1-f,f)
-  }
- }
- return release=>{
-  const arc=(angle,bend)=>bend?
-   V(.004+.04*(1-Math.cos(angle*bend))/bend,0,-.084-.04*Math.sin(angle*bend)/bend):
-   V(.004,0,-.084-.04*angle)
-  for(const [i,bone] of pads.entries()){
-   const t=.69*(i+1),thumb=i===4
-   const grip=thumb?V(.008,.025,-.025):arc(t,1)
-   const open=thumb?grip.clone():arc(t,1-release)
-   bone.quaternion.copy(turn(Y,(thumb?-.89:t)*release))
-   bone.position.copy(open.sub(grip.applyQuaternion(bone.quaternion)))
   }
  }
 }
@@ -163,13 +128,13 @@ function lapBelt(kit,root,side){
 }
 
 export function boarder(kit){
- const root=suitModel({driving:true,far:false,person:1})
+ const root=suitModel({articulated:true,driving:true,far:false,person:1})
  root.name='visitor'
  root.children[0].material.userData.optical.self.value=wearer(root)
  root.children[0].material.userData.cabMatrix=root.matrixWorld
  soilSuit(root,.12)
  const cabin=cabinMirror([[root,1]])
- const {joints,pose:bind}=suitRig(root)
+ const {joints,pose:bind,sleeve}=suitRig(root)
  // Fit the garment's existing detached skin once. Playback is controlled
  // by the boarding clock, independent of locomotion and view direction.
  bind({x:0,y:0,z:0,yaw:0,hip:drivingFit.hip,roll:0,lean:0,feet:[],weight:0,swing:0})
@@ -177,7 +142,7 @@ export function boarder(kit){
  const rest=Object.fromEntries(links.map(l=>[l.name,l.matrix]))
  const hand=links.find(l=>l.name==='hand-1')
  place(joints['hand-1'],point(hand.matrix),Q().setFromRotationMatrix(hand.matrix))
- const fingers=glove(mesh,hand,joints['hand-1'])
+ fitRail(mesh,hand)
  const g=indexedSkin(mesh.geometry),ids=g.index.array
  const {first,end}=links.find(l=>l.name==='helmet')
  const helmet=ids.slice(first,end)
@@ -210,7 +175,7 @@ export function boarder(kit){
   count=firstPerson?inside:ids.length
   g.setDrawRange(0,count)
   mesh.boundingSphere.center.copy(seat)
-  fingers(.38+.62*T.MathUtils.smoothstep(grip,.04,.48)-T.MathUtils.smoothstep(grip,.88,1))
+  const release=.38+.62*T.MathUtils.smoothstep(grip,.04,.48)-T.MathUtils.smoothstep(grip,.88,1)
   for(const [i,s] of sides.entries()){
    const toesQ=facing(toes[i])
    const ankle=V(...soles[i]).sub(V(0,.052,-ankleHeight).applyQuaternion(toesQ))
@@ -223,6 +188,25 @@ export function boarder(kit){
    place(joints['shin'+s],knee,shin)
    place(joints['boot'+s],ankle,toesQ)
 
+   const control=hands[i]
+   if(control.fingers&&!grip){
+    // Solve in the upright suit frame, independent of the vehicle's
+    // heading. Leave the clock-driven boarding and its rail contact alone.
+    const shoulder=point(rest['arm'+s]),target=V(...control).applyMatrix4(body.clone().invert())
+    const q=control.orientation&&tilt.clone().invert().multiply(control.orientation)
+    const {upper,lower}=trackedArm(s,shoulder,target,q,0)
+    shoulder.applyMatrix4(body)
+    upper.premultiply(tilt);lower.premultiply(tilt)
+    const elbow=down.clone().multiplyScalar(upperLength).applyQuaternion(upper).add(shoulder)
+    const wrist=down.clone().multiplyScalar(forearmLength).applyQuaternion(lower).add(elbow)
+    place(joints['arm'+s],shoulder,upper)
+    place(joints['forearm'+s],elbow,lower)
+    place(joints['hand'+s],wrist,lower)
+    sleeve(s,true,tilt)
+    poseFingers(joints,s,control.fingers)
+    waist[i](belt)
+    continue
+   }
    const shoulder=point(rest['arm'+s]).applyMatrix4(body)
    const palm=V(...hands[i]),pad=V(.011*s,0,-.084)
    const pole=V(.91*s,-.5,-1).applyQuaternion(base)
@@ -239,9 +223,10 @@ export function boarder(kit){
    port.updateMatrixWorld()
    const upper=aim(shoulder,elbow,base),lower=aim(elbow,wrist,base)
    place(joints['arm'+s],shoulder,upper)
-   place(joints['elbow'+s],elbow,upper.clone().slerp(lower,.5))
    place(joints['forearm'+s],elbow,lower)
    place(joints['hand'+s],wrist,gloveQ)
+   sleeve(s,false)
+   poseFingers(joints,s,Array(5).fill(s<0?1-release:1),0,s<0)
    waist[i](belt)
   }
  }

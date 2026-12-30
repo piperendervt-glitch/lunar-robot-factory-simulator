@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {beacons,beaconWing} from '../src/future-depot.mjs'
+import {beacons,beaconWing,pointSigma} from '../src/future-depot.mjs'
 import {curtain} from '../src/future-scatter.mjs'
 import {dustOcclusion} from '../src/future-dust.mjs'
 import {rideDuration,rideCar,traffic} from '../src/future-ride.mjs'
@@ -22,6 +22,23 @@ beacons(root,[[0,0,0]],0xffffff,14)
 const m=root.children[0].material
 assert.ok(m.fragmentShader.includes(String(beaconWing)))
 assert.equal(m.depthWrite,false)
+for(const isPresenting of [false,true,false]){
+ m.onBeforeRender({xr:{isPresenting}})
+ assert.equal(m.uniforms.eyePoint.value,isPresenting)
+}
+// Sweep a point diagonally across the pixel grid. Compare the sampled
+// power at all phases to the continuous integral pi*d²/(4*a).
+for(const [d,a] of [[2,61],[2,212],[12,212],[12,24],[32,212]]){
+ const ratio=Math.min(1,d*d/(8*a*pointSigma**2))
+ for(let j=0;j<=16;j++){
+  let sum=0
+  for(let i=-16;i<=16;i++){
+   const x=i-j/16
+   if(Math.abs(x)<Math.max(6,d)/2)sum+=Math.exp(-4*a*ratio*x*x/(d*d))
+  }
+  near(sum*sum*ratio/(Math.PI*d*d/(4*a)),1,.004)
+ }
+}
 
 // In a 1,280 m depth interval the packed depth of an obstruction
 // 85 m away is 0.06640625 closer. Its disc spans about 79 cm.

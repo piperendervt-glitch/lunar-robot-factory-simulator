@@ -266,12 +266,33 @@ const receive=lookup+`
     diffuse+=paired*contrast*dot(n.xy,toward)*(1.-abs(nz))*(1.-nz);
    }
   #endif
+  #ifdef SERVICE_COURTS
+   // A retaining wall often straddles two benches. Extrapolating the
+   // tangent under its footing to a distant mirror hit folds the image
+   // of an entire lamp pool around each change of grade. On rough walls
+   // use the four integrated ground lobes at the receiver height instead.
+   float broad=smoothstep(.22,.42,rough)*(1.-smoothstep(.12,.6,abs(n.z)));
+   vec2 facingFlux=mix(sides.zw,sides.xy,step(vec2(0.),ray.xy));
+   // Each cosine-weighted side sees half the hemisphere. Squared
+   // direction cosines preserve a uniform field, even at the poles.
+   float band=2.*dot(facingFlux,ray.xy*ray.xy)+avg*ray.z*ray.z;
+   // Approximate the fraction of the reflected GGX lobe below the
+   // horizon by integrating its projected slopes. Reflection doubles
+   // a facet tilt and alpha = perceptual roughness squared.
+   float spread=2.*rough*rough;
+   float groundShare=.5-.5*ray.z*inversesqrt(ray.z*ray.z+spread*spread*dot(ray.xy,ray.xy));
+   float wallShine=mix(band,avg,rough*rough)*groundShare;
+   if(broad>=1.)return vec4(vec3(diffuse),wallShine)*${SENSOR.toFixed(1)};
+  #endif
   // A rough reflector averages the illuminated band. Polished metal
   // looks up the ground at the mirror ray, and sees black above the horizon.
   float slope=dot(soil.zw,ray.xy)-ray.z;
   vec2 hit=point.xy+ray.xy*min(60.,h/max(.01,slope));
   vec4 pixel=textureLod(tourFlux,soilUV(hit,0.,soilLevel(hit)),0.);
   float shine=mix(pixel.y,avg,rough*rough)*smoothstep(-.33*rough,.02+.33*rough,slope);
+  #ifdef SERVICE_COURTS
+   shine=mix(shine,wallShine,broad);
+  #endif
   return vec4(vec3(diffuse),shine)*${SENSOR.toFixed(1)};
  }`
 // The fixed apron survey cannot follow the moving floor pan. The

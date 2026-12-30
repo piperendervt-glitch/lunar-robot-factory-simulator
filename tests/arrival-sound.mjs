@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import {arrivalState} from '../src/trial-arrival.mjs'
 import {docking} from '../src/trial-pass.mjs'
 import {trialSound} from '../src/trial-sound.mjs'
+import {feel} from '../src/trial-touch.mjs'
+import {descentAt} from '../src/arrival-path.mjs'
+import {vrOptions} from '../src/vr-options.mjs'
 
 const played=[],speaking=new Set(),synth=[]
 const local={lang:'ja-JP',localService:true},remote={lang:'en-US',localService:false}
@@ -106,6 +109,8 @@ const prior=begin()
 waiting.event({type:'touchdown'},'ja')
 voices=[local]
 prior();seat()
+assert.equal(synth.length,0)
+seat(.8)
 assert.equal(synth.length,1)
 assert.match(synth[0].text,/着陸しました/)
 waiting.stop()
@@ -114,4 +119,60 @@ await Promise.resolve()
 seat(.1,.65,null)
 assert.ok(played.includes('ride'),'ordinary car still has a motor')
 waiting.stop()
+// The engine cuts out at contact. Impact and rebound are separate
+// structure-borne sounds on the same audio clock, once per visit.
+const starts=[],pulses=[],controls=[]
+class Context extends device.AudioContext{
+ currentTime=30
+ createGain=()=>{
+  const gain={value:1,setTargetAtTime(v){this.value=v}}
+  controls.push(gain)
+  return {...node(),gain}
+ }
+ createBufferSource(){
+  return {...super.createBufferSource(),connect(g){this.g=g.gain;return g},
+   start(t){starts.push([this.buffer.id,t,this]);speaking.add(this)}}
+ }
+}
+const ids=['shuttle-rumble','shuttle-touchdown','shuttle-strut',land]
+const trip=trialSound(Object.fromEntries(ids.map(id=>[id,btoa(id)])),{AudioContext:Context})
+const old=vrOptions.haptics
+const sample=(t,dt=.01,volume=.65)=>trip.update({dt,volume,pressure:1,stage:'seat',
+ frame:{arrival:{p:descentAt(t),t,landed:t>=120?120:null}}})
+try{
+ feel({inputSources:[{gamepad:{hapticActuators:[{pulse:(power,ms)=>{pulses.push([power,ms])}}]}}]})
+ for(const enabled of [true,false]){
+  vrOptions.haptics=enabled
+  pulses.length=starts.length=0
+  trip.start(.65)
+  await Promise.resolve()
+  sample(1)
+  const loop=starts[0][2],idle=loop.g.value
+  assert.ok(loop.loop&&idle>0)
+  sample(91);sample(119.99)
+  assert.ok(loop.g.value>idle*2)
+  for(let i=0;i<2;i++)trip.event({type:'touchdown'})
+  await Promise.resolve()
+  sample(120)
+  assert.equal(loop.g.value,0)
+  sample(120.2,.2);sample(120.5,.3)
+  assert.deepEqual(starts.map(s=>s[0]),ids.slice(0,3))
+  assert.deepEqual(starts.slice(1).map(s=>s[1]),[30,30.08])
+  sample(120.81,.31)
+  assert.deepEqual(starts.map(s=>s[0]),ids)
+  if(enabled){
+   assert.ok(pulses[1][0]>pulses[0][0])
+   assert.deepEqual(pulses[2],[.9,160])
+   assert.ok(pulses[3][0]>pulses[4][0]&&pulses[4][0]>pulses[5][0])
+  }else assert.equal(pulses.length,0)
+  sample(122.7,.1,0)
+  assert.equal(controls[0].value,0)
+  trip.stop()
+  assert.equal(speaking.size,0)
+ }
+ trip.start(0)
+ sample(1,.1,0)
+ assert.equal(controls[0].value,0)
+ trip.stop()
+}finally{feel(null);vrOptions.haptics=old}
 console.log('PASS one shuttle announcement per phase, late local voices, clean cancellation and no car sound')

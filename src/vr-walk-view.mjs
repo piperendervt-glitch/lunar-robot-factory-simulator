@@ -85,12 +85,12 @@ export function walkOverlay(){
   sign.material.map.needsUpdate=true
  }
  const world=new T.Matrix4(),scale=new T.Vector3()
- return (renderer,cam,v,rig,pose)=>{
-  const s=v.tracking,turn=v.gait?.turn
-  const text=turn?(v.ja?'その場で後ろを向いてください':'Turn around in place'):s.time<s.until?s.notice:''
+ return (renderer,cam,v,rig,pose,loading)=>{
+  const s=v.tracking,turn=!loading&&v.gait?.turn
+  const text=loading||(turn?(v.ja?'その場で後ろを向いてください':'Turn around in place'):s.time<s.until?s.notice:'')
   const upload=!scene&&renderer?.xr.isPresenting
-  const help=s.time<s.hintUntil,done=s.time<s.confirmUntil
-  if(!upload&&!help&&!done&&(!text&&s.dim<.005||v.debug?.blocked))return
+  const help=!loading&&s.time<s.hintUntil,done=!loading&&s.time<s.confirmUntil
+  if(!loading&&!upload&&!help&&!done&&(!text&&s.dim<.005||v.debug?.blocked))return
   if(!scene)create(v.ja)
   hint.visible=help;confirmation.visible=done
   if(help||done){
@@ -100,7 +100,7 @@ export function walkOverlay(){
     line.translateZ(-1.55);line.translateY(line===hint?-.69:-.85)
    }
   }
-  rim.visible=s.dim>=.005
+  rim.visible=!loading&&s.dim>=.005
   rim.material.uniforms.opacity.value=.78*s.dim
   sign.visible=!!text
   if(text){
@@ -108,7 +108,7 @@ export function walkOverlay(){
    world.fromArray(pose.transform.matrix).premultiply(rig).decompose(sign.position,sign.quaternion,scale)
    if(turn)sign.rotation.set(Math.PI/2,0,s.bearing,'ZXY')
    sign.translateZ(-1.55);sign.translateY(turn?-.16:-.31-.13*(v.hudOpen||0))
-   sign.material.opacity=turn?1:Math.min(1,(s.until-s.time)*5)
+   sign.material.opacity=turn||loading?1:Math.min(1,(s.until-s.time)*5)
   }
   // The sign has no world position until its first notice.
   if(upload)sign.frustumCulled=false

@@ -328,7 +328,8 @@ export function arrivalSite(kit){
   // The steel shoes stay on the pad while the cabin comes to rest.
   settleLegs(models[+fine].children[0],p.extension??0)
   fire.set(.86*p.push/MOON.g,p.z-berth.z)
-  dust.set(a.t,max(0,1-p.height/38)**1.5,p.push?0:a.landed==null?Infinity:a.t-a.landed)
+  dust.o.position.set(p.x,p.y,berth.z)
+  dust.set(a.t,max(0,1-p.height/38)**1.5*(p.push||MOON.g)/MOON.g,p.push?0:a.landed==null?Infinity:a.t-a.landed)
   const back=drawBack*(1-(a.bridge??1)),close=g.density>0&&near([origin.x+20,origin.y-6,origin.z])<130
   for(const q of made){
    q.g.position.y=back*q.k

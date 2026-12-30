@@ -55,7 +55,7 @@ def check_trace(path, *, legacy=False):
                 continue
             # Left and right rails at the hatch, the airlock and the Home 10 tube.
             # Use --legacy for recordings made before adding the left tube rail.
-            expected = {'bridge':5 if legacy else 6,'cabin':1,'dome':2,'control':1,'works':1,'home':1,None:None}
+            expected = {'bridge':5 if legacy else 6,'cabin':1,'dome':2,'control':1,'works':1,'home':1 if legacy else 3,None:None}
             check(row['rails']==expected[row['room']], 'Rail count '+str((row['room'],row['rails'])))
         check(trace['end']['room']=='cabin','Last view')
     else:

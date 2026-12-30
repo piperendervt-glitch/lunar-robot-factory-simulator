@@ -12,12 +12,16 @@ export const vrOptions={...defaults}
 export let vrFilmTone=true
 export let vrVisorFog=false
 export let vrDust=1
+const exterior=[72,85,100]
+export let vrExterior=72
 export const stickMetresPerSecond=()=>Math.min(1.8,normal*vrOptions.stickSpeed)
 export const modeName=(ja=true)=>names[vrOptions.mode][ja?1:0]
 let save
 export function loadWalk(read,write){
  vrVisorFog=read('vrVisorFog',false)===true
  vrFilmTone=read('vrFilmTone',true)!==false
+ const resolution=read('vrExterior',72)
+ vrExterior=exterior.includes(resolution)?resolution:72
  const dust=read('vrDust',1)
  // The intermediate budget is for measuring the three cuts on the QA page.
  vrDust=dust===3||dust===2&&typeof __QA__!=='undefined'&&__QA__?dust:1
@@ -32,6 +36,12 @@ export function loadWalk(read,write){
 }
 export function chooseWalk(key){
  const [,k,value]=key.split(':'),o=vrOptions
+ if(k==='exterior'){
+  if(!exterior.includes(Number(value)))return
+  vrExterior=Number(value)
+  save?.('vrExterior',vrExterior)
+  return
+ }
  if(k==='dust'){
   if(value!=='1'&&value!=='3')return
   vrDust=Number(value)
@@ -88,10 +98,15 @@ export function filmOption({D,button}){
 export function helmetOption({D,button}){
  const on=vrOptions.bare
  const dust=D('Dust in the headset','ヘッドセットの砂ぼこり')
+ const resolution=D('Outdoor resolution in VR','VR の屋外解像度')
  return '<div class="flex wrap">'+button('vrWalk:bare',D('Helmet off indoors','室内でヘルメットを外す')+' · '+(on?D('On','入'):D('Off','切')),on?'sel':'')+
   '<small>'+D('In the VR trial. The helmet comes off by itself on the way in, hangs on the back of the pack, and goes on again on the way out.',
    'VR 体験版の設定です。建物に入る時に自動で外れて背中のバックパックに付き、外へ出る時にまたかぶります。')+'</small></div>'+
   '<div class="vrPictures"><small>'+D('Picture in the headset','ヘッドセットの絵')+'</small>'+filmOption({D,button})+fogOption({D,button})+'</div>'+
+  '<div class="vrPictures" role="group" aria-label="'+resolution+'"><small>'+resolution+'</small>'+
+  exterior.map(n=>button('vrWalk:exterior:'+n,n+'%'+(n===72?D(' (default)','（標準）'):''),vrExterior===n?'sel':'')).join('')+'</div>'+
+  '<small>'+D('A higher setting shows more distant detail but may slow the view. Applies when you enter VR.',
+   '高いほど遠くまで細かく見えますが、動きが重くなることがあります。VR に入る時に反映します。')+'</small>'+
   '<div class="vrPictures" role="group" aria-label="'+dust+'"><small>'+dust+'</small>'+
   button('vrWalk:dust:1',D('Lightweight','軽い'),vrDust===1?'sel':'')+
   button('vrWalk:dust:3',D('Fine','細かい'),vrDust===3?'sel':'')+'</div>'

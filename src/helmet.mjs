@@ -397,11 +397,14 @@ export function helmetView(scene,renderer){
     const pupil=(p[12]-origin.x)*r[0]+(p[13]-origin.y)*r[1]+(p[14]-origin.z)*r[2]
     render(camera,{x,y,width,height,target,eye:i,pupil})
     xrPicture(renderer,pose,view.eye)
-    if(v.tracking){
+    // Only an actual loading delay may put ink on the closed shutter.
+    // The wearer may still be turning, recentering or close to a wall.
+    const closed=camera.userData.shutterFade>=1
+    if(v.tracking&&(!closed||u.frame?.blackNotice)){
      const {menus,cues}=visorLayers(v)
-     menus.draw(renderer,camera,v,rig,pose,{first:!i,fade:u.frame?.fade||0,eye:cam.position})
+     if(!closed)menus.draw(renderer,camera,v,rig,pose,{first:!i,fade:u.frame?.fade||0,eye:cam.position})
      const start=typeof __QA__!=='undefined'&&__QA__&&performance.now()
-     cues(renderer,camera,v,rig,pose)
+     cues(renderer,camera,v,rig,pose,closed?u.frame.blackNotice:null)
      if(start)v.tracking.cpu+=performance.now()-start
     }
    }

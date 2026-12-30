@@ -126,8 +126,8 @@ MAP(c,w,h,t){
  DESCENT(c,w,h,t){
   const q=descent,tall=h>w;panel(c,w,h,tall?'S04':'S04 APPROACH')
   text(c,'HEIGHT',w*.07,h*.21,h*.055,soft);text(c,q.height<100?q.height.toFixed(q.landed?0:1):q.height.toFixed(0),w*.07,h*.35,h*.135,ink,'bold');text(c,'m',w*.93,h*.35,h*.07,soft,'600','right')
-  text(c,'DOWN',w*.07,h*.46,h*.055,soft);text(c,q.fall.toFixed(1),w*.07,h*.58,h*.11,ink,'bold');text(c,'m/s',w*.93,h*.58,h*.06,soft,'600','right')
-  text(c,'FORWARD',w*.07,h*.68,h*.055,soft);text(c,q.speed.toFixed(1),w*.07,h*.80,h*.11,ink,'bold');text(c,'m/s',w*.93,h*.80,h*.06,soft,'600','right')
+  text(c,q.fall<=-.05?'UP':'DOWN',w*.07,h*.46,h*.055,soft);text(c,Math.abs(q.fall).toFixed(1),w*.07,h*.58,h*.11,ink,'bold');text(c,'m/s',w*.93,h*.58,h*.06,soft,'600','right')
+  text(c,'GROUND SPEED',w*.07,h*.68,h*.055,soft);text(c,q.speed.toFixed(1),w*.07,h*.80,h*.11,ink,'bold');text(c,'m/s',w*.93,h*.80,h*.06,soft,'600','right')
   c.fillStyle=q.landed?'#0f6b40':q.height<60?'#8a5510':'#123240';c.fillRect(0,h*.87,w,h*.13);text(c,q.landed?'ON THE PAD':q.height<60?'STAY SEATED':'PAD 3',w/2,h*.955,h*.07,'#fff','bold','center');return .1
  },
  DOCK(c,w,h,t){

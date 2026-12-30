@@ -2,7 +2,7 @@
 // A film cut and either eye read the same curves, including the suspension
 // history, without advancing a second simulation clock.
 import {clamp} from './physics.mjs'
-import {plan,rideAt} from './future-plan.mjs'
+import {plan} from './future-plan.mjs'
 import {chassis} from './future-suspension.mjs'
 
 const {sin,cos,exp,sqrt,abs,tanh,atan2,floor,PI}=Math
@@ -63,9 +63,9 @@ export function riderMotion(distance,end,departure=0,lead=false,line=plan.route,
   const t=k/Hz,s=distance(t),p=body(s)
   const v=(distance(t+.12)-distance(t-.12))/.24
   const accel=(distance(t+.28)+distance(t-.28)-2*s)/(.28**2)
-  const turn=angle(rideAt(s+3.1,line).yaw-p.yaw)
+  const turn=Math.atan(3.1*(p.curvature||0))
   return samples[id]={yaw:p.yaw,turn,v,accel,roll:p.roll,pitch:p.pitch,
-   heave:p.accel*(v/(15/3.6))**2,side:v*v*sin(turn)/3.1}
+   heave:p.accel*(v/(15/3.6))**2,side:v*v*(p.curvature||0)}
  }
  function knot(k){
   k=clamp(k,first,last)

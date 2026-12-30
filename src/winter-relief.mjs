@@ -14,9 +14,9 @@ const segments=128,count=segments*4,start=768,last=6400
 // wide shot. Average the diffuse *normal* across a source pixel. Retain
 // geometric normals on all visible procedural relief and edited soil.
 // This leaves heights, silhouette, shadow casters and pick rays unchanged.
-export function surveySlope(x,y,out,i,height=elevation){
- out[2*i]=(height(x-10,y)-height(x+10,y))/20
- out[2*i+1]=(height(x,y-10)-height(x,y+10))/20
+export function surveySlope(x,y,out,i,height=elevation,half=10){
+ out[2*i]=(height(x-half,y)-height(x+half,y))/(2*half)
+ out[2*i+1]=(height(x,y-half)-height(x,y+half))/(2*half)
 }
 // slopes: worked out beforehand with surveySlope, for every vertex.
 export function surveyNormals(geometry,height=elevation,slopes){
@@ -91,7 +91,7 @@ export function terrainSurvey(mesh,xy,grade){
   if(job.i<count){
    // Beyond the cache every graded vertex can take five full surveys.
    // Bound this part separately so it cannot consume an entire XR beat.
-   const step=remote?(job.far?1920:job.outer?1056:5184):grade?5400:16000
+   const step=remote?(job.far?1920:job.outer?1280:5184):grade?5400:16000
    const end=immediate?count:Math.min(count,job.i+step)
    for(;job.i<end;job.i++){
     const i=job.i,x=x0+xy[2*i],y=y0+xy[2*i+1]
@@ -102,7 +102,12 @@ export function terrainSurvey(mesh,xy,grade){
     const raw=ground(x,y)
     base[i]=grade?grade(x,y,raw):raw
     if(grade&&!outer)incline(i,x,y)
-    else if(grade&&base[i]!==Math.fround(raw))surveySlope(x,y,slopes,i,grade)
+    else if(grade&&radius<300){
+     // Widen the derivative with the sample pitch. A sudden switch
+     // from 2 to 20 m across one ring outlined it at grazing incidence.
+     const t=(radius-156)/(300-156)
+     surveySlope(x,y,slopes,i,grade,1+9*t*t*(3-2*t))
+    }else if(grade&&base[i]!==Math.fround(raw))surveySlope(x,y,slopes,i,grade)
     else surveySlope(x,y,slopes,i)
     if(remote){
      const a=slopes[i*2],b=slopes[i*2+1],k=1/Math.sqrt(1+a*a+b*b)
@@ -131,7 +136,7 @@ export function terrainSurvey(mesh,xy,grade){
   return result
  }
 }
-// The staged survey takes 85 frames, or 4.9 m at 15 km/h and
+// The staged survey takes under 100 frames, or 5.8 m at 15 km/h and
 // 72 Hz. On a bend, aim one handoff ahead in both axes. Waiting
 // for each axis to cross 5 m separately can force a second full
 // rebuild before its draft is ready. Only the grid is predicted.

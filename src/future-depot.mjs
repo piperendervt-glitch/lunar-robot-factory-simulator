@@ -24,22 +24,41 @@ export function fixture(parent,name,mesh,x=0,y=0,z=0){
 // multiplying by [erf(sqrt(6))/erf(sqrt(24))]^2. At r=2 the remaining
 // intensity is below 4e-11 of the peak, even on the axes.
 export const beaconWing=.03496276952098331
+// exp(-a*r²), with r in units of the original point radius, has
+// variance diameter²/(8*a) in HDR pixels. Keep at least 0.6 pixels
+// sigma per axis in XR. The peak falls by the inverse area ratio.
+export const pointSigma=.6
+export const pointVertex=`
+ uniform bool eyePoint;
+ varying vec4 lobes;
+ void pointImage(float diameter,vec2 a){
+  vec2 ratio=eyePoint?min(vec2(1.),vec2(diameter*diameter)/(${8*pointSigma**2}*a)):vec2(1.);
+  gl_PointSize=eyePoint?max(6.,diameter):diameter;
+  float span=gl_PointSize/diameter;
+  lobes=vec4(ratio,a*ratio*span*span);
+ }`
+export function pointOptics(material){
+ const eyePoint=material.uniforms.eyePoint={value:false}
+ material.onBeforeRender=renderer=>{eyePoint.value=renderer.xr.isPresenting}
+}
 export function beacons(parent,points,tint,diameter=6){
  const geometry=new T.BufferGeometry()
  geometry.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3))
  const color={value:new T.Color(tint)}
  const mat=new T.ShaderMaterial({uniforms:{color},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-  vertexShader:`void main(){
+  vertexShader:`${pointVertex}
+   void main(){
     vec4 p=modelViewMatrix*vec4(position,1.);
     p.xyz-=normalize(p.xyz)*${(diameter>6?.51:.28).toFixed(2)};
     gl_Position=projectionMatrix*p;
-    gl_PointSize=2.*clamp(${diameter.toFixed(1)}+440./max(1.,-p.z),6.,24.);
+    pointImage(2.*clamp(${diameter.toFixed(1)}+440./max(1.,-p.z),6.,24.),vec2(212.,24.));
    }`,
-  fragmentShader:`uniform vec3 color;void main(){
-    vec2 d=4.*gl_PointCoord-2.;
+  fragmentShader:`uniform vec3 color;varying vec4 lobes;void main(){
+    vec2 d=2.*gl_PointCoord-1.;
     float r=dot(d,d);
-    gl_FragColor=vec4(color*${SENSOR.toFixed(1)},.65*exp(-53.*r)+${beaconWing}*exp(-6.*r));
+    gl_FragColor=vec4(color*${SENSOR.toFixed(1)},dot(vec2(.65,${beaconWing})*lobes.xy,exp(-lobes.zw*r)));
    }`})
+ pointOptics(mat)
  fixture(parent,'beacons',new T.Points(geometry,mat))
  return color.value
 }

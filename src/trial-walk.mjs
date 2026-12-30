@@ -1,6 +1,7 @@
 // Walking in the projected base. The headset code, the gait and the tracks
 // expect a wearer inside a world. Give them the smallest one that is true
 // here: a suit, the ground of this scene and what stands on it.
+import {controllerPose} from './suit-fingers.mjs'
 import {vrOptions} from './vr-options.mjs'
 import {sampleWalk,finishWalk,walkOrder,directionOrder} from './vr-walk.mjs'
 import {setPace,pacedStep} from './eva-pace.mjs'
@@ -136,11 +137,13 @@ export function seatPose(v,eye,az,out={}){
  const clip=(q,n)=>Math.max(-n,Math.min(n,q))
  const x=clip(p.x-a.x,.3),f=clip(a.z-p.z,.35),h=clip(p.y-a.y,.25)
  const c=Math.cos(az),d=Math.sin(az)
+ out.controllers={}
  out.eye=[eye[0]+c*x-d*f,eye[1]+d*x+c*f,eye[2]+h]
  for(const side of ['left','right']){
   const g=s.grips?.[side]?.position
   out[side]=null
   if(!g)continue
+  out.controllers[side]=controllerPose(s,side,az)
   const u=g.x-p.x,k=p.z-g.z
   out[side]=[out.eye[0]+c*u-d*k,out.eye[1]+d*u+c*k,out.eye[2]+g.y-p.y]
  }

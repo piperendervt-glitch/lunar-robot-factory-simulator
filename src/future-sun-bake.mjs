@@ -13,11 +13,16 @@ export const coordinates=`(vWorld.xy-vec2(${centre[0]}.,${centre[1]}.))/vec2(${s
 // The mesh depth is compared in light space, but its integral lives in
 // plan view. Rasterising from each solar direction preserves gaps under
 // decks and between the chords of an open truss.
+// WebGL 2 does not require linear float textures. Nearest filtering
+// snaps a ground receiver to 1 m squares even on the 10 cm atlas.
+// The sections pack different solar directions side-by-side, so
+// interpolate only along the transverse (y) coordinate there.
 function accumulate(surface,depth,axis,cuts,h,slope){
+ const defines=surface.magFilter===T.LinearFilter?{}:{MANUAL_SURVEY_FILTER:1}
  const uniforms={surface:{value:surface},sourceDepth:{value:depth},axis:{value:axis},
   cuts:{value:cuts},cutHeight:{value:Math.floor((h-posts)/sections)},slope:{value:slope},
   sunAt:{value:new T.Matrix4()},strip:{value:0}}
- return new FullScreenQuad(new T.ShaderMaterial({uniforms,
+ return new FullScreenQuad(new T.ShaderMaterial({uniforms,defines,
   depthWrite:false,depthTest:false,blending:T.AdditiveBlending,transparent:true,toneMapped:false,
   vertexShader:'varying vec2 coord; void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader:`
@@ -27,11 +32,21 @@ function accumulate(surface,depth,axis,cuts,h,slope){
    uniform vec2 axis;
    uniform mat4 sunAt;
    uniform float strip;
+   vec2 bedAt(vec2 uv){
+    #ifndef MANUAL_SURVEY_FILTER
+     return textureLod(surface,uv,0.).rg;
+    #else
+    vec2 q=uv*vec2(textureSize(surface,0))-.5,f=fract(q);
+    ivec2 k=ivec2(floor(q));
+    return mix(mix(texelFetch(surface,k,0).rg,texelFetch(surface,k+ivec2(1,0),0).rg,f.x),
+               mix(texelFetch(surface,k+ivec2(0,1),0).rg,texelFetch(surface,k+ivec2(1),0).rg,f.x),f.y);
+    #endif
+   }
    ${volumeBake}
    void main(){
     vec2 xy=(coord-.5)*vec2(${span});
     vec2 s=vec2(dot(xy,axis),dot(xy,vec2(-axis.y,axis.x)));
-    vec2 bed=texture2D(surface,.5+s/${(pitch*posts).toFixed(1)}).rg;
+    vec2 bed=bedAt(.5+s/${(pitch*posts).toFixed(1)});
     vec3 p=vec3(xy+vec2(${centre[0]}.,${centre[1]}.),bed.r);
     vec3 q=(sunAt*vec4(p,1.)).xyz*.5+.5;
     float f=clamp(bed.g*${samples}.-strip,0.,1.);

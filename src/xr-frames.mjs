@@ -1,5 +1,6 @@
 // Only a completed render counts. Three draws the two views together for
 // the sign and the remote camera. The helmet submits them separately.
+import {xrDiagnostics} from './xr-diagnostics.mjs'
 const monitors=new WeakMap()
 // Share the existing callback. Never request a second XR frame.
 export function yieldToSign(renderer){return monitors.get(renderer)?.nextSign()}
@@ -13,13 +14,14 @@ export function xrPicture(renderer,pose,eye){
 // From the Quest entry brief: five uninterrupted seconds visible, measured
 // on the PC clock. A headset may never deliver even the first XR callback.
 const silence=5000
-export function watchFrames(renderer,{warning,waiting}={},clock=performance){
+export function watchFrames(renderer,{warning,waiting,diagnostics}={},clock=performance){
  const start=clock.now(),errors=Object.create(null)
  const qa=typeof __QA__!=='undefined'&&__QA__
  const stats={times:{},errors,callbacks:0,sign:0,scene:0}
  if(qa)globalThis.__xrFrames=stats
  function mark(name,detail=''){
   const ms=Math.round(clock.now()-start)
+  diagnostics?.mark(name,detail)
   stats.times[name]=ms
   console.info('[XR +'+ms+'ms]',name,detail)
  }
@@ -82,10 +84,13 @@ export function watchFrames(renderer,{warning,waiting}={},clock=performance){
    failed=false
    if(alert){show(false);timer=setTimeout(check,silence)}
   }
+  return name
  }
  function frame(time,xrFrame){
   pending=undefined
   if(stopped)return
+  diagnostics?.frame()
+  let result
   if(stats.times.callback===undefined)mark('callback')
   if(qa)stats.callbacks++
   eyes=0
@@ -98,7 +103,7 @@ export function watchFrames(renderer,{warning,waiting}={},clock=performance){
     if(p&&Number.isFinite(p.x+p.y+p.z))mark('pose')
    }
    loop(time,xrFrame)
-   complete(sign)
+   result=complete(sign)||'incomplete'
   }catch(error){
    const kind=error?.name||'Error'
    if(!errors[kind])mark('exception',qa?error:kind)
@@ -108,7 +113,10 @@ export function watchFrames(renderer,{warning,waiting}={},clock=performance){
    // WebGLAnimation schedules its successor after the callback. If
    // getViewerPose or the game threw, that line was never reached.
    if(!stopped&&pending===undefined)schedule(loop)
-  }finally{drawing=false}
+  }finally{
+   drawing=false
+   diagnostics?.finish(result||'exceptions')
+  }
  }
  function schedule(fn){
   if(stopped)return 0
@@ -119,6 +127,10 @@ export function watchFrames(renderer,{warning,waiting}={},clock=performance){
  function attach(value){
   session=value
   mark('response')
+  if(diagnostics){
+   diagnostics.attach(session)
+   xrDiagnostics?.set(renderer,diagnostics)
+  }
   own=Object.getOwnPropertyDescriptor(session,'requestAnimationFrame')
   request=session.requestAnimationFrame
   session.requestAnimationFrame=schedule
@@ -139,6 +151,7 @@ export function watchFrames(renderer,{warning,waiting}={},clock=performance){
   show(false)
   mark('stop',{...errors})
   if(!session)return
+  if(diagnostics)xrDiagnostics?.delete(renderer)
   monitors.delete(renderer)
   session.removeEventListener('visibilitychange',visible)
   if(pending!==undefined)session.cancelAnimationFrame(pending)

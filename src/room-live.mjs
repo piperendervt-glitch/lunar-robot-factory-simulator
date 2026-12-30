@@ -5,7 +5,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {SENSOR} from './exposure.mjs'
 import {sleeves as spans,hall,tube} from './arrival-spec.mjs'
-import {roomGround} from './room-view.mjs'
+import {roomGround,liner} from './room-view.mjs'
 import {visitorLight,openGround} from './room-dome.mjs'
 import {sleeves,sleeve} from './trial-doors.mjs'
 
@@ -47,8 +47,8 @@ export function liveRoom(model,{at,doors,share=.5}){
   grip.geometry=mergeGeometries([grip.geometry,...mounts])
   root.add(path)
  }
- const cast=mesh.customDepthMaterial=new T.ShaderMaterial({uniforms:{lo:uniforms.lo,size:uniforms.size},side:T.DoubleSide,
-  vertexShader:'uniform vec3 lo;uniform float size;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(lo+position*size,1.);}',
+ const cast=mesh.customDepthMaterial=new T.ShaderMaterial({uniforms:{lo:uniforms.lo,size:uniforms.size,flex:uniforms.flex},side:T.DoubleSide,
+  vertexShader:liner+'uniform vec3 lo;uniform float size;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(lining(lo+position*size),1.);}',
   fragmentShader:'#include <packing>\nvoid main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}'})
  mesh.castShadow=true
  let p=at(),c=1,s=0,view=null
@@ -106,6 +106,14 @@ export function liveRoom(model,{at,doors,share=.5}){
   },
   update(u,time){
    place()
+   if(mesh.name==='cabin'){
+    const flex=uniforms.flex.value=u.frame.arrival?.p.flex??0
+    for(const {p,mesh} of model.pictures)if(p.name==='DESCENT'){
+     mesh.position.z=p.z+flex
+     mesh.updateMatrix()
+     mesh.material.uniforms.at.value.copy(mesh.matrix)
+    }
+   }
    const e=u.walker.w.crew.eva,seat=e.phase==='seat',eye=seat&&u.frame.eye
    const [x,y,z]=seat?into(eye[0],eye[1],eye[2]-1.3):into(e.x,e.y,e.z),q=uniforms.body.value
    if(seat)for(const [i,[h,r]] of [[1.2,.22],[.9,.26],[.6,.24],[.4,.2]].entries())q[i].set(x,y,z+h,r)

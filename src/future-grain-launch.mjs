@@ -143,7 +143,8 @@ export const launchGLSL=`
   float speedFraction=v/cruise;
   // Static wheel load plus sprung acceleration, axle and corner transfer.
   // The 0.8 m mass centre is an estimate; the wheelbase is 3.1 m.
-  float corner=v*v*grade.y/3.1;
+  float curvature=tan(grade.y)/3.1;
+  float corner=v*v*curvature;
   float load=clamp(1.+(grade.z*speedFraction*speedFraction-.8*(axle*drive*cruise/4./1.55+side*corner/1.075))/grainG,.35,1.65);
   float slip=clamp(.06+.11*abs(drive)+.34*abs(grade.y)+.44*abs(grade.w),.04,.29);
   float rim=v/(1.-slip);
@@ -176,7 +177,7 @@ export const launchGLSL=`
   float winding=fract(pick(k+3u)-branch);
   float spread=side*min(1.10,rim*(.022+.126*winding+.057*edge)+.08*abs(corner));
   if(group>=.75)spread=side*clamp(rim*(.36*winding-.18)+.08*corner,-1.10,1.10);
-  float steer=wheel>1?grade.y:0.;
+  float steer=atan(axle*1.55*curvature,1.-side*1.075*curvature);
   vec2 forward=cos(steer)*launchDirection+sin(steer)*left;
   vec2 across=vec2(-forward.y,forward.x);
   vec2 xy=hubXY-forward*aft+across*transverse*${tread/2};

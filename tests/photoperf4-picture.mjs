@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {BufferAttribute,BufferGeometry,DoubleSide,Group,Mesh,MeshPhysicalMaterial,PerspectiveCamera,Scene,Vector3,WebGLRenderTarget} from 'three'
+import {BufferAttribute,BufferGeometry,Color,DoubleSide,Group,Mesh,MeshPhysicalMaterial,PerspectiveCamera,Scene,Vector3,WebGLRenderTarget} from 'three'
 import {carDepth} from '../src/future-car-depth.mjs'
 import {sensor,meterRank} from '../src/sensor.mjs'
 import {exposureTarget,histogram,indoorTarget,filmLimit,meterSize,printAim,sensorBin} from '../src/exposure.mjs'
@@ -94,6 +94,26 @@ assert.equal(target(rect,false,0),single)
 assert.equal(allocated.length,2)
 session.dispatchEvent(new Event('end'))
 assert.deepEqual(released,[single,multi,room])
+for(const exteriorScale of [.85,1]){
+ const outside={frame:{},graphics:{aa:4,exteriorScale}},views=[]
+ const get=(v,room=false)=>target(v,room,v.aa,exteriorScale)
+ for(const eye of [0,1]){
+  const v={...rect,eye}
+  outsidePicture(v,outside,lock,lock,false)
+  assert.equal(v.sceneScale,exteriorScale)
+  const rt=get(v,exteriorScale===1)
+  views.push(rt)
+  assert.equal(rt.width,Math.round(rect.width*exteriorScale))
+  assert.equal(rt.height,Math.round(rect.height*exteriorScale))
+  outsidePicture(v,outside,lock,lock,true)
+  assert.equal(get(v).width,1189)
+  assert.equal(get(v).samples,0)
+  assert.equal(get({...rect,...roomPictures.cabin},true)===rt,exteriorScale===1)
+ }
+ assert.equal(views[0],views[1])
+ session.dispatchEvent(new Event('end'))
+}
+assert.equal(allocated.length,6)
 // The lock, the overlap and the ride must not select new programs.
 // Both range buffers belong to this session, including on a second entry.
 {
@@ -213,7 +233,46 @@ try{
   assert.doesNotMatch(src,/float seal=|d-1\.062|d-1\.11/)
   assert.match(src,/clearPane=1\.-edge\.a;[\s\S]*clearPane\*solarImage\(\)\*veil/)
   assert.equal(v.wideLens.value,false)
+  assert.match(src,/c=resolveRidges\(uvFrame,c,eyeDepth\)/)
  }
+ // Clear the shared XR surface once. Keep the normal eye renders
+ // and metering before it, with no final quad writing either eye.
+ let bound,scissor=true,clears=0
+ const color=new Color(0x456789)
+ let alpha=.3
+ const submit=renderer.render
+ renderer.setRenderTarget=t=>{bound=t}
+ renderer.setScissorTest=on=>{scissor=on}
+ renderer.getClearColor=c=>c.copy(color)
+ renderer.getClearAlpha=()=>alpha
+ renderer.setClearColor=(c,a)=>{color.set(c);alpha=a}
+ renderer.clear=(rgb,z)=>{
+  assert.equal(bound,target)
+  assert.equal(scissor,false)
+  assert.ok(rgb&&z)
+  assert.equal(color.getHex(),0)
+  assert.equal(alpha,1)
+  clears++
+ }
+ renderer.render=o=>{
+  if(bound===target){
+   assert.equal(renderer.autoClear,false)
+   assert.equal(o.background,null)
+   assert.equal(o.children.length,0)
+   assert.equal(clears,1)
+  }
+  submit(o)
+ }
+ camera.userData.shutterFade=1
+ for(const eye of [0,1]){
+  detector.draw(scene,camera,sun,1,.01,{graphics},true,{...rect,x:eye*rect.width,y:0,target,eye})
+  assert.equal(bound,target)
+  assert.equal(clears,1)
+  assert.equal(color.getHex(),0x456789)
+  assert.equal(alpha,.3)
+ }
+ camera.userData.shutterFade=0
+ renderer.render=submit
  const viewport={...rect,x:0,y:0,target,eye:0,...roomPictures.dome}
  // A field of thin lit strips covers one sixth of the meter. Feed its
  // actual eighth-stop bins into the entry draw for each eye. The day
@@ -264,9 +323,32 @@ try{
  renderer.xr.isPresenting=false
  detector.draw(scene,camera,sun,1,.01,{graphics},true)
  assert.doesNotMatch(draws.at(-1).fragmentShader,/eyeSpan/)
+ assert.doesNotMatch(draws.at(-1).fragmentShader,/resolveRidges/)
  assert.match(draws.at(-1).fragmentShader,/float seal=/)
 }finally{
  if(previous===undefined)delete globalThis.__QA__
  else globalThis.__QA__=previous
+}
+// Test a moving dot against a black background far beyond the distance
+// ramp. A pair exchanges the same fraction of its daylight response.
+const response=y=>y/(.78/6+y)
+for(const y of [.01,.1,1,10])for(const phase of [0,.25,.5]){
+ const signal=(x,j)=>j?0:x===0?y*(1-phase):x===1?y*phase:0
+ let total=0
+ for(let i=-1;i<=2;i++)for(let j=-1;j<=1;j++){
+  const c=signal(i,j)
+  let left=1,sum=0,k=0
+  for(const s of [signal(i-1,j),signal(i+1,j),signal(i,j-1),signal(i,j+1)]){
+   const t=Math.min(1,Math.max(0,(Math.abs(c-s)/Math.max(c,s,1e-7)-.12)/.68))
+   const weight=.125*t*t*(3-2*t)
+   left-=weight
+   k+=weight/(.78/6+s)
+   sum+=weight*response(s)
+  }
+  const output=response((sum+left*response(c))/(k+left/(.78/6+c)))
+  if(!phase&&!i&&!j)assert.ok(Math.abs(output-.5*response(y))<1e-9)
+  total+=output
+ }
+ assert.ok(Math.abs(total-response(y*phase)-response(y*(1-phase)))<1e-9)
 }
 console.log('PASS P4 · eye projection, head-centred AA, rooms, mirrors and XR target lifetime')

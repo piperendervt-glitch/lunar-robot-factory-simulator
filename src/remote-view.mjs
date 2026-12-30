@@ -680,7 +680,7 @@ export function remoteView(renderer,articulate){
    if(!isSecureContext||!navigator.xr)throw Error('WebXR unavailable')
    if(starting||close||xr.isPresenting)throw Error('WebXR session already in progress')
    starting=true
-   const {signal,beforeSetup,ready,ended}=options
+   const {signal,beforeSetup,ready,ended,diagnostics}=options
    const watch=watchFrames(renderer,options)
    const optionalFeatures=typeof __XR_LAYERS__!=='undefined'&&__XR_LAYERS__?['layers','bounded-floor']:['bounded-floor']
    let session,settingUp=false,configured=false,finished=false,closing=false,resolveEnd
@@ -717,13 +717,16 @@ export function remoteView(renderer,articulate){
     signal?.addEventListener('abort',stop,{once:true})
     watch.attach(session)
     check()
+    if(beforeSetup)diagnostics?.mark('beforeSetup')
     if(beforeSetup)await Promise.race([beforeSetup(session),end])
     check()
     // Three 0.180 cannot stop a first session while waiting for its
     // reference space. Obtain it before Three changes the canvas or adds
     // its end listener. An end also releases a pending request.
+    diagnostics?.mark('referenceSpace')
     const local=await Promise.race([session.requestReferenceSpace('local'),end])
     check()
+    diagnostics?.mark('referenceReady')
     close=stop
     xr.enabled=true
     xr.setReferenceSpaceType('local')
@@ -732,6 +735,7 @@ export function remoteView(renderer,articulate){
     const own=Object.getOwnPropertyDescriptor(session,'requestReferenceSpace')
     const request=session.requestReferenceSpace
     session.requestReferenceSpace=type=>type==='local'?Promise.resolve(local):request.call(session,type)
+    diagnostics?.mark('setSession')
     settingUp=true
     try{await xr.setSession(session)}finally{
      settingUp=false
@@ -746,8 +750,11 @@ export function remoteView(renderer,articulate){
     ready?.(session)
     configured=true
     const rates=Array.from(session.supportedFrameRates||[]).filter(n=>n>=72)
-    if(rates.length&&session.updateTargetFrameRate)
-     session.updateTargetFrameRate(Math.min(...rates)).catch(()=>{})
+    if(rates.length&&session.updateTargetFrameRate){
+     const rate=Math.min(...rates)
+     diagnostics?.mark('rateRequested',rate)
+     session.updateTargetFrameRate(rate).catch(()=>diagnostics?.mark('rateRejected'))
+    }
    }catch(error){
     watch.mark('failed',error?.name)
     watch.stop()

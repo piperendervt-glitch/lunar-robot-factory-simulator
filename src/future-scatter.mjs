@@ -57,10 +57,8 @@ function flightRanges(g,strip,carOnly){
      if(hub+flightWindow*Math.hypot(1.60,1.10)>=0)return true
      continue
     }
-    // Steered wheels may launch in any direction. On the rear axle
-    // bound the transverse component along the plane normal. Adjacent
-    // interpolated headings have length >= .9999 in the track survey.
-    const v=axle?Math.hypot(1.60,1.10):1.60+1.10*Math.abs(data[j+2]*y-data[j+3]*x)/.9999
+    // Both axles steer. Bound the launch in any horizontal direction.
+    const v=Math.hypot(1.60,1.10)
     // The peak of u*t - g*slope*t²/2 is u²/(2*g*slope). Add
     // independent peaks for the primary arc and the single rebound.
     // This convex upper bound holds between adjacent samples too.

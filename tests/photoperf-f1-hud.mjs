@@ -64,7 +64,7 @@ function draw(view=helmet){
  tracking.time+=.3
  view.update(w,u,camera)
  seen=[];visited=[]
- view.draw(u,camera,()=>{})
+ view.draw(u,camera,eye=>{eye.userData.shutterFade=u.frame?.fade||0})
 }
 function warning(text){
  const pair=seen.filter(s=>s.image===sheet(1320))
@@ -99,6 +99,28 @@ try{
  draw()
  assert.equal(seen.filter(o=>o.image===notice).length,2)
  assert.deepEqual(resources(),prepared,'first notice and contact shading reuse preview resources')
+ // Deliberately overlap all the late sheets with both closed eyes.
+ Object.assign(tracking,{hintUntil:5,confirmUntil:5})
+ v.gait.turn=true
+ u.frame={fade:1}
+ const submit=renderer.render
+ let passes=0
+ renderer.render=scene=>{
+  passes++
+  assert.equal(scene.children.filter(o=>o.visible).length,1)
+  submit(scene)
+ }
+ draw()
+ assert.equal(passes,0)
+ u.frame.blackNotice='Preparing the room'
+ draw()
+ assert.equal(passes,2)
+ assert.equal(seen.length,2)
+ assert.ok(seen.every(o=>has(o.image,u.frame.blackNotice)&&o.opacity===1))
+ renderer.render=submit
+ delete u.frame
+ tracking.hintUntil=tracking.confirmUntil=0
+ v.gait.turn=false
  tracking.until=tracking.dim=0
  v.guide={page:0}
  tracking.grips={left:{position:new Vector3(-.2,0,-.4)}}

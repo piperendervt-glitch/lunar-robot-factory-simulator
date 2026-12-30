@@ -10,6 +10,7 @@ import {exposureMotion,motionShader} from './shutter.mjs'
 import {SENSOR,adapt,histogram,exposureTarget,printAim,meterSize,response,defaultOptics,indoorTarget} from './exposure.mjs'
 import {tourMeter,meterVertex} from './tour-meter.mjs'
 import {visitTargets} from './visit-picture.mjs'
+import {xrDiagnostics} from './xr-diagnostics.mjs'
 import {roomGlow} from './room-glow.mjs'
 import {helmetOpening} from './helmet-opening.mjs'
 
@@ -279,6 +280,24 @@ float cavity(vec2 p,float z){
  return 1.-.48*(a/6.)*(1.-smoothstep(14.,30.,z));
 }
 uniform float dof,grain,fxaa;
+${xr?`// Work in this eye's HDR texels even when the display is larger.
+// Exchange light across a high-contrast pair in both directions.
+// One step edge trades at most 1/8, a thin line 1/4 and a dot 1/2.
+vec3 resolveRidges(vec2 p,vec3 c,float depth){
+ if(!lensHood||depth<=21.||depth>.95*planes.y)return c;
+ vec2 dx=vec2(pitch.x,0.),dy=vec2(0.,pitch.y);
+ vec3 w=sampleAt(p-dx),e=sampleAt(p+dx),s=sampleAt(p-dy),n=sampleAt(p+dy);
+ vec4 sides=vec4(luminance(w),luminance(e),luminance(s),luminance(n));
+ float y=luminance(c);
+ vec4 contrast=abs(sides-y)/max(sides,max(y,1.e-7));
+ vec4 weight=.125*smoothstep(.12,.8,contrast)*smoothstep(21.,48.,depth);
+ // Bound the influence of a saturated texel using the daylight
+ // response Y/(.78/6+Y) before averaging, then undo it analytically.
+ // No change to metering or exposure. Keep all channels together.
+ float core=(1.-dot(weight,vec4(1.)))/(.78/6.+y);
+ weight/=.78/6.+sides;
+ return (core*c+weight.x*w+weight.y*e+weight.z*s+weight.w*n)/(core+dot(weight,vec4(1.)));
+}`:''}
 vec3 antialias(vec2 p,vec3 centre){
  vec3 a=sampleAt(p-pitch),b=sampleAt(p+pitch);
  vec3 c=sampleAt(p+vec2(-pitch.x,pitch.y)),d=sampleAt(p+vec2(pitch.x,-pitch.y));
@@ -459,7 +478,9 @@ void main(){
  float sweepWidth=max(span.x,span.y);
  bool roadInk=sweepWidth>=.65;
  vec3 c=photograph(uvFrame,clamp(captured.rgb,0.,65504.)/${unit},roadInk);
- ${xr?`float clearPane=1.;
+ ${xr?`float eyeDepth=rangeAt(uvFrame);
+ c=resolveRidges(uvFrame,c,eyeDepth);
+ float clearPane=1.;
  if(wideLens&&visor>0.){
   vec4 edge=textureLod(hardware,uvFrame,0.);
   clearPane=1.-edge.a;
@@ -625,7 +646,7 @@ void main(){
  }
  float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
  ${xr?'':grade}
- gl_FragColor=vec4(colour*${xr?'(clearPane>0.?cavity(uvFrame,rangeAt(uvFrame)):1.)':'cavity(uvFrame,rangeAt(uvFrame))'}*(1.+.105*grain*noise),1.);
+ gl_FragColor=vec4(colour*${xr?'(clearPane>0.?cavity(uvFrame,eyeDepth):1.)':'cavity(uvFrame,rangeAt(uvFrame))'}*(1.+.105*grain*noise),1.);
  // Shade spans few steps of the screen. Scatter the rounding.
  if(film&&!lensHood)gl_FragColor.rgb+=noise*.00035*step(1e-7,luminance(c));
  if(emulsion&&lensHood){
@@ -707,6 +728,10 @@ export function sensor(renderer){
  const bytes=new Uint8Array(meter.width*meter.height*4)
  const frame={value:hdr.texture},printImage=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
  const transmission={value:1}
+ // render() resolves the projection layer's multisample buffer, which
+ // a bare renderer.clear() would leave stale. Use an empty scene to
+ // resolve only, without applying XR background alpha or any shader.
+ const black=new T.Scene(),savedColor=new T.Color()
  const present=new FullScreenQuad(new T.ShaderMaterial({
   uniforms:{picture:{value:null},transmission},depthTest:false,depthWrite:false,toneMapped:false,
   vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
@@ -830,7 +855,7 @@ export function sensor(renderer){
    aa>1&&aa<8?Math.min(renderer.capabilities.maxSamples,aa):0
   uniforms.fxaa.value=aa===1?1:0
   const xr=renderer.xr.isPresenting&&viewport
-  const hdr=xr&&graphics?.tourVR?visit(viewport,scale===1,samples):screen,sight=xr?eyeSight:screenSight
+  const hdr=xr&&graphics?.tourVR?visit(viewport,scale===1,samples,graphics.exteriorScale):screen,sight=xr?eyeSight:screenSight
   sight.material.uniforms.solarFrame.value=hdr.texture
   uniforms.zMap.value=hdr.depthTexture
   const lens=camera.projectionMatrix.elements
@@ -840,6 +865,7 @@ export function sensor(renderer){
   }
   uniforms.eyeSpan.value.set(xr?2/lens[0]:0,xr?2/lens[5]:0)
   if(hdr.samples!==samples){hdr.dispose();hdr.samples=samples}
+  if(xr&&xrDiagnostics&&!warm)xrDiagnostics.get(renderer)?.target(viewport,x,y,samples,aa===1)
   hdr.setSize(x,y)
   renderer.setRenderTarget(hdr)
   const settings=renderer.xr.isPresenting?headset(graphics):graphics
@@ -1033,7 +1059,20 @@ export function sensor(renderer){
    }
   }else{
    renderer.setRenderTarget(finalTarget)
-   if(xr)eyeOutput.render(renderer)
+   if(xr&&transmission.value===0){
+    // One shared target. A clear ignores the viewport and covers the
+    // gap between the eyes too. Preserve a left-eye loading notice.
+    if(!viewport.eye){
+     const alpha=renderer.getClearAlpha()
+     renderer.getClearColor(savedColor)
+     renderer.setScissorTest(false)
+     renderer.setClearColor(0,1)
+     try{
+      renderer.clear(true,true,false)
+      renderer.render(black,camera)
+     }finally{renderer.setClearColor(savedColor,alpha)}
+    }
+   }else if(xr)eyeOutput.render(renderer)
    else output.render(renderer)
   }
   if(viewport){

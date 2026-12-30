@@ -14,6 +14,7 @@ import {ownSuit} from './trial-suit.mjs'
 import {drawPicture} from './room-pictures.mjs'
 import {kinds,decode} from './room-pack.mjs'
 import {useOf,wearFunctions,wearCode} from './room-finish.mjs'
+import {roomRails} from './room-passage.mjs'
 import {doors,sleeves,sleeve} from './trial-doors.mjs'
 import {prepareView} from './prepare-view.mjs'
 import {uploadVisit} from './visit-geometry.mjs'
@@ -61,12 +62,23 @@ export function roomGround(room){
    return false
   }}
 }
-const vertex=`
+// The pressure shell and window frames are rigid. The inner window
+// lining has resilient mounts, anchored at the floor and ceiling.
+export const liner=`
+ uniform float flex;
+ vec3 lining(vec3 p){
+  if(flex==0.)return p;
+  float wall=smoothstep(4.2,4.4,length(p.xy));
+  p.z+=flex*wall*smoothstep(.08,.43,p.z)*(1.-smoothstep(2.02,2.35,p.z));
+  return p;
+ }
+`
+const vertex=`${liner}
  attribute float finish,plate;attribute vec2 atlas;attribute vec4 glim;attribute vec3 aimed;
  uniform vec3 lo,place;uniform float size;
  varying vec3 vP,vN,vA;varying vec2 vUV;varying vec4 vG;flat varying float vF,vK;varying vec4 vC;
  void main(){
-  vK=plate;vP=lo+position*size;vN=normal;vUV=atlas;vG=glim;vA=aimed;vF=finish;
+  vK=plate;vP=lining(lo+position*size);vN=normal;vUV=atlas;vG=glim;vA=aimed;vF=finish;
   vC=gl_Position=projectionMatrix*modelViewMatrix*vec4(vP,1.);
  }`
 // Reads the pictures of the room, moved to where its walls are.
@@ -449,6 +461,7 @@ export async function roomModel(name,renderer){
  const glassed=name==='dome'
  if(glassed)for(const [k,value] of Object.entries({sunNear:null,sunFar:null,sunNearAt:new T.Matrix4(),sunFarAt:new T.Matrix4(),sunDir:new T.Vector3(0,0,1),sunLux:new T.Color(0),sunFill:new T.Color(0),sunEdge:new T.Vector4()}))uniforms[k]={value}
  const {defines,uniforms:settings}=roomShaderSettings(room,glassed)
+ uniforms.flex={value:0}
  Object.assign(uniforms,settings)
  const skin=side=>new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,defines,side,toneMapped:false})
  const material=[skin(T.FrontSide)];let clear
@@ -555,7 +568,12 @@ export function roomScene(model,host){
  // the probe alone and the beam stays dark.
  scene.add(probe,key,key.target)
  const suit=ownSuit();scene.add(suit.root)
- const grip=sleeves([[...room.grip,2]],.5,.03);scene.add(grip)
+ const network=model.network
+ const back=model.mesh.name==='home'?roomRails(scene,'home'):[]
+ const grip=network?null:sleeves([[...room.grip,2]],.5,.03)
+ const passageGrip=back.length?sleeves(back,.44,.026):null
+ if(passageGrip)scene.add(passageGrip)
+ if(grip)scene.add(grip)
  const helmet=helmetView(scene,renderer),identity=new T.Matrix3(),down=new T.Vector3(0,0,-1),s=new Float32Array(12),size2=new T.Vector2()
  let first=true
  const glass=room.panes?glazing(room.panes,Object.fromEntries(['mirror','mirrorAt','mirrorLo','mirrorHi'].map(k=>[k,model.uniforms[k]]))):null
@@ -564,6 +582,7 @@ export function roomScene(model,host){
  // What is outside now, for the glass and the screens. Taken anew each
  // time somebody comes in, one picture per call.
  function* outlook(u){
+  if(network)return
   // A room linked at headset entry still needs its first reflections.
   if(!model.uniforms.mirror.value){model.reflect(scene);yield}
   const {capture}=host(),old=shots
@@ -606,11 +625,14 @@ export function roomScene(model,host){
   }
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();camera.updateMatrixWorld()
   light(eye)
-  const e=w.crew.eva,b=model.uniforms.body.value
-  if(flat)b.forEach(v=>v.set(0,0,0,0))
-  else{b[0].set(e.x,e.y,e.z+1.45,.24);b[1].set(e.x,e.y,e.z+1.0,.27);b[2].set(e.x,e.y,e.z+.55,.19);b[3].set(e.x,e.y,e.z+.16,.17)}
+  if(!network){
+   const e=w.crew.eva,b=model.uniforms.body.value
+   if(flat)b.forEach(v=>v.set(0,0,0,0))
+   else{b[0].set(e.x,e.y,e.z+1.45,.24);b[1].set(e.x,e.y,e.z+1.0,.27);b[2].set(e.x,e.y,e.z+.55,.19);b[3].set(e.x,e.y,e.z+.16,.17)}
+   grip.material.color.copy(sleeve(frame.elapsed,Math.min(900,12*room.key)))
+   if(passageGrip)passageGrip.material.color.copy(grip.material.color)
+  }
   model.update(frame.elapsed)
-  grip.material.color.copy(sleeve(frame.elapsed,Math.min(900,12*room.key)))
   if(!flat)helmet.update(w,u,camera,dt,{sun:down,sunlight:[0,0,0],around:[s[0],s[1],s[2]].map(v=>v*.28*LUX/SENSOR)})
   scene.userData.meterEntry=dt===0||first;first=false
   camera.userData.maxFilmGain=2048
@@ -622,7 +644,7 @@ export function roomScene(model,host){
    const picture=viewport&&u.graphics.tourVR&&roomPictures[model.mesh.name]
    if(picture)Object.assign(viewport,picture)
    const big=viewport||renderer.getDrawingBufferSize(size2),ratio=picture?floorScale(picture):.45
-   model.underfoot(eye,big.width*ratio,big.height*ratio)
+   if(!network)model.underfoot(eye,big.width*ratio,big.height*ratio)
    expose(scene,eye,down,identity,viewport?dt/2:dt,inner,viewport,detector.configure(scene,renderer.xr.isPresenting?null:u.graphics))
   }
   if(flat)show(camera)
@@ -655,15 +677,20 @@ export function roomScene(model,host){
   }
   suit.root.visible=false
   yield
-  model.reflect(scene)
+  if(!network)model.reflect(scene)
   yield
  }
- return {scene,camera,draw,prepare,outlook,room,model,ground:roomGround(room),enter(){first=true}}
+ return {scene,camera,draw,prepare,outlook,room,model,ground:network?.ground??roomGround(room),exits:network?.exits,door:network?.door,
+  enter(view,i,d){
+   first=true
+   if(passageGrip)grip.visible=!!d?.out
+   if(scene.userData.evaSign)scene.userData.evaSign.visible=!!d?.out
+  }}
 }
 
 // Start only the reachable rooms. Their mirrors and window views still
 // need the actual light and time at which the visitor enters.
-export function* prepareRooms(rooms,host,live,u){
+export function* prepareRooms(rooms,host,live,u,corridor){
  const view=host(),{renderer,detector}=view.host
  const names=new Set(doors.map(d=>d.room)),models=new Map()
  if(u.frame.arrival){names.add('cabin');names.add('bridge')}
@@ -671,6 +698,11 @@ export function* prepareRooms(rooms,host,live,u){
  for(const name of names)if(!rooms.has(name))
   roomModel(name,renderer).then(m=>models.set(name,m),e=>{failed=e})
  yield
+ if(corridor)for(const name of [u.frame.arrival?'arrival-passage':'passage','crop']){
+  names.add(name)
+  if(!rooms.has(name))models.set(name,corridor(name))
+  yield
+ }
  const job=prepareView(renderer,true),empty=new T.Scene(),camera=new T.PerspectiveCamera()
  const indoor=()=>{const v=host();return {...v.host,capture:v.capture}}
  for(const name of names){

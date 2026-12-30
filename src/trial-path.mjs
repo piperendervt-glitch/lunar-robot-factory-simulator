@@ -3,10 +3,10 @@
 // pad 3, on to the stop in front of the works, and up to the lookout again
 // past the hall and the first sites. Chainage continues that of the first
 // ride, so a wheel never runs back.
-import {plan,rideAt,passing} from './future-plan.mjs'
+import {plan,rideAt,passing,tenderLine} from './future-plan.mjs'
 import {lookout} from './future-growth.mjs'
 import {chainAt,halts,reach} from './future-ride.mjs'
-import {carriage} from './future-suspension.mjs'
+import {carriage,chassis} from './future-suspension.mjs'
 import {riderMotion} from './future-rider-motion.mjs'
 import {survey,timed} from './future-drive.mjs'
 export {cruise} from './future-drive.mjs'
@@ -38,10 +38,10 @@ function upward(start){
 function near(line,x,y){
  return line.reduce((a,b)=>hypot(a.x-x,a.y-y)<hypot(b.x-x,b.y-y)?a:b).s
 }
-function half(line,marks){
+function half(line,marks,previous){
  const cues=marks.map(m=>({...m,s:near(line,...m.by)}))
  const halts=cues.filter(m=>m.wait)
- const time=timed(line,halts),body=carriage(line)
+ const time=timed(line,halts),body=carriage(line,previous)
  // The first pose must equal the last one of the drive before it.
  for(const c of cues)if(c.wait)c.t=c.time
  for(const c of cues)if(!c.wait){
@@ -51,7 +51,7 @@ function half(line,marks){
  }
  cues.sort((a,b)=>a.t-b.t)
  const crew=riderMotion(t=>time.at(t).s,time.duration,0,false,line,body.chassis)
- return {line,cues,duration:time.duration,end:line.at(-1),
+ return {line,cues,chassis:body.chassis,duration:time.duration,end:line.at(-1),
   // The place alone, for looking ahead along the timetable.
   sample(t){return rideAt(time.at(t).s,line)},
   car(t){
@@ -60,27 +60,28 @@ function half(line,marks){
    return p
   }}
 }
-const out=outward().line,home=homeward({...out.at(-1)}).line
-export const drives=[
- half(out,[
-  {id:'tour-driver',by:[350,-1960],wait:13},
-  {id:'tour-homes',by:[350,-1880]},
+const out=tenderLine(outward().line),home=tenderLine(homeward({...out.at(-1)}).line)
+const first=half(out,[
+  // Stop beyond the wall facing the exposed rail, then point out
+  // the round roofs between the supports as the tender moves off.
+  {id:'tour-driver',by:[350,-1850],wait:13},
+  {id:'tour-homes',by:[350,-1840]},
   {id:'tour-tanks',by:[350,-1650],wait:16},
   {id:'tour-pads',by:[262,-1550]}
- ]),
- half(home,[
+ ],chassis)
+const second=half(home,[
   {id:'tour-lander',by:[192,-1460]},
   {id:'tour-sun',by:[262,-1550]},
   {id:'tour-control',by:[350,-1720]},
   {id:'tour-people',by:[350,-1960]},
   {id:'tour-earth',by:[430,-2118]}
- ]),
- half(upward({...home.at(-1)}).line,[
+ ],first.chassis)
+const third=half(tenderLine(upward({...home.at(-1)}).line),[
   {id:'tour-road',by:[passing,-2140]},
   {id:'tour-print',by:[446,-2118]},
   {id:'tour-end',by:[316,-2000]}
- ])
-]
+ ],second.chassis)
+export const drives=[first,second,third]
 // What the guide says on the first ride, at the chainage where the thing
 // comes into view. The two halts are those of the ride itself.
 export const approach=[

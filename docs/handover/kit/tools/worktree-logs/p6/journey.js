@@ -101,7 +101,7 @@ async manual => {
   // Reposition the boots at each rail before pressing it.
   if(manual){
    const inside=T.inside
-   const r=(inside?(d.to!==undefined?d.rails:d.back||[inside.scene.room.grip]):d.rails)[0]
+   const r=(inside?(d.to!==undefined?d.rails:inside.exits?.find(x=>x.to===null)?.rails||d.back||[inside.scene.room.grip]):d.rails)[0]
    const z=inside?T.walk.e.z:d.out.z
    await put(at||{x:r[0]-.35,y:r[1]-.35,z})
    if(!T.use())throw Error('rail not reached '+d.name[0]+' '+JSON.stringify(status()))
