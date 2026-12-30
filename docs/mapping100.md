@@ -6,6 +6,8 @@
 
 ## いまの状態
 
+> **コードは main にありません。**ブランチ `claude/project-thread-jy26ff` に残してあり、消しません。main にあるのは、この依頼書と残タスクの文書だけです。下の表と本文に出てくる `src/mapping*.mjs`、`src/worm*.mjs`、`src/pillar*.mjs`、`src/tender*.mjs`、`src/rough.mjs`、`tests/*100.mjs` は、そのブランチの物です。2026-12-30 の 17:37 から、作業は止めてあります。
+
 | 段階 | 中身 | 状態 |
 |---|---|---|
 | 1 | 計算の土台：地図の記録、ミミズ型の動き、塔の設置と更新、つなぎ直し、試験 | できた（`tests/mapping100.mjs`） |

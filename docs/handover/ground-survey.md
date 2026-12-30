@@ -1,6 +1,6 @@
 # 残タスク：不整地の測量（ミミズ型ロボットと塔のロボット）
 
-2026-12-30 の夜の時点で、この作業に残っている事の一覧です。何を作るかと、値の根拠は [依頼書 docs/mapping100.md](../mapping100.md) にあります。プロジェクト全体の残作業は、同じフォルダーの `queue.md`（main にある）が正しい物で、この文書は、その 6 章の詳しい版です。
+2026-12-30 の夜の時点で、この作業に残っている事の一覧です。何を作るかと、値の根拠は [依頼書 docs/mapping100.md](../mapping100.md) にあります。プロジェクト全体の残作業は、[残作業の一覧](queue.md) が正しい物で、この文書は、その 6 章の詳しい版です。
 
 **全ての処理は、依頼者の言葉（2026-12-30 17:37「一旦、全ての処理を停止してください」）で止めてあります。再開は、依頼者が言ってから。**
 
@@ -8,8 +8,8 @@
 
 | 物 | 場所 |
 |---|---|
-| 最後に動きを確かめたコード | ブランチ `claude/project-thread-jy26ff` の先頭。main にはまだ無い |
-| 作りかけのコード（**途中・未試験**、19 ファイル） | 同じブランチの途中のコミット `cb7bfeb`。取り出す時は `git checkout cb7bfeb -- src tests` |
+| 最後に動きを確かめたコード | ブランチ [`claude/project-thread-jy26ff`](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/tree/claude/project-thread-jy26ff) の先頭。**main には無い。後で見られるように残してあるので、消さない** |
+| 作りかけのコード（**途中・未試験**、19 ファイル） | 同じブランチの途中のコミット [`cb7bfeb`](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/commit/cb7bfeb63c62cbde5fc6cccd507a15d2deee2681)。取り出す時は `git checkout cb7bfeb -- src tests` |
 | 同じ作りかけの、元の物 | 開発 PC の元のフォルダーに、コミットしていない変更として残っている。消さない。枝も切り替えない |
 | 作業ごとの依頼書 | [kit/briefs/](kit/briefs/) の `ground100*.md`。末尾が数字の物（`c2` など）は「続きから」の指示で、元の依頼書と合わせて読む |
 | 作業ごとの記録 | [kit/reports/](kit/reports/) の `ground100*.md` |
