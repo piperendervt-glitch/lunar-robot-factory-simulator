@@ -1,10 +1,11 @@
 import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
-import {centre,posts,pitch,discPoints,solarRadius} from './future-sun-survey.mjs'
+import {centre,posts,pitch,discPoints,solarRadius,samples,sections,sunSections} from './future-sun-survey.mjs'
+import {volumeBake} from './future-sun-volume.mjs'
 
 // The full disc has 15 equal-area strips. 15 divides 255, so full Sun
-// adds to exactly one in the single-channel normalised render target.
-export const samples=15
+// adds to exactly one in each normalised channel.
+export {samples}
 export const span=[819.2,1228.8]
 const half=span.map(x=>x/2)
 export const coordinates=`(vWorld.xy-vec2(${centre[0]}.,${centre[1]}.))/vec2(${span})+.5`
@@ -12,8 +13,9 @@ export const coordinates=`(vWorld.xy-vec2(${centre[0]}.,${centre[1]}.))/vec2(${s
 // The mesh depth is compared in light space, but its integral lives in
 // plan view. Rasterising from each solar direction preserves gaps under
 // decks and between the chords of an open truss.
-function accumulate(surface,depth,axis){
+function accumulate(surface,depth,axis,cuts,h,slope){
  const uniforms={surface:{value:surface},sourceDepth:{value:depth},axis:{value:axis},
+  cuts:{value:cuts},cutHeight:{value:Math.floor((h-posts)/sections)},slope:{value:slope},
   sunAt:{value:new T.Matrix4()},strip:{value:0}}
  return new FullScreenQuad(new T.ShaderMaterial({uniforms,
   depthWrite:false,depthTest:false,blending:T.AdditiveBlending,transparent:true,toneMapped:false,
@@ -25,6 +27,7 @@ function accumulate(surface,depth,axis){
    uniform vec2 axis;
    uniform mat4 sunAt;
    uniform float strip;
+   ${volumeBake}
    void main(){
     vec2 xy=(coord-.5)*vec2(${span});
     vec2 s=vec2(dot(xy,axis),dot(xy,vec2(-axis.y,axis.x)));
@@ -33,7 +36,7 @@ function accumulate(surface,depth,axis){
     vec3 q=(sunAt*vec4(p,1.)).xyz*.5+.5;
     float f=clamp(bed.g*${samples}.-strip,0.,1.);
     float pass=texture(sourceDepth,q);
-    gl_FragColor=vec4(f*pass/${samples}.,0.,0.,1.);
+    gl_FragColor=vec4(f*pass/${samples}.,sectionLight(),0.,1.);
    }`}))
 }
 
@@ -41,11 +44,14 @@ export function* bakeSun(renderer,{stock,loose},survey,light,report){
  const {u,v,el,edge}=light
  const max=renderer.capabilities.maxTextureSize
  const w=Math.min(8192,max),h=Math.min(12288,max)
- const atlas=new T.WebGLRenderTarget(w,h,{format:T.RedFormat,depthBuffer:false,
+ const atlas=new T.WebGLRenderTarget(w,h,{format:T.RGFormat,depthBuffer:false,
   magFilter:T.LinearFilter,minFilter:T.LinearMipmapLinearFilter})
- const surface=new T.DataTexture(survey,posts,posts,T.RGFormat,T.FloatType)
- if(renderer.extensions.has('OES_texture_float_linear'))surface.magFilter=surface.minFilter=T.LinearFilter
- surface.needsUpdate=true
+ const surface=new T.DataTexture(survey.map instanceof Float32Array?survey.map:survey,posts,posts,T.RGFormat,T.FloatType)
+ const cuts=new T.DataTexture(survey.cuts??sunSections(surface.image.data,light),sections*(samples+1),posts,T.RedFormat,T.FloatType)
+ for(const grid of [surface,cuts]){
+  if(renderer.extensions.has('OES_texture_float_linear'))grid.magFilter=grid.minFilter=T.LinearFilter
+  grid.needsUpdate=true
+ }
  const camera=new T.OrthographicCamera()
  camera.up.set(0,0,1)
  const focus=new T.Vector3(...centre,-166),axis=new T.Vector2(u,v)
@@ -55,7 +61,7 @@ export function* bakeSun(renderer,{stock,loose},survey,light,report){
  depth.compareFunction=T.LessEqualCompare
  depth.minFilter=depth.magFilter=T.LinearFilter
  const map=new T.WebGLRenderTarget(width,height,{format:T.RedFormat,depthTexture:depth})
- const screen=accumulate(surface,depth,axis)
+ const screen=accumulate(surface,depth,axis,cuts,h,Math.tan(el))
  const sky=new T.Scene()
  sky.matrixWorldAutoUpdate=false
  const material=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide})
@@ -78,6 +84,11 @@ export function* bakeSun(renderer,{stock,loose},survey,light,report){
    beam.set(u*Math.cos(az)-v*Math.sin(az),v*Math.cos(az)+u*Math.sin(az),Math.tan(e)).normalize()
    const thick=94+Math.abs(beam.z)*(Math.abs(u)*half[0]+Math.abs(v)*half[1]+15)
    Object.assign(camera,{left:-diameter/2,right:diameter/2,top:thick,bottom:-thick,near:1,far:2601})
+   // Stratify the raster phase as well as the ray. A level roof must
+   // not round in the same direction on all fifteen depth maps.
+   const offset=2*thick*(((7*i+12)%samples-7)/samples)/height
+   camera.top-=offset
+   camera.bottom-=offset
    camera.position.copy(focus).addScaledVector(beam,1301)
    camera.lookAt(focus)
    camera.updateProjectionMatrix()
@@ -114,6 +125,7 @@ export function* bakeSun(renderer,{stock,loose},survey,light,report){
   if(!complete)atlas.dispose()
   map.dispose()
   surface.dispose()
+  cuts.dispose()
   for(const mesh of loose)mesh.dispose()
   screen.material.dispose()
   material.dispose()

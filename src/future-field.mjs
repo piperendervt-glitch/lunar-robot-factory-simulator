@@ -4,6 +4,7 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {solarBox} from './future-batches.mjs'
+import {solarShader} from './shadows.mjs'
 import {box as B,cyl as C,rod as R,group,tilt,lathe} from './mesh.mjs'
 import {MOON,clamp} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
@@ -41,6 +42,9 @@ function arrays(parent,plan,kit){
  const root=add(parent,'towers'),sun=lunarSky(seenUtc())
  const near=add(root,'near')
  const looseSoil=new T.MeshStandardMaterial({color:0x615d59,roughness:1})
+ // The footings and leads are populated after the initial scene walk.
+ looseSoil.onBeforeCompile=sh=>solarShader(sh)
+ kit.install?.(looseSoil)
  const glass=solarSkin()
  const close=parkView({scene:near,metal:kit.metal,looseSoil,cover:glass,brace:arrayBraces})
  const rows=plan.towers.map(t=>({t,...mastFrame(t,sun.az)}))
@@ -113,7 +117,10 @@ function arrays(parent,plan,kit){
     leads.material.dispose()
    }
    const jacket=new T.MeshStandardMaterial({color:0xaca9a1,roughness:.76,transparent:true,depthWrite:false})
+   jacket.onBeforeCompile=sh=>solarShader(sh)
+   kit.install?.(jacket)
    leads=add(root,'tower-leads',new T.Mesh(cable(t),jacket))
+   leads.receiveShadow=true
   }
   plug=t
  }

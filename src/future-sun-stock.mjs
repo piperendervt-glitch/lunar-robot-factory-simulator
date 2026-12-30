@@ -7,12 +7,20 @@ import {futureGround,plan} from './future-plan.mjs'
 // on machines, windows and people. Never reparent display objects.
 export function sunStock(scene,models,terrain,works,tag,late=false){
  const stock=[],unique=new Set(),loose=[]
- function add(o,include=true){
+ function add(o,include=true,dz=0,live=false){
   if(!o?.isMesh||o.isSkinnedMesh||o.geometry.isInstancedBufferGeometry||o.customDepthMaterial&&!o.customDepthMaterial.userData.surveyed)return
-  tag(o)
+  if(!live)tag(o)
   if(!late&&include&&!unique.has(o)&&(!o.isInstancedMesh||o.count)){
    unique.add(o)
-   stock.push(o)
+   if(!dz)stock.push(o)
+   else{
+    // The display bends the distant field around the current eye.
+    // A survey made during descent must still use the height that the
+    // lander, its pad and the terminal share at touchdown.
+    const matrixWorld=o.matrixWorld.clone()
+    matrixWorld.elements[14]+=dz
+    stock.push(Object.assign(Object.create(o),{matrixWorld}))
+   }
   }
  }
  if(!late)scene.updateMatrixWorld(true)
@@ -87,12 +95,20 @@ export function sunStock(scene,models,terrain,works,tag,late=false){
   if(group.name==='depot'||group.name==='relay'){
    for(const part of group.children)if(part.name==='silhouette'||part.name==='assembly')add(part,part.name==='silhouette')
   }
-  if(group.name==='towers'||group.name==='driver'||group.name==='lander'){
+  if(group.name==='towers'||group.name==='driver'){
    group.traverse(o=>{if(o.castShadow)add(o,o.visible&&o.parent.visible)})
   }
-  if(group.name==='pads')group.traverse(o=>{
-   if(['berm','berm-detail','stand','flood-frames'].includes(o.name))add(o,o.name!=='berm-detail')
+  if(group.name==='lander')group.traverse(o=>{
+   // In the live depth map this large hull can hide the nearer
+   // passenger bridge. Discarding that texel would erase both shadows.
+   if(o.castShadow)add(o,o.visible&&o.parent.visible,plan.lander.z-group.position.z,true)
   })
+  if(group.name==='pads')for(const [i,pad] of group.children.entries()){
+   const dz=plan.pads[i].z-pad.position.z
+   pad.traverse(o=>{
+    if(['berm','berm-detail','stand','flood-frames'].includes(o.name))add(o,o.name!=='berm-detail',dz)
+   })
+  }
  }
  if(models.arrival?.visible)models.arrival.traverse(o=>{
   if(['tube','tube-first','tube-bend'].includes(o.name))add(o)

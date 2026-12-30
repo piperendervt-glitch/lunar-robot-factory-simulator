@@ -7,6 +7,7 @@ import {MOON} from './physics.mjs'
 // the viewer. The guard extends past all four corners of the road atlas.
 export const centre=[500,-1900],posts=1792,pitch=1
 export const solarRadius=.265*Math.PI/180
+export const samples=15,sections=128,spacing=12
 
 // The area of a circular segment, including a possible solar eclipse
 // by the regional horizon. daylightAt already dims the source for that
@@ -52,4 +53,44 @@ export function surveySun({u,v,el,edge},height=futureGround,n=posts){
   }
  }
  return surface
+}
+
+// A vertical section perpendicular to the horizontal solar direction,
+// every 12 m. Each column stores its datum and the minimum world Z
+// clearing the terrain for each strip of the Sun. Query the upper hull
+// in order of increasing slope. Only the live maps resolve the last
+// section of the ray, so neither endpoint can occlude its own receiver.
+export function sunSections(surface,{el,edge}){
+ const step=samples+1,data=new Float32Array(posts*sections*step)
+ const rise=discPoints(samples,(edge-el)/solarRadius).map(([,y])=>Math.tan(el+y*solarRadius))
+ const z=new Float64Array(posts),stack=new Int32Array(posts)
+ const radius=MOON.radius
+ for(let j=0;j<posts;j++){
+  const base=j*posts
+  let top=-1,i=posts
+  for(let k=sections-1;k>=0;k--){
+   const a=(k+.5-sections/2)*spacing
+   const x=posts/2+a,b=(j*sections+k)*step
+   data[b]=.5*(surface[2*(base+x-1)]+surface[2*(base+x)])
+   while(i>x+spacing){
+    i--
+    const t=i+.5-posts/2
+    z[i]=surface[2*(base+i)]-t*t/(2*radius)
+    while(top>0){
+     const p=stack[top],q=stack[top-1]
+     if((z[p]-z[i])*(q-i)>(z[q]-z[i])*(p-i))break
+     top--
+    }
+    stack[++top]=i
+   }
+   let n=0
+   for(let s=0;s<samples;s++){
+    const slope=rise[s]-a/radius
+    while(n<top&&z[stack[n]]-z[stack[n+1]]<=slope*(stack[n]-stack[n+1]))n++
+    const p=stack[n],d=p+.5-x
+    data[b+1+s]=z[p]-slope*d+a*a/(2*radius)
+   }
+  }
+ }
+ return data
 }

@@ -82,6 +82,10 @@ export function distantDiggers(group,capacity,prepare){
  }
 }
 
+// All three cuts share the largest resident buffers. Only the launch count
+// and branching change, independently of the car and terrain density.
+export const wheelDustTier=g=>g.tourVR?g.dustTier??1:g.density
+
 export function convoy(scene,site,kit,place){
  const lead=tourCar(plan.car,kit,true),empty=car(plan.car,kit,false,false)
  const dust=curtain(site.sun,kit.grains,kit.sheets),fleet=new T.Group()
@@ -130,7 +134,7 @@ export function convoy(scene,site,kit,place){
   grouped.restore()
   work(site,eye,machineryBed,g.density,0,dust.root.material,[],lod)
   grouped.show(frame.stopped)
-  dust.update(frame.elapsed,g.tourVR?1:g.density,motion,onboard&&frame.car,frame)
+  dust.update(frame.elapsed,wheelDustTier(g),motion,onboard&&frame.car,frame,g.tourVR)
  }
  return {fleet,dig,update}
 }

@@ -23,6 +23,7 @@ import {terminalLight,terminalGrid} from './future-terminal-light.mjs'
 import {serviceRows} from './future-terraces.mjs'
 import {bays} from './future-retaining.mjs'
 import {grainLight,dustOcclusion} from './future-dust.mjs'
+import {sunlight,siteReceiver} from './future-sun-volume.mjs'
 import {cargoLighting} from './future-lighting.mjs'
 import {workLightVolume,roomInput,roomTexture,roomFunctions,workshopFunctions,vesselFunctions,fixedVessel,arcOutput,shutter,trolleyX,bridgeY} from './future-room-light.mjs'
 
@@ -125,7 +126,7 @@ const lookup=`
 `
 const collect=lookup+`
  #include <packing>
- uniform sampler2D survey,nearMap,farMap;
+ uniform sampler2D survey,nearMap,farMap,surveyLight;
  ${rangePass}
  uniform mat4 nearMatrix,farMatrix;
  uniform bool depthReady;
@@ -161,6 +162,11 @@ const collect=lookup+`
   vec2 xy=grid.xy+(uv-vec2(float(k),0.)-.5*aspect(k))*grid.z;
   vec3 field=sampleSoil(xy);
   float z=field.x,lit=sunAt(vec3(xy,field.x+.064));
+  // Only the direct term in field.g charges a reflecting patch.
+  // field.b already contains the local lamps, independent of the Sun.
+  vec2 siteUV=(xy-vec2(500.,-1900.))/vec2(819.2,1228.8)+.5;
+  if(textureSize(surveyLight,0).x>1&&max(abs(siteUV.x-.5),abs(siteUV.y-.5))<.5)
+   lit=min(lit,textureLod(surveyLight,siteUV,0.).r);
   vec2 slope=vec2(dFdx(z),dFdy(z))*resolution/grid.z;
   gl_FragColor=vec4(z,field.g*lit+field.b,clamp(slope,vec2(-.6),vec2(.6)));
  }`
@@ -306,7 +312,8 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  const soilGrid={value:[32,160,1536,192].map(d=>new T.Vector3(0,0,d))}
  soilGrid.value[2].set(632,-1840,1536)
  soilGrid.value[3].set(510,-2034,192)
- const map={soilGrid,survey:{value:sunGrid(ground,direction,plan)},nearMap:{value:null},farMap:{value:null},
+ const siteLight=sunlight(scene)
+ const map={soilGrid,surveyLight:siteLight.surveyLight,survey:{value:sunGrid(ground,direction,plan)},nearMap:{value:null},farMap:{value:null},
   nearMatrix:{value:new T.Matrix4()},farMatrix:{value:new T.Matrix4()},resolution:{value:128},depthReady:{value:false}}
  const table=n=>new Float32Array([...directions(n).flat(),...Array(3*(96-n)).fill(0)])
  const full=table(96),light=table(48)
@@ -380,7 +387,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  uniforms.stripCount={value:3}
  uniforms.lockBoxEnds={value:lockBoxEnds}
  const fixtures=fixedUniforms(scene,plan.airlock)
- const grains=grainLight(sun,far,lookup,uniforms),sheets=dustOcclusion(direction,renderer)
+ const grains=grainLight(sun,far,lookup,uniforms,siteLight),sheets=dustOcclusion(direction,renderer)
  // The card preparation can be interrupted. Retain the partially
  // integrated grid, and resume only when a desktop view needs it.
  function advance(budget=4){
@@ -643,6 +650,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
    }`)
   if(liner)lockFinish(shader)
   if(fixed)fixtures.bind(shader,!!shader.defines.LOCK_TYRE)
+  if(!road)siteReceiver(shader,siteLight)
  }
  const used=new WeakSet()
  function install(m){

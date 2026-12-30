@@ -714,6 +714,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  })
  for(const name of ['pointerup','pointercancel'])window.addEventListener(name,()=>{drag=null})
  return {card,action:act,stop,tick,key,get active(){return active},get entered(){return entered},
+  get side(){return entered?'':more?'detail':'easy'},
   get trial(){return __QA__?trial:null},get walk(){return __QA__?walk:null},get view(){return __QA__?view:null},
   get u(){return __QA__?u:null},get ready(){return !!view&&!warm},
   get pass(){return __QA__?pass:null},get inside(){return __QA__?inside:null},

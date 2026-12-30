@@ -10,11 +10,15 @@ const normal=stride().speed
 export const vrOptions={...defaults}
 // Like vrPicture, this is local to the device, separate from recorded movement.
 export let vrFilmTone=true
+export let vrDust=1
 export const stickMetresPerSecond=()=>Math.min(1.8,normal*vrOptions.stickSpeed)
 export const modeName=(ja=true)=>names[vrOptions.mode][ja?1:0]
 let save
 export function loadWalk(read,write){
  vrFilmTone=read('vrFilmTone',true)!==false
+ const dust=read('vrDust',1)
+ // The intermediate budget is for measuring the three cuts on the QA page.
+ vrDust=dust===3||dust===2&&typeof __QA__!=='undefined'&&__QA__?dust:1
  const o=read('vrWalk',{})||{}
  for(const [k,v] of Object.entries(defaults)){
   const ok=k==='mode'?modes.includes(o[k]):k==='size'?sizes.includes(o[k]):
@@ -26,6 +30,12 @@ export function loadWalk(read,write){
 }
 export function chooseWalk(key){
  const [,k,value]=key.split(':'),o=vrOptions
+ if(k==='dust'){
+  if(value!=='1'&&value!=='3')return
+  vrDust=Number(value)
+  save?.('vrDust',vrDust)
+  return
+ }
  if(k==='filmTone'){
   vrFilmTone=!vrFilmTone
   save?.('vrFilmTone',vrFilmTone)
@@ -66,10 +76,14 @@ export function filmOption({D,button}){
 // For the visit to the base 13 years on, on the headset and on this screen.
 export function helmetOption({D,button}){
  const on=vrOptions.bare
+ const dust=D('Dust in the headset','ヘッドセットの砂ぼこり')
  return '<div class="flex wrap">'+button('vrWalk:bare',D('Helmet off indoors','室内でヘルメットを外す')+' · '+(on?D('On','入'):D('Off','切')),on?'sel':'')+
   '<small>'+D('In the VR trial. The helmet comes off by itself on the way in, hangs on the back of the pack, and goes on again on the way out.',
    'VR 体験版の設定です。建物に入る時に自動で外れて背中のバックパックに付き、外へ出る時にまたかぶります。')+'</small></div>'+
-  '<div class="vrPictures"><small>'+D('Picture in the headset','ヘッドセットの絵')+'</small>'+filmOption({D,button})+'</div>'
+  '<div class="vrPictures"><small>'+D('Picture in the headset','ヘッドセットの絵')+'</small>'+filmOption({D,button})+'</div>'+
+  '<div class="vrPictures" role="group" aria-label="'+dust+'"><small>'+dust+'</small>'+
+  button('vrWalk:dust:1',D('Lightweight','軽い'),vrDust===1?'sel':'')+
+  button('vrWalk:dust:3',D('Fine','細かい'),vrDust===3?'sel':'')+'</div>'
 }
 export function walkOptions({D,button,debug=false}){
  const {mode,size,redirect,look,haptics,lean}=vrOptions

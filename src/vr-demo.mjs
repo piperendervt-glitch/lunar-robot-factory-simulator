@@ -2,14 +2,15 @@
 // headset on, and the picture each choice gives. Display only.
 import {preset} from './graphics.mjs'
 import {breathControls} from './breath.mjs'
-import {walkOptions,modeName,filmOption,vrFilmTone} from './vr-options.mjs'
+import {walkOptions,modeName,filmOption,vrFilmTone,vrDust} from './vr-options.mjs'
 
 // Drawn twice, 72 times a second. "smooth" drops what costs most per part.
 // Traced shadows stop a base of this size for seconds (docs/vr63.md), so the
 // card does not offer them. The graphics settings still do.
 export const headsetPictures={
  smooth:(view,landing=false)=>({...preset('high'),preset:'custom',scale:100,cap:0,shadow:2,distance:240,soft:false,aa:2,density:1,particles:50,stars:4000,
-  ...view==='visit'&&{tourVR:true,soft:true,aa:4,reach:8,filmTone:vrFilmTone,rideCab:!landing,rideCrew:!landing}}),
+  ...view==='visit'&&{tourVR:true,soft:true,aa:4,reach:8,filmTone:vrFilmTone,rideCab:!landing,rideCrew:!landing,
+   ...vrDust!==1&&{dustTier:vrDust}}}),
  fine:()=>({...preset('ultra'),preset:'custom',scale:100,cap:0})
 }
 export function vrCard({D,button},{ready,begun,error,picture,more},breath){

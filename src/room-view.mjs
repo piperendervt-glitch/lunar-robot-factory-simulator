@@ -673,10 +673,10 @@ export function* prepareRooms(rooms,host,live,u){
  }
  // Finish collecting before submitting the rooms. The outdoor queue
  // can transfer its surfaces while these programs are still linking.
- job.upload=function*(){
+ job.upload=function*(indexed){
   for(const name of names){
    const s=rooms.get(name)
-   yield* uploadVisit(renderer,s.scene||s.model.root,camera,detector.hdr,[])
+   yield* uploadVisit(renderer,s.scene||s.model.root,camera,detector.hdr,[],indexed)
   }
  }
  return job

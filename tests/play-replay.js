@@ -12,6 +12,12 @@ window.replayVisit=async(text,{from=0,count=Infinity,before,each}={})=>{
  while(!H.step)await pause()
  const first=log.events.find(e=>e.name==='options')
  if(first)Object.assign(T.vrOptions,first.data)
+ // Older recordings always used the light cut. Film uses a separate
+ // photoreal profile and keeps its own budget at every sample.
+ if(T.u.graphics?.tourVR){
+  const tier=log.head?.dustTier
+  T.u.graphics.dustTier=tier===2||tier===3?tier:1
+ }
  // Compare the events the game actually emits with the ones on disk. The
  // microphone, lenses and other session metadata are not gameplay events.
  const watched=new Set(['open','trial','press','door-in','door-out','room','room-failed','day'])

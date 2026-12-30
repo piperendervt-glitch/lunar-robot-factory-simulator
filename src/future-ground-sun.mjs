@@ -4,6 +4,7 @@ import {tourWorker} from './future-survey.mjs'
 import {surveySun} from './future-sun-survey.mjs'
 import {bakeSun,coordinates} from './future-sun-bake.mjs'
 import {sunStock,rockStock} from './future-sun-stock.mjs'
+import {sunlight,volumeRead} from './future-sun-volume.mjs'
 
 // RGB still holds all 24 bits of hardware depth. Mark the survey in
 // the otherwise fractional low byte, away from the exact binary fractions
@@ -25,8 +26,9 @@ function surveyedDepth(side,map,rovers){
  }
  return m
 }
-export function groundReceiver(sh,texture){
+export function groundReceiver(sh,texture,axis){
  sh.uniforms.surveyLight=texture
+ sh.uniforms.surveyAxis=axis??{value:new T.Vector3()}
  // The same material covers the berms and the lock's roof. Only the
  // surveyed ground has an identity world transform.
  sh.vertexShader='varying float gradePlane;\n'+sh.vertexShader.replace('#include <worldpos_vertex>',
@@ -44,7 +46,7 @@ export function groundReceiver(sh,texture){
   .replaceAll('unpackRGBAToDepth(','casterDepth(')
   .replace('if(flatDisc>=0.)','if(flatDisc>=0.&&(!onGrade||flatDisc==1.))')
  sh.fragmentShader=fragment.slice(0,start)+`
-  uniform highp sampler2D surveyLight;
+  ${volumeRead}
   varying float gradePlane;
   bool onGrade=false;
   bool inSurvey(vec2 uv){
@@ -57,7 +59,10 @@ export function groundReceiver(sh,texture){
   if(receiveShadow){
    vec2 siteUV=${coordinates};
    onGrade=inSurvey(siteUV);
-   float daylight=onGrade?texture2D(surveyLight,siteUV).r:1.;
+   // Beyond the surveyed rectangle a terrain vertex can lie on
+   // either side of the sampled bed. Leave the ground to its live
+   // shadows and horizon. The berms and lock roof still use world Z.
+   float daylight=onGrade?texture2D(surveyLight,siteUV).r:(gradePlane>.5?1.:siteDisc(vWorld));
    directLight.color*=daylight>0.?min(daylight,solarVisibility()):0.;
    onGrade=false;
   }`)
@@ -92,11 +97,12 @@ export function groundSun(scene,renderer,models,terrain,works,day){
  const {sky}=day
  const {get,stop,start,report,light}=scene.userData.sunSurvey??sunSurvey(day)
  if(typeof __QA__!=='undefined'&&__QA__)scene.userData.bakeStats=report
- const texture={value:null},depths=new Map()
+ const {surveyLight:texture,surveyAxis}=sunlight(scene),depths=new Map()
+ surveyAxis.value.set(light.u,light.v,Math.tan(light.el))
  const material=terrain.material,compile=material.onBeforeCompile
  material.onBeforeCompile=(sh,r)=>{
   compile.call(material,sh,r)
-  groundReceiver(sh,texture)
+  groundReceiver(sh,texture,surveyAxis)
  }
  let atlas,collection,terminal
  function tag(o){

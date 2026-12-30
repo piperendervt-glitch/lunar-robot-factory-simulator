@@ -1,12 +1,12 @@
 import * as T from 'three'
 import {prepareView} from './prepare-view.mjs'
-import {uploadVisit,visitObjects} from './visit-geometry.mjs'
+import {indexMaterial,uploadVisit,visitObjects} from './visit-geometry.mjs'
 
 // Capture the cuts outside the closed vessel as well as the current
 // draws. A depth pass can see casters that neither eye can see.
 // Use the same packing and face reversal as Three's WebGLShadowMap.
 export function collectVisit(job,scene,camera,target,additional){
- job.upload=renderer=>uploadVisit(renderer,scene,camera,target,additional)
+ job.upload=(renderer,indexed)=>uploadVisit(renderer,scene,camera,target,additional,indexed)
  scene.userData?.collectSun?.()
  const shadow=[],depth=new Map()
  visitObjects(scene,o=>{
@@ -60,21 +60,27 @@ export function* prepareVisit(view,u,wait,rooms,firstRoom){
   }
  }else view.collectVisit(extra,u)
  if(view.scene?.userData?.bakeSun)yield* view.scene.userData.bakeSun()
+ // Keep the zero-element program alive across rooms and outdoor cuts.
+ // Relinking and releasing it once per room can race ANGLE's deferred
+ // program queries while the rest of the shaders are still compiling.
+ const indexed=indexMaterial()
  function* surfaces(){
   if(rooms||u.walker)yield* view.prepareLighting()
-  if(u.graphics?.tourVR&&extra.upload)yield* extra.upload(renderer)
+  if(u.graphics?.tourVR&&extra.upload)yield* extra.upload(renderer,indexed)
   view.scene?.userData?.tagSunCuts?.()
  }
- yield* extra.submit(function*(){
-  const indoor=rooms&&(yield* rooms)
-  if(!indoor)return yield* surfaces()
-  // Submit both sets of links before waiting for either. Both fences
-  // and the preview below still precede the end of the loading sign.
-  yield* indoor.submit(function*(){
-   yield* indoor.upload()
-   yield* surfaces()
+ try{
+  yield* extra.submit(function*(){
+   const indoor=rooms&&(yield* rooms)
+   if(!indoor)return yield* surfaces()
+   // Submit both sets of links before waiting for either. Both fences
+   // and the preview below still precede the end of the loading sign.
+   yield* indoor.submit(function*(){
+    yield* indoor.upload(indexed)
+    yield* surfaces()
+   })
   })
- })
+ }finally{indexed.dispose()}
  yield* passes
  // A change of date already runs on tracked frames behind the fade.
  if(!wait)return

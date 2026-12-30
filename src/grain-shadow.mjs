@@ -1,18 +1,29 @@
 // Both depth windows belong to the solar beam. Test an unresolved
 // grain at its centre, without the surface-normal bias of a mesh.
-export const grainShadow=`
+export function grainFilter(survey=false){
+ const tap=survey?'surveyDepth(p.z,':'unpackRGBAToDepth('
+ return `
  #include <packing>
  uniform sampler2D grainNear,grainFar;
  uniform mat4 grainLocal,grainWide;
  uniform float grainBias;
- float grainTap(sampler2D depth,vec3 p){
+ ${survey?`// The live texture only tests the centre of the Sun. A distant
+ // surveyed blocker must leave its partial disc to the 15-ray map.
+ // Both depth windows use a bias of 4 mm in the same light space.
+ float surveyDepth(float receiver,vec4 packedDepth){
+  float d=unpackRGBAToDepth(packedDepth);
+  if(abs(packedDepth.a-1./255.)<.5/255.&&receiver-d>24.35/.004*grainBias
+     &&textureSize(surveyLight,0).x>1)return 1.;
+  return d;
+ }
+ `:''}float grainTap(sampler2D depth,vec3 p){
   vec2 pitch=1./vec2(textureSize(depth,0));
   vec2 f=fract(p.xy/pitch-.5);
   vec2 a=p.xy-f*pitch,b=a+pitch;
-  vec4 z=vec4(unpackRGBAToDepth(textureLod(depth,a,0.)),
-              unpackRGBAToDepth(textureLod(depth,vec2(b.x,a.y),0.)),
-              unpackRGBAToDepth(textureLod(depth,vec2(a.x,b.y),0.)),
-              unpackRGBAToDepth(textureLod(depth,b,0.)));
+  vec4 z=vec4(${tap}textureLod(depth,a,0.)),
+              ${tap}textureLod(depth,vec2(b.x,a.y),0.)),
+              ${tap}textureLod(depth,vec2(a.x,b.y),0.)),
+              ${tap}textureLod(depth,b,0.)));
   vec4 light=step(vec4(p.z-grainBias),z);
   return mix(mix(light.x,light.y,f.x),mix(light.z,light.w,f.x),f.y);
  }
@@ -24,6 +35,8 @@ export const grainShadow=`
   if(all(lessThan(abs(uv-.5),vec3(.498))))return grainTap(grainFar,uv);
   return 1.;
  }`
+}
+export const grainShadow=grainFilter()
 
 export function grainShadows(sun,far){
  const uniforms={grainNear:{value:null},grainFar:{value:null},grainBias:{value:0},

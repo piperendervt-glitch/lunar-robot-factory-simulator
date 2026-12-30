@@ -11,7 +11,11 @@ export function visitObjects(o,fn){
  for(const child of o.children)visitObjects(child,fn)
 }
 
-export function* uploadVisit(renderer,scene,camera,target,additional){
+export function indexMaterial(){
+ return new T.MeshBasicMaterial({side:T.DoubleSide,colorWrite:false,depthWrite:false})
+}
+
+export function* uploadVisit(renderer,scene,camera,target,additional,shared){
  const session=renderer.xr.getSession(),work=new Set(),stock=new Set()
  visitObjects(scene,o=>{
   if(o.userData.visitGeometry)work.add(o.userData.visitGeometry)
@@ -72,7 +76,7 @@ export function* uploadVisit(renderer,scene,camera,target,additional){
  // elements using the existing unlit program from the cab depth pass.
  // No skinned or instanced variants, lights or changes to live materials.
  const batch=new T.Scene(),hidden=new T.MeshBasicMaterial({visible:false})
- const indexed=new T.MeshBasicMaterial({side:T.DoubleSide,colorWrite:false,depthWrite:false})
+ const indexed=shared||indexMaterial()
  function upload(){
   const old=renderer.getRenderTarget(),{autoClear,sortObjects}=renderer,xr=renderer.xr.enabled
   const ranges=[]
@@ -108,5 +112,5 @@ export function* uploadVisit(renderer,scene,camera,target,additional){
    if(bytes>=16*1024*1024){upload();bytes=0;yield}
   }
   if(batch.children.length)upload()
- }finally{indexed.dispose()}
+ }finally{if(!shared)indexed.dispose()}
 }

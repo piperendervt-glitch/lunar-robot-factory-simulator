@@ -4,6 +4,7 @@
 // play-http.mjs). Without that server nothing here is offered.
 import {VERSION,voice,poseOf,handOf,eyesOf} from './play-lines.mjs'
 import {playMicrophone} from './play-mic.mjs'
+import {vrDust} from './vr-options.mjs'
 
 const two=n=>String(n).padStart(2,'0')
 const nameOf=d=>''+d.getFullYear()+two(d.getMonth()+1)+two(d.getDate())+'-'+two(d.getHours())+two(d.getMinutes())+two(d.getSeconds())
@@ -128,7 +129,7 @@ export function playLog({D,button},changed=()=>{},tell=()=>{}){
    const start=new Date()
    id=nameOf(start);saved=null;lines=[];failed=0;first=0;floorNow=eyesNow=options='';shown=''
    files={id,moves:pieces(post('moves.jsonl',id)),voice:pieces(post('voice.wav',id)),heard:false}
-   write({v:VERSION,id,started:start.toISOString(),now:+now().toFixed(1),voice,build:typeof __BUILD_STAMP__==='undefined'?'':__BUILD_STAMP__,...head})
+   write({v:VERSION,id,started:start.toISOString(),now:+now().toFixed(1),voice,dustTier:vrDust,build:typeof __BUILD_STAMP__==='undefined'?'':__BUILD_STAMP__,...head})
    const {name,mic:m,error}=mic.state
    mark('mic',{name,state:error||m,settings:{...mic.stream?.getAudioTracks()[0]?.getSettings?.(),deviceId:undefined,groupId:undefined}})
    mic.record(true);sent=now()

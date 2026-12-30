@@ -11,7 +11,7 @@ import {bounceField} from './future-bounce.mjs'
 import {SENSOR,filmLimit} from './exposure.mjs'
 import {surfaceSky} from './planets.mjs'
 import {skyMatrix} from './stars.mjs'
-import {solarMaps,groundWindow} from './shadows.mjs'
+import {solarMaps,groundWindow,solarShader} from './shadows.mjs'
 import {tourShadowCache,tourShadowMaterials,anchorSun} from './future-shadow.mjs'
 import {surveyWindow,convoyCrop} from './future-frustum.mjs'
 import {brokenBlocks} from './future-blocks.mjs'
@@ -295,6 +295,10 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  // Survey the exterior in parallel with the slowest link, the optical
  // material in the cab. The regolith cover needs this same road shader.
  const ground=landscape(scene,futureGround,entry,channel,renderer),soil=photoSoil(ground.terrain.material)
+ // Give small fragments at the tyre tracks both solar windows and the
+ // site survey before the material traversal. Shared terrain stays local.
+ const clods=ground.prepareFragments()
+ clods.material.onBeforeCompile=sh=>solarShader(sh)
  fieldLight.prepareRooms(channel)
  kit.terrain=ground.terrain.material
  kit.terrain.color.setRGB(.21,.207,.201)
@@ -673,7 +677,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   // its sill at 10 - 1.55 m, bringing a plain instanced material into
   // the eye pass for the first time. Compile that actual mesh with the
   // exterior lighting now. The contact solver alone sets visibility.
-  return [...people.programs(),ground.prepareFragments()]
+  return [...people.programs(),clods]
  }
  const atlas=groundSun(scene,renderer,models,ground.terrain,works.root,day)
  function* prepare(u,desktop,entryReady,visit){
