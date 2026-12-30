@@ -78,15 +78,19 @@ export function dustOcclusion(direction,renderer){
  let pass
  function prepare(shared,count){
   const shader=new T.ShaderMaterial({
-   uniforms:{...uniforms,...shared},transparent:true,depthTest:false,depthWrite:false,
+   uniforms:{...uniforms,...shared,solarCar:{value:-1}},transparent:true,depthTest:false,depthWrite:false,
    blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendEquation:T.AddEquation,
    vertexShader:basis+launchGLSL+`
+    uniform int solarCar;
     varying vec4 opacity;
     void main(){
      gl_PointSize=1.;gl_Position=vec4(2.,2.,2.,1.);
      vec3 p,v;
      float radius,area,id;
      int i=gl_VertexID;
+     // Restore the original interleaved slots when only one pair
+     // of axles can emit. The light still sees off-camera grains.
+     if(solarCar>=0)i=(i>>2)*8+solarCar+(i&3);
      // Rotate through all launch strata, retaining the same number
      // of shadow samples for each wheel.
      int block=i>>3;
@@ -110,14 +114,16 @@ export function dustOcclusion(direction,renderer){
   pass=new T.Points(grainGeometry(count/stride),shader)
   pass.frustumCulled=false
  }
- function update(frame,count){
+ function update(frame,count,solarCar=-1){
   uniforms.dustCount.value=count?2:0
+  if(!pass)return
+  pass.material.uniforms.solarCar.value=solarCar
+  pass.geometry.setDrawRange(0,count/(solarCar<0?stride:2*stride))
   if(!count||!renderer)return
   for(const [i,p] of [frame.car,frame.lead].entries()){
    // Place the centre behind the axle pair, leaving room for high arcs.
    uniforms.dustOrigin.value[i].set(p.x-5*Math.cos(p.yaw),p.y-5*Math.sin(p.yaw),p.z+.35)
   }
-  pass.geometry.setDrawRange(0,count/stride)
   const old=renderer.getRenderTarget(),xr=renderer.xr.enabled
   const color=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha()
   try{

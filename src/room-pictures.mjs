@@ -119,13 +119,22 @@ MAP(c,w,h,t){
  CELLS(c,w,h,t){panel(c,w,h,'MELT CELLS');for(let i=0;i<4;i++){const x=w*(.04+.24*i),v=[1612,1597,1608,1604][i]+3*sin(t*.11+i);text(c,'CELL '+(i+1),x,h*.24,h*.055,soft);text(c,v.toFixed(0),x,h*.38,h*.12,i===1?amber:ink,'bold');text(c,'°C',x+w*.15,h*.38,h*.05,soft);c.fillStyle='#173039';c.fillRect(x,h*.46,w*.2,h*.36);c.fillStyle='#d9702a';const k=[.62,.35,.78,.5][i];c.fillRect(x,h*(.46+.36*(1-k)),w*.2,h*.36*k);c.fillStyle='#6d6a66';c.fillRect(x,h*.80,w*.2,h*.02);text(c,(k*4.8).toFixed(1)+' t',x,h*.92,h*.06,ink)}return 1},
  GASES(c,w,h,t){panel(c,w,h,'OXYGEN LINE');gauge(c,w*.05,h*.16,w*.42,h*.3,'FLOW',(36.4+wave(t,.4,0,.4)).toFixed(1),'g/s',.62,'#8fc7ff');gauge(c,w*.53,h*.16,w*.42,h*.3,'PURITY','99.6','%',.996,'#8fc7ff');chart(c,w*.05,h*.54,w*.9,h*.36,x=>.55+.2*sin(x*9+t*.05)+.05*sin(x*47),'#8fc7ff');return 1},
  // The shuttle, its bridge and the hall at pad 3.
- S04EXIT:sign('#184f45','非常口 ・ EXIT','圧力確認後に開放','CHECK PRESSURE FIRST'),
+ S04EXIT(c,w,h){
+  c.fillStyle='#e9e8de';c.fillRect(0,0,w,h)
+  c.fillStyle='#136148';c.fillRect(w*.021,h*.033,w*.958,h*.52)
+  c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fffef5'
+  fit(c,'非常口   EXIT',w*.5,h*.304,h*.314,w*.88)
+  c.fillStyle='#16262a'
+  fit(c,'圧力確認後に開放',w*.5,h*.68,h*.161,w*.91)
+  fit(c,'CHECK PRESSURE FIRST',w*.5,h*.872,h*.124,w*.91)
+ },
  S04AIR:sign('#174968','空調 ・ CABIN AIR','送風口をふさがないでください','KEEP VENT CLEAR'),
  S04MED:sign('#18604d','救急箱','FIRST AID'),
  S04OXY:sign('#174968','携帯酸素','PORTABLE OXYGEN'),
  S04FIRE:sign('#a03928','消火器','FIRE EXTINGUISHER'),
  S04PATCH:sign('#174968','気密補修具','SEAL KIT'),
- S04:sign('#1d4a7c','S04   CREW SHUTTLE'),TOPAD:sign('#1d4a7c','OUTSIDE   ·   PAD 3'),HOMESIGN:sign('#0f6b40','HOME 10'),
+ S04:cabinPlate('S04','連絡艇    CREW SHUTTLE'),
+ TOPAD:sign('#1d4a7c','OUTSIDE   ·   PAD 3'),HOMESIGN:sign('#0f6b40','HOME 10'),
  TOBASE:sign('#0f6b40','↑   BASE   ·   HOME 10'),
  TOGATE(c,w,h){plate(c,w,h,'#0a3f86');c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';fit(c,'↑   GATE 3   SHUTTLE S04',w/2,h*.54,h*.44,w*.9)},
  GATE(c,w,h){c.fillStyle='#06141c';c.fillRect(0,0,w,h);c.fillStyle='#0a3f86';c.fillRect(0,0,w,h*.30);c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';fit(c,'GATE',w/2,h*.16,h*.17,w*.8);fit(c,'3',w/2,h*.60,h*.46,w*.8);c.fillStyle=teal;fit(c,'SEAL TIGHT',w/2,h*.90,h*.085,w*.86)},
@@ -172,7 +181,21 @@ MAP(c,w,h,t){
   return .12
  }
 }
-for(let i=1;i<=7;i++)list['ROW'+i]=sign('#183349','座席  0'+i+'   /   SEAT  0'+i)
+// Same enamel stock above the hatch and on the grab rails. A wider
+// numeral block lets riders find the seat without reading both scripts.
+function cabinPlate(code,caption){
+ return (c,w,h)=>{
+  c.fillStyle='#102836';c.fillRect(0,0,w,h)
+  c.fillStyle='#e6e7de';c.fillRect(h*.034,h*.046,w-h*.068,h*.908)
+  c.fillStyle='#15476b';c.fillRect(h*.05,h*.06,w*.28,h*.88)
+  c.fillStyle='#f3f3e9';c.textAlign='center';c.textBaseline='middle'
+  fit(c,code,w*.14+h*.05,h*.545,h*.75,w*.235)
+  c.fillStyle='#172b39'
+  fit(c,caption,w*.637,h*.53,h*.522,w*.609)
+  c.fillStyle='#315976';c.fillRect(w*.96,h*.06,w*.017,h*.88)
+ }
+}
+for(let i=1;i<=7;i++)list['ROW'+i]=cabinPlate(pad(i),'座席   SEAT')
 export function drawPicture(canvas,p,t){
  const c=canvas.getContext('2d'),{width:w,height:h}=canvas
  c.setTransform(1,0,0,1,0,0);c.textAlign='left';c.textBaseline='alphabetic'

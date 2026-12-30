@@ -15,6 +15,10 @@ export function indexMaterial(){
  return new T.MeshBasicMaterial({side:T.DoubleSide,colorWrite:false,depthWrite:false})
 }
 
+// A transfer queue spans the rooms and outdoor scene of just one visit.
+// Share only uploads completed in this queue, never across XR sessions.
+const queueTextures=new WeakMap()
+
 export function* uploadVisit(renderer,scene,camera,target,additional,shared,transfers){
  const session=renderer.xr.getSession(),work=new Set(),stock=new Set()
  visitObjects(scene,o=>{
@@ -70,15 +74,18 @@ export function* uploadVisit(renderer,scene,camera,target,additional,shared,tran
  // Starting a transfer can block on the programs just submitted.
  // Finish the other rooms and the outdoor cuts on the CPU first.
  if(transfers){
-  transfers.push(transfer(renderer,session,camera,target,shared,images,stock))
+  if(!queueTextures.has(transfers))queueTextures.set(transfers,new WeakMap())
+  transfers.push(transfer(renderer,session,camera,target,shared,images,stock,queueTextures.get(transfers)))
   if(performance.now()-start>6)yield
- }else yield* transfer(renderer,session,camera,target,shared,images,stock,start)
+ }else yield* transfer(renderer,session,camera,target,shared,images,stock,null,start)
 }
 
-function* transfer(renderer,session,camera,target,shared,images,stock,start=performance.now()){
+function* transfer(renderer,session,camera,target,shared,images,stock,uploaded,start=performance.now()){
  for(const t of images){
   if(session&&session!==renderer.xr.getSession())return
+  if(uploaded?.has(t)&&uploaded.get(t)===t.version)continue
   renderer.initTexture(t)
+  uploaded?.set(t,t.version)
   if(performance.now()-start>6){yield;start=performance.now()}
  }
 
@@ -120,7 +127,9 @@ function* transfer(renderer,session,camera,target,shared,images,stock,start=perf
     bytes+=a.array.byteLength
     seen.add(a)
    }
-   if(bytes>=16*1024*1024){upload();bytes=0;yield}
+   // Small fittings can accumulate thousands of VAO setups well below
+   // the byte limit. Yield between complete draws with ranges restored.
+   if(bytes>=16*1024*1024||batch.children.length>=128){upload();bytes=0;yield}
   }
   if(batch.children.length)upload()
  }finally{if(!shared)indexed.dispose()}

@@ -2,9 +2,38 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {room} from '../tools/rooms/control.mjs'
 import {control} from '../src/future-control.mjs'
-import {towerWindow,controlFloor} from '../src/control-window.mjs'
+import {towerWindow,controlFloor,towerShadow} from '../src/control-window.mjs'
 
 const {panes}=room.data
+{
+ const {reset,reuse}=towerShadow()
+ const position=new T.Vector3(),focus=new T.Vector3()
+ const shadow={map:{},autoUpdate:true}
+ const f={time:13,elapsed:-7100,car:{v:0}}
+ const u={frame:f,graphics:{tourVR:true,shadow:2,distance:240}}
+ function step(dt=1/72,xr=true){
+  f.time+=dt;f.elapsed+=dt
+  return reuse(u,position,focus,shadow,xr)
+ }
+ assert.deepEqual([step(),step(),step(),step()],[false,true,false,true])
+ for(const change of [()=>reset(),()=>position.x+=.001,()=>focus.y+=.001,()=>shadow.map={},
+  ()=>u.graphics={...u.graphics},()=>f.elapsed-=1,()=>f.time+=.1]){
+  reset();assert.equal(step(),false)
+  change()
+  assert.equal(step(),false)
+  assert.equal(step(),true)
+ }
+ for(const [o,k] of [[u,'freeze'],[u,'camera'],[f,'fade'],[f.car,'v'],[shadow,'needsUpdate']]){
+  reset();step()
+  o[k]=1
+  assert.equal(step(),false)
+  o[k]=0
+  assert.equal(step(),false)
+ }
+ assert.equal(step(1/72,false),false)
+ assert.equal(step(),false)
+ assert.equal(step(.030),false)
+}
 const {lens,project,anchor}=towerWindow(panes)
 const width=1651,height=1766,fov=90
 const eye=new T.PerspectiveCamera(fov,width/height,.047,120)

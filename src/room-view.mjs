@@ -14,6 +14,7 @@ import {ownSuit} from './trial-suit.mjs'
 import {drawPicture} from './room-pictures.mjs'
 import {kinds,decode} from './room-pack.mjs'
 import {useOf,wearFunctions,wearCode} from './room-finish.mjs'
+import {cabinSurface} from './cabin-finish.mjs'
 import {roomRails} from './room-passage.mjs'
 import {doors,sleeves,sleeve} from './trial-doors.mjs'
 import {prepareView} from './prepare-view.mjs'
@@ -439,7 +440,10 @@ export async function roomModel(name,renderer){
  add('position',room.position,3,true);add('normal',room.normal,3,true);add('finish',room.finish,1,false)
  add('atlas',room.atlas,2,true);add('glim',room.glim,4,true);add('aimed',room.aim,3,true);add('plate',room.plate,1,false)
  const table=new Float32Array(16*room.finishes.length)
- room.finishes.forEach((f,i)=>table.set([...f.rgb,f.rough,f.metal,f.scan,f.grain,f.pitch,...(f.glow||[0,0,0]).map(v=>v*gain),f.relief,...useOf(f.name,room.wear)],16*i))
+ room.finishes.forEach((source,i)=>{
+  const f=name==='cabin'?cabinSurface(source):source
+  table.set([...f.rgb,f.rough,f.metal,f.scan,f.grain,f.pitch,...(f.glow||[0,0,0]).map(v=>v*gain),f.relief,...useOf(f.name,room.wear)],16*i)
+ })
  const rows=Math.ceil(room.plates.length/4096),rims=new Float32Array(4096*rows);rims.set(room.plates)
  const plates=new T.DataTexture(rims,1024,rows,T.RGBAFormat,T.FloatType);plates.needsUpdate=true
  const data=new T.DataTexture(table,4,room.finishes.length,T.RGBAFormat,T.FloatType);data.needsUpdate=true
@@ -654,6 +658,7 @@ export function roomScene(model,host){
   if(flat)show(camera)
   else if(renderer.xr.isPresenting)helmet.draw(u,camera,show)
   else{helmet.draw({...u,helmet:{...u.helmet,stereo:false}},camera,()=>{});show(camera)}
+  if(windowView&&!ready)windowView.reset()
  }
  function* prepare(u,job){
   if(job){
@@ -685,7 +690,7 @@ export function roomScene(model,host){
   yield
  }
  return {scene,camera,draw,prepare,outlook,room,model,ground:network?.ground??roomGround(room),exits:network?.exits,door:network?.door,
-  leave(){if(target){target.dispose();target=null;glass.material.uniforms.outside.value=null}},
+  leave(){if(target){windowView.reset();target.dispose();target=null;glass.material.uniforms.outside.value=null}},
   enter(view,i,d){
    first=true
    if(passageGrip)grip.visible=!!d?.out

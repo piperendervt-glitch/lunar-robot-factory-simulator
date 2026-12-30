@@ -64,17 +64,10 @@ export function* prepareVisit(view,u,wait,rooms,firstRoom){
  // Relinking and releasing it once per room can race ANGLE's deferred
  // program queries while the rest of the shaders are still compiling.
  const indexed=indexMaterial()
+ const queued=[]
  function* surfaces(transfers){
   if(rooms||u.walker)yield* view.prepareLighting()
   if(u.graphics?.tourVR&&extra.upload)yield* extra.upload(renderer,indexed,transfers)
-  if(transfers){
-   let start=performance.now()
-   for(const send of transfers){
-    yield* send
-    if(performance.now()-start>6){yield;start=performance.now()}
-   }
-  }
-  view.scene?.userData?.tagSunCuts?.()
  }
  try{
   yield* extra.submit(function*(){
@@ -85,11 +78,24 @@ export function* prepareVisit(view,u,wait,rooms,firstRoom){
    yield* indoor.submit(function*(){
     // Keep room order (the first suit owns the shared close geometry).
     // Prepare the outdoor lighting and LODs while both link queues run.
-    const transfers=[]
-    yield* indoor.upload(indexed,transfers)
-    yield* surfaces(transfers)
+    yield* indoor.upload(indexed,queued)
+    yield* surfaces(queued)
    })
   })
+  // Keep the CPU work above concurrent with compilation. A buffer
+  // upload or a zero-index draw can otherwise block behind every
+  // outstanding link, freezing the waiting sign for several seconds.
+  for(const draw of view.scene?.userData?.crewDepthJobs||[]){
+   if(!renderer.xr.isPresenting)break
+   draw()
+   yield
+  }
+  let start=performance.now()
+  for(const send of queued){
+   yield* send
+   if(performance.now()-start>6){yield;start=performance.now()}
+  }
+  view.scene?.userData?.tagSunCuts?.()
  }finally{indexed.dispose()}
  yield* passes
  // A change of date already runs on tracked frames behind the fade.

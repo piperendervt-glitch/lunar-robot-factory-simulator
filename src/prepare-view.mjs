@@ -39,8 +39,11 @@ export function prepareView(renderer,around=false){
  }
  // Submit a few new links together. Filling every compiler thread at
  // once can deprive Chrome's compositor of frames even with KHR enabled.
- // Cached objects go straight through without a per-batch frame delay.
- function batchOf({rig,camera,target},objects,clip){
+ // In XR even cached draws can hold the compositor up. Bound each
+ // slice independently of how many new programs Three actually links.
+ function batchOf({rig,camera,target},objects,clip,paced){
+  const deadline=paced?performance.now()+4:Infinity
+  const left=objects.length
   const previous=renderer.getRenderTarget(),programs=new Set()
   const first=renderer.info.programs.length
   const remember=m=>{
@@ -62,6 +65,7 @@ export function prepareView(renderer,around=false){
      fn(o)
      if(Array.isArray(o.material))o.material.forEach(remember)
      else remember(o.material)
+     if(paced&&(left-objects.length>=96||performance.now()>=deadline))break
     }
    }
   }
@@ -97,6 +101,7 @@ export function prepareView(renderer,around=false){
   // Submit the long pressure-shell, deck and walking-suit links in
   // the first XR batch, while later rooms and skins are being built.
   const xr=renderer.xr?.isPresenting
+  const paced=around&&xr&&!queueTogether
   const weight=o=>xr&&o.material?.userData?.head?5:
    xr&&o.geometry?.attributes.lockChart&&o.material?.isMeshStandardMaterial?6:
    o.isInstancedMesh&&o.material?.userData?.hardware?4:
@@ -133,11 +138,11 @@ export function prepareView(renderer,around=false){
    objects.sort((a,b)=>weight(a)-weight(b))
    while(objects.length){
     const before=renderer.info.programs.length,left=objects.length
-    for(const p of batchOf(pass,objects,objects===pass.clipped))pending.add(p)
+    for(const p of batchOf(pass,objects,objects===pass.clipped,paced))pending.add(p)
     sent+=left-objects.length;tell()
     // Keep independent links in flight while ANGLE compiles the larger
     // material programs. Still give the compositor a frame between bursts.
-    if(!queueTogether&&renderer.info.programs.length!==before)yield
+    if(!queueTogether&&(renderer.info.programs.length!==before||paced&&objects.length))yield
    }
   }
   if(prepareSurfaces)yield* prepareSurfaces()

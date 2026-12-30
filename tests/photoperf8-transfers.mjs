@@ -15,7 +15,13 @@ for(const arrival of [false,true])for(const cancel of [false,true]){
  const names=[...new Set(doors.map(d=>d.room))]
  if(arrival)names.push('cabin','bridge')
  const events=[],props=new Map(),programs=[],session=new EventTarget()
- const gl={fenceSync(){events.push('fence');return {}},flush(){},clientWaitSync(){return 1},deleteSync(){}}
+ // Driver calls during the old transfer step could block until the last
+ // shader linked. Require a non-blocking poll before submitting data.
+ const gl={TIMEOUT_EXPIRED:0,fenceSync(){events.push('fence');return {}},flush(){},
+  clientWaitSync(fence){
+   if(fence.waited)return 1
+   fence.waited=true;events.push('wait');return 0
+  },deleteSync(){}}
  const renderer={xr:{isPresenting:true,enabled:true,getSession:()=>session},
   info:{programs},getContext:()=>gl,extensions:{has:()=>false},
   getRenderTarget(){},setRenderTarget(){},properties:{get:m=>props.get(m)||{}},
@@ -53,8 +59,8 @@ for(const arrival of [false,true])for(const cancel of [false,true]){
  for(const step of job)if(cancel&&step==='lighting')break
  const start=['link outside',...names.map(n=>'link '+n),...names.map(n=>'prepare '+n),'lighting']
  assert.deepEqual(events,cancel?start:[...start,'prepare outside',
-  ...[...names,'outside'].flatMap(n=>['texture '+n,'draw '+n]),
-  'fence',...names.map(n=>'reflect '+n),'fence','reflect outside','done'])
+  'fence','wait',...names.map(n=>'reflect '+n),'fence','wait','reflect outside',
+  ...[...names,'outside'].flatMap(n=>['texture '+n,'draw '+n]),'done'])
  session.dispatchEvent(new Event('end'))
 }
 // Stop after the first hidden model and restart. Real machine batches,

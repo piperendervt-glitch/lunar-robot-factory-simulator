@@ -272,7 +272,8 @@ export function tourShadowCache(scene,near,far){
   }
   // The next indirect-light gather samples the maps from this render.
   // Retain its inputs only if neither depth image can be written.
-  if(reused.length!==windows.length)scene.userData.sunDepthPass++
+  if(map.enabled&&(map.autoUpdate||map.needsUpdate)&&reused.length!==windows.length)
+   scene.userData.sunDepthPass++
  }
  scene.onAfterRender=function(...args){
   if(original){args[0].shadowMap.render=original;original=null}

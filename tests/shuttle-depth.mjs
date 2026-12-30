@@ -1,9 +1,9 @@
 // WebGLProgram expands #include only at the beginning of a line. The
 // depth shader begins directly with #include, unlike the colour pass.
 import assert from 'node:assert/strict'
-import {ShaderLib,TextureLoader,Texture} from 'three'
+import {ShaderLib,TextureLoader,Texture,Scene,Group,Mesh,BoxGeometry} from 'three'
 import {touchdownDust} from '../src/arrival-site.mjs'
-import {crewFinish,settleLegs} from '../src/shuttle-finish.mjs'
+import {crewFinish,settleLegs,registerCrew} from '../src/shuttle-finish.mjs'
 
 const prev=globalThis.document,load=TextureLoader.prototype.load
 const noop=()=>{}
@@ -30,6 +30,40 @@ try{
  assert.equal(depth.uniforms.extensionS.value,-.03)
  settleLegs(lower,0)
  assert.equal(lower.customDepthMaterial,undefined)
+ // The one-pixel setup must not reflect uniforms on the same turn as
+ // the outdoor links. Flush it exactly once, restoring the real target.
+ for(const mode of ['xr','discard','monitor']){
+  const m=crewFinish({}),scene=new Scene(),craft=new Group(),hull=new Group()
+  scene.userData.staggerSun=true
+  craft.name='craft';scene.add(craft);craft.add(hull)
+  for(let i=0;i<3;i++)hull.add(new Mesh(new BoxGeometry(),m))
+  registerCrew(hull,true)
+  const calls=[],target={},xr={isPresenting:mode!=='monitor',enabled:true}
+  const shadowMap={autoUpdate:true,needsUpdate:true}
+  let bound=target
+  const renderer={
+   xr,shadowMap,getRenderTarget:()=>bound,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+   setRenderTarget:t=>{bound=t},initTexture:noop,
+   compile:s=>calls.push(['link',s.children.length]),
+   render:s=>calls.push(['draw',s.children.length,bound.width,bound.height])
+  }
+  m.onBeforeCompile({...ShaderLib.standard,uniforms:{}},renderer)
+  await Promise.resolve()
+  const jobs=scene.userData.crewDepthJobs
+  if(mode==='monitor')assert.equal(jobs,undefined)
+  else{
+   assert.deepEqual(calls,[['link',3]])
+   if(mode==='discard')m.dispose()
+   for(const draw of jobs)draw()
+   assert.equal(jobs.size,0)
+  }
+  if(mode!=='discard'){
+   assert.deepEqual(calls.at(-1),['draw',3,1,1])
+   m.dispose()
+  }
+  assert.equal(bound,target)
+  assert.ok(xr.enabled&&shadowMap.autoUpdate&&shadowMap.needsUpdate)
+ }
 }finally{
  TextureLoader.prototype.load=load
  if(prev===undefined)delete globalThis.document

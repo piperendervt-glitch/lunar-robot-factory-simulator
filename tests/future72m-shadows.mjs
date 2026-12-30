@@ -27,8 +27,10 @@ function draw(){
  scene.updateMatrixWorld()
  const previous=scene.userData.sunDepthPass
  scene.onBeforeRender(renderer,scene,camera)
+ const map=renderer.shadowMap
  const refreshed=[sun,far].map(o=>{
   const shadow=o.shadow
+  if(!map.enabled||(!map.autoUpdate&&!map.needsUpdate))return 0
   if(shadow.autoUpdate){
    shadow.map??={dispose(){}}
    shadow.updateMatrices(o)
@@ -89,7 +91,22 @@ assert.equal(draw(),'01')
 far.shadow.needsUpdate=false
 stable()
 renderer.xr.isPresenting=true
+const pass=scene.userData.sunDepthPass
 assert.equal(draw(),'11')
+assert.equal(scene.userData.sunDepthPass,pass+1)
+// Both eyes share the first shadow atlas. The right eye still submits
+// colour, but must not invalidate the indirect gather for those depths.
+renderer.shadowMap.autoUpdate=false
+draw()
+assert.equal(scene.userData.sunDepthPass,pass+1)
+renderer.shadowMap.needsUpdate=true
+draw()
+assert.equal(scene.userData.sunDepthPass,pass+2)
+renderer.shadowMap.enabled=false
+draw()
+assert.equal(scene.userData.sunDepthPass,pass+2)
+renderer.shadowMap.enabled=renderer.shadowMap.autoUpdate=true
+renderer.shadowMap.needsUpdate=false
 renderer.xr.isPresenting=false
 assert.equal(draw(),'11')
 stable()

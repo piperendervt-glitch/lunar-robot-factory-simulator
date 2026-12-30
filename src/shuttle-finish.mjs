@@ -58,22 +58,40 @@ function preload(m,renderer,uniforms){
    o.frustumCulled=false
    scene.add(o)
   }
-  const rt=new T.WebGLRenderTarget(1,1)
-  const target=renderer.getRenderTarget(),xr=renderer.xr.enabled
-  const cube=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel()
-  const shadow=renderer.shadowMap,auto=shadow.autoUpdate,update=shadow.needsUpdate
-  try{
-   shadow.autoUpdate=shadow.needsUpdate=false
-   renderer.xr.enabled=false
-   renderer.setRenderTarget(rt)
-   renderer.render(scene,camera)
-  }finally{
-   renderer.setRenderTarget(target,cube,level)
-   renderer.xr.enabled=xr
-   shadow.autoUpdate=auto
-   shadow.needsUpdate=update
-   rt.dispose()
+  function prepare(draw){
+   const rt=new T.WebGLRenderTarget(1,1)
+   const target=renderer.getRenderTarget(),xr=renderer.xr.enabled
+   const cube=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel()
+   const shadow=renderer.shadowMap,auto=shadow.autoUpdate,update=shadow.needsUpdate
+   try{
+    shadow.autoUpdate=shadow.needsUpdate=false
+    renderer.xr.enabled=false
+    renderer.setRenderTarget(rt)
+    if(draw)renderer.render(scene,camera)
+    else renderer.compile(scene,camera)
+   }finally{
+    renderer.setRenderTarget(target,cube,level)
+    renderer.xr.enabled=xr
+    shadow.autoUpdate=auto
+    shadow.needsUpdate=update
+    rt.dispose()
+   }
   }
+  // Querying the first depth program here blocks all XR callbacks
+  // behind the links for the terrain, hull and suits. Submit its links
+  // now and do the same one-pixel draw after the visit's link fence.
+  if(renderer.xr.isPresenting&&world.userData.staggerSun){
+   prepare(false)
+   const jobs=world.userData.crewDepthJobs??=new Set()
+   const cancel=()=>jobs.delete(draw)
+   const draw=()=>{
+    prepare(true)
+    cancel()
+    m.removeEventListener('dispose',cancel)
+   }
+   jobs.add(draw)
+   m.addEventListener('dispose',cancel)
+  }else prepare(true)
   let timer,retries=300
   const cancel=()=>clearTimeout(timer)
   const upload=()=>{

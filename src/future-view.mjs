@@ -14,6 +14,7 @@ import {solarMaps,groundWindow,solarShader} from './shadows.mjs'
 import {tourShadowCache,tourShadowMaterials,anchorSun} from './future-shadow.mjs'
 import {groundPatch} from './vr-ground-patch.mjs'
 import {surveyWindow,convoyCrop} from './future-frustum.mjs'
+import {wallRuns} from './future-wall-cut.mjs'
 import {brokenBlocks} from './future-blocks.mjs'
 import {photoSoil} from './photo-soil.mjs'
 import {photoFlag} from './photo-light.mjs'
@@ -262,6 +263,11 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  if(presenting())yield
  function finish(o){
   if(o.material?.userData.hardware)openGround(o.geometry)
+  // Large workshop shells are cast as single sheets in site coordinates.
+  // Prepare their conservative cuts once, before any eye submits them.
+  if(o.material===metal&&o.isMesh&&!o.isSkinnedMesh&&!o.isBatchedMesh&&
+     !o.morphTargetInfluences&&!o.userData.wallRuns&&o.geometry.attributes.position?.count>=49152)
+   wallRuns(o)
   fixtureLight(o)
   install(o.material)
  }
@@ -1010,6 +1016,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  capture.window=(u,lens,target,anchor)=>{
   const old=renderer.getRenderTarget(),xr=renderer.xr,enabled=xr.enabled
   const auto=renderer.shadowMap.autoUpdate,matrices=scene.matrixWorldAutoUpdate
+  const far=distantSun.shadow,refresh=far.autoUpdate
   xr.enabled=false
   try{
    if(anchor){
@@ -1019,6 +1026,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
     fieldLight.update(camera.position,u.graphics,u.frame.door,u.frame.time,u.frame.car.s)
     fieldLight.cabLight(drive.root,false,camera,drive.speed)
     renderer.shadowMap.autoUpdate=true
+    if(anchor.shadow.reuse(u,camera.position,sun.target.position,far,
+     xr.isPresenting&&distantSun.castShadow&&!renderer.shadowMap.needsUpdate))far.autoUpdate=false
    }else{
     renderer.shadowMap.autoUpdate=false
     scene.matrixWorldAutoUpdate=false
@@ -1031,6 +1040,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   }finally{
    renderer.setOpaqueSort(null)
    renderer.setRenderTarget(old)
+   far.autoUpdate=refresh
    scene.matrixWorldAutoUpdate=matrices
    renderer.shadowMap.autoUpdate=auto
    xr.enabled=enabled

@@ -288,7 +288,7 @@ export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()
  const root=new T.Points(g,mat),viewport=new T.Vector4()
  root.name='wheel-grains'
  root.frustumCulled=false
- let current,range=0,approach=false
+ let current,range=0,approach=false,tenderActive=true,leadActive=true
  root.onBeforeRender=(renderer,scene,camera)=>{
   if(!wheels.uniforms.wheelCount.value){
    ranges(camera,current,range)
@@ -297,9 +297,8 @@ export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()
    // Intersect with this eye's existing mask. Never change the seeds
    // or the solar pass, and retain both overlapping age intervals.
    if(approach&&g.drawRange.count){
-    const t=shared.tenderTime.value,l=shared.now.value
-    const ride=carOnly.value!==4&&t>=firstSoil&&t<lastLaunch+flightWindow
-    const lead=carOnly.value!==0&&l>=leadStart&&l<leadEnd+flightWindow
+    const ride=carOnly.value!==4&&tenderActive
+    const lead=carOnly.value!==0&&leadActive
     if(!ride||!lead){
      carOnly.value=ride?0:4
      g.setDrawRange(0,ride||lead?range/2:0)
@@ -344,7 +343,12 @@ export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()
    // Maximum translation plus kick, hub, tread and vertical excursion.
    s.radius=flightWindow*(speed+Math.hypot(1.60,1.10))+5+.5*Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
   }
-  shade.update(frame,n)
+  const clock=shared.tenderTime.value
+  tenderActive=!approach||clock>=firstSoil&&clock<lastLaunch+flightWindow
+  leadActive=!approach||t>=leadStart&&t<leadEnd+flightWindow
+  // No view mask applies to the sun. Only the absolute flight intervals
+  // can exclude a vehicle, and the layer is cleared on every live update.
+  shade.update(frame,tenderActive||leadActive?n:0,tenderActive===leadActive?-1:tenderActive?0:4)
  }
  function stopAt(point,radius=0){
   if(!point||radius<=0)hand.set(0,0,0,0)

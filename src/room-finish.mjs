@@ -4,6 +4,7 @@
 // what kind of stock it is. The patterns are the scans the base outdoors
 // uses. Distances are metres on the face itself.
 import {layers} from './scan-assets.mjs'
+import {cabinWear} from './cabin-finish.mjs'
 
 export const kind={paint:1,mineral:2,floor:3,metal:4,wood:5,cloth:6,plastic:7,glaze:8,glass:9}
 const {paint,mineral,floor,metal,wood,cloth,plastic,glaze,glass}=kind
@@ -115,6 +116,7 @@ export const wearCode=`
   }else if(K==6.){
    albedo*=1.-.28*use.y*smoothstep(.45,.95,soil);
   }
+${cabinWear}
   albedo*=1.-.80*joint;rough=mix(rough,.9,joint);
   // Dirt gathers in corners and under ledges, where no cloth gets to.
   float corner=smoothstep(.16,.75,cove+.42*(soil-.5))*use.y;

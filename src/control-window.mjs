@@ -21,7 +21,33 @@ export function controlFloor(){
   return volume.setFromProjectionMatrix(clip).intersectsBox(slab)
  }
 }
+// Keep the near map and both eyes live at all times. Only a stationary
+// view can retain the far shadow for one intervening refresh, matching
+// the tour's alternate far-map draws at intervals below 22 ms.
+export function towerShadow(){
+ const position=new T.Vector3(),focus=new T.Vector3()
+ let previous,quality,time,elapsed,held=false
+ const reset=()=>{previous=null;quality=null;held=false}
+ function reuse(u,eye,aim,shadow,presenting){
+  const {frame:f,graphics:g}=u
+  if(!presenting||!g.tourVR||g.distance!==240||![1,2].includes(g.shadow)||u.camera||u.freeze||
+     f.fade||f.car.v||!shadow.map||!shadow.autoUpdate||shadow.needsUpdate){
+   reset()
+   return false
+  }
+  // The parked car has zero speed even before the first departure.
+  // Check both clocks: a seek or a replay jump may move only one.
+  const dt=f.time-time,step=f.elapsed-elapsed
+  held=!held&&previous===shadow.map&&quality===g&&position.equals(eye)&&focus.equals(aim)&&
+   dt>0&&dt<.022&&step>0&&step<.022
+  previous=shadow.map;quality=g;time=f.time;elapsed=f.elapsed
+  position.copy(eye);focus.copy(aim)
+  return held
+ }
+ return {reuse,reset}
+}
 export function towerWindow(panes){
+ const shadow=towerShadow()
  const lens=new T.PerspectiveCamera(60,1,.055,13000)
  lens.userData.towerPane=true
  const pv=new T.Matrix4(),points=panes.map(p=>p.map(v=>new T.Vector4(...v,1)))
@@ -81,7 +107,7 @@ export function towerWindow(panes){
  function anchor(camera){
   centre.copy(camera.position).applyMatrix4(tower)
   camera.getWorldDirection(look).transformDirection(tower).add(centre)
-  return {eye:centre.toArray(),target:look.toArray(),fov:camera.fov}
+  return {eye:centre.toArray(),target:look.toArray(),fov:camera.fov,shadow}
  }
- return {lens,project,anchor}
+ return {lens,project,anchor,reset:shadow.reset}
 }
