@@ -25,6 +25,7 @@
 | `photoperf8.md` | **9 番**（車輪の土、描画命令、入場の待ち） | 途中 |
 | `vr-entry.md` | **最初の作業**。実機の VR で絵が出るようにする直しと、視点のリセット | 未着手 |
 | `photoperf9.md` | **10 番**（温室、管制室の窓、目の慣れ）。`__STATE__` を埋めてから使う | 下書き |
+| `ground100a.md` 〜 `ground100i.md` | 不整地の測量ロボット（ブランチ `claude/project-thread-jy26ff`）。順番と読み方は[残タスク](../ground-survey.md) | a と b は済み、c〜h は途中、i は未着手 |
 | `cabin-c1.md` | **連絡艇の客室の内装**。フォルダー名と `__STATE__` を直してから使う | 下書き |
 
 始め方は[フォトリアル化](../photoreal.md)の 3、4、7 章にあります。
@@ -35,6 +36,7 @@
 |---|---|
 | `study1-astra.md` `study2-astra.md` `study3-astra.md` | 検討の 1〜3 回目の、Astra の案（22 案、31 案、42 案）。進行役が確かめた結果は[検討](../study.md)にある |
 | `p4-report.md` 〜 `p7b-report.md`、`f1-report.md`、`m1-report.md`、`shuttle-s1-report.md` | 手順ごとの、作った側の報告（変えたファイルと行、測った表、やらなかった事）。`p7b-report.md` の終わりに、格子の模様の直し（P7c）の章がある |
+| `ground100a.md` 〜 `ground100h.md` | 測量ロボットの、作業ごとの途中の記録 |
 | `p6-draws.md` | 走行中の描画命令の内訳（9 番の B の元） |
 | `p7b-dust-notes.md` | ヘッドセットの砂ぼこりの仕組みと数字 |
 | `photoperfN.final.md` | それぞれの仕事の、最後の言葉 |
