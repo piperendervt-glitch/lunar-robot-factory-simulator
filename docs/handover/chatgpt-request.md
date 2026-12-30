@@ -35,7 +35,7 @@ PC を直接触れる機能があなたにある時は、最初にそう教え�
 - 月面で、ロボットが工場を育てるシミュレーションゲームです。ブラウザーで動く HTML 1 個で、VR（Quest 3 を Quest Link で PC につなぐ）の体験版があります。目的は、月や火星でのテレイグジスタンス（遠くのロボットを、自分の体のように使う事）につながる、本物らしい世界を作る事です。
 - 今は、VR 体験版の絵を、速さを保ったまま写実にする「フォトリアル化」の途中です。承認ずみの 11 の手順のうち、8 番まで済み、9 番は作りかけで止まっています。
 - 2026-12-30 に、初めて Quest 3 の実機で試しました。**ふつうの始め方では、VR に絵が出ません。**原因は分かっていて、直しはまだ入っていません。
-- フォトリアル化の 8 番までと、連絡艇、引き継ぎの文書は、2026-12-30 の夜に main に入れました。main に入っていないのは、`claude/project-thread-jy26ff`（測量ロボット）だけです。
+- フォトリアル化の 8 番までと、連絡艇、引き継ぎの文書は、2026-12-30 の夜に main に入れました。main に入っていないのは、測量ロボットのコード（`claude/project-thread-jy26ff`）です。その文書は main にあります。
 
 ### 実機で分かった事
 
@@ -74,7 +74,7 @@ PC を直接触れる機能があなたにある時は、最初にそう教え�
 - **1 番**の依頼書：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/kit/briefs/vr-entry.md 。リセットは、一般的な VR アプリと同じ方式にします。Quest の Meta ボタンの長押し、左スティックの 1 秒押し込み、PC の画面のボタンの、どれでも同じように戻します。
 - **2 番**は、推測で直さず、先に測ります。模擬のヘッドセットでは出ない遅さなので、実機での記録が要ります。まだ分けて調べていない候補は、GPU の重さ、Quest Link の側のコマの間引き、解像度の設定です。
 - **3 番**の作りかけは、PC の `logs/photoperf/work4` に、保存していないまま残っています。写しは、[差分](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/kit/step9/step9-unfinished.patch)（4772e39 に当てる物）と[作業メモ](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/kit/step9/notes.md)です。1 番と 2 番の結果で、ここの優先順位が変わるかもしれません。
-- **8 番**の依頼書：https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/claude/project-thread-jy26ff/docs/mapping100.md 。最初に「いまの状態」を読んでください。段階 1 と、段階 3 の計算は出来ています。道選び、立体の形、故障と整備ロボットの途中のコードは、**未試験のまま**、コミット `cb7bfeb` に残してあり、枝の先頭には入っていません（取り出す時は `git checkout cb7bfeb -- src tests`）。続きの指示書は、PC の元のフォルダーの `logs/astra-brief100*.md` にだけあります。PC の元のフォルダー `C:\dev\lunar-robot-factory-simulator` には、保存していない変更が残っています。**消したり、枝を切り替えたりしないでください。**
+- **8 番**の依頼書：main の docs/mapping100.md 。残タスクは main の docs/handover/ground-survey.md にあるので、最初に読んでください。コードはブランチ `claude/project-thread-jy26ff` にあります（消さない事）。段階 1 と、段階 3 の計算は出来ています。道選び、立体の形、故障と整備ロボットの途中のコードは、**未試験のまま**、コミット `cb7bfeb` に残してあり、枝の先頭には入っていません（取り出す時は `git checkout cb7bfeb -- src tests`）。続きの指示書は、main の docs/handover/kit/briefs/ground100*.md にあります。PC の元のフォルダー `C:\dev\lunar-robot-factory-simulator` には、保存していない変更が残っています。**消したり、枝を切り替えたりしないでください。**
 - **整理と最適化の案**：36 件が https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/blob/main/docs/handover/proposals.md にあります。別の作業でも、もう 1 つの案（`docs/handover/refactor-perf-proposals.md`）を、別のブランチに書いている所です。両方がそろったら、重なりをまとめてください。
 - 3 回目と 4 回目の確認で送られた絵と動画に、私はまだ意見を返していません。待たずに、先へ進めて構いません。
 
