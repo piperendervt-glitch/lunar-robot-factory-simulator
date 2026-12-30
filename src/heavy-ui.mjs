@@ -41,6 +41,7 @@ const issues={
  empty:['Battery depleted.','電池が切れました。'],
  full:['The destination is full.','砂を降ろす場所がいっぱいです。'],
  collision:['Collision · repair needed','衝突・修理が必要です。'],
+ rock:['Stopped before a rock too high for the wheels to cross.','車輪で越えられない岩の手前で止まりました。'],
  wear:['Worn out · repair needed','摩耗・修理が必要です。'],
  feed:['Not enough soil at the source.','運び出す砂が足りません。'],
  anode:['Replace the electrodes or reduce the charge.','電極を交換するか、炉に入れる砂を減らしてください。'],
@@ -459,6 +460,7 @@ export function heavyDriving(w,t,cab,{D,button,key}){
  const action=(k,title,sel=false)=>button('heavyTool:'+k,title,sel?'sel':'')
  const spin=cab.spin,blink=cab.lift!==t.lift||spin!==t.spin
  return clearancePanel(w,t,heavyClearance(w,t),D)+
+  (t.wait==='rock'?'<div class="red">'+D(...issues.rock)+'</div>':'')+
   '<div class="heavyControls"><span class="mono">'+machine(t,D)+' · '+status(t,D)+' · '+number(t.v,2)+' m/s · '+energy(t.kwh)+(isGiant(t)?'':' · '+kg(t.load))+
   ' · '+['up','left','down','right'].map(key).join('')+D(' to drive','で運転')+
   (isGiant(t)?'':spin>0&&cab.lift?D(' · Lower the drums to dig',' ・ 掘るにはドラムを下ろします'):blink?D(' · awaiting response',' ・ 応答待ち'):'')+'</span>'+

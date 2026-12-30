@@ -80,6 +80,12 @@ function stationPacket(w,previous){
   baseZ:quantize(t.baseZ,.01),line:[],feet:[]}))}
  if(w.heavy?.length)body.heavy=w.heavy.map(({path,...t})=>({...t,
   x:quantize(t.x,.002),y:quantize(t.y,.002),a:quantize(t.a||0,.001),z:quantize(ground(t.x,t.y,w),.002)}))
+ if(w.mapping){
+  const {worms,pillars,areas,news,left}=w.mapping
+  const fix=({path,leg,trail,...t})=>({...t,x:quantize(t.x,.002),y:quantize(t.y,.002),a:quantize(t.a||0,.001),
+   trail:trail?.map(pair=>pair.map(x=>quantize(x,.002))),walk:!!leg?.walk})
+  body.mapping={worms:worms.map(fix),pillars:pillars.map(fix),areas,news,left}
+ }
  if(body.fission)body.fission={...body.fission,line:[]}
  if(body.winter?.towers.length)body.winter={...body.winter,towers:body.winter.towers.map(t=>({...t,line:[],baseZ:quantize(ground(t.x,t.y,w),.01)}))}
  // Only a small progress packet while the experiment is in flight.
@@ -167,7 +173,13 @@ export function earthDisplay(w){
  if(!w.downlink)return w
  const r=w.downlink.report
  // Landing coordinates are the operator's own editable plan.
- return {...r,realism:w.realism,landing:w.landing,radio:r.radio&&{...r.radio,queue:w.radio.queue.filter(c=>c.stage==='queued')}}
+ const display={...r,realism:w.realism,landing:w.landing,radio:r.radio&&{...r.radio,queue:w.radio.queue.filter(c=>c.stage==='queued')}}
+ // The measured chart lives outside the queue of position reports.
+ if(r.mapping&&w.mapping){
+  const {tiles,origins,owners,rocks}=w.mapping
+  display.mapping={...r.mapping,tiles,origins,owners,rocks}
+ }
+ return display
 }
 export function externalFrame(d,now,delay){
  const r=d.report,v=r.rovers[0]

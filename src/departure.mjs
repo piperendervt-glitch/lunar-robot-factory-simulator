@@ -23,7 +23,8 @@ export function departure(resume,{D,button,ico},starts=[],trials=[],page='',save
     item('arrival',D('Arrive by crew shuttle','連絡艇で月面基地に着く'),D('Land at the port, then walk freely. VR or this screen','VR 体験版。着陸したら自由に歩く。この画面でも')))+
    group(D('The base you can build in the game','ゲームの中で育てる基地'),
     has('moonwalk')&&item('startBase:moonwalk',D('Walk on the Moon','月面を歩く'),D('In a spacesuit. VR headset or this screen','宇宙服で外へ。VR でも、この画面でも')),
-    has('workshop')&&item('startBase:workshop',D('Add a second workshop','工場を増やしてみる'),D('One workshop is about to become two','工場が 1 つから 2 つに増える直前から')))+
+    has('workshop')&&item('startBase:workshop',D('Add a second workshop','工場を増やしてみる'),D('One workshop is about to become two','工場が 1 つから 2 つに増える直前から')),
+    has('survey')&&item('startBase:survey',D('Survey the ground with worm robots','ミミズ型ロボットで地面を測る'),D('Map the ground with 3 robots and set up 4 watchtowers','3匹で地図を作り、塔を4本立てて見張る')))+
    '<p class="homeNote">'+D('VR works with Quest 3 and other headsets connected to this PC.','VR は、Quest 3 などを PC につないで使います。')+'</p>':
   page==='more'?heading(D('Detailed start and test sites','詳しい始め方・実験場'),D('For choosing the conditions yourself.','条件を自分で細かく決めたい人向けです。'))+
    group(D('Choose how to begin','始め方を選ぶ'),

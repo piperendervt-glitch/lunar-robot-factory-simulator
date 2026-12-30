@@ -6,10 +6,10 @@ import {DT,G,roverContact} from './sim.mjs'
 import {holdsGrade} from './realism.mjs'
 import {vehicle,vehicleMass} from './rover.mjs'
 import {friction} from './reliability.mjs'
-import {ground,roadFactor} from './terrain.mjs'
-import {deckGround,onDeck,shelter} from './building-space.mjs'
+import {ground,rockContact} from './terrain.mjs'
+import {deckGround,shelter} from './building-space.mjs'
 import {surveyed} from './lola.mjs'
-import {roadSoil,landerWall} from './traverse.mjs'
+import {roverSoil,roverSeparation,landerWall} from './traverse.mjs'
 import {townBlocked} from './town-space.mjs'
 import {landedGuest} from './services.mjs'
 import {footprint} from './supply.mjs'
@@ -29,6 +29,7 @@ function contact(w,p,x,y){
  const person=w.crew?.eva
  if(person?.phase==='outside'&&inward(person,1.02)&&Math.abs(person.z-ground(x,y,w))<1.2)return 'person'
  if(w.lines?.some(l=>l.kind==='rail'&&l.ready&&l.carts.some(c=>inward(position(l,c.s),railClearance))))return 'rail'
+ if(w.terrain?.rough&&rockContact(w,p.x,p.y,x,y,roverSeparation(p,p)/2+(p.rockStep||0),vehicle(p).D))return 'rock'
  if(w.rovers.length>1&&roverContact(w,p,x,y))return 'vehicle'
  if(landerWall(x,y)||townBlocked(w,x,y)||inward(w.fission,1.23)||parkContact(w,x,y,.55,p)||w.winter?.towers.some(t=>inward(t,1.3))||
   w.landers.some(l=>inward(l,footprint(l.tier)+.53))||inward(landedGuest(w),2.13))return 'structure'
@@ -47,7 +48,7 @@ export function predictSlide(world,i){
  for(let step=1;step<=12/DT;step++){
   const th=Math.atan((deckGround(p.x+hx*.3,p.y+hy*.3,w)-deckGround(p.x-hx*.3,p.y-hy*.3,w))/.6)
   const load=m*G*Math.cos(th)/n,gravity=m*G*Math.sin(th)
-  const soil=roadSoil(onDeck(p.x,p.y,w)?7:roadFactor(w,p.x,p.y))
+  const soil=roverSoil(w,p)
   const c=wheel(load,-p.v/Math.max(Math.abs(p.v),.15),model.D,model.b,soil)
   const resistance=n*c.Rc*drag
   p.v=brakedSpeed(p.v,m,gravity,n*c.H,resistance,n*c.Hmax)
@@ -62,6 +63,7 @@ export function predictSlide(world,i){
    // slope cannot be sustained even at full slip. A detour may work.
    const thrust=n*wheel(load,1,model.D,model.b,soil).H
    margin=Math.min(margin,thrust-resistance+direction*gravity)
+   if(p.rockStep)delete p.rockStep
    p.x=x;p.y=y
    continue
   }
@@ -79,6 +81,7 @@ export function slideLabel(event,D,short=false){
  const words={
   person:D('EVA collision risk','船外活動中の人と接触のおそれ'),
   rail:D('Rail cart collision risk','軌道台車と接触のおそれ'),
+  rock:D('Rock in the way','進路上に岩があります'),
   vehicle:D('Another rover in the way','別の機体が進路上にあります'),
   structure:D('Structure in the way','進路上に設備があります'),
   climb:D('Too little traction to climb straight back','同じ坂を登り返す力が不足'),

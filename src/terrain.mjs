@@ -1,7 +1,8 @@
 import {SOIL,clamp,reloadFactor} from './physics.mjs'
 import {SITES,elevation} from './lola.mjs'
-import {worksDelta} from './earthworks.mjs'
+import {worksDelta,earthHeight} from './earthworks.mjs'
 import {slabSurface,slabbed} from './slabs.mjs'
+import {roughHeight,rocksNear,roughSoil} from './rough.mjs'
 
 export const crater=[[-6,-7,2.3,.63],[5,-6,1.72,.45],[6,3.8,1.95,.7],[1,6,2.3,.5],[-10,4,2.5,.54],[13,-3,3.5,1.2]]
 // The distant deposit is on a measured slope. The near one is a
@@ -30,13 +31,19 @@ export function ground(x,y,w){
  if(w?.terrain?.estimated)return 0
  const dz=elevation(x,y)+terrainDelta(x,y,w)+(x>14&&x<34&&y< -1&&y> -21?microCrater(x,y):0)
  const rr=(x+2)*(x+2)+y*y
- if(rr>=22*22)return dz
+ if(rr>=22*22)return w?.terrain?.rough?dz+roughHeight(w.terrain.rough,x,y):dz
  const k=clamp((Math.max(Math.abs(y)-1.9,x-1.4,-x-8)-.2)*.48)
  let v=.06*Math.sin(.72*x+.4*y)+.035*Math.cos(y*1.7)+.02*Math.sin(2*x-y*2)+.16*Math.sin(x*.32+y*.47)+.006*Math.sin(6*x+2*y)*Math.cos(5*y)
  v+=.36*Math.exp(-((x-3.4)**2+(y-.1)**2)/3.2)
  for(const [a,b,r,h] of crater){const q=((x-a)**2+(y-b)**2)/(r*r);if(q<2)v+=h*(.28*Math.exp(-((q-1)**2)*12)-Math.max(0,1-q)**1.3)}
  const a=smooth(clamp((Math.sqrt(rr)-14)/8))
  return dz+(1-a)*k*v
+}
+
+// Slabs and impacts need the original relief without replaying themselves.
+function natural(x,y,t){
+ const z=ground(x,y)
+ return t.rough?z+roughHeight(t.rough,x,y):z
 }
 
 // Sparse 10 cm bilinear basis functions. A node contributes exactly 0.01 m³
@@ -131,6 +138,32 @@ export function roadFactor(w,x,y){
  const t=w.terrain
  return Math.max(sample(t?.road,x,y),.005*(t?.passes?.[lane(x,y)]||0))
 }
+export function looseSoil(w,x,y){
+ const {f,phi,c}=roughSoil(w.terrain.rough,x,y)
+ return f===1&&phi===SOIL.phi&&c===SOIL.c?SOIL:{...SOIL,kc:SOIL.kc*f,kphi:SOIL.kphi*f,phi,c}
+}
+export function rocksAt(w,x,y,r){
+ const t=w.terrain
+ if(!t?.rough)return []
+ return rocksNear(t.rough,x,y,r).filter(({x,y})=>
+  !sample(t.dz,x,y)&&!sample(t.road,x,y)&&!paved(w,x,y)&&
+  !(t.slabs?.length&&slabSurface(t.slabs,x,y)[1])&&!t.works?.some(e=>earthHeight(e,x,y)))
+}
+// A turning wheel can leave the chord by at most bend*t*(1-t). Bound
+// the squared contact radius by R² + extra*t*(1-t), exact at both
+// ends. Its clearance is quadratic, including when backing away.
+export function rockContact(w,x,y,u,v,r,D,bend=0){
+ const dx=u-x,dy=v-y,d2=dx*dx+dy*dy
+ for(const p of rocksAt(w,(x+u)/2,(y+v)/2,r+1.5+Math.sqrt(d2)/2+bend/4)){
+  if(p.h<=.45*D)continue
+  const R=r+p.d/2,extra=bend*(2*R+bend/4)
+  const a=p.x-x,b=p.y-y,k=a*dx+b*dy+extra/2
+  if(d2&&k<=0)continue
+  const t=d2+extra?Math.min(1,k/(d2+extra)):0
+  if((a-dx*t)**2+(b-dy*t)**2<R*R+extra*t*(1-t))return true
+ }
+ return false
+}
 function sample(field,x,y){
  if(!field||Math.abs(x)*SCALE>=STRIDE/2-1)return 0
  x*=SCALE;y*=SCALE
@@ -150,7 +183,7 @@ export function numericSample(field,x,y){
 // Replay compact crater records onto the 10 cm nodes. Keeping the raster
 // out of the save avoids tens of thousands of entries per impact.
 const grids=new WeakMap()
-function stamp(grid,{x,y,radius,depth,escaped}){
+function stamp(grid,{x,y,radius,depth,escaped},t){
  const {field}=grid
  const extent=1.4*radius
  const west=Math.ceil((x-extent)*SCALE),east=Math.floor((x+extent)*SCALE)
@@ -162,7 +195,7 @@ function stamp(grid,{x,y,radius,depth,escaped}){
  for(let i=west;i<=east;i++)for(let j=south;j<=north;j++){
   const X=i/SCALE,Y=j/SCALE,q=Math.hypot(X-x,Y-y)/radius
   if(q>=1.4)continue
-  const k=key(i,j),z=ground(X,Y)+(field.get(k)||0)
+  const k=key(i,j),z=natural(X,Y,t)+(field.get(k)||0)
   const bowl=Math.max(0,1-q*q)
   const rim=Math.abs(q-1)<.25?.5+.5*Math.cos((q-1)*Math.PI/.25):0
   const u=clamp((1.4-q)/.45),mix=.92*u*u*(3-2*u)
@@ -209,7 +242,7 @@ export function terrainDelta(x,y,w){
  if(!t?.slabs?.length)return rawDelta(x,y,w)
  // A graded job sets the surface itself, whatever lay there before.
  const [h,f]=slabSurface(t.slabs,x,y),old=f<1?rawDelta(x,y,w):0
- return f?old+f*(h-ground(x,y)-old):old
+ return f?old+f*(h-natural(x,y,t)-old):old
 }
 function rawDelta(x,y,w){
  const t=w?.terrain
@@ -220,7 +253,7 @@ function rawDelta(x,y,w){
  // An impact can be hundreds of metres from every permanent receiver.
  // Cover the entire stamp rectangle plus one bilinear support node on
  // every side. Outside this union all four sampled heights are zero.
- while(grid.applied<t.impacts.length)stamp(grid,t.impacts[grid.applied++])
+ while(grid.applied<t.impacts.length)stamp(grid,t.impacts[grid.applied++],t)
  if(x*SCALE<grid.left||x*SCALE>grid.right||y*SCALE<grid.bottom||y*SCALE>grid.top)return z
  return z+numericSample(grid.field,x,y)
 }

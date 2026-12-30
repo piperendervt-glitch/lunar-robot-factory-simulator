@@ -30,6 +30,9 @@ export const features={
  drive:{name:['Travel & grading','走行・整地'],standard:true,
   detail:['Wheel rim 0.18 m/s, blade 0.03 m/s. Intro speeds these up to 1.5 and 0.15 m/s.',
    '車輪周速 0.18 m/s、整地 0.03 m/s。入門では 1.5、0.15 m/s に加速。']},
+ rough:{name:['Rough ground','不整地'],standard:false,extra:true,
+  detail:['Beyond the base, craters and loose sand make climbing harder. Rovers and heavy machines stop at rocks too large for their wheels.',
+   '基地を離れるとクレーターやゆるい砂があり、坂を登りにくくなります。ローバーや重機は、車輪で越えられない岩の手前で止まります。']},
  excavate:{name:['Excavation','掘削'],standard:true,
   detail:['The cut depends on ground contact and distance travelled. Intro speeds up bucket operation.',
    '刃の食い込みと進んだ距離で掘れる量が変わります。入門ではバケットの動作が速くなります。']},
@@ -50,7 +53,7 @@ export function realism(preset='intro',overrides={}){
  if(!Object.hasOwn(levels,preset))preset='intro'
  const flags={preset,battery:true,multipliers:multipliers(overrides?.multipliers)}
  for(const [id,f] of Object.entries(features))flags[id]=typeof overrides?.[id]==='boolean'?
-  overrides[id]:preset==='realistic'||preset==='standard'&&f.standard
+  overrides[id]:!f.extra&&(preset==='realistic'||preset==='standard'&&f.standard)
  return flags
 }
 

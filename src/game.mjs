@@ -141,6 +141,8 @@ import {planner} from './planner.mjs'
 import {mountWinter} from './winter-ui.mjs'
 import {mountPark,parkSchedule,parkImportNotes} from './park-ui.mjs'
 import {mountHeavy,heavyImportNotes,heavyDriving} from './heavy-ui.mjs'
+import {mountGroundMap} from './mapping-ui.mjs'
+import {breakCar,mappingQuote} from './mapping.mjs'
 import {cabPacket} from './giant-ui.mjs'
 import {CARRIER,fixed} from './heavy-spec.mjs'
 import {parkApproach} from './park-parts.mjs'
@@ -637,6 +639,7 @@ const txt=k=>({
  tilt:D('Deck tilt has increased','甲板の傾きが大きくなりました'),
  stalled:D('Rover stuck. Retry under More.','採掘ローバーが立ち往生。「運営」から再試行できます。'),
  joined:w.realism.structure?D('Wedge seated  •  Rail live','くさびを固定  /  通電開始'):D('Dovetail locked  •  Rail live','継手を固定  /  通電開始'),
+ mapped:D('Area surveyed','範囲の測量が終わりました'),rejoined:D('Cars reconnected','車をつなぎ直しました'),
  installed:D('Module online','設備の稼働開始'),
  reclaim:D('Lock released  •  Parts recovered','楔を解除  /  部材を回収'),
  newbot:D('Mining rover online','採掘ローバーを生産'),
@@ -699,7 +702,7 @@ const fieldDesk=workDesk($('ryWork'),$('ryTarget'),{D,button,duration,note,ui,re
 }})
 $('game').insertAdjacentHTML('beforeend','<aside id="challengeGoal" hidden></aside><aside id="firstSteps" hidden></aside><aside id="orderQueue" class="panel" hidden></aside><div id="dragBox" hidden></div><div id="hoverHint" hidden></div><section id="fieldMenu" class="panel" hidden></section>')
 let visibleObjects=[],arrival,lastProjection
-let parkDesk,heavyDesk
+let parkDesk,heavyDesk,groundDesk
 const estimateTrip=tripReader(workerSource)
 let tripOrder=0
 const atlas=createAtlas($('mini'),{
@@ -1265,7 +1268,7 @@ function telemetry(){
  $('velocity').textContent=(speed<100?speed.toFixed(1):fmt(Math.round(speed)))+' m/s'
  $('flight').style.width=(filmTime*100/filmLength(shortFlight)).toFixed(2)+'%'
 }
-const holdRadio=k=>!!k&&k!=='power'&&k!=='teachMenu'&&held()
+const holdRadio=k=>u.groundTrial||!!k&&k!=='power'&&k!=='teachMenu'&&held()
 // Earth Control's own corner. It stays out of the way while the player pilots,
 // looks at the sky or has the whole screen.
 function callPanel(bus){
@@ -1760,9 +1763,9 @@ function updateParkSupply(){
  }
 }
 function supplyPanel(){
- const notes=projectNotes()
+ const notes=projectNotes(),stock=mappingQuote(w,freight)
  if(w.order){
-  const f=w.order,q=shippingQuote(w,f.tier,f.items,null,f.roverSpecs??f.roverSpec)
+  const f=w.order,q=shippingQuote(stock,f.tier,f.items,null,f.roverSpecs??f.roverSpec)
   const park=Object.entries(notes).map(([k,text])=>
    '<p>'+cargoName(k)+'<small class="parkNeed">'+text+'</small></p>').join('')
   return '<p><em>'+tierName(f.tier)+D(' · Lands in ','・着陸まで ')+remaining(f.left)+'</em><br>'+cargoList(f.items)+'</p>'+
@@ -1776,7 +1779,7 @@ function supplyPanel(){
   button('tier:'+key,'<b>'+tierName(key)+'</b><em>'+credits(launchCost(f,w.economy))+'</em><small>'+rounded(f.cargo)+' kg</small><small>'+litres(f.volume)+' L</small>',attr(tier,key))).join('')
  const row=([k,f])=>{
   const label=cargoName(k)+(k==='feed'?' (kg)':k==='tie'&&!w.realism.structure?D(' (inactive)','（使用不可）'):'')
-  const price=w.economy.prices[k].toLocaleString('en-US',{maximumFractionDigits:6})
+  const price=stock.economy.prices[k].toLocaleString('en-US',{maximumFractionDigits:6})
   const unit=k==='rover'?'<small id="supplyRoverUnit"></small>':'<small>'+f.mass+' kg · '+litres(f.volume)+' L · '+price+' Cr</small>'
   return '<div class="spread"><label for="qty-'+k+'">'+icon('cargo:'+k,label,k==='rover'?supplyDesigns[0]:undefined)+label+unit+'</label>'+
    '<div class="buttons">'+button('minus:'+k,D('Remove','減らす'),'',!items[k],label+' −1')+
@@ -1786,7 +1789,7 @@ function supplyPanel(){
  const rows=Object.entries(freight).filter(([k])=>!fittings[k]).map(row).join('')
  // Keep the bill visible even at the storage limit. The booking quote
  // still enforces the number of free slots for every item.
- const available=Object.entries(fittings).filter(([k])=>fittingSlots(w,k)>0||notes[k])
+ const available=Object.entries(fittings).filter(([k])=>fittingSlots(stock,k)>0||notes[k])
  const section=(key,parts,title,hint)=>parts.length?'<details id="'+key+'" '+(parts.some(([k])=>items[k])?'open':'')+'><summary>'+
   title+'</summary><small>'+hint+'</small>'+parts.map(row).join('')+'</details>':''
  const extras=section('vitamins',available.filter(([k])=>Object.hasOwn(vitamins,k)),D('Precision parts','月で作った機械の地球製部品'),
@@ -1821,7 +1824,7 @@ function updateShipping(problem=''){
  const unit=roverCargo(overflow?undefined:supplyDesigns[0],w.economy)
  $('supplyRoverUnit').textContent=!overflow&&supplyDesigns.length>1?D('See each rover above','各機の明細は上の欄にあります'):
   unit.mass+' kg · '+litres(unit.volume)+' L · '+credits(unit.price)
- const q=shippingQuote(w,tier,items,impact?point:null,overflow?undefined:supplyDesigns),f=flights[tier],err=invalid?'invalid':overflow||q.err||problem||siteError
+ const q=shippingQuote(mappingQuote(w,items),tier,items,impact?point:null,overflow?undefined:supplyDesigns),f=flights[tier],err=invalid?'invalid':overflow||q.err||problem||siteError
  $('supplyRoverUnit').textContent+=' · '+D('Additional standard rovers that fit · '+q.roverRoom,'この便の空きは標準機であと '+q.roverRoom+' 台')
  $('className').textContent=tierName(tier)+'　'+credits(launchCost(f,w.economy))
  const riskNote=$('plumeQuote').querySelector('.hazard')
@@ -1973,6 +1976,7 @@ function dialog(k,returning=false){
  if(k!==modal){
   if(modal==='park'){parkDesk?.dispose();parkDesk=null}
   if(modal==='heavy'){heavyDesk?.dispose();heavyDesk=null}
+  if(modal==='groundMap'){groundDesk?.dispose();groundDesk=null}
   if(modal==='vrDemo'&&vrDemo)vrDemo.more=false
   if(k&&modal&&!returning&&root){
    const prior=historyStack.findIndex(v=>v.modal===k&&(!page||!v.face||v.face===faceOf(page)))
@@ -2159,6 +2163,9 @@ function contents(k){
  }else if(k==='easy'){
   title=D('Leave it to us','おまかせ')
   s=easyDesk(w,'ops',ui())
+ }else if(k==='groundMap'){
+  title=D('Ground survey','地面の測量')
+  s='<div id="groundDesk"></div>'
  }else if(face==='easy'){
   title=windowTitle(k)
   s=easyDesk(w,page,ui(),easyView())
@@ -2349,6 +2356,16 @@ function show(k,same,sections,position,chosen){
  // On a phone the row of neighbours is longer than the screen.
  const row=$('modal').querySelector('.neighbours'),open=row?.querySelector('.sel')
  if(open)row.scrollLeft=open.offsetLeft-row.offsetLeft-(row.clientWidth-open.offsetWidth)/2
+ if(k==='groundMap'){
+  groundDesk?.dispose()
+  groundDesk=mountGroundMap($('groundDesk'),w,u.groundDraft??={},ui(),{simple:onEasy(),trial:u.groundTrial,issue(p){
+   invalidateBatch()
+   const err=u.groundTrial&&p.do==='break'?breakCar(world,p.id,p.k,'fault'):command(w,'mapping',[p])
+   if(!err)save()
+   readout()
+   return {err,w}
+  }})
+ }
  if(onEasy())return
  if(k==='heavy'){
   heavyDesk?.dispose()
@@ -2421,7 +2438,7 @@ function show(k,same,sections,position,chosen){
    advice(spec){
     if(lunar)return
     if(!items.rover)return D('No rover in the manifest.','積み荷にローバーが含まれていません。')
-    const {err}=shippingQuote(w,tier,items,impact?point:null,spec)
+    const {err}=shippingQuote(mappingQuote(w,items),tier,items,impact?point:null,spec)
     if(err==='mass'||err==='volume')return txt(err)
    },
    apply(spec){
@@ -2458,6 +2475,7 @@ function followWindow(){
  if(!k||held()||world.t===shown.t||start-shown.at<shown.wait||$('modal').matches(':active'))return
  if(k==='park'){parkDesk?.refresh(w);shown=drawn(start);return}
  if(k==='heavy'){heavyDesk?.refresh(w);shown=drawn(start);return}
+ if(k==='groundMap'){groundDesk?.refresh(w);shown=drawn(start);return}
  if(onEasy()){}
  else if(k==='supply'){
   // Switch between the form and the countdown on launch or touchdown.
@@ -2618,7 +2636,7 @@ function drawHome(){
  stage.draw(homePreview,homeView(),0)
 }
 window.addEventListener('resize',()=>{homeSamples=Math.max(homeSamples,stage.rays?.admitted?60:0);requestAnimationFrame(drawHome)})
-const places={moonwalk:['Walk on the Moon','月面を歩く'],workshop:['Seed factories','工場を増やしてみる'],advanced:['A developed base','発展した基地'],
+const places={survey:['Survey rough ground','不整地の測量'],moonwalk:['Walk on the Moon','月面を歩く'],workshop:['Seed factories','工場を増やしてみる'],advanced:['A developed base','発展した基地'],
  ready:['Ready for Ryugu','送り出しの準備が整った基地'],arrival:['Above Ryugu','リュウグウの上空'],direct:['Above Ryugu','リュウグウの上空']}
 async function launch(plan){
  const trial=trials.some(a=>a.id===plan?.baseStart)
@@ -2642,6 +2660,7 @@ async function launch(plan){
    save()
    // The card can be read while the base is still being made behind it.
    if(plan.baseStart==='moonwalk'){paused=false;startVRDemo();entering='';preparationMessage()}
+   else if(plan.baseStart==='survey'){paused=false;u.groundTrial=true;openFace('groundMap','detail')}
    else if(trial){u.first='seed';introduce('guide-seed')}
    readout()
    if(base.ryuguReport)dispatch('ryugu')
@@ -4315,6 +4334,7 @@ function placeButtons(cmd,value,key){
 // Buttons that open a window, or go back to the last one.
 function windowButtons(cmd,value,key){
  if(cmd==='back')back()
+ else if(cmd==='groundMap'){if(atlas.open)atlas.toggle(false);dialog(cmd)}
  else if(cmd==='heavy'){
   const draft=u.heavyDraft??={}
   if(value){draft.mode='list';draft.selected=+value}

@@ -61,7 +61,9 @@ export function challengeTune(id,wish,{D,button}){
   '<h3>'+D('Money','お金')+'</h3><div class="challengeSliders">'+slider('budget',D('Money at the start','はじめの資金'))+slider('income',D('Income','収入'))+slider('price',D('Prices','価格'))+'</div>'+
   '<h3>'+D('What is simulated','再現すること')+'</h3><div class="challengeFlags">'+Object.entries(features).map(([k,f])=>{
    const lock=fixed.includes(k)
-   return '<label><input type="checkbox" data-feature="'+k+'"'+(wish[k]&&!lock?' checked':'')+(lock?' disabled':'')+'><b>'+D(...f.name)+'</b><small>'+(lock?D('Fixed: it depends on where this base stands.','この課題では変えられません。基地の配置で決まっています。'):D(...f.detail))+'</small></label>'}).join('')+'</div>'+
+   const detail=k==='rough'?D('The terrain is fixed for this challenge.','この課題では地形を変えられません。'):
+    lock?D('Fixed: it depends on where this base stands.','この課題では変えられません。基地の配置で決まっています。'):D(...f.detail)
+   return '<label><input type="checkbox" data-feature="'+k+'"'+(wish[k]&&!lock?' checked':'')+(lock?' disabled':'')+'><b>'+D(...f.name)+'</b><small>'+detail+'</small></label>'}).join('')+'</div>'+
   '<div class="row wrap">'+button('challenge:reset',D('Back to the level’s own settings','選んだ難易度の設定に戻す'))+button('challenge:open:'+id,D('Done','決定'),'hot')+'</div></div>'
 }
 export function timeLine(a,wish,D){

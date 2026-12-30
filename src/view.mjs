@@ -219,6 +219,7 @@ import {winterView} from './winter-view.mjs'
 import {parkView} from './park-view.mjs'
 import {giantShips} from './giant-ship-view.mjs'
 import {heavyView,chassisPose} from './heavy-view.mjs'
+import {mappingView} from './mapping-view.mjs'
 import {parkClimb,parkRack} from './park-pose.mjs'
 import {cabOf,cabTurn} from './heavy-seat.mjs'
 import {lineView} from './line-view.mjs'
@@ -1193,6 +1194,7 @@ export function view(canvas){
  const drawPark=parkView({scene,metal,looseSoil,base,support})
  const powder=powderLight(sun,scene.children.find(o=>o.isDirectionalLight&&o!==sun&&o!==shine),flood)
  const drawHeavy=heavyView({scene,metal,looseSoil,support,powder})
+ const drawMapping=mappingView({scene,metal,support})
  const drawLines=lineView(scene,metal,soil,base)
  const giantFleet=giantShips({scene,metal})
  const portHardware=spaceportView(scene,metal,shipLevel)
@@ -2246,6 +2248,7 @@ export function view(canvas){
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
   drawPark(land?w:null,cam.position,road,direction,density,workers,fleet)
   drawHeavy(land?w:null,cam.position,road,density,particleShare,dust.material,fleet)
+  drawMapping(land?w:null,cam.position,density)
   drawDriver(land?w:null,cam.position,road,goal,graphics)
   drawReceivers(land?w:null,cam.position,road)
   drawPods(land?w.ryuguLog?.landings?.filter(p=>podOnGround(p)&&

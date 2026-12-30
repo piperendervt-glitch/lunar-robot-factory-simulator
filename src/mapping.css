@@ -1,0 +1,71 @@
+#hud #modal[data-screen=groundMap] .modal{width:min(1160px,96%);padding:14px 18px 18px;scrollbar-gutter:stable}
+#groundDesk{font-size:.86rem;line-height:1.5;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#groundDesk .gmSplit{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(360px,1fr);gap:18px;align-items:start}
+#groundDesk .gmMap{position:sticky;top:0;min-width:0}
+#groundDesk canvas{position:static;display:block;width:100%;height:clamp(232px,calc(100dvh - 423px),530px);outline:1px solid #5f8595;cursor:crosshair}
+#groundDesk canvas:active{cursor:grabbing}
+#groundDesk .gmTools,#groundDesk .gmControls,#gmAreas,.gmBill>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#groundDesk .gmTools{margin-bottom:8px}
+#gmXY{margin-left:auto;white-space:nowrap}
+#groundDesk #gmRead{color:#d1e9eb;min-height:3.6em;padding:7px 0;font-size:.8rem}
+#groundDesk .gmKey{display:flex;flex-wrap:wrap;gap:4px 16px;border-top:1px solid var(--line);padding:8px 0;color:var(--p);font-size:.76rem}
+.gmKey>div,.gmKey span{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.gmKey>div{column-gap:10px}
+.gmKey i{width:12px;height:12px;display:inline-block;border-radius:2px}
+.gmHatch i{background:repeating-linear-gradient(135deg,#12283a 0 3px,#89a7b0 3px 4px);border:1px solid #75949d}
+#groundDesk .gmPanel{min-width:0}
+#hud #groundDesk button{font-size:.8rem;white-space:normal;min-height:34px;padding:6px 10px;max-width:100%}
+#hud #groundDesk .gmTools button{min-width:34px}
+#hud #groundDesk label{display:grid;min-width:0;gap:2px;color:var(--p);font-size:.77rem}
+#hud #groundDesk :is(input,select){width:100%;min-width:0;font:inherit;font-size:.84rem;padding:5px 7px;min-height:33px;border:1px solid var(--l);text-align:left}
+#hud #groundDesk :is(input,select,summary):focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+#hud #groundDesk h3{margin:13px 0 5px;color:#c8e8ed;font-size:.93rem;line-height:1.45}
+#hud #groundDesk small{display:block;font-size:.76rem;line-height:1.45}
+#hud #groundDesk details{margin:8px 0}
+#hud #groundDesk summary{font-size:.82rem;padding:7px 10px}
+#groundDesk .gmNext{border-left:3px solid var(--gold);background:#1b211e;padding:10px 14px}
+.gmNext strong{color:var(--gold);font-size:.8rem}
+#gmStep>div:first-child{margin-top:3px;font-weight:600;font-size:.94rem}
+#gmStep>button,#gmStep progress{margin-top:8px;width:100%}
+#groundDesk #gmStep .hot{font-size:.91rem;min-height:39px}
+#gmMessage:not(:empty),#gmStep .red,#gmStep>small,.gmPanel>small{margin-top:6px}
+.gmBill{margin:8px 0}
+.gmBill>div{column-gap:16px}
+.gmBill small{margin-top:6px}
+.gmTrial ul{margin:0;padding:0;list-style:none;display:grid;gap:3px;font-size:.81rem}
+.gmTrial li{display:flex;gap:8px}
+.gmTrial li b{flex:0 0 1em;text-align:center;color:#aeb7b1}
+.gmTrial li.done,.gmTrial li.done b{color:#bbdfa5}
+#groundDesk .gmControls{margin:8px 0;align-items:end}
+#groundDesk .gmControls label{max-width:100%}
+#gmTrial .gmControls button{flex:1 1 150px}
+.gmCoords{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:10px}
+.gmUnit{border-top:1px solid var(--line);padding:8px 0 2px;font-size:.81rem}
+.gmUnit b{color:#fff1bd;margin-right:6px}
+#hud #groundDesk .gmPosts{display:grid;margin-top:6px;gap:5px}
+#hud #groundDesk .gmPosts button:has(span),#hud #gmNews button{justify-content:flex-start;text-align:left}
+.gmPosts b{width:1.7em;height:1.7em;line-height:1.65;text-align:center;border:1px solid;border-radius:50%;flex:none}
+.gmPosts small{margin-top:3px;font-weight:400}
+#gmNews button{width:100%;margin-bottom:4px}
+#groundDesk figure{margin:0;padding:12px}
+#groundDesk figure svg{stroke:none;display:block;max-width:360px;margin:0 auto 6px}
+#hud #modal[data-screen=groundMap]:not([hidden])~#call.over:has(.callButton){display:flex;align-items:center;gap:8px;bottom:calc(70px + var(--edge))}
+#modal[data-screen=groundMap]~#call.over .easyChip{margin:0}
+@media(min-width:1001px){
+ #hud #modal[data-screen=groundMap]:not([hidden])~#call.over:has(.callButton){left:auto;right:var(--edge);bottom:calc(14px + var(--edge))}
+}
+@media(max-width:1000px){
+ #hud:has(#call.over:not([hidden]) .callButton) #modal.tabsLive[data-screen=groundMap]{padding-bottom:calc(114px + var(--edge))}
+}
+@media(max-width:820px){
+ #hud #modal[data-screen=groundMap] .modal{min-width:0;padding:10px 12px;scrollbar-gutter:auto}
+ #groundDesk .gmSplit{grid-template-columns:minmax(0,1fr);gap:4px}
+ #groundDesk .gmMap{position:static}
+ #groundDesk canvas{height:clamp(200px,27dvh,320px)}
+ #hud #groundDesk .gmTools button{padding:5px 7px}
+ #groundDesk .gmKey{gap:2px 12px}
+ #groundDesk .gmKey>div{column-gap:8px}
+ #groundDesk #gmRead{min-height:0}
+ #hud #modal[data-screen=groundMap] .windowHead{margin-bottom:7px}
+ #modal[data-screen=groundMap] .neighbours{margin-bottom:8px}
+}

@@ -12,9 +12,9 @@ import {touch} from './frame-links.mjs'
 import {interfaces} from './sim.mjs'
 import {strengthFactor} from './structure.mjs'
 
-// Where the reactor stands is part of the position: a save with the reactor
-// in the lander cannot be turned into one with a cable of 500 m, or back.
-export const fixed=['remote']
+// Changing the difficulty cannot move the reactor or reshape the ground
+// beneath a base that is already built.
+export const fixed=['remote','rough']
 // The difficulty as it will really apply to this world.
 export function settingsFor(w,wish={}){
  const flags=realism(wish.preset,wish)

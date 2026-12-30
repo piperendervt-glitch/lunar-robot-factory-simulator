@@ -1,4 +1,5 @@
 import {restorePower} from '../sim.mjs'
+import {surveyTrial} from '../mapping-trial.mjs'
 import advanced,{day as advancedDay} from './advanced.mjs'
 import ready,{day as readyDay} from './ready.mjs'
 import arrival,{day as arrivalDay} from './arrival.mjs'
@@ -22,9 +23,9 @@ const payloads={advanced,ready,arrival,direct,workshop,moonwalk}
 const positions={factory,collector,tie,electrolysis,guestPad,mirror,night,caught,rooms}
 export const starts=[{id:'advanced',day:advancedDay},{id:'ready',day:readyDay}]
 // A trial shows one feature. It starts without replacing the saved mission.
-export const trials=[{id:'moonwalk',day:moonwalkDay},{id:'workshop',day:workshopDay}]
+export const trials=[{id:'moonwalk',day:moonwalkDay},{id:'workshop',day:workshopDay},{id:'survey',day:0}]
 export const arrivals=[{id:'arrival',day:arrivalDay},{id:'direct',day:directDay}]
-export const startWorld=(id='advanced')=>unpack(payloads,id)
+export const startWorld=async(id='advanced')=>id==='survey'?surveyTrial():unpack(payloads,id)
 export const positionWorld=id=>unpack(positions,id)
 async function unpack(list,id){
  if(!Object.hasOwn(list,id))throw Error('Unknown starting world')

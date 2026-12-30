@@ -67,6 +67,7 @@ const obstacles={
  tower:['solar tower','太陽電池塔'],debris:['debris','落下部材'],cart:['rail cart','運搬台車']
 }
 function obstacle(w,hit,D){
+ if(hit.rock)return D('rock','岩')
  if(hit.rover)return D('rover ','ローバー ')+String(w.rovers.indexOf(hit.rover)+1).padStart(2,'0')
  if(hit.walker)return D('crew member','船外活動中の人')
  if(hit.park)return D('solar park ','発電所 ')+hit.park.id

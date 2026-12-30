@@ -14,6 +14,7 @@ import {sweepOnMap} from './heavy-clearance.mjs'
 import {heavyAreas} from './heavy-seat.mjs'
 import {sweepOf,fixed} from './heavy-spec.mjs'
 import {machineName} from './heavy-names.mjs'
+import {groundOverlay} from './mapping-chart.mjs'
 
 const pi=Math.PI,ink='#071520',cyan='#7ff9e6',yellow='#ffd282',white='#eef6fc'
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -202,6 +203,8 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
   g.save();g.translate(...px(patch));g.rotate(angle)
   g.drawImage(patch.tile,-side/2,-side/2,side,side);g.restore()
  }
+ const vehicles=atlasSymbols(w,objects,D),drawn=[]
+ if(large&&w.mapping)groundOverlay(g,f,w,{D,avoid:vehicles,drawn})
  const edge=surveyLimit
  stroke([[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([a,b])=>px(surveyCorner(edge*a,edge*b))),'#85bad0',1.5,[8,4])
  // Draw metric footprints in world coordinates.
@@ -263,7 +266,7 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
   const pts=[r,...(r.path||[]),r.goal].map(px)
   stroke(pts,ink,4);stroke(pts,yellow,2.4,[6,3])
  }
- const labels=[],vehicles=atlasSymbols(w,objects,D)
+ const labels=[]
  for(const j of [...w.jobs,...(w.railPlans||[])])if(j.dest&&!j.fixed&&!j.retreat&&!j.salvage){
   const [x,y]=px(j.dest),d=Math.max(5,z)
   g.save();g.translate(x,y);g.rotate(angle);g.fillStyle='#6dceff55';g.strokeStyle='#7cd9ff'
@@ -306,7 +309,6 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
  if(r?.goal)point({...r.goal,icon:'goal',name:D('Destination','目的地')})
  if(mark)point({...mark,name:mark.name||mark.label,icon:'pin'})
  // Lay out names only after every glyph has its true survey position.
- const drawn=[]
  for(const {x,y,name,width,color} of labels){
   for(const [u,v] of [[x+14,y],[x-14-width,y],[x-width/2,y-22],[x-width/2,y+22]]){
    if(u<6||u+width>W-6||v<11||v>H-11)continue
