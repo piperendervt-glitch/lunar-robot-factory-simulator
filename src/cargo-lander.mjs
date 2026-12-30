@@ -358,13 +358,30 @@ export function unloading(apron,p,origin,kit){
  root.position.set(origin.x-p.x,origin.y-p.y,0)
  root.rotation.z=origin.yaw||0
  apron.add(root)
- let detailed=false,move=loader(root,kit,false)
+ let detailed=false,move=loader(root,kit,false),cuts
  move(0)
+ // Keep the two boxes first under the active root. The cabin survey
+ // reads their positions even when the crane itself is out of view.
+ root.userData.visitGeometry=session=>{
+  if(!cuts){
+   const spare=new T.Group(),alternate=loader(spare,kit,!detailed)
+   cuts=new Map([[detailed,{children:root.children.slice(),move}],
+    [!detailed,{children:spare.children.slice(),move:alternate}]])
+   session?.addEventListener('end',()=>{cuts=null},{once:true})
+  }
+  const stock=[]
+  for(const o of cuts.get(!detailed).children)o.traverse(c=>{if(c.geometry)stock.push(c.geometry)})
+  return stock
+ }
  return (time,fine=false)=>{
   if(detailed!==fine){
    root.clear()
    detailed=fine
-   move=loader(root,kit,fine)
+   if(cuts){
+    const cut=cuts.get(fine)
+    root.add(...cut.children)
+    move=cut.move
+   }else move=loader(root,kit,fine)
   }
   move(flight(time).t)
  }

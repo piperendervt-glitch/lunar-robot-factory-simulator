@@ -75,7 +75,8 @@ function cap(){
  g.setAttribute('color',new T.BufferAttribute(new Float32Array(3*g.attributes.position.count).fill(.5),3))
  return g
 }
-export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],driving=false,riding=false,person=1,firstPerson=false,head=false}={}){
+export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],driving=false,riding=false,person=1,firstPerson=false,head=false,
+ farLegs=far,farForearms=far,farBoots=farLegs,holding=driving||riding}={}){
  const seated=driving||riding
  const p=fallen?poses.kneel:seated?(driving?driver:passenger):poses.stand
  const parts=[],links=[]
@@ -97,7 +98,7 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],drivi
  }
  const level=[0,0,0],origin=[0,0,0]
  const roll=fallen||seated?0:bank
- const hip=link('pelvis',null,[0,p.hipY,fallen?foldedHip:seated?sitting:hipHeight],[0,roll/rad,0],pelvis(far,p.lean,seated))
+ const hip=link('pelvis',null,[0,p.hipY,fallen?foldedHip:seated?sitting:hipHeight],[0,roll/rad,0],pelvis(farLegs,p.lean,seated))
  const upright=()=>new T.Matrix4().makeRotationY(-roll)
  const belt=new T.Vector3(roll?-.006249919:0,0,waist).applyMatrix4(upright())
  const body=link('hut',hip,belt.toArray(),upright().multiply(new T.Matrix4().makeRotationX(-p.lean*rad)),lining(hut(far,fallen)))
@@ -120,20 +121,20 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],drivi
   const arm=link('arm'+s,shoulder,[0,0,-socket],swing,upperArm(far,s,fallen,armFrame))
   const elbow=[0,0,-upperLength]
   link('elbow'+s,arm,elbow,[p.elbow/2,s*p.inward/2,0],jointPad(far,false,p.elbow,s,null,fallen))
-  const forearm=link('forearm'+s,arm,elbow,[p.elbow,s*p.inward,0],forearmParts(far,s,tape,false,fallen))
-  link('hand'+s,forearm,[0,0,-forearmLength],[p.wrist,0,s*p.roll],gloveParts(far,s,seated))
+  const forearm=link('forearm'+s,arm,elbow,[p.elbow,s*p.inward,0],forearmParts(farForearms,s,tape,false,fallen))
+  link('hand'+s,forearm,[0,0,-forearmLength],[p.wrist,0,s*p.roll],gloveParts(farForearms,s,holding))
   const lateral=(p.lateral??0)*rad
   const cut=fallen?null:legFit(s,p.thigh,p.shin,lateral)
   const fit=seated&&!fallen?seatedKnee(cut):cut
   const legFrame=upright()
    .multiply(new T.Matrix4().makeRotationZ(-s*p.toe*rad))
    .multiply(new T.Matrix4().makeRotationX(p.thigh*rad)).setPosition(s*hipHalf,0,0)
-  const leg=link('thigh'+s,hip,[s*hipHalf,0,0],legFrame,thigh(far,s,tape,fallen,fit,legFrame))
+  const leg=link('thigh'+s,hip,[s*hipHalf,0,0],legFrame,thigh(farLegs,s,tape,fallen,fit,legFrame))
   const knee=[0,0,-thighLength]
-  link('knee'+s,leg,knee,[(p.shin-p.thigh)/2,0,0],jointPad(far,true,p.thigh-p.shin,s,fit))
+  link('knee'+s,leg,knee,[(p.shin-p.thigh)/2,0,0],jointPad(farLegs,true,p.thigh-p.shin,s,fit))
   const sagittal=new T.Matrix4().makeRotationY(lateral).multiply(new T.Matrix4().makeRotationX(p.shin*rad))
-  const calf=link('shin'+s,leg,knee,new T.Matrix4().makeRotationX(-p.thigh*rad).multiply(sagittal),shin(far,s,fallen,fit))
-  const shoe=boot(far,s)
+  const calf=link('shin'+s,leg,knee,new T.Matrix4().makeRotationX(-p.thigh*rad).multiply(sagittal),shin(farLegs,s,fallen,fit))
+  const shoe=boot(farBoots,s)
   for(const [,g] of shoe)g.translate(0,0,cuffRise)
   link('boot'+s,calf,[0,0,-shinLength],sagittal.invert().multiply(new T.Matrix4().makeRotationX(p.foot*rad)),shoe)
  }
@@ -144,6 +145,7 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],drivi
  if(pivot)pivot.value.applyMatrix4(links.find(l=>l.name==='helmet').matrix)
  root.name='EVA'
  root.userData.links=links
+ root.userData.distant={hut:far,legs:farLegs,forearms:farForearms,boots:farBoots}
  wearSuit(root,person,links)
  return root
 }

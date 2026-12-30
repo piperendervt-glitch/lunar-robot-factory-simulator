@@ -4,6 +4,7 @@
 // Reflections come from up to three pictures of the room, moved to its
 // walls, and on a smooth floor from the room itself drawn upside down.
 import * as T from 'three'
+import {roomPictures,floorScale} from './visit-picture.mjs'
 import {SENSOR} from './exposure.mjs'
 import {scanSet} from './scan-assets.mjs'
 import {stockLayout,stockMeans} from './scan-finish.mjs'
@@ -13,13 +14,20 @@ import {ownSuit} from './trial-suit.mjs'
 import {drawPicture} from './room-pictures.mjs'
 import {kinds,decode} from './room-pack.mjs'
 import {useOf,wearFunctions,wearCode} from './room-finish.mjs'
-import {sleeves,sleeve} from './trial-doors.mjs'
+import {doors,sleeves,sleeve} from './trial-doors.mjs'
+import {prepareView} from './prepare-view.mjs'
+import {uploadVisit} from './visit-geometry.mjs'
 import {control} from './future-control.mjs'
 import {futureGround} from './future-plan.mjs'
 
 const LUX=SENSOR/136000
 const files=typeof __ROOMS__==='undefined'?{}:__ROOMS__
-const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
+function bytes(s){
+ if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s)
+ const raw=atob(s),data=new Uint8Array(raw.length)
+ for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i)
+ return data
+}
 export async function readRoom(z){
  const b=await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
  const n=new DataView(b).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n))),at=4+n
@@ -540,6 +548,8 @@ export function roomScene(model,host){
  // What is outside now, for the glass and the screens. Taken anew each
  // time somebody comes in, one picture per call.
  function* outlook(u){
+  // A room linked at headset entry still needs its first reflections.
+  if(!model.uniforms.mirror.value){model.reflect(scene);yield}
   const {capture}=host(),old=shots
   if(!capture)return
   shots=[]
@@ -593,16 +603,30 @@ export function roomScene(model,host){
   const show=(eye,viewport)=>{
    eye.userData.shutterFade=frame.fade||0
    eye.userData.maxFilmGain=camera.userData.maxFilmGain
-   if(viewport&&u.graphics.tourVR)viewport.sceneScale=.86
-   const big=viewport||renderer.getDrawingBufferSize(size2)
-   model.underfoot(eye,(big.width)*.45,(big.height)*.45)
+   const picture=viewport&&u.graphics.tourVR&&roomPictures[model.mesh.name]
+   if(picture)Object.assign(viewport,picture)
+   const big=viewport||renderer.getDrawingBufferSize(size2),ratio=picture?floorScale(picture):.45
+   model.underfoot(eye,big.width*ratio,big.height*ratio)
    expose(scene,eye,down,identity,viewport?dt/2:dt,inner,viewport,detector.configure(scene,renderer.xr.isPresenting?null:u.graphics))
   }
   if(flat)show(camera)
   else if(renderer.xr.isPresenting)helmet.draw(u,camera,show)
   else{helmet.draw({...u,helmet:{...u.helmet,stereo:false}},camera,()=>{});show(camera)}
  }
- function* prepare(u){
+ function* prepare(u,job){
+  if(job){
+   // The wrist and visor are made on first update. Collect the suit
+   // and tracked display even while they are hidden on the card.
+   const w=u.walker.w,worn=helmet.step(w,u,0)
+   if(worn)helmet.position(w,u)
+   suit.wear(worn)
+   helmet.update(w,u,camera)
+   suit.wear(null)
+   const draws=[]
+   scene.traverse(o=>{if(o.material)draws.push(o)})
+   job.collect(scene,camera,host().detector.hdr,draws)
+   return
+  }
   // Link the suit's programs for these lights before the fade lifts.
   suit.root.visible=true
   if(renderer.extensions.has('KHR_parallel_shader_compile')){
@@ -619,4 +643,41 @@ export function roomScene(model,host){
   yield
  }
  return {scene,camera,draw,prepare,outlook,room,model,ground:roomGround(room),enter(){first=true}}
+}
+
+// Start only the reachable rooms. Their mirrors and window views still
+// need the actual light and time at which the visitor enters.
+export function* prepareRooms(rooms,host,live,u){
+ const view=host(),{renderer,detector}=view.host
+ const names=new Set(doors.map(d=>d.room)),models=new Map()
+ if(u.frame.arrival){names.add('cabin');names.add('bridge')}
+ let failed
+ for(const name of names)if(!rooms.has(name))
+  roomModel(name,renderer).then(m=>models.set(name,m),e=>{failed=e})
+ yield
+ const job=prepareView(renderer,true),empty=new T.Scene(),camera=new T.PerspectiveCamera()
+ const indoor=()=>{const v=host();return {...v.host,capture:v.capture}}
+ for(const name of names){
+  let s=rooms.get(name)
+  if(!s){
+   while(!models.has(name)){if(failed)throw failed;yield}
+   const m=models.get(name)
+   s=name==='dome'||name==='cabin'||name==='bridge'?live(name,m):roomScene(m,indoor)
+   rooms.set(name,s)
+   yield
+  }
+  // The floor and cube views use a separate scene without any lamps.
+  job.collect(empty,camera,detector.hdr,s.model.root.children)
+  yield* s.prepare(s.outlook?u:view,job)
+  yield
+ }
+ // Finish collecting before submitting the rooms. The outdoor queue
+ // can transfer its surfaces while these programs are still linking.
+ job.upload=function*(indexed){
+  for(const name of names){
+   const s=rooms.get(name)
+   yield* uploadVisit(renderer,s.scene||s.model.root,camera,detector.hdr,[],indexed)
+  }
+ }
+ return job
 }

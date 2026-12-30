@@ -426,7 +426,9 @@ export function printing(renderer){
   patch.begin()
   const current=quality>0?recentTracks.get(pressure):null
   const walking=quality>0&&sessions.has(w?.crew?.eva)
-  const signed=enhanced&&quality>=2||walking
+  // The shuttle starts seated, before the first boot archive exists.
+  // Reserve the walking format for the whole headset visit.
+  const signed=enhanced&&quality>=2||walking||!!(headset&&w?.treads?.printMetres&&w.crew?.eva)
   const steps=signed?bootSteps(w,goal,9):[]
   if(!current?.marks.length&&!steps.length){
    if(size>1)allocate(1,1)
@@ -439,7 +441,10 @@ export function printing(renderer){
   // budget. The regular EVA and small rover retain fine sole detail.
   const metres=w?.treads?.printMetres
   const density=metres?Math.round(n/metres):[0,120,160,200][quality]
-  if(size!==n||fine!==signed||ppm!==density)allocate(n,density,signed)
+  if(size!==n||fine!==signed)allocate(n,density,signed)
+  // From boots to a seat or a window camera only the metres per
+  // texel change. Repaint the same image without replacing its storage.
+  else if(ppm!==density){ppm=density;history=null}
   focus.set(goal.x,goal.y,metres?(fine?2:-1):(fine?1:0))
   let dirty=false,overlap,wheelChanged=false
   let reset=current!==history||current?.first!==first

@@ -1,0 +1,47 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>VR の切り分け</title><script src="/spy.js" data-kind="menu"></script>
+<style>body{background:#0b111a;color:#f3f7fa;font:17px/1.7 "Yu Gothic UI",sans-serif;max-width:820px;margin:28px auto;padding:0 20px}button,a.b{display:inline-block;font:inherit;font-weight:bold;background:#ffc05d;color:#171511;border:0;border-radius:7px;padding:12px 22px;margin:8px 10px 8px 0;cursor:pointer;text-decoration:none}canvas{width:200px;height:50px}#s{color:#85f1ed}</style>
+<h1>VR の切り分け</h1>
+<p>ヘッドセットをかぶって、A から順に押します。結果は自動で記録されます。</p>
+<p><button id="a">A　小さな絵（従来の受け渡し）</button><button id="b">B　小さな絵（新しい受け渡し）</button></p>
+<p>左右の目に、ゆっくり明るさの変わる色の画面と、白い四角が見えたら成功です。10 秒で自動的に終わります。</p>
+<p><a class="b" href="/game-old#moonwalk">C　月面を歩く（従来の受け渡し）</a><a class="b" href="/game-new#moonwalk">D　月面を歩く（今のまま）</a></p>
+<p id="s">まだ何も押していません。</p><canvas id="c"></canvas>
+<script>
+const $=k=>document.getElementById(k),say=t=>{$('s').textContent=t;vrSay('menu:',t)}
+let gl
+async function go(fresh){
+ let n=0
+ try{
+  if(!navigator.xr)throw Error('この Chrome では WebXR が使えません')
+  const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:fresh?['layers']:[]})
+  gl||=$('c').getContext('webgl2',{antialias:false})
+  await gl.makeXRCompatible()
+  const space=await s.requestReferenceSpace('local')
+  let bind,layer,fb
+  if(fresh){
+   bind=new XRWebGLBinding(s,gl);layer=bind.createProjectionLayer({colorFormat:gl.RGBA8,depthFormat:gl.DEPTH_COMPONENT24,scaleFactor:.8});fb=gl.createFramebuffer()
+   s.updateRenderState({layers:[layer]})
+  }else{layer=new XRWebGLLayer(s,gl,{framebufferScaleFactor:.8});s.updateRenderState({baseLayer:layer})}
+  const begun=performance.now()
+  s.addEventListener('end',()=>say((fresh?'B':'A')+' が終わりました。描いた枚数：'+n))
+  const draw=(t,frame)=>{
+   s.requestAnimationFrame(draw)
+   const pose=frame.getViewerPose(space);if(!pose)return
+   gl.bindFramebuffer(gl.FRAMEBUFFER,fresh?fb:layer.framebuffer);gl.enable(gl.SCISSOR_TEST)
+   pose.views.forEach((v,i)=>{
+    let p
+    if(fresh){const u=bind.getViewSubImage(layer,v);p=u.viewport;if(u.imageIndex)vrSay('imageIndex',u.imageIndex);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,u.colorTexture,0)}
+    else p=layer.getViewport(v)
+    const k=.25+.2*Math.sin(t/500)
+    gl.scissor(p.x,p.y,p.width,p.height);gl.clearColor(fresh?0:k,k*.7,fresh?k:0,1);gl.clear(gl.COLOR_BUFFER_BIT)
+    gl.scissor(p.x+p.width*.4,p.y+p.height*.4,p.width*.2,p.height*.2);gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT)
+   })
+   if(!n){const e=gl.getError();vrSay('first drawing, GL error',e,'framebuffer',gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE)}
+   n++
+  }
+  s.requestAnimationFrame(draw);say((fresh?'B':'A')+' を始めました。かぶったままお待ちください。')
+  setTimeout(()=>s.end().catch(()=>{}),12000)
+ }catch(e){vrSay('menu failed',e);say((fresh?'B':'A')+' は始められませんでした：'+e.message)}
+}
+$('a').onclick=()=>go(false);$('b').onclick=()=>go(true)
+</script></html>

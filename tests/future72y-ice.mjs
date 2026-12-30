@@ -7,6 +7,7 @@ import {preset} from '../src/graphics.mjs'
 import {photoSoil} from '../src/photo-soil.mjs'
 import {photoFlag} from '../src/photo-light.mjs'
 import {plan,futureGround} from '../src/future-plan.mjs'
+import {seenUtc,setSeen} from '../src/future-date.mjs'
 import {excursionDesk} from '../src/future-ui.mjs'
 import {lunarSky} from '../src/future-sky.mjs'
 import {firedRoad} from '../src/future-road.mjs'
@@ -34,6 +35,7 @@ const output={style:{},remove(){}}
 const globals={__QA__:false,window:{addEventListener(){}},document:{
  getElementById:()=>({}),createElement:()=>output,body:{append(){}}}}
 const saved=Object.keys(globals).map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])
+const previousDay=seenUtc()
 function link(material){
  const shader={...ShaderLib.standard,uniforms:{},defines:material.defines}
  material.onBeforeCompile(shader)
@@ -120,6 +122,7 @@ try{
  assert.ok(deeper>horizon)
  console.log('PASS 72y mission ice shadow after Escape, before and after excavation',horizon,deeper)
 }finally{
+ setSeen(previousDay)
  for(const [key,d] of saved)if(d)Object.defineProperty(globalThis,key,d)
  else delete globalThis[key]
 }

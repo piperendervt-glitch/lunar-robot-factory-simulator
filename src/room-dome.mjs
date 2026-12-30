@@ -93,6 +93,7 @@ export function domeRoom(model){
   fragmentShader:'#include <packing>\nvoid main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}'})
  mesh.castShadow=true
  const glass=panes(uniforms),sh=new Float32Array(12)
+ root.add(glass)
  let at=plan.domes[0],view=null,hidden=[]
  const o=()=>[at.x,at.y,at.z+deck]
  const ground={support(x,y,z){const [a,b,c]=o(),h=home.support(x-a,y-b,z-c);return h===null?null:h+c},
@@ -115,19 +116,30 @@ export function domeRoom(model){
  return {room,model,ground,light:{key:room.key,share:room.share},
   get at(){return at},
   door(i){const d=plan.domes[i],q=room.door;return {x:d.x+q.x,y:d.y+q.y,z:d.z+deck,yaw:q.yaw}},
-  // The mirrors are taken from the bare room, then its program is linked
-  // for the lights of the base while the visor is still black.
-  *prepare(next){
+  // Link the headset programs at entry. Mirror pictures can wait until
+  // the room is visited, while the visor is still black.
+  *prepare(next,job){
+   const {renderer,detector}=next.host
+   if(job){
+    // Use the exterior lights without attaching the beds to the base.
+    // The panes stay out of the cube pictures. Three draws the back
+    // of the first (single-sided) group into both solar maps.
+    const rig=new T.Scene()
+    next.scene.traverseVisible(o=>{if(o.isLight)rig.children.push(o)})
+    cast.side=T.BackSide
+   job.collect(rig,new T.PerspectiveCamera(),detector.hdr,[...root.children,new T.Mesh(mesh.geometry,cast)])
+    return
+   }
    if(!uniforms.mirror.value){
     root.position.set(0,0,0);uniforms.place.value.set(0,0,0)
     glass.removeFromParent();model.reflect(new T.Scene());root.add(glass);yield
    }
-   if(next.renderer.extensions.has('KHR_parallel_shader_compile')){
+   if(!renderer.xr.isPresenting&&renderer.extensions.has('KHR_parallel_shader_compile')){
     let done=false
-    const old=next.renderer.getRenderTarget()
-    next.renderer.setRenderTarget(next.host.detector.hdr)
-    next.renderer.compileAsync(root,next.host.camera||new T.PerspectiveCamera(),next.scene).then(()=>{done=true},()=>{done=true})
-    next.renderer.setRenderTarget(old)
+    const old=renderer.getRenderTarget()
+    renderer.setRenderTarget(detector.hdr)
+    renderer.compileAsync(root,next.host.camera||new T.PerspectiveCamera(),next.scene).then(()=>{done=true},()=>{done=true})
+    renderer.setRenderTarget(old)
     while(!done)yield
    }
   },

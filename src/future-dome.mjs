@@ -152,6 +152,8 @@ function cropDepth(frame,beds,near){
  const both=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide})
  const leaves=both.clone()
  leaves.onBeforeCompile=canopyShader
+ // The cutout depth pass is drawn directly, outside the scene traversal.
+ frame.userData.depthPrograms=()=>[front,both,leaves].map(m=>new T.Mesh(near,m))
  frame.onBeforeRender=(renderer,scene,camera)=>{
   if(beds.geometry!==near||!camera.isPerspectiveCamera||scene.overrideMaterial)return
   // The tour's HDR pass is a top-level render. Skip any shadow,
@@ -216,6 +218,7 @@ export function growingHouses(plan,kit){
  }),false)
  const beds=solarBox(planting(false))
  const near=beds.geometry,far=planting(true).geometry
+ root.userData.visitGeometry=()=>[near,far]
  shapeLeaves(near)
  shapeLeaves(far)
  // The closed airlock sees no plants. Build their static light map

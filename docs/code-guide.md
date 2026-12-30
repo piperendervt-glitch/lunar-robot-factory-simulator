@@ -2,7 +2,7 @@
 
 [日本語](code-guide.ja.md)
 
-A map of the source for people, and AI assistants, who want to read or change it. How to play is in the [player guide](manual.md). Where every number comes from is in [MODEL.md](../MODEL.md).
+A map of the source for people, and AI assistants, who want to read or change it. How to play is in the [player guide](manual.md). Where every number comes from is in [MODEL.md](../MODEL.md). The whole layout, the ways in, the start files and the tools are in [the description of this repository](handover/repository.md), and the standing rules and the work that is left are in [the hand-over](handover/README.md); both are in Japanese.
 
 ## Start here
 
@@ -136,6 +136,7 @@ The name usually tells the role:
 | [VR walking](walk86.md) | `vr-gait` `vr-room` `vr-arms` (poses to steps), `vr-walk` (WebXR and commands), `eva-pace` (targets, speed and return trail), `vr-walk-view` (visual cues), `vr-options` `vr-options.css` (settings) |
 | [Spacesuit motion](walk86.md#体の動き) | `vr-buttons` (grip and action gates), `suit-motion` (display poses), `suit-gait` (foot placement), `suit-rig` (joints and skinning), `resident-view` `helmet` (outside and inside views), `track-surface` (live prints) |
 | [Trial of the base 13 years on](visit87.md) | `trial` (events and clock), `trial-desk` (screen and controls), `trial-walk` `trial-ground` `trial-movers` (footing and walls), `trial-path` (guided route), `trial-doors`, `trial-script` `trial-sound` (voice and sound), `trial-date` `future-date` (day to see), `room-view` `room-pictures` `room-dome` (interiors). `trial-arrival` (the visit by shuttle: events, doors, footing), `arrival-path` `arrival-spec` `arrival-site` `shuttle` (way down, sizes, outside), `room-live` (rooms whose windows show the base). `tools/rooms` makes the shapes and the light in `src/rooms` |
+| [Picture and speed of the trial](handover/photoreal.md) (photoreal in the headset, in Japanese) | `visit-picture` (picture size and smoothing by place), `visit-warm` `visit-geometry` `prepare-view` (programs and shapes made ready before entry), `visit-sun` (depth ranges of the shadow maps of both eyes), `future-sun-survey` `future-sun-bake` `future-sun-stock` `future-ground-sun` `future-sun-volume` (long shadows of things that never move, baked into a plan and sections), `future-apron-light` `future-terminal-light` `future-wall-light` (light returned from sunlit ground and walls into shade), `future-lock-fixed` `future-lock-light` (light on the fixed parts of the airlock), `future-seat` `future-skin` (fine shapes of the ridden car and its crew), `helmet-opening` `visor-suit` `trial-neck` `trial-suit` (opening of the own helmet, visor display, upper body, hands and body), `future-scatter` `future-traffic` `future-grain-launch` (soil thrown by wheels). The outside of the shuttle is `shuttle` and `shuttle-*` ([record](shuttle99.md)). Filming a recorded visit is `play-lines` with `tools/film.py` and `tools/film-*.mjs` ([record](record88.md)) |
 | Ryugu | `ryugu` (the expedition), `ryugu-world` (its surface), other `ryugu-*` |
 | Signals and control from Earth | `radio` `teleop` `predict` `remote-*` |
 | Help for the player | `easy` and `easy-*` (Leave it to us), `advice` `control-room` `control-voice` |

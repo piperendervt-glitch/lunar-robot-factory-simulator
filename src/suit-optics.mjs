@@ -22,7 +22,7 @@ function* raster(texture,g,origin,links,depth=new Float32Array(texture.image.dat
  const {width:n,data}=texture.image
  const cs=Math.cos(angle||0),sn=Math.sin(angle||0)
  if(angle==null){depth.fill(Infinity);data.fill(0)}
- const {position:p,color:c,normal:v}=g.attributes
+ const {position:p,color:c,normal:v,clothLight}=g.attributes
  const px=[0,0,0],py=[0,0,0],d=[0,0,0]
  for(const {name,first,end} of links){
   if(name&&!/^(hut|console|shoulder|arm|forearm|elbow|hand)/.test(name))continue
@@ -56,7 +56,9 @@ function* raster(texture,g,origin,links,depth=new Float32Array(texture.image.dat
     const Z=h*a[k+2]+l*a[k+5]+m*a[k+8],scale=127/(Math.abs(X)+Math.abs(Y)+Math.abs(Z)||1)
     data[4*id]=Math.round(128+(Z>=0?X*scale:(X<0?-1:1)*(127-Math.abs(Y)*scale)))
     data[4*id+1]=Math.round(128+(Z>=0?Y*scale:(Y<0?-1:1)*(127-Math.abs(X)*scale)))
-    data[4*id+2]=Math.min(255,Math.round(9+246*(c.getX(i)+2*c.getY(i)+c.getZ(i))*.25))
+    const light=clothLight?.getX(i)??1
+    const tint=Math.fround(c.getX(i)*light)+2*Math.fround(c.getY(i)*light)+Math.fround(c.getZ(i)*light)
+    data[4*id+2]=Math.min(255,Math.round(9+246*tint*.25))
     data[4*id+3]=255
    }
   }

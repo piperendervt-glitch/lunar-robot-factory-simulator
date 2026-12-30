@@ -6,7 +6,7 @@ import {pivots} from './suit-helmet-pivots.mjs'
 const {sin,cos,PI,exp,abs,asin}=Math,range=(n,r=1)=>Array.from({length:n+1},(_,i)=>i*r/n)
 const seal='252931'
 
-export function helmetParts(far,visor){
+export function helmetParts(far,visor,hardwareOnly=false){
  const pieces=new Map()
  // Sweep a profile around an arc. Smooth across meridians but split the
  // normals between profile steps on turned metal. Collapse the polar fans.
@@ -54,7 +54,7 @@ export function helmetParts(far,visor){
  const y0=-.094
  casework(sweep,far,visor)
  pivots(sweep,far)
- if(!visor||!far)face()
+ if(!hardwareOnly&&(!visor||!far))face()
  collar()
  function collar(){
   // Bias the contact ring under the chin. Below it the padded shroud
@@ -271,7 +271,7 @@ export function helmetParts(far,visor){
  }
  // Let the head occlude the back of the hood and pressure vessel
  // before running the cloth and lining shaders on either surface.
- if(!far)for(const kind of ['cloth','lining']){
+ if(!far&&!hardwareOnly)for(const kind of ['cloth','lining']){
   const layer=pieces.get(kind)
   pieces.delete(kind)
   pieces.set(kind,layer)

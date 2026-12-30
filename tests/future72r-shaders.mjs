@@ -6,6 +6,7 @@ import {cabLight,cabWidth,cabHeight,cabPitch} from '../src/future-cab-light.mjs'
 import {plan,rideAt} from '../src/future-plan.mjs'
 import {localFrame,suspension} from '../src/future-suspension.mjs'
 import {lunarSky} from '../src/future-sky.mjs'
+import {seenUtc,setSeen} from '../src/future-date.mjs'
 import {signLayout} from '../src/future-signs.mjs'
 import {roomFunctions,workshopFunctions,vesselFunctions} from '../src/future-room-light.mjs'
 import {chamber} from '../src/future-print.mjs'
@@ -118,6 +119,8 @@ const globals={__QA__:false,window:{addEventListener(){}},document:{getElementBy
  createElement:()=>output,body:{append(o){o.shown=true}}},
  requestAnimationFrame:callback=>queueMicrotask(()=>callback(0))}
 const saved=Object.keys(globals).map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])
+// Opening the card also selects the ride day for the tracking arrays.
+const previousDay=seenUtc()
 try{
  Object.assign(globalThis,globals)
  for(const path of ['cold','ready','vr']){
@@ -153,6 +156,7 @@ try{
   desk.stop()
  }
 }finally{
+ setSeen(previousDay)
  for(const [key,d] of saved)if(d)Object.defineProperty(globalThis,key,d)
  else delete globalThis[key]
 }

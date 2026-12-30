@@ -75,5 +75,5 @@ export function clockOf(anchors,rate=voice.rate){
    return a
   },
   // Milliseconds of sound that never reached the file, and the latest report.
-  lost:punctual[n-1]-punctual[0],latest:Math.max(...late.map((v,i)=>v-punctual[i]))}
+  lost:punctual[n-1]-punctual[0],latest:late.reduce((peak,v,i)=>Math.max(peak,v-punctual[i]),0)}
 }

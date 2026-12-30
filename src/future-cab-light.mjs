@@ -215,11 +215,18 @@ const filter=`
    vec3 eye=cabEye.w>0.?cabEye.xyz:cameraPosition-cabCentre;
    vec3 p=cabAxes*(eye-vViewPosition*mat3(viewMatrix));
    vec3 face=cabAxes*(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))*mat3(viewMatrix));
+   #ifdef TOUR_SOFT_SUN
+    if(!beamFacing)return 0.;
+   #endif
    vec3 b=abs(p);
    if(b.x<${cabWidth*cabPitch/2-.05}&&b.y<${cabHeight*cabPitch/2-.05}&&b.z<3.){
     // Keep one copy of the cabin and hood integration in the linked
     // program. Without a survey use only the instantaneous depth.
-    bool surveyed=beamCentre.w>0.;
+    #ifdef TOUR_SOFT_SUN
+     const bool surveyed=false;
+    #else
+     bool surveyed=beamCentre.w>0.;
+    #endif
     if(surveyed||blockerGap(directionalShadowMap[0],vDirectionalShadowCoord[0].xyz,vec2(0.))<3.-p.z){
      ordinary=false;
      visibility=cabDisc(p,face);
@@ -400,16 +407,16 @@ export function cabLight(renderer,direction){
   uniforms.cabSpoke.value.multiplyScalar(0)
   version++
   root.traverseVisible(o=>{
-   // The detailed seated mesh itself is a caster here. Exclude the
-   // zero-draw-range proxy kept for the two ordinary windows.
-   if(!o.isMesh||!o.geometry.drawRange.count||!(o.castShadow||o.material.userData.optical))return
+   // The two eyes may select different faces. Use the same complete
+   // seated cut as the solar windows, once per rider, for this map.
+   if(!o.isMesh||o.userData.cabCaster===false||!o.geometry.drawRange.count||!(o.castShadow||o.material.userData.optical))return
    if(o.userData.cabSpoke)projectSpoke(uniforms.cabSpoke.value,o,uniforms.cabFromBeam.value)
    let q=proxies.get(o)
    if(!q){
     // The crew turn their heads and work the lever. Draw them in the
     // pose of this picture. Their rest pose would leave the shade of a
     // second, unmoving helmet across the real one.
-    q=o.isSkinnedMesh?new T.SkinnedMesh(o.geometry,flesh):new T.Mesh(o.geometry,stock)
+    q=o.isSkinnedMesh?new T.SkinnedMesh(o.userData.cabCaster||o.geometry,flesh):new T.Mesh(o.geometry,stock)
     if(o.isSkinnedMesh){
      q.bindMode=o.bindMode
      q.bind(o.skeleton,o.bindMatrix)
@@ -472,7 +479,8 @@ export function cabLight(renderer,direction){
   Object.assign(shader.uniforms,uniforms)
   if(road){
    shader.uniforms.cabDepth=coverage
-   if(shader.defines?.TOUR_POINT_SUN)return
+   // Both headset eyes use the instantaneous map (cabEye.w == 0).
+   if(shader.defines?.TOUR_POINT_SUN||shader.defines?.TOUR_SOFT_SUN)return
   }
   shader.fragmentShader=shader.fragmentShader.replace('float solarVisibility(){',
    'float ordinaryVisibility();\n'+(road?projected:filter)+'\nfloat ordinaryVisibility(){')

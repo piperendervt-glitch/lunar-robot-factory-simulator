@@ -15,6 +15,7 @@ import {fascia,headrest,switchgear,upholstery,printKeys} from './future-cabin.mj
 import {printUV} from './future-polish.mjs'
 import {panelStock} from './future-panel-stock.mjs'
 import {seatedRig,seatShadow} from './future-rider-rig.mjs'
+import {seatRanges} from './future-seat.mjs'
 import {indexRiderMotion} from './future-motion.mjs'
 import {soilReceiver} from './future-deposit.mjs'
 
@@ -676,30 +677,32 @@ function poseLinks(points,position,normal,base,n0,x,y,a,dh){
 }
 
 let handles,handrails
-export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead=false){
+export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead=false,ride=null){
  const root=new T.Group()
  const riders=[]
- const pilot=driver||!handles?suitModel({driving:true,far:!driver||!fine}):null
+ const near=ride?ride.rideCrew:fine,gear=fine&&!ride
+ const cut={far:!driver||!near,farLegs:!driver||!near||!!ride}
+ const pilot=driver||!handles?suitModel({driving:true,...cut}):null
  handles??=gripsFor(pilot)
  if(driver){
-  if(fine)pilot.children[0].material.userData.optical.self.value=wearer(pilot)
+  if(near)pilot.children[0].material.userData.optical.self.value=wearer(pilot)
   const [x,y,z]=spec.seats[0]
   pilot.position.set(x-drivingFit.eye[0],y,z-drivingFit.eye[1])
   pilot.rotation.z=-pi/2
-  if(fine)pilot.children[0].material.userData.cabMatrix=root.matrixWorld
+  if(near)pilot.children[0].material.userData.cabMatrix=root.matrixWorld
   soilSuit(pilot,.18)
   riders.push([pilot,.39])
   root.add(pilot)
  }
  if(passenger){
   // Leave the right rear seat clear for the eye tracked by the headset.
-  const guest=suitModel({riding:true,far:!fine,person:2})
+  const guest=suitModel({riding:true,...cut,person:2})
   handrails??=gripsFor(guest)
-  if(fine)guest.children[0].material.userData.optical.self.value=wearer(guest)
+  if(near)guest.children[0].material.userData.optical.self.value=wearer(guest)
   const [x,y,z]=spec.seats[3]
   guest.position.set(x-drivingFit.eye[0],y,z-drivingFit.eye[1])
   guest.rotation.z=-pi/2
-  if(fine)guest.children[0].material.userData.cabMatrix=root.matrixWorld
+  if(near)guest.children[0].material.userData.cabMatrix=root.matrixWorld
   soilSuit(guest,.12)
   guest.name='passenger'
   riders.push([guest,1])
@@ -741,8 +744,8 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead
  // Only the outboard bearings and guards move the full wheel travel.
  // Leave the inboard pivots on the sprung frame. The short damper rods
  // and lower links interpolate between their actual attachment points.
- const links=kit.mesh(()=>{for(const a of spec.wheels)suspension(...a,fine)},fine)
- if(fine)roundSkin(links.geometry,[copper])
+ const links=kit.mesh(()=>{for(const a of spec.wheels)suspension(...a,gear)},gear)
+ if(gear)roundSkin(links.geometry,[copper])
  access(links.geometry,'car','links',stations)
  exposure(links.geometry,0,service)
  if(driver)convexDistances(links.geometry)
@@ -762,8 +765,8 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead
  normal.setUsage(T.DynamicDrawUsage)
  links.geometry.computeBoundingSphere()
  links.geometry.boundingSphere.radius+=.22
- const wheel=kit.mesh(()=>runningGear(spec,fine),fine)
- if(fine)roundSkin(wheel.geometry,[cover])
+ const wheel=kit.mesh(()=>runningGear(spec,gear),gear)
+ if(gear)roundSkin(wheel.geometry,[cover])
  access(wheel.geometry,'car','wheel',stations)
  exposure(wheel.geometry,spec.radius,service)
  const hubs=spec.wheels.map(([x,y,z])=>{
@@ -803,43 +806,57 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead
  }}
 }
 
-// Entering via the headset should never wait for the close-up seams,
-// optics and fittings. Both versions use the same seat and axle poses.
+// The headset builds its own cut in the visit queue. Desktop close-ups
+// retain their full running gear, optics and motion index.
 export function tourCar(spec,kit,lead=false){
  const root=new T.Group(),light=car(spec,kit,true,false,true,lead)
  root.add(light.root)
- let full,active
- function closeUp(){
-  if(full)return full
-  full=car(spec,kit,true,true,true,lead)
-  if(!lead)carDepth(root,full.root)
-  full.root.traverse(o=>{
+ if(!lead)carDepth(root,light.root,true)
+ let full,seat,active
+ function closeUp(ride=null){
+  const close=car(spec,kit,true,ride?ride.rideCab:true,true,lead,ride)
+  close.root.userData.skipVisit=!ride
+  if(!lead)carDepth(root,close.root,!!ride)
+  close.root.traverse(o=>{
    fixtureLight(o)
    if(o.material?.userData?.optical)kit.install?.(o.material)
   })
-  root.add(full.root)
+  root.add(close.root)
   // Use the smaller cut of the same seated pose in both shadow maps.
   // Only the depth pass needs the outline, the eye still gets every
   // layer of the garment. Share positions with the distant version.
+  const bounds=[]
   for(const name of ['EVA','passenger']){
-   const suit=full.root.getObjectByName(name).children[0]
+   if(ride&&!ride.rideCrew)continue
+   const rider=close.root.getObjectByName(name),suit=rider.children[0]
    const source=light.root.getObjectByName(name).children[0].geometry
    seatShadow(suit,source)
    // Build the motion index with the initial cabin, never when a
    // different tender first approaches the detailed range on the road.
-   if(!lead)indexRiderMotion(suit.geometry)
+   if(ride)bounds.push(seatRanges(rider,spec.seats[2],source))
+   else if(!lead)indexRiderMotion(suit.geometry)
   }
-  return full
+  if(bounds.length){
+   const roll=close.roll
+   close.roll=(...args)=>{roll(...args);for(const update of bounds)update()}
+  }
+  return close
+ }
+ function prepareSeat(g){
+  if(!lead&&g.tourVR&&(g.rideCab||g.rideCrew))seat??=closeUp(g)
+  if(seat)seat.root.userData.skipVisit=!(g.rideCab||g.rideCrew)
  }
  function select(g,eye,lod=1){
   const d=eye.distanceTo(root.position)*lod
-  active=g.density>=2&&d<(full&&active===full?13:11)?closeUp():light
+  if(g.tourVR)active=seat&&(g.rideCab||g.rideCrew)&&d<(active===seat?13:11)?seat:light
+  else active=g.density>=2&&d<(full&&active===full?13:11)?full??=closeUp():light
   light.root.visible=active===light
+  if(seat)seat.root.visible=active===seat
   if(full)full.root.visible=active===full
   // The lead vehicle can be inspected from a fixed camera of its own.
   // Retain its original distant silhouette everywhere along the route.
   root.visible=lead||d<480
  }
- return {root,select,get moving(){return active.moving},
+ return {root,select,prepareSeat,get moving(){return active.moving},
   roll:(...args)=>active.roll(...args),cabin:(...args)=>active.cabin(...args)}
 }

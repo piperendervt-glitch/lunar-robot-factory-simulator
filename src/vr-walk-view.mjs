@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {vrOptions} from './vr-options.mjs'
-import {ink,type,smoke,lit,put,box} from './visor-ink.mjs'
+import {ink,type,smoke,lit,put,box,drawSheets} from './visor-ink.mjs'
 
 export function walkEye(v,q){
  const {x,y,z}=v.tracking.eye,g=v.gait
@@ -59,7 +59,8 @@ export function walkOverlay(){
  return (renderer,cam,v,rig,pose)=>{
   const s=v.tracking,turn=v.gait?.turn
   const text=turn?(v.ja?'その場で後ろを向いてください':'Turn around in place'):s.time<s.until?s.notice:''
-  if(!text&&s.dim<.005||v.debug?.blocked)return
+  const upload=!scene&&v.visit&&renderer.xr.isPresenting
+  if(!upload&&!text&&s.dim<.005||v.debug?.blocked)return
   if(!scene)create()
   rim.visible=s.dim>=.005
   rim.material.uniforms.opacity.value=.78*s.dim
@@ -71,8 +72,9 @@ export function walkOverlay(){
    sign.translateZ(-1.55);sign.translateY(turn?-.16:-.31-.13*(v.hudOpen||0))
    sign.material.opacity=turn?1:Math.min(1,(s.until-s.time)*5)
   }
-  const clear=renderer.autoClear
-  renderer.autoClear=false
-  try{renderer.render(scene,cam)}finally{renderer.autoClear=clear}
+  // The sign has no world position until its first notice.
+  if(upload)sign.frustumCulled=false
+  try{drawSheets(renderer,scene,cam,upload&&scene.children)}
+  finally{if(upload)sign.frustumCulled=true}
  }
 }

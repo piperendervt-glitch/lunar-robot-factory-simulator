@@ -50,8 +50,8 @@ def run(a):
     log.write_bytes(b'')
     deadline = time.time() + a.hours * 3600
     brief = Path(a.brief).read_text(encoding='utf-8')
-    base = ['-m', MODEL, '-s', 'workspace-write']
-    result, tries = attempt([*base, '-C', str(ROOT)], brief, log, report, a.idle, deadline), 0
+    base = ['-m', MODEL]
+    result, tries = attempt([*base, '-s', 'workspace-write', '-C', str(ROOT)], brief, log, report, a.idle, deadline), 0
     while result == 'stalled' and tries < a.retries:
         tries += 1
         found = re.findall(r'session id: ([0-9a-f-]{36})', log.read_text(encoding='utf-8', errors='replace'))
@@ -59,7 +59,8 @@ def run(a):
             break
         with open(log, 'ab') as out:
             out.write(f'\n===== resume {tries} =====\n'.encode())
-        result = attempt(['resume', *base, found[0]], CONTINUE, log, report, a.idle, deadline)
+        result = attempt(['resume', *base, '-c', 'sandbox_mode="workspace-write"', found[0]],
+                         CONTINUE, log, report, a.idle, deadline)
     status.write_text(json.dumps({'result': result, 'resumes': tries, 'report': report.exists()}), encoding='utf-8')
     print(result, 'resumes', tries)
     return {'done': 0, 'stalled': 3, 'timeout': 4}[result]

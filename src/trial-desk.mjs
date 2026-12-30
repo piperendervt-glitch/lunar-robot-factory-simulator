@@ -17,7 +17,9 @@ import {rideDay,setSeen,seenUtc} from './future-date.mjs'
 import {dateBoard,dateCard,describe,drawSky,presets,shiftDate,fields,iso} from './trial-date.mjs'
 import {feel} from './trial-touch.mjs'
 import {doors,nearDoor} from './trial-doors.mjs'
-import {roomModel,roomScene} from './room-view.mjs'
+import {prepareVisit} from './visit-warm.mjs'
+import {revealTime} from './visit-picture.mjs'
+import {roomModel,roomScene,prepareRooms} from './room-view.mjs'
 import {domeRoom} from './room-dome.mjs'
 import {liveRoom} from './room-live.mjs'
 import {descent} from './room-pictures.mjs'
@@ -85,6 +87,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
     'ヘッドセット：左スティックで歩く、右スティックで向きを変える、左トリガーで速く歩く。画面：WASD で歩く、Shift で速く、ドラッグで見回す、E で乗り降り、T で日付、Esc で終了。いままでの記録には触れません。')+'</small></div>']
  }
  function reset(){
+  view=null
   ground??=trialGround();paved??=arrivalGround(ground)
   movers=trialMovers(()=>trial.frame)
   inside=pass=null;greeted.clear()
@@ -92,7 +95,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   walk=moonWalk({support:(...a)=>floor().support(...a),solid:(...a)=>floor().solid(...a),movers:()=>inside?[]:movers()})
   trial=(landing?arrivalState:trialState)({free:(x,y,z)=>walk.free(x,y,z)})
   leaving=time=0;first=choosing=opened=false;change=null
-  u={frame:trial.frame,graphics:smooth(),renderScale:100,alt:-.04,az:-Math.PI/2,walker:walk,grips:false,
+  u={frame:trial.frame,graphics:headsetPictures.smooth('visit',landing),renderScale:100,alt:-.04,az:-Math.PI/2,walker:walk,grips:false,
    helmet:{ja:japanese(),stable:true,step:false,stereo:false,visit:true,action}}
   walk.put(u,{x:plan.airlock.x-5,y:plan.airlock.y+1.65,z:plan.airlock.z})
   if(landing){walk.sit();u.az=trial.facing-Math.PI/2;u.alt=-.10;u.frame.eye=trial.frame.rear}
@@ -128,16 +131,19 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   view.preload(u.graphics)
   stockReady=false;scansWhileWorn(true)
   Promise.resolve(scanSet(view.host.renderer).prepare()).then(()=>{stockReady=true})
-  if(view.prepareLighting)yield* view.prepareLighting()
-  // The passenger's cabin is part of the first picture.
-  if(landing){
-   const scene=yield* load('cabin')
-   if(!inside){inside={door:cabinDoor,scene};scene.enter(view)}
-   aboard()
-   scene.update(u,0)
-  }
+  // The card may be interrupted at any yield. Give the chosen entrance
+  // sole ownership of the cabin decoder and its first picture.
+  if(landing&&!u.cabinPreview)return
+  if(u.cabinPreview&&view.prepareLighting)yield* view.prepareLighting()
+  if(landing)yield* embark()
   yield* view.prepare(u,settings(),()=>{first=true})
   first=true
+ }
+ function* embark(){
+  const scene=yield* load('cabin')
+  inside={door:cabinDoor,scene};scene.enter(view)
+  aboard()
+  scene.update(u,0)
  }
  async function act(k){
   if(!active){
@@ -164,6 +170,9 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    sound.start(volume())
    if(!vr){await painted();if(!active)return}
    if(vr){
+    // The wearer can still change the film preference on the open card.
+    u.graphics=headsetPictures.smooth('visit',landing)
+    u.helmet.waitForBridge=landing
     await stage.startXR();feel(stage.session)
     log.begin({utc:seenUtc(),visit:landing?'arrival':'tour',ja:japanese(),volume:volume(),rate:stage.session?.frameRate||0})
    }
@@ -176,20 +185,33 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
     warm?.return();warm=prepare()
    }
    const status=document.getElementById('trialPreparing'),begun=performance.now()
-   // The surfaces of the rooms and the lock are photographs. They come in
-  // while the visitor waits, never later than twenty seconds.
-  const stocked=()=>stockReady||performance.now()-begun>20000
-  // The lock has to be ready to draw. Its outside may still be linking:
-   // the doors stay shut and the machines noisy for that long.
-   while(active&&(!first&&warm||!stocked())){
+   // The monitor may start after twenty seconds. In a headset finish
+   // the surface transfers before taking the waiting sign down.
+   const stocked=()=>stockReady||!vr&&performance.now()-begun>20000
+   // Decode the rooms alongside the outdoor links. Keep the waiting
+   // sign up through the last batch and the first tracked picture.
+   if(vr&&stage.session){
+    const pendingView=warm
+    first=false
+    warm=(function*(){
+     while(!view&&pendingView&&!pendingView.next().done)yield
+     const indoor=prepareRooms(rooms,()=>view,live,u)
+     indoor.next()
+     // A card may be waiting for only the closed cabin. Reuse all
+     // its links, but don't block the outdoor queue on that subset.
+     pendingView?.return()
+     yield* prepareVisit(view,u,()=>wait,indoor,landing?embark:null)
+    })()
+   }
+   while(active&&((vr||!first)&&warm||!stocked())){
     if(status)status.textContent=D('Preparing the base ('+Math.floor((performance.now()-begun)/1000)+' s)','基地を準備しています（'+Math.floor((performance.now()-begun)/1000)+' 秒）')
     const until=performance.now()+12
-    if(warm&&!first)do if(warm.next().done){warm=null;break}while(!first&&performance.now()<until)
+    if(warm&&(vr||!first))do if(warm.next().done){warm=null;break}while(!first&&!vr&&performance.now()<until)
     if(!vr)await next();else await new Promise(r=>setTimeout(r,0))
    }
    if(!active)return
    view=stage.excursion()
-   entered=true;wait?.dispose();wait=null
+   wait?.dispose();wait=null;entered=true
    document.body.classList.add('visiting')
    if(!vr){u.helmet.lowered=1;log.close()}
    dialog('');hud.hidden=true
@@ -214,8 +236,14 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   let loaded=!next.preload
   Promise.resolve(next.preload?.(u.graphics)).then(()=>{loaded=true})
   while(!loaded)yield
-  if(next.prepareLighting)yield* next.prepareLighting()
-  yield* next.prepare(u,vr?undefined:u.graphics,()=>{})
+  if(vr){
+   const a=u.frame.arrival
+   if(a)a.prepare=true
+   try{yield* prepareVisit(next,u)}finally{if(a)a.prepare=false}
+  }else{
+   if(next.prepareLighting)yield* next.prepareLighting()
+   yield* next.prepare(u,u.graphics,()=>{})
+  }
   view=next
   stage.retire()
  }
@@ -339,17 +367,20 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  }
  // Through a lock. The room is read, drawn once for its mirrors and its
  // programs linked, all behind the black visor and with the boots still.
+ function live(name,model){
+  return name==='dome'?domeRoom(model):name==='cabin'?
+   liveRoom(model,{at:()=>cabinAt(trial.frame.arrival.p),doors:cabinExits(model.room),share:.35}):
+   liveRoom(model,{at:bridgeAt,doors:bridgeExits(doors),share:.25})
+ }
  function* load(name){
   if(rooms.has(name)){const s=rooms.get(name);if(s.outlook)yield* outside(s);else yield* s.prepare(view);return s}
   let model,failed
   made('build')
-  roomModel(name,view.renderer).then(m=>{model=m},e=>{failed=e})
+  roomModel(name,view.host.renderer).then(m=>{model=m},e=>{failed=e})
   while(!model){if(failed)throw failed;yield}
   made('light')
   if(name==='dome'||name==='cabin'||name==='bridge'){
-   const s=name==='dome'?domeRoom(model):name==='cabin'?
-    liveRoom(model,{at:()=>cabinAt(trial.frame.arrival.p),doors:cabinExits(model.room),share:.35}):
-    liveRoom(model,{at:bridgeAt,doors:bridgeExits(doors),share:.25})
+   const s=live(name,model)
    yield* s.prepare(view)
    rooms.set(name,s)
    return s
@@ -377,11 +408,11 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(out){inside=null;walk.put(u,pass.back||door.out)}
   else{
    trial.stand?.()
-   if(vr&&pass.at==='landing')u.helmet.guide={}
    inside={door,scene};scene.enter(view,door.dome);walk.put(u,scene.door?.(pass.at??door.dome)||scene.room.door)
   }
   aboard()
   walk.w.room=!!inside
+  if(vr)u.helmet.lockRails=inside&&(scene.exits?.flatMap(d=>d.rails)??rails(door,true))
   u.alt=-.03
   if(inside&&!landing&&!greeted.has(door.room)){greeted.add(door.room);pass.line='in-'+door.room}
  }
@@ -425,7 +456,12 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    if(pass.t>=.4+hold-.4&&loaded){pass.moved=true;if(!pass.failed)arrive(pass.scene);sound.event({type:'hatch',air:!pass.out});if(pass.failed)u.helmet.off=false}
    return 1
   }
-  const f=1-(pass.t-.4-hold)/.62
+  const f=1-(vr?revealTime(pass,dt):pass.t-.4-hold)/.62
+  // The first eye after leaving the chair may still be at the old
+  // anchor. Pin the list to the bridge only once the visor opens.
+  if(vr&&f<1&&pass.at==='landing'&&!pass.failed&&u.helmet.waitForBridge){
+   u.helmet.waitForBridge=false;u.helmet.guide={}
+  }
   if(f<=0){if(pass.line)sound.say(pass.line,japanese()?'ja':'en');pass=null;tellBare();return 0}
   return Math.min(1,f)
  }
@@ -678,11 +714,13 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  })
  for(const name of ['pointerup','pointercancel'])window.addEventListener(name,()=>{drag=null})
  return {card,action:act,stop,tick,key,get active(){return active},get entered(){return entered},
+  get side(){return entered?'':more?'detail':'easy'},
   get trial(){return __QA__?trial:null},get walk(){return __QA__?walk:null},get view(){return __QA__?view:null},
   get u(){return __QA__?u:null},get ready(){return !!view&&!warm},
   get pass(){return __QA__?pass:null},get inside(){return __QA__?inside:null},
+  get landing(){return __QA__&&landing},
   ...(__QA__?{sound,plan,movers:()=>movers(),futureGround,use,press:action,
-   get landing(){return landing},arrivalDoor:bridgeDoor,
+   arrivalDoor:bridgeDoor,
    step(dt=1/60){advance(dt);draw(dt)},
    quiet(dt=1/60){advance(dt)},
    load,doors,go,log,readLog,vrOptions,

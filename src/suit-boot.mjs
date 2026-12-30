@@ -1,7 +1,7 @@
 // Overshoe cut over an asymmetric last. The ankle pivot is 150 mm above
 // the tread. Coordinates of the patterns and outsole profiles are in mm.
 import {box,rod} from './mesh.mjs'
-import {rigid,patch,round,chalk,alloy,seal,rad} from './suit-cut.mjs'
+import {rigid,patch,tuckedCloth,round,chalk,alloy,seal,rad} from './suit-cut.mjs'
 import {courses} from './suit-weave.mjs'
 
 const {sin,cos,PI,exp,abs,max,min}=Math
@@ -185,7 +185,7 @@ function strap(parts,side,far){
   const q=.897-d*.006
   return strapAt(.5+.5*side*q,26*side*(u-.5),h-3.1*(2*u-1)**12,l)
  }
- parts.push(patch('cloth','bdb8ac',13,tail.length-1,(u,v,j)=>tab(u,...tail[j])))
+ parts.push(tuckedCloth('bdb8ac',13,tail.length-1,(u,v,j)=>tab(u,...tail[j])))
  for(let i=0;i<13;i++)parts.push(patch('cloth','ede9dd',1,2,(u,v)=>
   tab(.05+.069*i+.048*u,23.5+v,5.5+.3*sin(PI*v),1)))
  const buckle=rigid('metal',()=>{

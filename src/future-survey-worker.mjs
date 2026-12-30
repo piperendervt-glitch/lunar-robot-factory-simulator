@@ -10,6 +10,7 @@ import {terrainSurvey,distantRelief} from './winter-relief.mjs'
 import {integrateRooms} from './future-room-grid.mjs'
 import {opticalBeds} from './future-beds.mjs'
 import {stoneSurvey} from './future-stone-worker.mjs'
+import {surveySun,sunSections} from './future-sun-survey.mjs'
 
 const sphere=s=>[s.center.x,s.center.y,s.center.z,s.radius]
 export function surveyWorker(worker){
@@ -58,5 +59,9 @@ function send(worker,result,far,spare){
 }
 if(typeof self!=='undefined'){
  if(self.name==='tour-gravel')self.onmessage=stoneSurvey((packet,buffers)=>self.postMessage(packet,buffers))
+ else if(self.name==='tour-sun')self.onmessage=({data})=>{
+  const map=surveySun(data),cuts=sunSections(map,data)
+  self.postMessage({map,cuts},[map.buffer,cuts.buffer])
+ }
  else surveyWorker(self)
 }

@@ -444,6 +444,7 @@ function fittings(root,plan,mesh){
   ports.push({part,lens,tube,a,v:new T.Vector3(p.x,p.y+y,p.z+2.42)})
  }
  const batch=moduleRows(root,ports.flatMap(({part,lens})=>[part,lens]))
+ root.userData.visitGeometry=()=>[...bank.values()].flatMap(q=>[q.body.geometry,q.near.geometry])
  return (eye,g)=>{
   for(const {part,lens,tube,a,v} of ports){
    const d=eye.distanceTo(v)

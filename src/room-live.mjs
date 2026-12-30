@@ -37,21 +37,35 @@ export function liveRoom(model,{at,doors,share=.5}){
    const q=doors.find(d=>d.from===from)?.spawn||room.door,[x,y,z]=out(q.x,q.y,0)
    return {x,y,z,yaw:q.yaw+p.yaw}
   },
-  *prepare(next){
+  *prepare(next,job){
+   const {renderer,detector}=next.host
+   if(job){
+    // Like the dome, use the exterior light rig without putting the
+    // room in the landscape. The first solid group casts its back face.
+    const rig=new T.Scene()
+    next.scene.traverseVisible(o=>{if(o.isLight)rig.children.push(o)})
+    cast.side=T.BackSide
+    job.collect(rig,new T.PerspectiveCamera(),detector.hdr,[...root.children,new T.Mesh(mesh.geometry,cast)])
+    return
+   }
    if(!uniforms.mirror.value){
     root.position.set(0,0,0);root.rotation.z=0;uniforms.place.value.set(0,0,0);uniforms.turn.value.set(1,0)
     model.reflect(new T.Scene());root.removeFromParent();yield
    }
-   if(next.renderer.extensions.has('KHR_parallel_shader_compile')){
+   if(!renderer.xr.isPresenting&&renderer.extensions.has('KHR_parallel_shader_compile')){
     let done=false
-    const old=next.renderer.getRenderTarget()
-    next.renderer.setRenderTarget(next.host.detector.hdr)
-    next.renderer.compileAsync(root,next.host.camera||new T.PerspectiveCamera(),next.scene).then(()=>{done=true},()=>{done=true})
-    next.renderer.setRenderTarget(old)
+    const old=renderer.getRenderTarget()
+    renderer.setRenderTarget(detector.hdr)
+    renderer.compileAsync(root,next.host.camera||new T.PerspectiveCamera(),next.scene).then(()=>{done=true},()=>{done=true})
+    renderer.setRenderTarget(old)
     while(!done)yield
    }
   },
-  enter(next){this.leave();view=next;place();view.scene.add(root)},
+  enter(next){
+   this.leave();view=next;place();view.scene.add(root)
+   // A cached cabin may be starting another flight at time zero.
+   for(const q of model.pictures)q.next=0
+  },
   leave(){
    root.removeFromParent();view=null
    for(const v of visitorLight.value)v.set(0,0,0)

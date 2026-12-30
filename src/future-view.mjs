@@ -11,12 +11,14 @@ import {bounceField} from './future-bounce.mjs'
 import {SENSOR,filmLimit} from './exposure.mjs'
 import {surfaceSky} from './planets.mjs'
 import {skyMatrix} from './stars.mjs'
-import {solarMaps,groundWindow} from './shadows.mjs'
+import {solarMaps,groundWindow,solarShader} from './shadows.mjs'
 import {tourShadowCache,tourShadowMaterials,anchorSun} from './future-shadow.mjs'
 import {surveyWindow,convoyCrop} from './future-frustum.mjs'
 import {brokenBlocks} from './future-blocks.mjs'
 import {photoSoil} from './photo-soil.mjs'
 import {photoFlag} from './photo-light.mjs'
+import {collectVisit} from './visit-warm.mjs'
+import {outsidePicture,outsideSun} from './visit-picture.mjs'
 import {prepareView} from './prepare-view.mjs'
 import {helmetView} from './helmet.mjs'
 import {wearerMap} from './wearer-shadow.mjs'
@@ -30,6 +32,7 @@ import {attachRecess} from './weathering.mjs'
 import {airlock,cover} from './future-airlock.mjs'
 import {lockBright} from './future-lock-bright.mjs'
 import {tourSurvey} from './future-survey.mjs'
+import {groundSun} from './future-ground-sun.mjs'
 import {gravelLane} from './future-gravel.mjs'
 import {stationSigns} from './future-signs.mjs'
 import {changeover} from './future-lock-atlas.mjs'
@@ -107,7 +110,7 @@ export function openGround(g){
 // outwards. Changing the survey location preserves that index order.
 export function limitTourDepth(terrain,origin,sun){
  const g=terrain.geometry,p=g.attributes.position,all=g.index
- surveyWindow(terrain,origin)
+ const windowIndex=surveyWindow(terrain,origin)
  const {x,y}=origin
  // The larger XR projection reaches hypot(280,240,48) m from the
  // observer. Allow for grid recentering (11 m on each axis) and rounding.
@@ -134,6 +137,9 @@ export function limitTourDepth(terrain,origin,sun){
  }
  selected.copyWithin(size,tail)
  const strip=new T.BufferAttribute(selected.slice(0,size+all.count-tail),1)
+ // The closed lock hides the survey, and the shuttle starts above
+ // the narrow shadow strip. Neither first frame uses both cuts.
+ terrain.userData.visitGeometry=()=>[windowIndex,strip].map(i=>new T.BufferGeometry().setIndex(i))
  // Draw the expensive soil once opaque structures have filled depth.
  terrain.renderOrder=1
  function limitHorizon(renderer,mesh,camera,light){
@@ -163,7 +169,8 @@ export function limitTourDepth(terrain,origin,sun){
  return graphics=>{
   clip=!!graphics.tourVR&&graphics.distance<=240
   for(const o of terrain.children)if(o.material===terrain.material){
-   o.castShadow=!clip
+   // Even the first horizon ring (768 m) is beyond the XR light volumes.
+   o.castShadow=o.receiveShadow=!clip
    o.renderOrder=1
    o.onBeforeShadow=limitHorizon
    o.onAfterShadow=restoreHorizon
@@ -249,15 +256,18 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const indoor=[lock.root,auto.root,signs.root]
  const insideSign=o=>o.name==='lock'||o.name==='exit'||o.name==='check'
  if((prime||preview)&&renderer.extensions.has('KHR_parallel_shader_compile')){
-  // Leave the title's hardware settings alone until a screen view has
-  // actually been requested. Then overlap the final metal and suit
-  // links with the terrain and workshop models still being built.
-  const common=prime&&(!preview||preview.tourVR)
-  if(common)sun.castShadow=distantSun.castShadow=true
+  // The visit card already specifies the headset cut and its scanned
+  // liner. Start the long metal and passenger links while the terrain
+  // and workshops are still being made. A flat choice selects its own cut.
+  const common=prime&&(!preview||preview.tourVR&&!preview.soft)
+  if(common){
+   sun.castShadow=distantSun.castShadow=true
+   receivers.sync(preview)
+  }
   else{
    detail(preview)
    maps(direction,true,preview)
-   receivers.sync()
+   receivers.sync(preview)
    if(!preview.tourVR&&preview.density>=2)auto.select(preview,camera.position)
   }
   const objects=[]
@@ -267,8 +277,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   for(const root of [auto.root,lock.root,...signs.root.children.filter(insideSign)])root.traverseVisible(o=>{
    if(!o.material)return
    finish(o)
-   // The card is still open. Only prime programs common to both
-   // choices. The desktop uses different metal and full suit optics.
+   // Without a known cut, only prime programs common to both choices.
    if(common&&(o.material===metal||o.material===lockMetal||o.material.userData.optical))return
    objects.push(o)
   })
@@ -286,6 +295,10 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  // Survey the exterior in parallel with the slowest link, the optical
  // material in the cab. The regolith cover needs this same road shader.
  const ground=landscape(scene,futureGround,entry,channel,renderer),soil=photoSoil(ground.terrain.material)
+ // Give small fragments at the tyre tracks both solar windows and the
+ // site survey before the material traversal. Shared terrain stays local.
+ const clods=ground.prepareFragments()
+ clods.material.onBeforeCompile=sh=>solarShader(sh)
  fieldLight.prepareRooms(channel)
  kit.terrain=ground.terrain.material
  kit.terrain.color.setRGB(.21,.207,.201)
@@ -430,9 +443,17 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   adopt()
   warmed(guest.root)
  }
+ // MeshStandardMaterial has no .lights flag. Wire the XR suit directly
+ // to the same fixtures, enclosure and soil as the passengers.
+ function lightWalker(mesh){
+  fixtureLight(mesh)
+  install(mesh.material)
+  lightVisitor(mesh.material)
+ }
  function walk(u,dt){
   if(!u.walker){worn=null;guest?.wear(null);if(guest)guest.grips.root.visible=guest.doors.root.visible=false;return}
   hostGuest()
+  guest.light(renderer.xr.isPresenting,lightWalker)
   worn=helmet.step(u.walker.w,u,dt)
   if(worn)u.frame.eye=helmet.position(u.walker.w,u).toArray()
   guest.wear(worn)
@@ -444,7 +465,9 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   const lit=camera.position.distanceToSquared(lock.root.position)<8**2?.12:1
   // The Sun does not reach the visor behind the windows of the shuttle.
   helmet.update(u.walker.w,u,camera,dt,u.helmet&&{sun:direction,sunlight:u.frame.arrival?.inside?[0,0,0]:sun.color.toArray(),
-   around:[.0125,.0123,.0119].map(x=>x*lit)})
+   // In the headset let the shadow-tested beam illuminate the film.
+   // A constant daylight estimate also glowed behind the terminal.
+   around:renderer.xr.isPresenting?[0,0,0]:[.0125,.0123,.0119].map(x=>x*lit)})
   adopt()
  }
  const reachIn=new T.Matrix4(),palm=V(),reachAt=V(),seatRoot=new T.Group()
@@ -541,8 +564,9 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    quality=g
    soil(g)
    detail(g)
-   for(const m of [metal,lockMetal,boardMetal,ground.terrain.material,...kit.slabs])
+   for(const m of [metal,lockMetal,boardMetal,ground.terrain.material,...kit.slabs]){
     photoFlag(m,'TOUR_POINT_SUN',pointSun(g))
+   }
    for(const m of kit.slabs)if(scanLevel(g)!==!!m.defines.SURFACE_SCANS){
     if(scanLevel(g))m.defines.SURFACE_SCANS=1
     else delete m.defines.SURFACE_SCANS
@@ -592,10 +616,10 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    camera.getWorldDirection(sun.target.position).multiplyScalar(18).add(eye)
   }
   sun.position.copy(sun.target.position).addScaledVector(direction,600)
-  maps(direction,true,g)
-  receivers.sync()
-  const crop=sun.castShadow&&!flat&&frame.seated&&!g.tourVR?
-   convoyCrop(sun.shadow,direction,eye,frame.lead,u.az,u.alt):0
+  maps(direction,true,g,null,null,g.tourVR&&renderer.xr.isPresenting&&!scene.userData.room?outsideSun(eye,start):1)
+  receivers.sync(g)
+  const crop=sun.castShadow&&!flat&&frame.seated&&(!g.tourVR||renderer.xr.isPresenting)?
+   convoyCrop(sun.shadow,direction,eye,frame.lead,u.az+(renderer.xr.isPresenting?u.helmet?.yaw||0:0),u.alt):0
   blocks(eye,crop)
   if(__QA__)performance.measure('tour terrain',{start:terrainTime,end:performance.now()})
   if(sun.castShadow&&eye.z>goal.z+7)groundWindow(sun,camera,direction,futureGround,eye.z-goal.z)
@@ -653,19 +677,37 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   // its sill at 10 - 1.55 m, bringing a plain instanced material into
   // the eye pass for the first time. Compile that actual mesh with the
   // exterior lighting now. The contact solver alone sets visibility.
-  return [...people.programs(),ground.prepareFragments()]
+  return [...people.programs(),clods]
  }
- function* prepare(u,desktop,entryReady){
+ const atlas=groundSun(scene,renderer,models,ground.terrain,works.root,day)
+ function* prepare(u,desktop,entryReady,visit){
   // The suit, the driver and the cars take a second or two each to build.
   if(u.walker){walk(u,0);yield}
-  if(u.walker||!u.frame.seated){prepareVisitor();yield}
+  const boarding=u.walker||!u.frame.seated
+  if(boarding)prepareVisitor()
+  // Same seated mesh on later visits. Reset the key before collecting
+  // any reused scene, including a return to the ordinary road tour.
+  if(visitor)photoFlag(visitor.root.children[0].material,'TOUR_SHUTTLE_SEAT',!!(visit&&u.frame.arrival))
+  if(boarding)yield
   if(u.walker)walk(u,0)
   layout(u)
-  if(u.walker)instruments(u,0)
+  if(!visit)yield* atlas.prepare()
+  if(visit&&u.frame.arrival)fieldLight.terminal(landing.root)
+  if(u.walker){
+   // The trial card collects before XR starts, without drawing.
+   // Avoid building the monitor's raised arms or linking its walking
+   // material. Each entrance still prepares its own instruments.
+   if(entryReady&&u.graphics.tourVR&&!u.cabinPreview&&!renderer.xr.isPresenting)guest.light(true,lightWalker)
+   else instruments(u,0)
+  }
   yield
   layout(u)
   detector.configure(scene,u.graphics)
-  if(entryReady&&sealed(u)){
+  if(visit){
+   collectHeadset(visit,u)
+   return
+  }
+  if(entryReady&&sealed(u)&&!renderer.xr.isPresenting){
    const passes=detector.link()
    passes.next()
    const entry=prepareView(renderer,true)
@@ -738,7 +780,9 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   yield* job.submit(surfaces,!!desktop&&!u.graphics.tourVR)
   made('draw')
   yield
-  draw(u,0)
+  // XR has no valid eye pose between frames. The waiting sign runs
+  // the first draw, including the lock mirrors, on a tracked frame.
+  if(!renderer.xr.isPresenting)draw(u,0)
  }
  // The card already linked the light rig for the headset. Queue the
  // flat-screen variants together while that rig still draws the journey.
@@ -814,7 +858,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
     if(u.graphics.tourVR)scene.matrixWorldAutoUpdate=false
    }
    // Shade a smaller HDR buffer before resolving the two native eye rectangles.
-   if(viewport&&u.graphics.tourVR&&!u.snapshot)viewport.sceneScale=.72
+   if(viewport&&u.graphics.tourVR&&!u.snapshot)outsidePicture(viewport,u,camera.position,start,scene.userData.room)
    try{expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport,light)}
    finally{shadow.autoUpdate=auto;scene.matrixWorldAutoUpdate=matrices}
   }
@@ -857,6 +901,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   bright.look(renderer,scene,frame.door,camera.position.distanceToSquared(lock.root.position)<18**2)
  }
  function dispose(){
+  scene.userData.visitBounds?.dispose()
   channel?.close()
   helmet.dispose?.()
   const done=new Set()
@@ -874,10 +919,43 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  // One picture of the base for a window or a screen indoors: the linear
  // light, or the finished picture. The headset's own frame is untouched.
  let copy
- function capture(u,{eye,target:to,fov,width,height,linear}){
-  copy??=new FullScreenQuad(new T.ShaderMaterial({uniforms:{map:{value:null}},depthTest:false,depthWrite:false,toneMapped:false,
+ function windowPass(){
+  return copy??=new FullScreenQuad(new T.ShaderMaterial({uniforms:{map:{value:null}},depthTest:false,depthWrite:false,toneMapped:false,
    vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=vec4(position.xy,0.,1.);}',
    fragmentShader:'uniform sampler2D map;varying vec2 q;void main(){gl_FragColor=vec4(min(texture2D(map,q).rgb,vec3(3e4)),1.);}'}))
+ }
+ function collectHeadset(job,u){
+  // The trial has already laid out the outside rig. Start one normal
+  // batch of long links while the CPU builds the two seated suits.
+  // The complete visit job below collects and waits for them too.
+  if(u.walker&&renderer.extensions.has('KHR_parallel_shader_compile')){
+   const early=prepareView(renderer,true)
+   early.collect(scene,camera,detector.hdr)
+   const batch=early.submit(function*(){yield})
+   batch.next()
+   batch.return()
+   renderer.getContext().flush()
+  }
+  auto.prepareSeat(u.graphics)
+  power.prepareVisit(!!u.walker)
+  prepareVisitor()
+  layout(u)
+  const target=detector.hdr
+  collectVisit(job,scene,camera,target,exteriorPrograms())
+  const passes=[fieldLight.sheets.pass]
+  if(u.frame.arrival){
+   const depth=new T.MeshDepthMaterial({depthPacking:T.RGDepthPacking,side:T.DoubleSide})
+   passes.push(Object.assign(Object.create(guest.root.children[0]),{material:depth}))
+  }
+  if(u.walker)for(const m of [windowPass().material,...detector.roomPasses()])passes.push(new T.Mesh(new T.BufferGeometry(),m))
+  job.collect(new T.Scene(),camera,target,passes)
+  // The cab's depth image is shared by both pupils, including the
+  // driver and passengers. Prepare the same casts while stationary.
+  fieldLight.cabLight(auto.root,true,camera)
+  fieldLight.cabLight(auto.root,false,camera)
+ }
+ function capture(u,{eye,target:to,fov,width,height,linear}){
+  windowPass()
   const out=new T.WebGLRenderTarget(width,height,{type:T.HalfFloatType,depthBuffer:false}),xr=renderer.xr,{enabled,isPresenting}=xr
   const old=renderer.getRenderTarget(),fade=u.frame.fade
   out.texture.anisotropy=4
@@ -890,7 +968,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   }finally{xr.enabled=enabled;xr.isPresenting=isPresenting;u.frame.fade=fade;renderer.setRenderTarget(old)}
   return out
  }
- return {prepare,draw,capture,screenPrograms,dispose,utc,scene,host:{renderer,expose,viewport,detector},prepareLighting:fieldLight.prepare,
+ return {prepare,draw,capture,collectVisit:collectHeadset,screenPrograms,dispose,utc,scene,host:{renderer,expose,viewport,detector},prepareLighting:fieldLight.prepare,
   display:tourDisplay(renderer.getContext()),
   preload:g=>{if(scanLevel(g))return Promise.all([scans.prepare(true),prepareRocks(renderer)])},
   ...(__QA__?{fieldLight,scene,camera,models,ground,faces,renderer,frameCount:()=>frames}:{})}

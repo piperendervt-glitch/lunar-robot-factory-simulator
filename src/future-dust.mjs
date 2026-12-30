@@ -1,18 +1,24 @@
 import * as T from 'three'
-import {grainShadow,grainShadows} from './grain-shadow.mjs'
+import {grainFilter,grainShadows} from './grain-shadow.mjs'
 import {launchGLSL} from './future-grain-launch.mjs'
+import {volumeRead} from './future-sun-volume.mjs'
 
 // Also used by the independent tyre spray at the landing apron.
-export function grainLight(sun,far,lookup,{tourFlux,soilGrid}){
+export function grainLight(sun,far,lookup,{tourFlux,soilGrid},light){
  const {uniforms,refresh}=grainShadows(sun,far)
- const vertex=grainShadow+lookup+`
+ // A standalone rig without a survey has no replacement for a fixed
+ // depth. Keep all four hardware depth taps in that configuration.
+ const vertex=volumeRead+grainFilter(!!light?.surveyLight)+lookup+`
   uniform sampler2D tourFlux;
-  float grainLight(vec3 p){
+  float grainReturn(vec3 p){
    vec2 uv=soilUV(p.xy,1.,soilLevel(p.xy));
    vec4 sides=textureLod(tourFlux,uv,0.);
-   return grainSun(p)+dot(sides,vec4(.785398));
+   return dot(sides,vec4(.785398));
+  }
+  float grainLight(vec3 p){
+   return min(siteDisc(p),grainSun(p))+grainReturn(p);
   }`
- return {uniforms:{...uniforms,soilGrid,tourFlux},refresh,vertex}
+ return {uniforms:{...uniforms,...light,soilGrid,tourFlux},refresh,vertex}
 }
 
 // Per car, four layers along the solar direction. The coordinate system
@@ -130,5 +136,5 @@ export function dustOcclusion(direction,renderer){
   Object.assign(shader.uniforms,uniforms)
   shader.fragmentShader=receive+shader.fragmentShader
  }
- return {uniforms,receive,prepare,update,bind}
+ return {uniforms,receive,prepare,update,bind,get pass(){return pass}}
 }

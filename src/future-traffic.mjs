@@ -55,7 +55,7 @@ export function distantDiggers(group,capacity,prepare){
  })
  return {
   restore(){
-   for(const o of hidden)o.visible=true
+   for(const o of hidden){o.visible=true;o.userData.batched=false}
    hidden.length=0
   },
   show(active){
@@ -69,6 +69,7 @@ export function distantDiggers(group,capacity,prepare){
       n+=o.count
      }else mesh.setMatrixAt(n++,o.matrix)
      hidden.push(o)
+     o.userData.batched=true
      o.visible=false
     }
     if(!n)continue
@@ -80,6 +81,10 @@ export function distantDiggers(group,capacity,prepare){
   }
  }
 }
+
+// All three cuts share the largest resident buffers. Only the launch count
+// and branching change, independently of the car and terrain density.
+export const wheelDustTier=g=>g.tourVR?g.dustTier??1:g.density
 
 export function convoy(scene,site,kit,place){
  const lead=tourCar(plan.car,kit,true),empty=car(plan.car,kit,false,false)
@@ -108,6 +113,10 @@ export function convoy(scene,site,kit,place){
   looseSoil:new T.MeshStandardMaterial({map:kit.terrain.map,roughness:1})})
  site.heavy=plan.excavators.map(({x,y,yaw:a},i)=>Object.assign(
   initializeChassis({id:i+1,kind:'excavator',x,y,a}),{dust:i?.24:.04,hours:i?4:0}))
+ dig.userData.visitGeometry=()=>{
+  work.prepareVisit(site)
+  return [kit.sheets.pass.geometry]
+ }
  function update(eye,frame,g,lod=1,motion=false,onboard=false){
   const {column,lead:p}=frame
   place(lead.root,p)
@@ -125,7 +134,7 @@ export function convoy(scene,site,kit,place){
   grouped.restore()
   work(site,eye,machineryBed,g.density,0,dust.root.material,[],lod)
   grouped.show(frame.stopped)
-  dust.update(frame.elapsed,g.tourVR?1:g.density,motion,onboard&&frame.car,frame)
+  dust.update(frame.elapsed,wheelDustTier(g),motion,onboard&&frame.car,frame,g.tourVR)
  }
  return {fleet,dig,update}
 }

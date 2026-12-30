@@ -148,6 +148,7 @@ function distantStock(parent,parts,cell,metal){
  g.setAttribute('stowed',sky)
  g.computeVertexNormals()
  const o=add(parent,new T.Mesh(finish(g,.66),metal))
+ o.name='distantStock'
  o.castShadow=o.receiveShadow=true
  return o
 }
@@ -204,6 +205,7 @@ function works(kit,hot){
   }
  }
  function install(site,parent,p){
+  parent.userData.visitGeometry??=()=>Object.values(pattern(1))
   const start=pattern(0)
   const placed=p.u!==undefined,yaw=placed?p.yaw:0
   const portal=add(parent,new T.Group(),placed?p.u:p.x-site.x,placed?p.v:p.y-site.y,.17)
@@ -1198,12 +1200,17 @@ export function factories(plan,kit){
  const extra=add(lightingRig,panels(kit,'workProjectors',0xfffaf2,lightingFrames))
  frames.castShadow=false
  const eyeAt=V()
+ // A change of day can start beside any plot. Reserve the distant
+ // cut even for a building that is close in the entry view.
+ const distant=v=>v.proxy??=distantStock(v.site,v.parts,v.cell,kit.metal)
+ root.userData.visitGeometry=()=>{
+  for(const v of stockViews)if(!v.proxy)distant(v).visible=false
+ }
  function update(eye,frame,g){
   const t=frame.time
   for(const v of stockViews){
    const far=g.density<2&&eye.distanceToSquared((v.at||v.site).position)>(v.range-(v.proxy?.visible?14:0))**2
-   if(far&&!v.proxy)v.proxy=distantStock(v.site,v.parts,v.cell,kit.metal)
-   if(v.proxy)v.proxy.visible=far
+   if(far||v.proxy)distant(v).visible=far
    for(const o of v.parts)o.visible=!far
   }
   heat.update(eye,t,g)

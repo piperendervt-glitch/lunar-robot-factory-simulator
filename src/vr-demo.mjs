@@ -2,19 +2,21 @@
 // headset on, and the picture each choice gives. Display only.
 import {preset} from './graphics.mjs'
 import {breathControls} from './breath.mjs'
-import {walkOptions,modeName} from './vr-options.mjs'
+import {walkOptions,modeName,filmOption,vrFilmTone,vrDust} from './vr-options.mjs'
 
 // Drawn twice, 72 times a second. "smooth" drops what costs most per part.
 // Traced shadows stop a base of this size for seconds (docs/vr63.md), so the
 // card does not offer them. The graphics settings still do.
 export const headsetPictures={
- smooth:()=>({...preset('high'),preset:'custom',scale:100,cap:0,shadow:2,distance:240,soft:false,aa:2,density:1,particles:50,stars:4000}),
+ smooth:(view,landing=false)=>({...preset('high'),preset:'custom',scale:100,cap:0,shadow:2,distance:240,soft:false,aa:2,density:1,particles:50,stars:4000,
+  ...view==='visit'&&{tourVR:true,soft:true,aa:4,reach:8,filmTone:vrFilmTone,rideCab:!landing,rideCrew:!landing,
+   ...vrDust!==1&&{dustTier:vrDust}}}),
  fine:()=>({...preset('ultra'),preset:'custom',scale:100,cap:0})
 }
 export function vrCard({D,button},{ready,begun,error,picture,more},breath){
  const pictures={smooth:D('Smooth','なめらか優先'),fine:D('Finer','きれいさ優先')}
  if(more)return '<div class="vrCard">'+walkOptions({D,button})+
-  '<div class="vrPictures"><small>'+D('Picture in the headset','ヘッドセットの絵')+'</small>'+Object.entries(pictures).map(([k,name])=>button('vrDemo:'+k,name,k===picture?'sel':'')).join('')+'</div>'+
+  '<div class="vrPictures"><small>'+D('Picture in the headset','ヘッドセットの絵')+'</small>'+Object.entries(pictures).map(([k,name])=>button('vrDemo:'+k,name,k===picture?'sel':'')).join('')+filmOption({D,button})+'</div>'+
   (breath?breathControls({D,button},breath):'')+
   '<div class="row wrap">'+button('vrDemo:more',D('Done','決定'),'hot')+'</div></div>'
  const state=ready===undefined?D('Looking for a headset…','ヘッドセットを探しています…'):

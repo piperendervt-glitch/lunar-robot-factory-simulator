@@ -4,8 +4,9 @@ import * as T from 'three'
 import {SENSOR} from './exposure.mjs'
 import {shutter} from './optical-scale.mjs'
 import {grainShadow} from './grain-shadow.mjs'
+import {volumeRead} from './future-sun-volume.mjs'
 import {dustOcclusion,grainGeometry} from './future-dust.mjs'
-import {launchGLSL,budgets,branches,drawBudget,contactStrip} from './future-grain-launch.mjs'
+import {launchGLSL,budgets,branches,drawBudget,contactStrip,lastLaunch} from './future-grain-launch.mjs'
 import {rideDuration,speed} from './future-ride.mjs'
 
 export const singleGrain=r=>4*r/(1+r)**2
@@ -133,14 +134,14 @@ export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()
   grainSlots:{value:count},grainBranches:{value:branches[3]},
   viewer:{value:viewer},source:{value:new T.Vector3(sun.x,sun.y,sun.z)}}
  const mat=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
-  vertexShader:grainShadow+shade.receive+launchGLSL+`
+  vertexShader:(grains?.vertex??volumeRead+grainShadow+'float grainReturn(vec3 p){return 0.;}')+shade.receive+launchGLSL+`
    uniform float height,exposure,closeArea;
    uniform vec3 source,viewer;
    uniform int carOnly;
    varying vec4 streak,light;
    varying vec2 sweep;
    varying float grainDither;
-   float packetSun(vec3 p,float r){
+   float localSun(vec3 p,float r){
     if(r==0.)return grainSun(p);
     // Three equidistant PCF samples on the solar plane. Their variance
     // along each axis is r²/10, matching the packet's cubic profile.
@@ -148,6 +149,9 @@ export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()
     vec2 b=vec2(-.5,.8660254)*h.x;
     return (grainSun(p+vec3(h,0.)*dustBasis)+grainSun(p+vec3(b,0.)*dustBasis)
            +grainSun(p-vec3(h+b,0.)*dustBasis))/3.;
+   }
+   float packetSun(vec3 p,float r){
+    return min(siteDisc(p),localSun(p,r));
    }
    void main(){
     gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;
@@ -220,14 +224,20 @@ export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()
     grainDither=fine?pick(uint(slot)^0xfd1b73c5u):-1.;
     gl_PointSize=ceil(2.*major);
     gl_Position=ndc;
-    float sunlit=packetSun(p,fine&&grainBranches>1?radiusM:0.)*dustTransmission(p);
+    float beam=packetSun(p,fine&&grainBranches>1?radiusM:0.)*dustTransmission(p);
     float mu=clamp(dot(normalize(p-cameraPosition),source),-1.,1.);
     float lobe=.75*pow(1.25-mu,-1.5);
     float phase=.71+.29*lobe;
-    // In full umbra the direct beam disappears. Suppress the extinction
-    // of these unresolved grains as well to avoid black flecks in shade.
+    // Only the direct beam has the solar forward lobe. In shade the
+    // grains receive the same surveyed ground return as the apron spray
+    // and the Earth flux used by the scene. Split the energy between
+    // colour and optical depth as before, including at zero irradiance.
+    float earth=${(.000119*(sun.earth??0)).toExponential()};
+    float back=grainReturn(p);
+    float sunlit=beam+back+earth;
+    vec3 flux=vec3(phase*beam+back)+earth*vec3(${new T.Color(0x9fc2ff).toArray()});
     streak=vec4(gl_PointSize,1./major,1./r,peak*sqrt(sunlit));
-    light=vec4(vec3(${reflectance.map(singleGrain)})*${SENSOR/(4*Math.PI)}*phase*sqrt(sunlit),
+    light=vec4(vec3(${reflectance.map(singleGrain)})*${SENSOR/(4*Math.PI)}*flux/max(.000001,sqrt(sunlit)),
      fine?0.:smoothstep(1.,2.,radius*scale));
    }`,fragmentShader:fragment})
  const root=new T.Points(g,mat),viewport=new T.Vector4()
@@ -241,8 +251,10 @@ export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()
   // pi*r*major covers 4.8% of one eye, leaving a rasterization margin.
   closeArea.value=.048*viewport.z*viewport.w/Math.PI
  }
- function update(t,density=3,motion=false,ride,frame){
-  const n=t<=0||t>=rideDuration()+flightWindow?0:budgets[density]
+ function update(t,density=3,motion=false,ride,frame,headset=false){
+  // Once even the oldest slot was born over paving, both eye passes and
+  // the solar pass would reject every vertex before reading the lane.
+  const n=t<=0||t>=(headset?lastLaunch:rideDuration())+flightWindow?0:budgets[density]
   shared.now.value=t
   shared.grainShare.value=n?count/n:1
   uniforms.grainSlots.value=n

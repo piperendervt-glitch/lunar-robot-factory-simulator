@@ -4,6 +4,7 @@
 import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {SENSOR} from './exposure.mjs'
+import {depthRanges,rangePass} from './visit-sun.mjs'
 import {dryJoint} from './future-airlock-spec.mjs'
 import {cabLight,cabAperture,cabPitch,cabSpread,projectCab} from './future-cab-light.mjs'
 import {polishedEdges} from './future-polish.mjs'
@@ -13,14 +14,18 @@ import {lockSun,panelLight} from './future-lock-light.mjs'
 import {vesselSun} from './future-vessel-sun.mjs'
 import {embeddedLock,embeddedDirect} from './future-lock-atlas.mjs'
 import {lockFinish} from './future-lock-finish.mjs'
+import {fixedUniforms} from './future-lock-fixed.mjs'
+import {lockBoxEnds} from './future-lock-blockers.mjs'
 import {sunGrid} from './future-sun-grid.mjs'
 import {returnApron} from './future-apron-light.mjs'
-import {bakeWalls,wallShader,wallSpots,exits,courtShader,courtLight} from './future-wall-light.mjs'
+import {bakeWalls,wallShader,wallSpots,exits,courtShader,courtLight,storeReturn} from './future-wall-light.mjs'
+import {terminalLight,terminalGrid} from './future-terminal-light.mjs'
 import {serviceRows} from './future-terraces.mjs'
 import {bays} from './future-retaining.mjs'
 import {grainLight,dustOcclusion} from './future-dust.mjs'
+import {sunlight,siteReceiver} from './future-sun-volume.mjs'
 import {cargoLighting} from './future-lighting.mjs'
-import {workLightVolume,roomInput,roomTexture,roomFunctions,workshopFunctions,vesselFunctions,arcOutput,shutter,trolleyX,bridgeY} from './future-room-light.mjs'
+import {workLightVolume,roomInput,roomTexture,roomFunctions,workshopFunctions,vesselFunctions,fixedVessel,arcOutput,shutter,trolleyX,bridgeY} from './future-room-light.mjs'
 
 // One diffuse return from the nearby sunlit patches. Use their actual
 // pose and the solar depth map, never the visibility of the observer.
@@ -28,6 +33,8 @@ import {workLightVolume,roomInput,roomTexture,roomFunctions,workshopFunctions,ve
 const cabinFlux=`
  #if NUM_DIR_LIGHT_SHADOWS > 0
  uniform mat4 cabinFrame,cabinShadow;
+ // The survey beam is disabled for the headset in update().
+ #ifndef TOUR_SOFT_SUN
  float patchSun(vec3 p,vec3 normal,float area){
   vec3 tangent=normalize(cross(normal,abs(normal.z)<.9?vec3(0.,0.,1.):vec3(1.,0.,0.)));
   vec3 up=cross(normal,tangent);
@@ -47,6 +54,7 @@ const cabinFlux=`
   }
   return min(clear/24.,cabSky(centre));
  }
+ #endif
  float cabPatch(vec3 at,vec3 n,vec3 sun,vec3 p,vec3 normal,float area,float albedo){
   vec3 dir=p-at;
   float d2=dot(dir,dir);
@@ -55,8 +63,11 @@ const cabinFlux=`
   float light=saturate(dot(sun,normal));
   if(projected*light<=0.)return 0.;
   float visible;
+  #ifndef TOUR_SOFT_SUN
   if(beamCentre.w>0.)visible=patchSun(p,normal,area);
-  else{
+  else
+  #endif
+  {
    vec4 probe=cabinFrame*vec4(p+.014*normal,1.);
    vec3 q=(cabinShadow*probe).xyz;
    if(any(greaterThan(abs(q-.5),vec3(.5))))return 0.;
@@ -115,7 +126,8 @@ const lookup=`
 `
 const collect=lookup+`
  #include <packing>
- uniform sampler2D survey,nearMap,farMap;
+ uniform sampler2D survey,nearMap,farMap,surveyLight;
+ ${rangePass}
  uniform mat4 nearMatrix,farMatrix;
  uniform bool depthReady;
  uniform float resolution;
@@ -138,6 +150,7 @@ const collect=lookup+`
  }
  ${collectFlux}
  void main(){
+  if(rangeMode!=0){gl_FragColor=reduceDepth();return;}
   vec2 uv=gl_FragCoord.xy/resolution;
   if(uv.y>=1.){
    int i=int(gl_FragCoord.x);
@@ -149,6 +162,11 @@ const collect=lookup+`
   vec2 xy=grid.xy+(uv-vec2(float(k),0.)-.5*aspect(k))*grid.z;
   vec3 field=sampleSoil(xy);
   float z=field.x,lit=sunAt(vec3(xy,field.x+.064));
+  // Only the direct term in field.g charges a reflecting patch.
+  // field.b already contains the local lamps, independent of the Sun.
+  vec2 siteUV=(xy-vec2(500.,-1900.))/vec2(819.2,1228.8)+.5;
+  if(textureSize(surveyLight,0).x>1&&max(abs(siteUV.x-.5),abs(siteUV.y-.5))<.5)
+   lit=min(lit,textureLod(surveyLight,siteUV,0.).r);
   vec2 slope=vec2(dFdx(z),dFdy(z))*resolution/grid.z;
   gl_FragColor=vec4(z,field.g*lit+field.b,clamp(slope,vec2(-.6),vec2(.6)));
  }`
@@ -205,11 +223,17 @@ const integrate=lookup+`
 const receive=lookup+`
  uniform sampler2D tourFlux;
  uniform float doorWidth,lockDay;
+ #ifdef TOUR_WALK_FIELD
+ float surveyHeight=0.;
+ #endif
  vec4 incident(vec3 point,vec3 n,vec3 ray,float rough){
   int k=soilLevel(point.xy);
   vec2 uv=soilUV(point.xy,0.,k);
   vec4 soil=textureLod(tourFlux,uv,0.);
   float h=max(0.,point.z-soil.x);
+  #ifdef TOUR_WALK_FIELD
+   surveyHeight=h;
+  #endif
   float index=1.+clamp((h-.4)/.6,0.,2.)+clamp((h-1.6)/3.9,0.,1.)+clamp((h-5.5)/25.5,0.,1.);
   vec2 stepUV=vec2(0.,1./${layers}.);
   vec4 sides=mix(textureLod(tourFlux,uv+floor(index)*stepUV,0.),
@@ -288,7 +312,8 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  const soilGrid={value:[32,160,1536,192].map(d=>new T.Vector3(0,0,d))}
  soilGrid.value[2].set(632,-1840,1536)
  soilGrid.value[3].set(510,-2034,192)
- const map={soilGrid,survey:{value:sunGrid(ground,direction,plan)},nearMap:{value:null},farMap:{value:null},
+ const siteLight=sunlight(scene)
+ const map={soilGrid,surveyLight:siteLight.surveyLight,survey:{value:sunGrid(ground,direction,plan)},nearMap:{value:null},farMap:{value:null},
   nearMatrix:{value:new T.Matrix4()},farMatrix:{value:new T.Matrix4()},resolution:{value:128},depthReady:{value:false}}
  const table=n=>new Float32Array([...directions(n).flat(),...Array(3*(96-n)).fill(0)])
  const full=table(96),light=table(48)
@@ -302,6 +327,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  Object.assign(sample,{patchPosition:positions,patchNormal:normals,contactHeight:{value:plan.car.sink}})
  Object.assign(map,{patchPosition:positions,patchNormal:normals,reflectorFrame:{value:new T.Matrix4()},solarDirection:{value:direction}})
  const floor=quad(map,define+collect),sum=quad(sample,define+integrate)
+ scene.userData.visitBounds=depthRanges(renderer,scene,sun,far,floor,map)
  // The two industrial rooms use the survey worker. The pressure vessel
  // has its own offline transport, available even before the survey.
  const volume=workLightVolume()
@@ -315,11 +341,21 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
    workshop.value=roomTexture(data)
   })
  }
- const walls={value:null}
- let outside
+ const walls={value:null},terminalReturn={value:false}
+ let outside,apron,pad,terminalRoot
  function facades(patches,levels){
   returnApron(map.survey.value,plan,levels)
+  apron=levels
+  apron.terminalGrid=terminalGrid
   outside=bakeWalls(plan,patches.concat(exits(bays(plan),plan.terraces)),map.survey.value)
+ }
+ function terminal(root){
+  if(terminalRoot===root)return
+  terminalRoot=root
+  const building=root.getObjectByName('hall').getObjectByName('low')
+  pad=terminalLight(map.survey.value,direction,building)
+  apron.writeTerminal(pad)
+  if(walls.value)storeReturn(walls.value,pad,true)
  }
  function* prepareWalls(){
   let end=performance.now()+5
@@ -330,6 +366,8 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
     continue
    }
    walls.value=q.value
+   storeReturn(walls.value,apron)
+   if(pad)storeReturn(walls.value,pad,true)
    outside=null
   }
  }
@@ -340,14 +378,16 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  const rows=serviceRows(plan)
  const rowHeads={value:rows.map(p=>new T.Vector4(p.x,p.y,p.z,p.n*(p.span===5?-1:1)))}
  const rowAxes={value:rows.map(({yaw=0})=>new T.Vector2(Math.cos(yaw),Math.sin(yaw)))}
- const uniforms={wallHeads,rowHeads,rowAxes,doorWidth,lockCar,soilGrid,tourFlux:{value:result.texture},workshop,workLights,processLight,walls,beamCentre}
+ const uniforms={wallHeads,rowHeads,rowAxes,doorWidth,lockCar,soilGrid,tourFlux:{value:result.texture},workshop,workLights,processLight,walls,beamCentre,terminalReturn}
  // The lining's light with the doors open was integrated for the Sun of
  // the building's own date. On other dates only its lamps count.
  uniforms.lockDay={value:direction.lit===undefined?1:0}
  uniforms.lockAtlas={value:embeddedLock()}
  uniforms.lockDirect={value:embeddedDirect()}
  uniforms.stripCount={value:3}
- const grains=grainLight(sun,far,lookup,uniforms),sheets=dustOcclusion(direction,renderer)
+ uniforms.lockBoxEnds={value:lockBoxEnds}
+ const fixtures=fixedUniforms(scene,plan.airlock)
+ const grains=grainLight(sun,far,lookup,uniforms,siteLight),sheets=dustOcclusion(direction,renderer)
  // The card preparation can be interrupted. Retain the partially
  // integrated grid, and resume only when a desktop view needs it.
  function advance(budget=4){
@@ -370,9 +410,11 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   if(outside)for(const _ of prepareWalls()){}
   processLight.value.set(arcOutput(time),shutter(time),trolleyX(time),bridgeY(time))
   doorWidth.value=4.7*door
+  terminalReturn.value=!!(g.tourVR&&g.soft&&terminalRoot?.visible)
   lockCar.value=metres
   const fullRoom=!g.tourVR&&g.density>=2
   const nearLock=Math.abs(eye.x-plan.airlock.x)<13&&Math.abs(eye.y-plan.airlock.y)<7
+  fixtures.update(nearLock&&g.tourVR)
   if(!workshop.value&&(fullRoom||nearLock))advance(fullRoom?3:1)
   workLights.value=(fullRoom||nearLock)&&!!workshop.value
   const cells=g.tourVR?40:64
@@ -443,9 +485,16 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   // small cab crop nor its paired soil sample can reach these surfaces.
   const cabReceiver=room&&room!=='workshop'
   const pressure=cabReceiver&&!shader.instancing
+  const headset=!!shader.defines?.TOUR_SOFT_SUN
+  const shell=pressure&&headset
+  // Only the seated shuttle suit stays west of the lock for its
+  // entire use. The walking suit can still enter from the apron.
+  const shuttleSeat=shell&&shader.defines.TOUR_SHUTTLE_SEAT
+  // Only the close-up metal carries the numbered liner finishes.
+  const liner=pressure&&metal&&(!headset||shader.defines.SURFACE_SCANS)
   // Only the fixed deck of the lock and the seated riders stay clear
   // of both industrial interiors. Pedestrians start inside the works.
-  const industrial=room&&(metal||room==='workshop'||room==='crew')
+  const industrial=room&&!(headset&&liner)&&(metal||room==='workshop'||room==='crew')
   const {factory,airlock:lock,hall}=plan
   // The second shadow camera is carried by a zero-power directional
   // light. Its depth is sampled by the *first* solar beam. Skip its
@@ -487,9 +536,9 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
      vec3 lockPoint=cameraPosition-vViewPosition*mat3(viewMatrix)-${origin};
      vec4 lockDim=vec4(1.);
      vec3 stripVisible=vec3(1.);
-     bool inLock=lockPoint.x>${rearLimit}&&lockPoint.x<9.68&&abs(lockPoint.y)<3.94&&lockPoint.z>=-.04&&lockPoint.z<6.19;
+     bool inLock=${shuttleSeat?'false':`lockPoint.x>${rearLimit}&&lockPoint.x<9.68&&abs(lockPoint.y)<3.94&&lockPoint.z>=-.04&&lockPoint.z<6.19`};
      if(inLock)lockPaths(lockPoint,geometryNormal*mat3(viewMatrix),lockDim,stripVisible);`)
-    .replace('float solarVisibility(){',lockSun+(metal?vesselSun:'')+'\n$&')
+    .replace('float solarVisibility(){',lockSun+(liner?vesselSun:'')+'\n$&')
   }
   if(room||timetable){
    // Behind an opaque sheet both direct lobes vanish. A rolled edge
@@ -500,7 +549,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
       dot(geometryClearcoatNormal,directLight.direction)>0.||rollFraction>0.
       ${shader.fragmentShader.includes('float bevelWeight=')?'||bevelWeight>0.':''}
       ${shader.fragmentShader.includes('if(machinery){')?'||(machinery&&dot(normal,directLight.direction)>-.18)':''};`:''
-   const occlusion=pressure?`
+   const occlusion=pressure&&!shuttleSeat?`
      if(local.x<9.48&&local.x>${rearLimit}&&abs(local.y)<3.91&&local.z<6.17&&local.z>=-.04)
       vis=lockDisc(local,directLight.direction*mat3(viewMatrix),doorWidth/4.7,vis);`:''
    shader.fragmentShader=shader.fragmentShader.replace('if(receiveShadow)directLight.color*=solarVisibility();',`if(receiveShadow){
@@ -509,7 +558,11 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
      #if defined(SUIT_CONTACT_SHADOW) && !defined(FLAT_SHADED)
       clothWindow=inLock&&abs(vSuit.y-.94)<.001;
      #endif`:''}
-     float vis=solarVisibility();${occlusion}
+     ${shell?`
+     // lockDisc returns its argument only if the opening admits sunlight.
+     // A closed leaf or an opaque part of the frame needs no further test.
+     float vis=-1.;${occlusion}
+     if(vis<0.)vis=solarVisibility();`:`float vis=solarVisibility();${occlusion}`}
      ${pressure&&!metal?`
      #if defined(SUIT_CONTACT_SHADOW) && !defined(FLAT_SHADED)
       // At the limb of a sleeve the tangent plane also clips the
@@ -519,7 +572,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
        if(cosSun<${cabSpread})vis=min(vis,cabSegment(cosSun));
       }
      #endif`:''}
-     ${pressure&&metal?`if(inLock&&vFinish.x>=128.)
+     ${liner?`if(inLock&&vFinish.x>=128.)
       vis=vesselSurface(local,directLight.direction*mat3(viewMatrix),doorWidth/4.7,vis,geometryNormal*mat3(viewMatrix));`:''}
      if(dustCount>0&&vis>0.)vis*=dustTransmission(local+${origin});
      directLight.color*=vis;
@@ -527,21 +580,31 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   }
   // The surveyed apron already integrates diffuse return from soil and
   // buildings onto the road. Keep its rough specular return separate.
-  if(road)shader.uniforms.panFrame=panFrame
+  if(road){
+   shader.uniforms.panFrame=panFrame
+   shader.vertexShader='uniform bool terminalReturn;\n'+shader.vertexShader
+  }
   const courts=shader.defines?.SERVICE_COURTS
-  const outsideLight=road?'skyReturn.rgb+=trayReturn(pos,N);':'skyReturn.rgb+=wallReturn(pos,N);'+wallSpots+(courts?courtLight(plan.terraces):'')
+  // The steel deck extends past the pressure seal. Its lip and the
+  // surrounding liner use the same fixed exterior survey at the joint.
+  const walkField=headset&&room&&!liner&&!shader.defines?.LOCK_TYRE&&!road
+  const outsideLight=road?'skyReturn.rgb+=trayReturn(pos,N);':(walkField&&metal?'skyReturn.rgb*=access.y;':'')+'skyReturn.rgb+=wallReturn(pos,N);'+wallSpots+(courts?courtLight(plan.terraces):'')
   const field=road?'#define ROAD_RETURN\n'+receive+panFlux:receive+'uniform vec4 wallHeads['+plan.lamps.length+'],rowHeads['+rows.length+'];uniform vec2 rowAxes['+rows.length+'];\n'+wallShader+(courts?courtShader+'\n':'')
   if(cabReceiver)cabin.bind(shader)
   else if(road)cabin.bind(shader,true)
   const cab=cabReceiver?'#define CAB_GROUND\nuniform bool cabEnabled;uniform vec3 cabCentre;uniform mat3 cabAxes;\n':''
-  const rooms=pressure?panelLight+(industrial?roomFunctions:vesselFunctions):industrial?workshopFunctions:''
-  shader.fragmentShader=cab+field+rooms+'\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`$&
+  const fixed=shell&&(liner||shader.defines.LOCK_TYRE)
+  const rooms=pressure?panelLight+(fixed?fixedVessel:industrial?roomFunctions:vesselFunctions):industrial?workshopFunctions:''
+  shader.fragmentShader=(walkField?'#define TOUR_WALK_FIELD\n':'')+cab+field+rooms+'\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`$&
    {
     vec3 viewRay=reflect(-geometryViewDir,geometryNormal);
     vec3 pos=cameraPosition-vViewPosition*mat3(viewMatrix);
-    vec4 skyReturn=incident(pos,geometryNormal*mat3(viewMatrix),viewRay*mat3(viewMatrix),material.roughness);
-    // Repeated service strips are evaluated at the nearest real fixture.
+    ${shell?`vec4 skyReturn;
     vec3 N=geometryNormal*mat3(viewMatrix);
+    if(!inLock){
+     skyReturn`:'vec4 skyReturn'}=incident(pos,geometryNormal*mat3(viewMatrix),viewRay*mat3(viewMatrix),material.roughness);
+    // Repeated service strips are evaluated at the nearest real fixture.
+    ${shell?'':'vec3 N=geometryNormal*mat3(viewMatrix);'}
     ${outsideLight}
     #ifdef CULTIVATION
      skyReturn*=cropWindow;
@@ -559,6 +622,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
      float edge=1.-smoothstep(84.,95.,abs(bay.y));
      skyReturn.rgb+=vec3(1.,.935,.816)*${SENSOR.toFixed(1)}*edge*incidence*peak/(1.35+dot(toward,toward));
     }
+    ${shell?'}':''}
     ${pressure?`
     vec3 cabin=lockPoint;
     if(inLock){
@@ -577,14 +641,16 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
      // Illuminated legends on the instrument binnacle, 240 cd/m².
      skyReturn.rgb+=panelLight(cabin,N,vec3(lockCar+.986,.39,1.297),vec3(-1.,0.,0.),.012,vec3(90.,240.,179.));
     }`:''}
-    ${metal&&room&&plan.lander?'if(workLights)'+cargoLighting(plan.pads[plan.lander.pad]):''}
+    ${metal&&room&&!(headset&&liner)&&plan.lander?'if(workLights)'+cargoLighting(plan.pads[plan.lander.pad]):''}
     // The vehicle's lower-hemisphere bake masks open soil only. The
     // lock paths already include the chassis and crew. Reusing that
     // bake here also clips upward light on near-horizontal surfaces.
-    irradiance+=skyReturn.rgb${!metal?'':pressure?'*(inLock?1.:access.y)':'*access.y'};
+    irradiance+=skyReturn.rgb${!metal||walkField?'':pressure?'*(inLock?1.:access.y)':'*access.y'};
     radiance+=vec3(skyReturn.a*RECIPROCAL_PI);
    }`)
-  if(metal&&pressure)lockFinish(shader)
+  if(liner)lockFinish(shader)
+  if(fixed)fixtures.bind(shader,!!shader.defines.LOCK_TYRE)
+  if(!road)siteReceiver(shader,siteLight)
  }
  const used=new WeakSet()
  function install(m){
@@ -613,5 +679,5 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
     $&`)
   }
  }
- return {...(__QA__?{result,source,soilGrid}:{}),cabLight:cabin.update,tune,install,update,prepare,prepareRooms,grains,sheets,facades,survey:map.survey.value}
+ return {...(__QA__?{result,source,soilGrid}:{}),cabLight:cabin.update,tune,install,update,prepare,prepareRooms,grains,sheets,facades,terminal,survey:map.survey.value}
 }

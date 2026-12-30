@@ -13,6 +13,10 @@ const X=vector(1,0,0),Y=vector(0,1,0),Z=vector(0,0,1),down=vector(0,0,-1)
 const rotation=(axis,a)=>quaternion().setFromAxisAngle(axis,a)
 const pitch=a=>rotation(X,a),bank=a=>rotation(Y,a),turn=a=>rotation(Z,a)
 const palm=Math.hypot(.044,.096)
+// In the colour pass only, the shoulder follows the recessed liner.
+// Carry the same offset from the elbow through the fingers, then undo it
+// on the tracking target (the attribute stores a normalised byte).
+const sleeveShift=128/255
 // An arm that hangs from the shoulder and swings with the walk.
 function hanging(s,swing){
  const drive=s*swing
@@ -79,12 +83,13 @@ function weights(g,links,firstPerson){
    weight.array[4*i]=255-k
    weight.array[4*i+1]=k
    if(lining){
-    // A common value across each chart boundary. Never displace boots,
-    // the ankle overlap, the wrist, or a tracked grip in either eye.
+    // A common value across each chart boundary. Never displace boots
+    // or the ankle overlap. Only the XR wearer draws these sleeves.
     const jacket=name==='hut'||name==='console'
     const drape=leg||name==='pelvis'||jacket
     const amount=drape?.62*smoothstep(v.z,.245,.657)+.38*smoothstep(v.z,.53,1.16):
-     sleeve?smoothstep(at.copy(v).applyMatrix4(back[upper]).z,-.282,-.034):0
+     sleeve?sleeveShift+(1-sleeveShift)*smoothstep(at.copy(v).applyMatrix4(back[upper]).z,-.282,-.034):
+     name.startsWith('hand')?sleeveShift:0
     lining.setXY(i,amount,name==='hut'?smoothstep(v.z,1.286,1.346):0)
    }
   }
@@ -97,8 +102,9 @@ function weights(g,links,firstPerson){
 // Put the inside of the collar and the backpack outside the colour pass
 // without cutting holes into the shadow. In a single index buffer, the
 // jacket and legs sit between the independently tracked arms.
-function inside(mesh,links){
- const g=mesh.geometry,batches=[[],[],[],[]]
+export function insideSkin(root){
+ const {links,distant}=root.userData,g=root.children[0].geometry,batches=[[],[],[],[]]
+ weights(g,links,true)
  for(const {first,end,name} of links){
   const batch=/^(shoulder|helmet|head|hatch|plss)/.test(name)?3:
    /^(arm|elbow|forearm|hand)/.test(name)?(name.endsWith('-1')?0:2):1
@@ -107,19 +113,27 @@ function inside(mesh,links){
  // Back the open neck with the last woven course. The helmet normally
  // closes it. Looking down the far edge of a wide XR frustum can reveal
  // the back of the neck even after turning the yoke under.
- const [columns,rows]=cloth.hut00,far=g.attributes.position.count<12000*3
+ const [columns,rows]=cloth.hut00,far=distant.hut
  const n=far?16:columns,m=far?Math.ceil(rows/5):rows
  const edge=links.find(l=>l.name==='hut').first+6*n*(m-1)+5
  for(let j=1;j<n-1;j++)batches[1].push(edge,edge+6*j,edge+6*(j+1))
  g.setIndex(batches.flat())
+ g.userData.ranges=batches.map(b=>b.length)
+ return g
+}
+function inside(mesh){
  let start=0,count=0
- mesh.onBeforeShadow=()=>g.setDrawRange(0,Infinity)
- mesh.onAfterShadow=()=>g.setDrawRange(start,count)
+ mesh.onBeforeShadow=()=>mesh.geometry.setDrawRange(mesh.geometry.userData.shadowStart||0,Infinity)
+ mesh.onAfterShadow=()=>mesh.geometry.setDrawRange(start,count)
  const offset=mesh.material.userData.liningOffset={value:vector()}
- return (eye,consoleAt,left,right,headYaw,headPitch)=>{
-  start=left?0:batches[0].length
-  count=batches[1].length+(left?batches[0].length:0)+(right?batches[2].length:0)
+ const palmShift=mesh.userData.palmShift=vector()
+ function draw(left,right){
+  const g=mesh.geometry,[a,b,c]=g.userData.ranges
+  start=left?0:a
+  count=b+(left?a:0)+(right?c:0)
   g.setDrawRange(start,count)
+ }
+ function place(eye,consoleAt,headYaw,headPitch){
   // The camera is above the walking origin, whereas the model's eye
   // is 218 mm ahead. Keep the console below the binocular aperture
   // even when looking down or crouching. Shadows stay at real scale.
@@ -128,7 +142,9 @@ function inside(mesh,links){
   // eyes together. The cuff, glove and sole keep their tracked pose.
   const side=smoothstep(Math.abs(headYaw),.67,1.14)*smoothstep(headPitch,-.87,-.12)
   offset.value.set(eye.x,eye.y-consoleAt.y-.118,Math.min(0,eye.z-consoleAt.z-.305)-.34*side)
+  return palmShift.copy(offset.value).multiplyScalar(sleeveShift)
  }
+ return {draw,place}
 }
 
 // Intersect spheres about the two ends in the plane chosen by the pole.
@@ -151,6 +167,63 @@ function bend(start,end,pole,upper,lower){
 function aim(from,to,reference){
  const delta=quaternion().setFromUnitVectors(down.clone().applyQuaternion(reference),to.clone().sub(from).normalize())
  return delta.multiply(reference)
+}
+
+// With a straight wrist the controller centre is 44 mm inboard of the
+// forearm axis, not on it. Account for that angle even at full flexion.
+const toGrip=Math.hypot(forearmLength+.096,.044),cant=Math.atan2(.044,forearmLength+.096)
+const folded=Math.sqrt(upperLength**2+toGrip**2+2*upperLength*toGrip*Math.cos(150*rad-cant))
+function trackedArm(s,shoulder,target,orientation,mid){
+ // Keep a hand brought to the breastplate in front of its switches and
+ // give a raised sleeve room to pass outside the helmet.
+ const high=smoothstep(target.z-shoulder.z,.16,.46)
+ target.x+=s*high*Math.max(0,.26-s*(target.x-mid))
+ const chest=1-smoothstep(s*(target.x-mid),.16,.34)
+ target.y=Math.max(target.y,shoulder.y+.30*chest-.25*(1-chest))
+ const axis=target.clone().sub(shoulder),length=axis.length()
+ if(length<1e-6)axis.copy(Y)
+ else axis.divideScalar(length)
+ // A small protraction at reach. The rest is limited by the two bones.
+ // Do not pull the shoulder inwards through the neck on a cross-body reach.
+ const across=smoothstep(-s*axis.x,.2,.71)
+ const slide=axis.clone().lerp(Y,across).lerp(vector(s,0,1),high*.68).normalize()
+ const travel=.055*smoothstep(length,upperLength+toGrip-.024-.06*across,upperLength+toGrip+.055-.06*across)
+ target.copy(shoulder).addScaledVector(axis,Math.max(folded+travel,length))
+ shoulder.addScaledVector(slide,travel)
+ // A straight line to a raised or crossed grip can run through the shell
+ // or the chest box. Keep some flexion to go around them at full reach.
+ const limit=upperLength+toGrip-.049*high-.074*across
+ if(target.distanceTo(shoulder)>limit)target.sub(shoulder).setLength(limit).add(shoulder)
+ // Drag the elbow back when the hand is low, round the flank when it
+ // crosses the chest. Reflect the same pole for the opposite shoulder.
+ const low=smoothstep(-axis.z,.42,.87)
+ const pole=vector(s*(.75+.7*across+high),-.45+across-.46*low,(-1.32+1.05*across)*(1-low))
+ const {joint:elbow,end}=bend(shoulder,target,pole,upperLength,toGrip)
+ // Outside the side seam and pack, or ahead of the breastplate. If a
+ // tracked point demands a path through the wearer's body, swing the
+ // upper arm clear at fixed length and let the hand fall short.
+ const front=smoothstep(elbow.y-shoulder.y,.085,.295)
+ const side=.32-.23*front
+ if(s*(elbow.x-mid)<side){
+  const x=mid+s*side-shoulder.x
+  elbow.sub(shoulder).setX(0)
+  if(elbow.lengthSq()<1e-10)elbow.copy(down)
+  elbow.setLength(Math.sqrt(upperLength**2-x*x)).setX(x).add(shoulder)
+ }
+ const upper=aim(shoulder,elbow,bank(-s*high*Math.PI/2))
+ const lower=aim(elbow,end,upper)
+ const flex=upper.angleTo(lower)
+ if(flex>150*rad-cant)lower.slerp(upper,1-(150*rad-cant)/flex)
+ if(orientation){
+  // Extract only twist about the reach axis. A tilt of the controller
+  // cannot break the wrist, and a backwards grip has no stable twist.
+  const q=lower.clone().invert().multiply(orientation)
+  const angle=Math.atan2(2*q.z*q.w,q.w*q.w-q.z*q.z)
+  const trust=smoothstep(q.z*q.z+q.w*q.w,0,.12)*(1-smoothstep(Math.abs(angle),2.5,Math.PI))
+  lower.multiply(turn(clamp(angle,-1.35,1.35)*trust))
+ }
+ lower.multiply(bank(-s*cant))
+ return {upper,lower}
 }
 
 function display(elbow,wrist,eye,world){
@@ -183,8 +256,16 @@ export function suitRig(root,{firstPerson=false}={}){
  mesh.bind(skeleton,new T.Matrix4())
  mesh.boundingSphere=new T.Sphere(vector(0,0,1),1.58)
  mesh.castShadow=mesh.receiveShadow=true
- weights(mesh.geometry,links,firstPerson)
- const lining=firstPerson&&inside(mesh,links)
+ if(firstPerson)insideSkin(root)
+ else weights(mesh.geometry,links,false)
+ const lining=firstPerson&&inside(mesh)
+ // A first-person suit always uses the skeleton, even standing still.
+ // Make it available for linking before the seated visitor first stands.
+ if(firstPerson){
+  if(glass)root.remove(glass)
+  root.remove(original);root.add(mesh)
+  if(glass)root.add(glass)
+ }
  if(glass&&firstPerson)glass.visible=false
  const restPole={}
  for(const s of [-1,1]){
@@ -224,16 +305,41 @@ export function suitRig(root,{firstPerson=false}={}){
  }
  const relaxed=(s,lower)=>lower.clone().multiply(rest['forearm'+s].q.clone().invert()).multiply(rest['hand'+s].q)
  // `grip.hang` is how far a tracked hand has gone over to a hanging one.
- function arm(s,grip,weight,swing,eye){
+ function arm(s,grip,weight,swing,eye,shift){
   const port='shoulder'+s,arm='arm'+s,fore='forearm'+s,hand='hand'+s
   follow(port,hut)
   const shoulder=vector().setFromMatrixPosition(relative[arm]).applyMatrix4(joints[port].matrixWorld)
   let upper,lower,fist,elbow,wrist
-  if(grip){
+  if(shift){
+   const hang=grip?grip.hang||0:1
+   if(hang<1){
+    const target=local(grip).addScaledVector(shift,hang-1)
+    const q=grip.orientation&&root.quaternion.clone().invert().multiply(grip.orientation)
+    const reach=trackedArm(s,shoulder,target,q,hut.position.x)
+    upper=reach.upper;lower=reach.lower
+   }
+   if(hang){
+    const {raise,flex}=hanging(s,swing)
+    // Interpolate at the elbow, so the forearm follows the upper arm
+    // throughout the handoff to and from the boot controls.
+    const joint=upper?upper.clone().invert().multiply(lower).slerp(flex,hang):flex
+    // Limit flexion separately from axial roll during a partial release.
+    const axis=down.clone().applyQuaternion(joint)
+    if(-axis.z<Math.cos(150*rad)){
+     const unwind=quaternion().setFromUnitVectors(axis,down)
+     joint.premultiply(quaternion().slerp(unwind,1-150*rad/axis.angleTo(down)))
+    }
+    upper=upper?upper.slerp(raise,hang):raise
+    lower=upper.clone().multiply(joint)
+   }
+   elbow=down.clone().multiplyScalar(upperLength).applyQuaternion(upper).add(shoulder)
+   wrist=down.clone().multiplyScalar(forearmLength).applyQuaternion(lower).add(elbow)
+   fist=lower.clone()
+   if(hang)fist.slerp(relaxed(s,lower),hang)
+  }else if(grip){
    const target=local(grip)
    if(firstPerson){
-    // Recess the shoulder, then protract it over the ribcage at reach.
-    // The elbow pole favours the outside of the chest, below the screen.
+    // Preserve the flat view's original grip and display pose.
     const room=upperLength+forearmLength+palm-target.distanceTo(shoulder)
     shoulder.addScaledVector(vector(0,-.172,-.074),smoothstep(room,.01,.203))
    }
@@ -258,12 +364,13 @@ export function suitRig(root,{firstPerson=false}={}){
   }
   set(arm,shoulder,upper);set(fore,elbow,lower);set(hand,wrist,fist)
   bisect('elbow'+s,elbow,arm,fore)
-  if(!grip||!eye)return null
+  if(!grip&&!shift||!eye)return null
   // Use one binocular decision even if only one eye would be enveloped.
-  const near=Math.min(eye.distanceTo(elbow),eye.distanceTo(wrist),eye.distanceTo(local(grip)))
+  const centre=shift?eye.clone().sub(shift):eye
+  const near=Math.min(centre.distanceTo(elbow),centre.distanceTo(wrist),grip?eye.distanceTo(local(grip)):Infinity)
   return near<.196?null:{elbow,wrist}
  }
- function pose(gait,{headYaw=0,headPitch=0,eye,left,right,tool=false,bare=false}={}){
+ function pose(gait,{headYaw=0,headPitch=0,eye,left,right,tool=false,bare=false,headset=false}={}){
   const {x,y,z,yaw,hip,roll,lean,feet,weight,swing,standing}=gait
   root.position.set(x,y,z);root.rotation.z=yaw
   root.updateMatrix()
@@ -299,9 +406,11 @@ export function suitRig(root,{firstPerson=false}={}){
   }
   for(const foot of feet)leg(foot.side,foot,weight)
   const centreEye=eye?local(eye):vector(0,0,1.57)
-  const l=arm(-1,left,weight,swing,centreEye),r=arm(1,tool?null:right,weight,swing,centreEye)
-  const panel=l&&display(l.elbow,l.wrist,centreEye,root.matrix)
-  if(lining)lining(centreEye,joints.console.position,l,r,headYaw,headPitch)
+  const offset=lining&&lining.place(centreEye,joints.console.position,headYaw,headPitch)
+  const shift=headset&&offset,drive=headset?gait.arms??swing:swing
+  const l=arm(-1,left,weight,drive,centreEye,shift),r=arm(1,tool?null:right,weight,drive,centreEye,shift)
+  const panel=headset?null:l&&display(l.elbow,l.wrist,centreEye,root.matrix)
+  if(lining)lining.draw(l,r)
   return {display:panel}
  }
  return {pose,joints,dispose:()=>skeleton.dispose()}

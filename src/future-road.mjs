@@ -6,6 +6,8 @@ import {SENSOR} from './exposure.mjs'
 import {panelLight} from './future-lock-light.mjs'
 import {poolWeight,servicePools,screenedAlbedo,firedTile} from './future-sun-grid.mjs'
 import {ENGINES,FEET} from './cargo-lander.mjs'
+import {craftYaw} from './arrival-spec.mjs'
+import {shuttleSpec} from './shuttle-spec.mjs'
 import {timetable} from './future-sign-state.mjs'
 import {walkingPath} from './future-crew.mjs'
 import {soleStrip,soleShader,passageMap} from './future-dressing.mjs'
@@ -215,9 +217,19 @@ function wornSurface(plan,levels,beds){
  const f=footprint,u=w-f.w,v=start+64
  const shoes=v+f.h+32
  soleStrip(data,w,shoes,true)
- for(let j=0;j<f.h;j++)for(let i=0;i<f.w;i++){
-  const k=4*(u+i+w*(v+j)),q=Math.min(65535,Math.round(levels[i+j*f.w]*2))
-  data[k]=q>>8;data[k+1]=q&255
+ function writeLux({w:cols,h:rows},row,lux){
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+   const k=4*(u+i+w*(row+j)),q=Math.min(65535,Math.round(lux[i+j*cols]*2))
+   data[k]=q>>8;data[k+1]=q&255
+  }
+ }
+ writeLux(f,v,levels)
+ // The terminal is built separately during the arrival wait. Its
+ // receivers fit in the empty rows before the station's first sample.
+ const {terminalGrid}=levels
+ if(terminalGrid)levels.writeTerminal=lux=>{
+  writeLux(terminalGrid,start,lux)
+  texture.needsUpdate=true
  }
  // Only the excess of the local 2 m survey over its coarse component.
  if(levels.rims)for(let k=0;k<levels.rims.length;k++){
@@ -228,6 +240,13 @@ function wornSurface(plan,levels,beds){
  const lighting=`
    vec2 stationGrid=clamp((vWorld.xy-vec2(${f.x}.,${f.y}.))/${f.step}.,vec2(0.),vec2(${f.w-1}.,${f.h-1}.));
    vec2 energyUV=(stationGrid+vec2(${u+.5},${v+.5}))/vec2(${w}.,${h}.);
+   ${terminalGrid?`
+   #ifdef TOUR_SOFT_SUN
+    if(terminalReturn&&vWorld.y>${terminalGrid.y-1}.){
+     vec2 local=clamp(vWorld.xy-vec2(${terminalGrid.x}.,${terminalGrid.y}.),vec2(0.),vec2(${terminalGrid.w-1}.,${terminalGrid.h-1}.));
+     energyUV=(local+vec2(${u+.5},${start+.5}))/vec2(${w}.,${h}.);
+    }
+   #endif`:''}
    reflectedSolar=vec3(dot(textureLod(earlyBed,energyUV,0.).rg,vec2(65280.,255.))*${(SENSOR/(2*136000*Math.PI)).toFixed(9)});
    vec2 rimUV=(stationGrid*4.+vec2(.5,${bankRows+.5}))/vec2(${w}.,${h}.);
    float rimLux=dot(textureLod(earlyBed,rimUV,0.).rg,vec2(65280.,255.))/32.;
@@ -1252,7 +1271,16 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
      // The shoes are 816 mm in radius at contact. At grazing angles
      // their upturned rims also cut off light from distant towers.
      vec2 foot=vec2(${FEET[0][0].toFixed(5)});
-     vec2 edge=vec2(length(abs(parked)-foot),length(abs(arriving)-foot));
+     // Only the passenger flight has a berth offset. Rotate the ground
+     // into its own leg frame before folding the four quadrants.
+     vec2 localFoot=arriving;
+     vec2 toe=foot;
+     if(dot(plumeAt,plumeAt)>0.){
+      vec2 axis=vec2(${Math.cos(craftYaw)},${Math.sin(craftYaw)});
+      localFoot=vec2(dot(arriving,axis),dot(arriving,vec2(-axis.y,axis.x)));
+      toe=vec2(${shuttleSpec.feet*Math.SQRT1_2});
+     }
+     vec2 edge=vec2(length(abs(parked)-foot),length(abs(localFoot)-toe));
      vec2 shade=1.-smoothstep(vec2(.816),vec2(1.43),edge+vec2(0.,gap));
      vec2 openSky=(1.-shadow)*(1.-shade);
      float access=openSky.x*openSky.y;

@@ -100,6 +100,10 @@ function material(clear,raised,optical,film){
   const vary='varying vec4 vSuit; varying vec3 vCut; varying vec2 vFold;\n'
   sh.vertexShader=vary+'attribute vec3 surf; attribute float weather; attribute vec2 clothUV;\n'+sh.vertexShader
    .replace('#include <begin_vertex>','$&\nvSuit=vec4(surf,weather);vCut=position;vFold=clothUV;')
+  // Integrate the dry yarn's visible fraction before interpolation.
+  // Loose grit sitting on top still receives the full incident beam.
+  if(!clear)sh.vertexShader='attribute float clothLight;\n'+sh.vertexShader
+   .replace('#include <color_vertex>','$&\nvColor.rgb*=clothLight;')
   if(m.userData.liningOffset){
    sh.uniforms.liningOffset=m.userData.liningOffset
    sh.vertexShader='attribute vec2 lining; uniform vec3 liningOffset;\n'+sh.vertexShader
@@ -146,7 +150,7 @@ function material(clear,raised,optical,film){
      float excess=luminance(reflectedLight.indirectDiffuse)/limit;
      reflectedLight.indirectDiffuse*=mix(1.,inversesqrt(1.+excess*excess),smoothstep(0.,1.,beam));
      #endif
-     #ifdef EVA_WRIST
+     #if defined(EVA_WRIST) && !defined(TOUR_IRRADIANCE)
       // In the helmet view, account for the diffuse return from the
       // white jacket on nearby fabric, the cuff and seal.
       if(vSuit.y>.6){
@@ -336,7 +340,9 @@ function material(clear,raised,optical,film){
      }
     #endif
     #endif
-    #if NUM_DIR_LIGHTS > 0 && !(defined(OPAQUE) && defined(EVA_FILM))
+    // The wearer looks out from inside the shell. Its mirror charts
+    // are not receivers in the inside colour pass.
+    #if NUM_DIR_LIGHTS > 0 && !(defined(OPAQUE) && defined(EVA_FILM)) && !(defined(EVA_WRIST) && defined(TOUR_IRRADIANCE))
      if(vSuit.x>.95||vSuit.y<.085){
       vec3 ray=reflect(-normalize(vViewPosition),normal);
       vec3 world=inverseTransformDirection(ray,viewMatrix);
@@ -698,6 +704,40 @@ function material(clear,raised,optical,film){
  return m
 }
 
+// Keep the monitor's shader when returning from an excursion in XR.
+export function walkingMaterial(screen){
+ const m=material(false,true,screen.userData.optical,false)
+ m.userData.liningOffset=screen.userData.liningOffset
+ m.userData.room='rider'
+ // Both eyes see the same yoke and chin. The two discs integrate the
+ // existing triangles in suit axes (logs/p6/body-return.mjs). Their flux
+ // vectors sum normal * area * diffuse reflectance * ground view factor.
+ // Use the surveyed downward irradiance. The top of the controls sees
+ // these surfaces even when it sees no lunar soil directly.
+ const head=m.userData.head={value:new T.Vector3()},cloth=m.onBeforeCompile
+ m.onBeforeCompile=(sh,r)=>{
+  cloth(sh,r)
+  sh.uniforms.suitEye=head
+  sh.fragmentShader=`
+   uniform vec3 suitEye;
+   float suitReturn(vec3 d,vec3 n,vec3 flux,float area){
+    float r2=dot(d,d);
+    return max(0.,dot(n,d))*max(0.,-dot(flux,d))/(max(r2,1.e-6)*(area+3.14159265*r2));
+   }
+  `+sh.fragmentShader.replace('#include <lights_fragment_end>',`
+   if(!inLock&&openGround>0.){
+    vec3 eye=(vViewPosition+mat3(viewMatrix)*(suitEye-cameraPosition))*normalMatrix;
+    vec3 n=geometryNormal*normalMatrix;
+    float f=suitReturn(eye+vec3(-.001,-.007,-.245),n,vec3(-.00027,.01994,-.00306),.06395)
+           +suitReturn(eye+vec3(.002,-.022,-.109),n,vec3(.00015,.00684,-.00316),.09774);
+    vec3 down=vec3(0.,0.,-1.);
+    irradiance+=f*incident(suitEye,down,down,1.).rgb;
+   }
+   $&`)
+ }
+ return m
+}
+
 // Share the reflection probes with both draws, including seated crew.
 // Draw the clear bubble first, then the deployed foil in the same batch.
 export function suitMeshes(parts,raised=false){
@@ -719,6 +759,7 @@ export function suitMeshes(parts,raised=false){
   // obscured by overlapping grains is what both lighting paths consume.
   geom.setAttribute('weather',new T.BufferAttribute(new Uint16Array(count),1,true))
   geom.setAttribute('clothUV',new T.BufferAttribute(new Uint16Array(2*count),2,true))
+  if(!clear)geom.setAttribute('clothLight',new T.BufferAttribute(new Float32Array(count).fill(1),1))
   const a=geom.attributes
   let first=0
   for(const [kind,g] of list){
@@ -726,6 +767,7 @@ export function suitMeshes(parts,raised=false){
    const end=first+g.attributes.position.count
    for(const k of ['position','normal','color'])a[k].array.set(g.attributes[k].array,first*3)
    if(g.attributes.clothUV)a.clothUV.array.set(g.attributes.clothUV.array,first*2)
+   if(g.userData.clothLight)a.clothLight.array.set(g.userData.clothLight,first)
    const [metal,rough,glow]=finish[kind==='shell'&&!raised?'enamel':kind]
    for(let i=first;i<end;i++){
     a.surf.setXYZ(i,g.userData.worn?.[i-first] ? .15 : metal,rough,glow)

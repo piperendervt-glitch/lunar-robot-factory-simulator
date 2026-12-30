@@ -1,5 +1,5 @@
 import {MathUtils,Matrix4,Vector3} from 'three'
-import {patch,chalk,ivory,rad} from './suit-cut.mjs'
+import {patch,tuckedCloth,chalk,ivory,rad} from './suit-cut.mjs'
 import {panel,thread} from './suit-cloth.mjs'
 import {weave} from './suit-weave.mjs'
 export {boot} from './suit-boot.mjs'
@@ -197,9 +197,9 @@ export function upperArm(far,side,fallen=false,armFrame){
  if(!far){
   // Continue the inner sleeve under the armhole. Its thickness keeps
   // the seam allowance in shade even where sleeve and body touch.
-  const inner=side>0?n/2:0
-  parts.push(patch('cloth',chalk,24,32,(u,v,j)=>
-   point(inner-12+Math.round(u*24),2+j,-8+3.7*(2*u-1)**2,.41)))
+  const inner=side>0?n/2:0,light=.41
+  parts.push(tuckedCloth(chalk,24,32,(u,v,j)=>
+   point(inner-12+Math.round(u*24),2+j,-8+3.7*(2*u-1)**2,light),light))
   // Both ends of the curved shoulder seam meet the sleeve join. The
   // elbow gusset overlaps the plain lower sleeve at different heights
   // around the arm, so do not run a longitudinal seam into that overlap.

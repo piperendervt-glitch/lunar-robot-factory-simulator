@@ -12,7 +12,8 @@
 #modal[data-side=detail]{place-items:start center}
 #hud:not(.clockLive) #modal[data-side=detail]{padding-top:7vh}
 #hud:not(.clockLive) #modal[data-side=detail] .modal{max-height:86vh}
-#modal[data-side=detail]:not([data-screen=settingsMore],[data-screen=challengeTune]) .modal{min-width:min(930px,95%)}
+#modal[data-side=detail]:not([data-screen=settingsMore],[data-screen=challengeTune],[data-screen=trial]) .modal{min-width:min(930px,95%)}
+#modal[data-screen=trial]:is([data-side=easy],[data-side=detail]) .modal{width:min(690px,95%)}
 .sideMark{flex:none;padding:2px 10px;border-radius:3px;font-size:12px;font-weight:700;line-height:1.6;background:var(--gold);color:#241a05}
 #modal[data-side=detail] .sideMark{background:#8fd3dc;color:#062126}
 #hud #modal[data-side=detail] .modal{border-top-color:#8fd3dc}

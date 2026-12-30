@@ -2313,7 +2313,8 @@ function contents(k){
   }
   s+='<p>'+D('Supply / demand','供給 / 需要')+'　'+w.gen.toFixed(1)+' / '+w.draw.toFixed(1)+' kW　　'+D('Battery','蓄電')+' '+w.store.toFixed(1)+' / '+w.cap+' kWh<br>'+D('Hatch radiators','放熱能力')+'　'+(w.rejection?.toFixed(2)??'—')+' kW　'+D('Thermal limit','熱による稼働上限')+' '+Math.round(w.cool*100)+'%　　'+D('Ground','地表')+' '+Math.round(w.temp)+' K</p>'+surfaceFreight()
  }
- const side=face||(k==='easy'?'easy':detailed(k)||k==='settingsMore'||k==='challengeTune'?'detail':'')
+ const side=k==='trial'?visitDesk.side:face||(k==='easy'?'easy':detailed(k)||k==='settingsMore'||k==='challengeTune'?'detail':'')
+ if(k==='trial')$('modal').dataset.side=side
  if(side==='detail'&&w&&!inFlight()&&k!=='ops')s=neighbours(w,k,k==='winter'?winterTab:k==='station'?station.tab:k==='earth'&&ryTab?'ryugu':'',widget())+s
  const turn=page&&!(k==='ops'&&face==='easy')?turnTo(face,widget()):''
  const mark=side?'<span class="sideMark">'+(side==='easy'?D('Simple','かんたん'):D('Detailed','詳細'))+'</span>':''

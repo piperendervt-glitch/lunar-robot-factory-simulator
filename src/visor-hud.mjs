@@ -6,7 +6,8 @@
 import * as T from 'three'
 import {vrOptions,modeName} from './vr-options.mjs'
 import {SUIT} from './eva-physics.mjs'
-import {ink,type,smoke,lit,put,hair,box,cap,page} from './visor-ink.mjs'
+import {ink,type,smoke,lit,put,hair,box,cap,page,drawSheets} from './visor-ink.mjs'
+import {suitDetails} from './visor-suit.mjs'
 
 const AWAY=1.6,deg=Math.PI/180
 export const look={down:-28*deg,up:-20*deg,wait:.5,faint:.62,lag:.07,slack:5*deg,tape:17*deg}
@@ -141,13 +142,25 @@ export function visorHud(){
  }
  function controls(v){
   const rows=keys(v.visit),j=v.ja?1:2
-  paint('list',list,v.ja+rows.map(r=>r[0]+r[j]).join(),ctx=>{
-   page(ctx,1200,700,v.ja?'操作':'CONTROLS')
-   const step=Math.min(68,550/rows.length)
+  // A moving vehicle can cross many tenths of a metre between frames.
+  // Sample the coordinates four times a second. Warnings run independently.
+  const sample=Math.floor(v.tracking.time*4)
+  if(state.sample!==sample||!state.details){
+   state.sample=sample;state.details=suitDetails(data,v)
+  }
+  const [title,...values]=state.details
+  paint('list',list,v.ja+rows.map(r=>r[0]+r[j]).join()+state.details.join(),ctx=>{
+   page(ctx,1200,700,v.ja?'操作':'CONTROLS',title)
+   const step=Math.min(63,442/rows.length)
+   lit(ctx,()=>{
+    type(ctx,30)
+    values.forEach((value,i)=>put(ctx,value,54+276*(i%4),137+44*(i>>2),ink.bright,'left',260))
+    hair(ctx,[[54,204],[1146,204]])
+   })
    lit(ctx,()=>{for(const [i,r] of rows.entries()){
-    const y=146+step*i
+    const y=249+step*i
     let x=54
-    for(const k of r[0])x=cap(ctx,k,x,y)+12
+    for(const k of r[0])x=cap(ctx,k,x,y,25)+12
     type(ctx,v.ja?33:31);put(ctx,r[j],372,y,ink.bright,'left',774)
    }})
   })
@@ -160,9 +173,11 @@ export function visorHud(){
   const late=!endless&&q?.remaining-q?.back<600
   const cells=[['O2','oxygen'],['BATT','kwh'],['H2O','water']].map(([n,k])=>[n,endless?'--':Math.round(100*share(k))+'%',endless?1:share(k),!endless&&share(k)<.2])
   if(q)cells.push(['KPA',q.pressure.toFixed(1),+(q.pressure/40).toFixed(2),!endless&&q.pressure<20])
-  const low=late||cells.some(c=>c[3]),times=q&&!endless&&!data.inside?[[v.ja?'残り':'LEFT',clockOf(q.remaining,late)],[v.ja?'帰り':'HOME',clockOf(q.back,late)]]:[]
-  paint('strip',strip,JSON.stringify([cells,times,late,v.ja]),ctx=>{
-   ctx.clearRect(0,0,1320,140);smoke(ctx,0,0,1320,140,.55,44)
+  const low=late||cells.some(c=>c[3]),full=late||state.menu>.01||state.shown>.01
+  const times=q&&!endless&&(!data.inside||full)?[[v.ja?'残り':'LEFT',clockOf(q.remaining,full)],[v.ja?'帰り':'HOME',clockOf(q.back,full)]]:[]
+  const hint=!v.waitForBridge
+  paint('strip',strip,JSON.stringify([cells,times,late,v.ja,hint]),ctx=>{
+   ctx.clearRect(0,0,1320,140);smoke(ctx,0,0,hint||low?1320:1060,140,.55,44)
    lit(ctx,()=>{
     for(const [i,[name,value,f,bad]] of cells.entries()){
      const x=48+176*i,w=142,c=bad?ink.amber:ink.bright
@@ -177,9 +192,12 @@ export function visorHud(){
      type(ctx,25,2);put(ctx,name,772,y,late?ink.amber:ink.dim)
      type(ctx,31,1);put(ctx,value,862,y,late?ink.amber:ink.bright)
     }
-    hair(ctx,[[746,30],[746,112]]);hair(ctx,[[1050,30],[1050,112]])
-    cap(ctx,'R STICK PUSH',1072,60,22)
-    type(ctx,26,1);put(ctx,v.ja?'操作の一覧':'CONTROLS',1072,102,ink.mid,'left',200)
+    hair(ctx,[[746,30],[746,112]])
+    if(!hint&&!low)return
+    hair(ctx,[[1050,30],[1050,112]])
+    if(hint)cap(ctx,'R STICK PUSH',1072,60,22)
+    const warning=late?(v.ja?'帰還注意':'RETURN NOW'):(v.ja?'残量・圧力注意':'LOW RESERVE')
+    type(ctx,26,1);put(ctx,low?warning:v.ja?'操作の一覧':'CONTROLS',1072,102,low?ink.amber:ink.mid,'left',200)
    })
   })
   return low
@@ -187,7 +205,8 @@ export function visorHud(){
  // The top line: who, where and how long, with the bearing between them.
  function above(v,heading){
   const lost=data.radio&&!data.radio.mbps
-  const left='EV'+(data.person||1),where=lost?(v.ja?'通信なし':'NO SIGNAL'):data.seated?'LTV':data.inside?'CABIN':'EVA',time=clockOf(since)
+  const vehicle=v.waitForBridge?'S04':'LTV'
+  const left='EV'+(data.person||1),where=lost?(v.ja?'通信なし':'NO SIGNAL'):data.seated?vehicle:data.inside?'CABIN':'EVA',time=clockOf(since)
   paint('band',band,left+where+!!data.inside,ctx=>{
    ctx.clearRect(0,0,1700,150)
    smoke(ctx,0,34,330,84,.55,34);smoke(ctx,1350,34,350,84,.55,34);if(!data.inside)smoke(ctx,360,0,980,150,.45,70)
@@ -239,6 +258,7 @@ export function visorHud(){
   draw(renderer,cam,v,rig,pose,{first,fade=0,eye}){
    const s=v.tracking
    if(!s||v.debug)return
+   const upload=!scene&&v.visit&&renderer.xr.isPresenting
    if(!scene)create()
    if(first){
     const dt=last===undefined?0:Math.max(0,Math.min(.1,s.time-last));last=s.time
@@ -257,10 +277,12 @@ export function visorHud(){
     else if(v.guide&&eye){v.guide.at??=eye.clone();if(v.guide.at.distanceTo(eye)>1)v.guide=null}
     const ease=(k,to)=>{state[k]=(state[k]||0)+(to-(state[k]||0))*(1-Math.exp(-dt/.09));return state[k]}
     const clear=1-Math.min(1,fade*1.6)
-    const day=ease('day',v.panel?1:0),menu=Math.max(ease('menu',v.guide&&!v.panel?1:0),v.panel?0:down)*(1-day)
+    // Upload the list at entry, but leave the shuttle window clear
+    // even if the passenger looks down or presses the stick.
+    const day=ease('day',v.panel?1:0),menu=v.waitForBridge?0:Math.max(ease('menu',v.guide&&!v.panel?1:0),v.panel?0:down)*(1-day)
     if(v.guide)state.sheet=v.pages?.[v.guide.page-1]||null
     else if(menu<.02||down)state.sheet=null
-    if(menu>.01)state.sheet?words(state.sheet):controls(v)
+    if(menu>.01||upload)state.sheet?words(state.sheet):controls(v)
     if(v.panel)paint('card',card,v.panel.stamp,ctx=>{ctx.clearRect(0,0,1200,720);ctx.drawImage(v.panel.canvas,0,0)})
     m.fromArray(pose.transform.matrix).premultiply(rig).decompose(place,turn,size)
     group.position.copy(place)
@@ -280,9 +302,7 @@ export function visorHud(){
     // The notice moves out of the way of an open list.
     v.hudOpen=open
    }
-   const clear=renderer.autoClear
-   renderer.autoClear=false
-   try{renderer.render(scene,cam)}finally{renderer.autoClear=clear}
+   drawSheets(renderer,scene,cam,upload&&group.children)
   }
  }
 }

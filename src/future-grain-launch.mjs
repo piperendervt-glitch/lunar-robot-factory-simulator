@@ -36,7 +36,7 @@ export function contactStrip(input){
 // launches per second than the rare high arcs at the same live count.
 export const budgets=[196608,196608,360448,655360]
 // Subdivide the high, sparse quarter. The lower arcs already overlap
-// densely. A headset keeps one path per slot for both eyes.
+// densely. The two eyes always use the same branches.
 export const branches=[1,1,2,4]
 export const drawBudget=density=>budgets[density]*(1+(branches[density]-1)/4)
 // A mass quantile, not a number quantile. The fine tail extends to
@@ -52,6 +52,9 @@ export const projectedArea=(mass,r)=>3*mass/(4*solidDensity*r)
 const {radius,tread}=plan.car,head=plan.cars[1].s
 // Sintered paving sheds no soil. The tyres run clean from the crossing on.
 const end=plan.track.at(-1).s
+// Invert rideChain's cruise branch. The lead car reaches the crossing
+// 18 m earlier. Round up past the millimetre and float shader rounding.
+export const lastLaunch=Math.ceil(2+end/speed)
 export const launchGLSL=`
  uniform sampler2D grainTrack,grainFloor;
  uniform float now,grainShare;

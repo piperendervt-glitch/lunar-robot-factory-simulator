@@ -11,11 +11,13 @@ const width=1088,height=224,bottom=-288
 const solarLux=136000
 const cell=(x,y)=>round((x-120)/2)+512*round((y+2480)/2)
 
-export function sunPatches(sun,survey,roots){
+export function sunPatches(sun,survey,roots,local){
  const soil=survey.image.data,h=sqrt(1-sun.z*sun.z),u=sun.x/h,v=sun.y/h,s=sun.z/h
  // Centre the cross-beam window on the survey, even at grazing
  // incidence from due east. The former south-east origin clipped it.
- const left=round(-2024*u-640*v)-width/2
+ const left=round(local?local.y*u-local.x*v:-2024*u-640*v)-width/2
+ const group=local?1:12
+ const offset=local?local.x*u+local.y*v-128:0
  const n=width*height,depth=new Float32Array(n),rho=new Float32Array(n)
  const nx=new Float32Array(n),ny=new Float32Array(n),nz=new Float32Array(n)
  // q is a horizontal coordinate across the solar beam. The second
@@ -26,12 +28,12 @@ export function sunPatches(sun,survey,roots){
   const {position:p,color:c,surf,joint,course}=o.geometry.attributes
   const indices=o.geometry.index?.array
   if(!c&&!course||indices&&!course)return
-  const a=p.array,b=c?.array,m=o.matrixWorld.elements
+  const a=local?p.clone().applyMatrix4(o.matrixWorld).array:p.array,b=c?.array,m=o.matrixWorld.elements
   const metal=(o.material.userData.hardware||o.geometry.userData.structural)&&surf?.array
-  const X=m[12],Y=m[13],Z=m[14]
+  const X=local?0:m[12],Y=local?0:m[13],Z=local?0:m[14]
   // Only the packed structural draws, translated from local survey
   // points. Articulated equipment and detailed instances stay dynamic.
-  if(m[0]!==1||m[5]!==1||m[10]!==1)return
+  if(!local&&(m[0]!==1||m[5]!==1||m[10]!==1))return
   const length=indices?indices.length*3:a.length
   for(let base=0;base<length;base+=9){
    const k=indices?3*indices[base/3]:base
@@ -39,7 +41,7 @@ export function sunPatches(sun,survey,roots){
    const x=a[k]+X,y=a[k+1]+Y,z=a[k+2]+Z
    const ax=a[j]-a[k],ay=a[j+1]-a[k+1],az=a[j+2]-a[k+2]
    const bx=a[l]-a[k],by=a[l+1]-a[k+1],bz=a[l+2]-a[k+2]
-   const d=u*x+v*y,ad=u*ax+v*ay,bd=u*bx+v*by
+   const d=u*x+v*y-offset,ad=u*ax+v*ay,bd=u*bx+v*by
    const q=u*y-v*x-left,aq=u*ay-v*ax,bq=u*by-v*bx
    const t=z-s*d-bottom,at=az-s*ad,bt=bz-s*bd
    const det=aq*bt-at*bq
@@ -74,26 +76,29 @@ export function sunPatches(sun,survey,roots){
  }
  for(const root of roots){
   root.updateWorldMatrix(true,true)
-  root.traverseVisible(raster)
+  // The fixed terminal mesh can be hidden by its close-up variant
+  // during a new visit. It still represents the same painted wall.
+  if(local)root.traverse(raster)
+  else root.traverseVisible(raster)
  }
  const groups=new Map()
  for(let r=0;r<n;r++){
   const d=depth[r]
   if(!d)continue
-  const q=r%width+left,x=u*d-v*q,y=v*d+u*q,z=floor(r/width)+bottom+s*d
+  const q=r%width+left,x=u*(d+offset)-v*q,y=v*(d+offset)+u*q,z=floor(r/width)+bottom+s*d
   if(z<soil[4*cell(x,y)+3])continue
   const a=nx[r],b=ny[r],c=nz[r],cos=sun.x*a+sun.y*b+sun.z*c
   if(cos<=0)continue
   // Coalesce the visible projected area on each side independently,
   // keeping perpendicular walls separate along a corner.
   const side=abs(c)>.75?2:abs(a)>abs(b)?1:0
-  const key=side+3*(floor(x/12)+256*(floor(y/12)+512*floor(z/12)))
+  const key=side+3*(floor(x/group)+256*(floor(y/group)+512*floor(z/group)))
   let m=groups.get(key)
   if(!m){
    m={x:0,y:0,z:0,nx:0,ny:0,nz:0,area:0,flux:0}
    groups.set(key,m)
   }
-  const w=rho[r]*h
+  const w=rho[r]*h*(local?sun.lit??1:1)
   m.x+=x*w;m.y+=y*w;m.z+=z*w
   m.nx+=a*w;m.ny+=b*w;m.nz+=c*w
   m.area+=h/cos;m.flux+=w
@@ -106,7 +111,7 @@ export function sunPatches(sun,survey,roots){
   patches.push(m)
  }
  function shaded(x,y,z){
-  const D=u*x+v*y,i=round(u*y-v*x-left),j=round(z-s*D-bottom)
+  const D=u*x+v*y-offset,i=round(u*y-v*x-left),j=round(z-s*D-bottom)
   return i>=0&&i<width&&j>=0&&j<height&&depth[i+width*j]>D+1
  }
  return {patches,shaded}
@@ -118,6 +123,7 @@ export function sunPatches(sun,survey,roots){
 // Previously the last column was west of that entire leg, so clamping
 // to the unlit border erased every return from the surrounding slopes.
 export const footprint={x:200,y:-2280,step:8,w:118,h:74}
+export const shoulderHeight=2.4
 // Small depressions can lie entirely between the eight-metre receivers.
 // Retain the source survey's 2 m spacing for the near part of the soil
 // integral. The nearest four rings span one coarse grid interval.
@@ -178,6 +184,9 @@ export function returnApron(survey,plan,levels){
  }
  survey.needsUpdate=true
 }
+// Keep the cosine integrals at road level and just above a seated
+// passenger. The downward part of the terrain is already in tourFlux.
+// A sloping or vertical wall, including its lower edge, belongs here.
 export function apronLight(survey,plan,{patches,shaded},banks){
  const {x,y,step,w,h}=footprint,data=survey.image.data
  const top=roofGrid([...plan.terraces,plan.hall,...(plan.store?[plan.store]:[]),...plan.homes,...plan.greenhouses],survey)
@@ -205,33 +214,7 @@ export function apronLight(survey,plan,{patches,shaded},banks){
    }
   }
  }
- for(const p of sources){
-  const reach=min(p.nz>.9?96:188,sqrt(p.flux*solarLux/(PI*2)))
-  const x0=max(1,ceil((p.x-reach-x)/step)),x1=min(w-2,(p.x+reach-x)/step)
-  const y0=max(1,ceil((p.y-reach-y)/step)),y1=min(h-2,(p.y+reach-y)/step)
-  for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
-   const k=j*w+i,a=p.x-X[k],b=p.y-Y[k],c=p.z-Z[k]
-   const incoming=a*A[k]+b*B[k]+c*C[k],outgoing=-(a*p.nx+b*p.ny+c*p.nz)
-   if(incoming<=0||outgoing<=0)continue
-   const d=a*a+b*b+c*c
-   if(d>reach*reach)continue
-   // Projected solid angle of a finite diffuse patch, bounded at
-   // contact. Both cosines use the same unnormalised displacement.
-   const E=solarLux*p.flux*incoming*outgoing/(d*(PI*d+p.area))
-   if(E<.003)continue
-   const n=max(2,ceil(max(abs(a),abs(b))/8))
-   let r=1
-   for(;r<n;r++){
-    const t=r/n
-    const index=floor((Y[k]+b*t+2481)/2)*512+floor((X[k]+a*t-119)/2)
-    if(top[index]>Z[k]+c*t+.35)break
-   }
-   if(r===n){
-    lux[k]+=E
-    if(p.soil&&a*a+b*b<=64)local[k]+=E
-   }
-  }
- }
+ integrateApron(footprint,sources,top,{X,Y,Z,A,B,C},lux,local)
  lux.rims=hollowLux(data,top,shaded)
  // Interpolate just the coarse soil component in the same 8 m range.
  // Subtract any overlap before adding the finer survey to the long
@@ -243,6 +226,50 @@ export function apronLight(survey,plan,{patches,shaded},banks){
   const s=i*.25-a,t=j*.25-b
   const previous=(1-t)*((1-s)*local[q]+s*local[q+1])+t*((1-s)*local[q+w]+s*local[q+w+1])
   lux.rims[k]=max(0,lux.rims[k]-previous)
+ }
+ return lux
+}
+
+export function integrateApron({x,y,step,w,h},sources,top,{X,Y,Z,A,B,C},lux,local,blocked){
+ const axes=lux.axes=new Float32Array(12*w*h)
+ for(const p of sources){
+  const reach=min(p.nz>.9?96:188,sqrt(p.flux*solarLux/(PI*2)))
+  const x0=max(1,ceil((p.x-reach-x)/step)),x1=min(w-2,(p.x+reach-x)/step)
+  const y0=max(1,ceil((p.y-reach-y)/step)),y1=min(h-2,(p.y+reach-y)/step)
+  for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
+   const k=j*w+i,a=p.x-X[k],b=p.y-Y[k],c=p.z-Z[k]
+   const incoming=a*A[k]+b*B[k]+c*C[k],outgoing=-(a*p.nx+b*p.ny+c*p.nz)
+   const d=a*a+b*b+c*c
+   if(d>reach*reach||p.soil&&c<=0&&incoming<=0)continue
+   const n=max(2,ceil(max(abs(a),abs(b))/(blocked?2:8)))
+   for(let l=0;l<2;l++){
+    const z=l*shoulderHeight,dz=c-z,exit=outgoing+z*p.nz
+    if(exit<=0||l&&p.soil&&dz<=0)continue
+    const r2=l?a*a+b*b+dz*dz:d
+    const gain=solarLux*p.flux*exit/(r2*(PI*r2+p.area))
+    if(gain*max(abs(a),abs(b),abs(dz))<.001)continue
+    let r=1
+    for(;r<n;r++){
+     const t=r/n
+     const index=floor((Y[k]+b*t+2481)/2)*512+floor((X[k]+a*t-119)/2)
+     if(top[index]>Z[k]+z+dz*t+.35)break
+    }
+    if(r<n||blocked?.(X[k],Y[k],Z[k]+z,p))continue
+    if(!l&&incoming>0){
+     // Keep the road's own normal, including steep cuttings.
+     const E=solarLux*p.flux*incoming*outgoing/(d*(PI*d+p.area))
+     if(E>=.003){
+      lux[k]+=E
+      if(local&&p.soil&&a*a+b*b<=64)local[k]+=E
+     }
+    }
+    if(p.soil&&dz<=0)continue
+    const q=6*(k+l*w*h)
+    axes[q+(a<0?3:0)]+=gain*abs(a)
+    axes[q+(b<0?4:1)]+=gain*abs(b)
+    axes[q+(dz<0?5:2)]+=gain*abs(dz)
+   }
+  }
  }
  return lux
 }
