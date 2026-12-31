@@ -46,7 +46,7 @@ export function sunStock(scene,models,terrain,works,tag,late=false){
   if(o.name==='tube'&&o.userData.solarStock||['columns','floodlights'].includes(o.name))add(o)
   else if(o.name==='serviceRun'||o.name==='sleeves')add(o,false)
  }
- add(scene.getObjectByName('lookoutRail'))
+ if(!scene.userData.cinematic)add(scene.getObjectByName('lookoutRail'))
  add(models.domes.children[0])
  add(models.train.children[0])
  add(models.train.children[1],false)

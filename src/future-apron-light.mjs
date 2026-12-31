@@ -7,18 +7,21 @@ import {firedBody} from './future-print.mjs'
 // The excursion's clock and light direction are fixed. Project the fixed
 // structural triangles once, independently of where the passenger looks.
 const {ceil,floor,round,min,max,sqrt,abs,PI}=Math
-const width=1088,height=224,bottom=-288
 const solarLux=136000
 const cell=(x,y)=>round((x-120)/2)+512*round((y+2480)/2)
 
-export function sunPatches(sun,survey,roots,local){
+export function sunPatches(sun,survey,roots,local,cinematic=false){
+ // The higher Sun over the western ridge sweeps a taller projection.
+ // Centre its depth origin on the survey so signed depths are valid.
+ const width=cinematic?1472:1088,height=cinematic?720:224,bottom=cinematic?-544:-288
  const soil=survey.image.data,h=sqrt(1-sun.z*sun.z),u=sun.x/h,v=sun.y/h,s=sun.z/h
  // Centre the cross-beam window on the survey, even at grazing
  // incidence from due east. The former south-east origin clipped it.
  const left=round(local?local.y*u-local.x*v:-2024*u-640*v)-width/2
  const group=local?1:12
- const offset=local?local.x*u+local.y*v-128:0
+ const offset=local?local.x*u+local.y*v-128:cinematic?640*u-2024*v:0
  const n=width*height,depth=new Float32Array(n),rho=new Float32Array(n)
+ if(cinematic)depth.fill(-Infinity)
  const nx=new Float32Array(n),ny=new Float32Array(n),nz=new Float32Array(n)
  // q is a horizontal coordinate across the solar beam. The second
  // coordinate is height minus the rise up-sun. A 1 x 1 m pixel in
@@ -84,7 +87,7 @@ export function sunPatches(sun,survey,roots,local){
  const groups=new Map()
  for(let r=0;r<n;r++){
   const d=depth[r]
-  if(!d)continue
+  if(d===(cinematic?-Infinity:0))continue
   const q=r%width+left,x=u*(d+offset)-v*q,y=v*(d+offset)+u*q,z=floor(r/width)+bottom+s*d
   if(z<soil[4*cell(x,y)+3])continue
   const a=nx[r],b=ny[r],c=nz[r],cos=sun.x*a+sun.y*b+sun.z*c

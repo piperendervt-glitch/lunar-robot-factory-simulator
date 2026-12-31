@@ -12,7 +12,7 @@ import {domeSpec as spec,vestibuleShell} from './future-dome-spec.mjs'
 import {glazing} from './future-glazing.mjs'
 import {glass} from './future-glass.mjs'
 import {lintel,reflectedBeds,entranceSpill} from './future-spill.mjs'
-import {structuralFinish,profileEdges} from './future-cladding.mjs'
+import {structuralFinish,panelGeometry} from './future-cladding.mjs'
 import {crops,shapeLeaves,lampReadings,canopyShader} from './future-crops.mjs'
 import {growLight,cropField} from './future-grow-light.mjs'
 
@@ -186,7 +186,7 @@ export function growingHouses(plan,kit){
  frame.name='pressure-rings'
  const skin=frame.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.67})
  skin.defines.PLANE_RECEIVER=1
- if(kit.scans)profileEdges(frame.geometry,domes,false)
+ panelGeometry(frame.geometry,domes,skin,kit,false)
  kit.slabs?.push(skin)
  skin.onBeforeCompile=sh=>{
   solarShader(sh)

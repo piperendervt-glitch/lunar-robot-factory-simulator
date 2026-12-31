@@ -5,7 +5,7 @@ import {box as B,cyl as C,group,lathe,along,loft} from './mesh.mjs'
 import {beam,both,steel,rim,alloy,dark,seal,edge} from './heavy-geometry.mjs'
 import {lunarSky} from './future-sky.mjs'
 import {pressureLock,lockLights} from './future-hatch.mjs'
-import {structuralFinish,profileEdges} from './future-cladding.mjs'
+import {structuralFinish,panelGeometry} from './future-cladding.mjs'
 import {solarShader} from './shadows.mjs'
 import {solarBox} from './future-batches.mjs'
 import {SENSOR} from './exposure.mjs'
@@ -327,7 +327,7 @@ function rack(q,lit,ground){
 }
 
 export function skyline(plan,kit){
- const root=new T.Group(),sun=lunarSky(plan.utc)
+ const root=new T.Group(),sun=kit.cinematic&&kit.sky||lunarSky(plan.utc)
  root.name='skyline'
  for(const lit of [false,true]){
   const mesh=kit.mesh(()=>{
@@ -351,7 +351,7 @@ export function skyline(plan,kit){
    for(let i=0;i<color.count;i++)if((finish.getX(i)&31)===9)color.setXYZ(i,.003,.037,.042)
    const skin=mesh.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.73})
    skin.defines.PLANE_RECEIVER=1
-   if(kit.scans)profileEdges(mesh.geometry,[...plan.galleries,...plan.terraceRacks,plan.terraceTower])
+   panelGeometry(mesh.geometry,[...plan.galleries,...plan.terraceRacks,plan.terraceTower],skin,kit)
    kit.slabs?.push(skin)
    skin.onBeforeCompile=sh=>{
     solarShader(sh)

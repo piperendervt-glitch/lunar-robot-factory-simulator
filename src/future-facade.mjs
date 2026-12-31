@@ -234,6 +234,7 @@ export function facades(cells,kit){
  const m=new T.MeshStandardMaterial({map})
  m.defines.PLANE_RECEIVER=1
  m.defines.SERVICE_COURTS=1
+ if(kit.cinematic)m.defines.CINEMATIC_STOCK=1
  kit.slabs.push(m)
  m.onBeforeCompile=sh=>{
   solarShader(sh)

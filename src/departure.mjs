@@ -18,6 +18,7 @@ export function departure(resume,{D,button,ico},starts=[],trials=[],page='',save
   direct:D('Above Ryugu · direct from Earth','地球から直接リュウグウの上空に着いた所から')}
  const body=page==='visit'?heading(D('Visits and VR','見学・VR体験'),D('A short look at the Moon. Your saved mission is kept.','すぐに始められる短い体験です。いまの記録は消えません。'))+
    group(D('The base about 13 years from now','約 13 年後の基地'),
+    item('cinematic',D('Cinematic · walk from the lookout','シネマティック　展望台から歩く'),D('PC · WASD to walk, drag to look, F for FPS','PC 専用。WASD で歩く、ドラッグで見回す、F で FPS 表示')),
     item('future',D('Tour the base','基地を見学する'),D('A guided ride, on this screen','案内つきの車で巡る。この画面で見る')),
     item('trial',D('Walk and ride at that base','基地を歩いて、車で巡る'),D('VR headset or this screen','VR 体験版。この画面でも歩ける')),
     item('arrival',D('Arrive by crew shuttle','連絡艇で月面基地に着く'),D('Land at the port, then walk freely. VR or this screen','VR 体験版。着陸したら自由に歩く。この画面でも')))+

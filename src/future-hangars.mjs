@@ -5,7 +5,8 @@ import {box as B,cyl as C,rod as R,along,group,lathe,tilt} from './mesh.mjs'
 import {beam,ring} from './heavy-geometry.mjs'
 import {SENSOR} from './exposure.mjs'
 import {solarShader} from './shadows.mjs'
-import {profileEdges,structuralFinish} from './future-cladding.mjs'
+import {fitThermalShells} from './cinematic-metal-shields.mjs'
+import {panelGeometry,structuralFinish} from './future-cladding.mjs'
 import {serviceCourt} from './future-terraces.mjs'
 import {solarBox} from './future-batches.mjs'
 const plate='999895',iron='47494b',steel='989491',sill='a3acb8',orange='875035'
@@ -209,7 +210,8 @@ export function hangars(rows,kit){
    bay.geometry.setAttribute('spanPoint',new T.BufferAttribute(local,3))
    m.defines.PLANE_RECEIVER=1
    m.defines.SERVICE_COURTS=1
-   if(kit.scans)profileEdges(bay.geometry,sheds)
+   panelGeometry(bay.geometry,sheds,m,kit)
+   if(kit.cinematic)fitThermalShells(bay.geometry,sheds)
    kit.slabs?.push(m)
    m.onBeforeCompile=sh=>{
     solarShader(sh)

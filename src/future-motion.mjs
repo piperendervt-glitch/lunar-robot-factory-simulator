@@ -97,7 +97,7 @@ export function tourMotion(renderer){
  const prior={value:null},walking={value:false},scratch=new T.Matrix4()
  const material=new T.ShaderMaterial({vertexShader,fragmentShader,side:T.DoubleSide,uniforms:{surface,then,stationary,prior,walking}})
  const oldClip=new T.Matrix4(),matrix=new T.Matrix4(),project=new T.Matrix4(),frustum=new T.Frustum()
- let sequence=0
+ let sequence=0,cinematic=false
  function submit(o){
   if(!o.isMesh||!o.material?.depthWrite||!o.material.visible||!o.geometry.drawRange.count)return
   if(o.frustumCulled&&!frustum.intersectsObject(o))return
@@ -130,6 +130,10 @@ export function tourMotion(renderer){
     }
     const proxy=entry.mesh
     if(o.isSkinnedMesh){
+     // Even with frustum culling off, Three needs a centre for sorting.
+     // The motion draw shares the suit's pose and local coordinates.
+     // Reuse its bounds rather than skinning every vertex on first sight.
+     if(cinematic&&o.boundingSphere)proxy.boundingSphere=o.boundingSphere
      proxy.skeleton=o.skeleton
      proxy.bindMatrix.copy(o.bindMatrix)
      proxy.bindMode=o.bindMode
@@ -147,6 +151,7 @@ export function tourMotion(renderer){
   }
  }
  return (roots,camera,source,previous,shift)=>{
+  cinematic=!!camera.userData.cinematic
   sequence++
   project.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
   frustum.setFromProjectionMatrix(project)

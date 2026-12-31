@@ -14,6 +14,7 @@ import {horizonShader} from './gravel.mjs'
 import {reliefFunctions} from './soil-shader.mjs'
 import {rockBatches,fractureLight} from './scan-rocks.mjs'
 import {reserveStones,releaseStones,streamStones} from './future-stone-buffer.mjs'
+import {fragmentField} from './cinematic-soil-fragments.mjs'
 
 // Loose stones that stand on the ground and throw their own shadows.
 // Surveyor 1 counted N = 3e5 y^-1.77 fragments of at least y mm on 100 m²
@@ -370,7 +371,7 @@ function* stoneParts(list,height,sun,limit=Infinity){
   // tilt so that a block on the lip of a steep bank still protrudes.
   const slope=Math.max(.001,Math.abs(dx),Math.abs(dy))
   const settle=s.trail?Math.min(.96,.4/slope):Math.min(.72,.16/slope)
-  const tone=s.clod?s.albedo??.12:s.trail?.12+.024*s.tone:.065+.106*s.tone*s.tone
+  const tone=s.lunarFracture??(s.clod?s.albedo??.12:s.trail?.12+.024*s.tone:.065+.106*s.tone*s.tone)
   const warm=(s.trail?.01:.026)*Math.sin(5.7*s.shape),worn=s.trail?(s.d>=.1?.24:.048):.063+.075*s.sunk
   const pitch=s.trail?s.flat*s.lean:.48*s.lean,roll=s.trail?s.flat*(s.roll||0):0
   if(s.clod)lift=r*s.flat*(1-2*s.sunk)
@@ -528,7 +529,7 @@ export function covered(w,x,y,fragment){
   parkFootprint(w,x,y,.12)||w.winter?.towers.some(t=>Math.hypot(t.x-x,t.y-y)<1)||!!w.fission&&Math.hypot(w.fission.x-x,w.fission.y-y)<1
 }
 
-export function stoneField(scene,relief,sunlight,layers){
+export function stoneField(scene,relief,sunlight,layers,cinematic=false){
  const group=new T.Group(),mat=material(relief,sunlight,layers),tiles=new Map()
  const scans=rockBatches(group,relief,sunlight)
  let lens=0,changed=false,projection=0,cone=0
@@ -551,7 +552,7 @@ export function stoneField(scene,relief,sunlight,layers){
  const pending=[]
  let batch=0,age=0,layout,groundId,deferred=false,continuous=false,partial,offscreen=false
  function build(tile,w,density,height,split){
-  const {list,rocks}=selectStones(tile,w,density,height,{lens,projection,axis,cone,eye},scans.place,mat.defines.PHOTO_TILES)
+  const {list,rocks}=selectStones(tile,w,density,height,{lens,projection,axis,cone,eye,cinematic},scans.place,mat.defines.PHOTO_TILES)
   // In the headset an unusually dense rim can contain many thousands
   // of facets. Keep its previous visible mesh until the draft is whole.
   if(split&&list.length>27){
@@ -646,7 +647,7 @@ export function stoneField(scene,relief,sunlight,layers){
    queue=[...tiles.values()].sort((a,b)=>far(b)-far(a))
    w.gravel?.cancel()
    offscreen=continuous&&w.liveSurvey&&w.gravel?.active&&field&&
-    w.gravel.submit(queue,field,ox,oy,w,density,{lens,projection,axis,cone,eye},scans.view(),sunlight.value,TILE)
+    w.gravel.submit(queue,field,ox,oy,w,density,{lens,projection,axis,cone,eye,cinematic},scans.view(),sunlight.value,TILE)
   }
   // Keep the same set of visible tiles on fast and slow frames. The
   // closest tiles include banks and the most detailed facets, so charge
@@ -722,7 +723,8 @@ function candidates(tile,sample,band){
  for(let i=x0;i<x0+TILE;i++)for(let j=y0;j<y0+TILE;j++)list.push(...sample(i,j,band))
  return list
 }
-export function selectStones(tile,w,density,height,{lens,projection,axis,cone,eye},place,embedded){
+let fragments
+export function selectStones(tile,w,density,height,{lens,projection,axis,cone,eye,cinematic},place,embedded){
  const list=[],rocks=lens?[]:null
  const chips=embedded&&!w.cleared&&density>2&&Math.hypot((tile.i+.5)*TILE-eye.x,(tile.j+.5)*TILE-eye.y)<chipReach
  const fine=chips||w.cleared&&density>=2
@@ -838,6 +840,10 @@ export function selectStones(tile,w,density,height,{lens,projection,axis,cone,ey
    if(stone.d>=(s.trail?.1:.3))list.push({...stone,bankOnly:true})
   }
   else list.push(stone)
+ }
+ if(cinematic&&projection&&w.cleared&&density>=2){
+  fragments??=fragmentField(random,trailStones)
+  fragments(tile,w,height,list,eye,projection)
  }
  return {list,rocks}
 }

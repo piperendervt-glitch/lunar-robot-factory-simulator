@@ -301,9 +301,9 @@ export function helmetView(scene,renderer){
  function update(w,u,cam,dt=0,light){
   // The flat view owns both raised arms. Hide an existing pair on entry to
   // XR and skip the entire instrument update, including its canvas.
-  if(u.helmet&&!xr.isPresenting)hud??=wrist(scene)
+  if(u.helmet&&!xr.isPresenting&&!u.graphics?.cinematic)hud??=wrist(scene)
   const seated=w.crew.eva?.phase==='seat',state=u.helmet?w.status?.()??evaStatus(w):null
-  hud?.(w,cam.position,u,seated||xr.isPresenting?null:state,body,dt)
+  hud?.(w,cam.position,u,seated||xr.isPresenting||u.graphics?.cinematic?null:state,body,dt)
   if(u.helmet?.guide&&u.helmet.debug)board??=guideBoard(scene)
   board?.(cam.position,u,xr.isPresenting)
   if(!u.helmet){stepped=null;air?.hide();return}
@@ -315,7 +315,7 @@ export function helmetView(scene,renderer){
    visorLayers(u.helmet).menus.tell({eva,pos,suit:eva.suit,person:eva.person,endless:eva.unlimited&&!w.status,
     state:info,seated,inside:!!w.room,radio:w.radio,teleop:w.teleop,marks:u.helmet.marks})
   }
-  if(u.helmet.off){air?.hide();return}
+  if(u.helmet.off||u.graphics?.cinematic&&!u.helmet.visor){air?.hide();return}
   air??=helmetAirView(scene)
   const {flow=0,active=true}=u.helmet.breath||{}
   air.update(dt,{light,flow,active})

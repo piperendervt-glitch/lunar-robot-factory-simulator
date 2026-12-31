@@ -3,6 +3,7 @@
 import {layers} from './scan-assets.mjs'
 import {bindScans} from './scan-finish.mjs'
 import {BufferAttribute} from 'three'
+import {selectJackets,coating,packedStock,facadeStock} from './cinematic-metal.mjs'
 
 const tap=(name,i=1)=>String(layers.indexOf(name)*2+i)+'.'
 const finish=`
@@ -207,6 +208,14 @@ export function profileEdges(g,rows,weather=true){
  g.setAttribute('panelEdge',new BufferAttribute(edges,4))
  g.setAttribute('datum',new BufferAttribute(base,1))
 }
+export function panelGeometry(g,rows,material,kit,weather=true){
+ if(!kit.scans)return
+ profileEdges(g,rows,weather)
+ if(kit.cinematic){
+  material.defines.CINEMATIC_STOCK=1
+  selectJackets(g,rows)
+ }
+}
 export function structuralFinish(sh,set,enabled){
  // Three can reuse the scanned program with the last low-detail
  // uniform dictionary. Keep stockMaps bound across both variants.
@@ -218,10 +227,13 @@ export function structuralFinish(sh,set,enabled){
    .replace('#include <metalnessmap_fragment>','$&\nmetalnessFactor=bareStock.x;roughnessFactor=bareStock.y;')
   return
  }
- const vars='varying vec4 rim; varying vec3 partPos,stockSurface;\n'
- sh.vertexShader=vars+'attribute vec4 panelEdge;attribute float datum;attribute vec3 surf;\n'+sh.vertexShader
-  .replace('#include <begin_vertex>','$&\nrim=panelEdge;partPos=position;stockSurface=vec3(surf.xy,datum);')
- sh.fragmentShader=vars+finish+sh.fragmentShader
+ const studio=sh.defines?.CINEMATIC_STOCK
+ const vars=studio?'varying vec4 rim,stockSurface;varying vec3 partPos;\n':'varying vec4 rim; varying vec3 partPos,stockSurface;\n'
+ const attribute=studio?'attribute float jacket;':''
+ const stock=studio?'vec4(surf.xy,datum,jacket)':'vec3(surf.xy,datum)'
+ sh.vertexShader=vars+attribute+'attribute vec4 panelEdge;attribute float datum;attribute vec3 surf;\n'+sh.vertexShader
+  .replace('#include <begin_vertex>','$&\nrim=panelEdge;partPos=position;stockSurface='+stock+';')
+ sh.fragmentShader=vars+finish+(studio?coating:'')+sh.fragmentShader
   .replace('#include <normal_fragment_maps>',`$&
   {
    vec3 N=nonPerturbedNormal*mat3(viewMatrix);
@@ -233,18 +245,21 @@ export function structuralFinish(sh,set,enabled){
    float baseLevel=stockSurface.z;
    metalnessFactor=stockSurface.x;
    roughnessFactor=stockSurface.y;
+   ${studio?'vec3 lunarPigment=diffuseColor.rgb;':''}
    if(stockReady&&baseLevel!=0.){
     vec4 edge=rim.z>0.?rim:vec4(1.,1.,2.,2.);
     metalSurface(st,dx,dy,u,v,N,edge,partPos.z-baseLevel,diffuseColor.rgb,roughnessFactor,metalnessFactor,normal);
    }
+   ${studio?packedStock:''}
   }`)
 }
 export function cladding(sh,set){
+ const studio=sh.defines?.CINEMATIC_STOCK
  bindScans(sh,set)
  const vars='varying vec4 courseInfo,cut;varying vec3 rack,panelPoint;\n'
  sh.vertexShader=vars+'attribute vec4 course,panelEdge;attribute vec3 overhang;\n'+sh.vertexShader
   .replace('#include <begin_vertex>','$&\ncourseInfo=course;panelPoint=position;cut=panelEdge;rack=overhang;')
- sh.fragmentShader=vars+finish+sh.fragmentShader
+ sh.fragmentShader=vars+finish+(studio?coating:'')+sh.fragmentShader
   .replace('#include <normal_fragment_maps>',`$&
    float localAccess=1.;
    {
@@ -261,6 +276,7 @@ export function cladding(sh,set){
      localAccess=facingSurface(st,dx,dy,u,v,N,cut,rack,st.y-courseInfo.z,courseInfo.x,courseInfo.y,
        diffuseColor.rgb,roughnessFactor,metalnessFactor,normal);
     }
+    ${studio?facadeStock:''}
    }`)
   .replace('#include <aomap_fragment>','$&\nreflectedLight.indirectDiffuse*=localAccess;')
 }

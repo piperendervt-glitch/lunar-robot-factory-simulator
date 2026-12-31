@@ -39,7 +39,7 @@ const distance=(p,e)=>hypot(p.x-e.x,p.y-e.y,p.z-e.z)
 // A shared thin-film material integrates grid coverage over a pixel.
 // The surveyed rotor pose, panel edges and panel count survive every LOD.
 function arrays(parent,plan,kit){
- const root=add(parent,'towers'),sun=lunarSky(seenUtc())
+ const root=add(parent,'towers'),sun=kit.cinematic?kit.sky:lunarSky(seenUtc())
  const near=add(root,'near')
  const looseSoil=new T.MeshStandardMaterial({color:0x615d59,roughness:1})
  // The footings and leads are populated after the initial scene walk.

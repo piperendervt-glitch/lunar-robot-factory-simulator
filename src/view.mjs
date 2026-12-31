@@ -232,7 +232,8 @@ import {inHand} from './yard-build.mjs'
 import {printing,trackShader,pressureMap,trackRange} from './track-surface.mjs'
 import {earthShader,earthLighting} from './earth-shader.mjs'
 import {workingSurface} from './earth-surface.mjs'
-function landscape(s,grade,start,channel,renderer){
+import {cinematicSurvey} from './cinematic-soil.mjs'
+function landscape(s,grade,start,channel,renderer,cinematic=false){
  s.userData.lunarGround=true
  const layers=strata()
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
@@ -263,6 +264,8 @@ function landscape(s,grade,start,channel,renderer){
    }
    channel.recycle(spare)
   }else{
+   // A grid from the survey worker has already received this pass.
+   if(cinematic)cinematicSurvey(next)
    base.set(next.base);slopes.set(next.slopes)
    p.array.set(next.position.array)
    g.attributes.uv.array.set(next.uv.array)
@@ -311,6 +314,7 @@ function landscape(s,grade,start,channel,renderer){
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
  const xrBed=grade&&xrGround(relief)
  groundMat.userData.soil=true
+ if(cinematic)groundMat.defines.CINEMATIC_SOIL=1
  groundMat.color.setRGB(.232,.2285,.221) // times the 0.58 mean of the map: normal albedo 0.13
  // One program and a single world-space field through the outer rings.
  groundMat.onBeforeCompile=sh=>{
@@ -395,7 +399,9 @@ function landscape(s,grade,start,channel,renderer){
     #endif`)
   sh.fragmentShader=(grains?reliefFunctions:gravelShader)+sh.fragmentShader
   solarShader(sh,true);wearerReceiver(sh)
-  contact.bind(sh,groundMat.defines.PHOTO_CONTACT)
+  // The visit never writes the mission's contact plate. The local suit
+  // and vehicle shadows already use their own surveyed receivers here.
+  if(!cinematic)contact.bind(sh,groundMat.defines.PHOTO_CONTACT)
   // Only the playable site updates the 20 m ice-basin shadow. On
   // the tour use that sampler slot for the regional solar survey.
   if(!grade)basin.bind(sh)
@@ -407,7 +413,7 @@ function landscape(s,grade,start,channel,renderer){
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
  if(!grade)terrain.customDepthMaterial=slot.depth
  else terrain.userData.xrBed=xrBed
- const distant=distantRelief(terrain,grade),stones=stoneField(s,relief,sunlight,layers)
+ const distant=distantRelief(terrain,grade),stones=stoneField(s,relief,sunlight,layers,cinematic)
  const drawn=(x,y)=>Math.max(Math.abs(x-ox),Math.abs(y-oy))<=48?
   drawnHeight(p,x-ox,y-oy,!!grade):support(x,y,surfaceHeight(x,y))
  let field=null,version,edited=new Set(),craters=0,workRev=0
@@ -2495,25 +2501,34 @@ export function view(canvas){
    do{yield}while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)
   }finally{gl.deleteSync(fence)}
  }
- let future,pendingView,retired
+ let future,pendingView,retired,pendingCinema,cancelBuild
  // Preparation can yield between model batches. An early entry drains
  // the same iterator, so the first rendered frame has the whole site.
  function excursion(incremental=false,preview,prime=false){
   // Another date for the visitor. The view before it is drawn, in the dark,
   // until the new one stands, and is then taken down.
-  if(future&&future.utc!==seenUtc()){
+  const cinematic=!!preview?.cinematic
+  if(pendingView&&pendingCinema!==cinematic){
+   pendingView.return();pendingView=null;cancelBuild?.();cancelBuild=null
+  }
+  if(future&&future.cinematic!==cinematic){
+   retire();future.dispose();future=null
+  }
+  if(future&&!cinematic&&future.utc!==seenUtc()){
    retired?.dispose();retired=future
    future=pendingView=null
   }
   if(future)return future
+  pendingCinema=cinematic
   pendingView??=futureView({renderer,hardware,preview,prime,landscape,stars,detector,expose,viewport,
+   onCancel(f){cancelBuild=f},
    detail(g){
     if(detail(g.density,g.texture,g))rebuildHardware()
     enable.value.set(1,1,1)
    }})
   do{
    const step=pendingView.next()
-   if(step.done){future=step.value;pendingView=null}
+   if(step.done){future=step.value;pendingView=null;cancelBuild=null}
   }while(!future&&!incremental)
   return future
  }

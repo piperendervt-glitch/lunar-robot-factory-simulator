@@ -13,7 +13,7 @@ import {returnSpans,returnStock} from './future-returns.mjs'
 import {hangars,loadingBay} from './future-hangars.mjs'
 import {solarShader} from './shadows.mjs'
 import {serviceCourt,shelfLevels,envelope,serviceRows,inspection,inspectionRows,compressorLights} from './future-terraces.mjs'
-import {profileEdges,structuralFinish} from './future-cladding.mjs'
+import {panelGeometry,structuralFinish} from './future-cladding.mjs'
 import {laneLights} from './future-lane-lights.mjs'
 import {occupied,lampScale,garageRoof,serviceDeck,screenFittings,roofService} from './future-service-detail.mjs'
 import {cargoPallet} from './future-airlock.mjs'
@@ -712,7 +712,7 @@ function serviceLighting(root,kit,cells,plan){
  g.setAttribute('bayPoint',new T.BufferAttribute(local,3))
  const m=sculpt.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.77})
  m.defines.PLANE_RECEIVER=1
- if(kit.scans)profileEdges(g,plan.terraces)
+ panelGeometry(g,plan.terraces,m,kit)
  kit.slabs?.push(m)
  m.onBeforeCompile=sh=>{
   solarShader(sh)
@@ -787,7 +787,7 @@ export function terraceBuildings(plan,kit){
  const skin=walls.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.88})
  skin.defines.PLANE_RECEIVER=1
  skin.defines.SERVICE_COURTS=1
- if(kit.scans)profileEdges(walls.geometry,plan.terraces)
+ panelGeometry(walls.geometry,plan.terraces,skin,kit)
  kit.slabs?.push(skin)
  skin.onBeforeCompile=sh=>{
   solarShader(sh)

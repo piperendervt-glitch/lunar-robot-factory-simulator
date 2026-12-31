@@ -11,7 +11,7 @@ export function tourWorker(options){
 
 // One request at a time. A jump or a change of direction can leave a
 // late reply, which must never reset the live survey to its old origin.
-export function tourSurvey(){
+export function tourSurvey(cinematicSun){
  if(typeof __SURVEY_WORKER__==='undefined'||typeof Worker==='undefined')return
  const channel={ready:false,close:failed,poll,prepareRooms,takeBeds,recycle(grid){spare=grid}}
  let worker,busy=false,result,receive,spare,beds
@@ -47,7 +47,8 @@ export function tourSurvey(){
    data.horizon.bounds=restore(data.horizon.bounds)
    result=data
   }
-  worker.postMessage({beds:true,utc:seenUtc()})
+  const sun=cinematicSun&&{x:cinematicSun.x,y:cinematicSun.y,z:cinematicSun.z}
+  worker.postMessage({beds:true,utc:seenUtc(),sun})
  }catch{failed()}
  function prepareRooms(rooms,done){
   receive=done
@@ -66,7 +67,7 @@ export function tourSurvey(){
    // Only the retired arrays of the near mesh travel back. A survey
    // awaiting handoff, a cancelled prediction and the live horizon
    // can all still be read by the renderer.
-   worker.postMessage({x,y,spare},spare?Object.values(spare).map(a=>a.buffer):[])
+   worker.postMessage({x,y,spare,cinematic:!!cinematicSun},spare?Object.values(spare).map(a=>a.buffer):[])
    spare=null
   }
   return null

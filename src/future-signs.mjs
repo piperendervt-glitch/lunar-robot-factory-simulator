@@ -211,8 +211,8 @@ function atlas(art,renderer){
 
 // The display state is separate from the rasterizer so that waiting at
 // a filming mark, stepping backwards and jumping ahead are equivalent.
-export function displayState(plan,frame){
- const {clock,landing,rows}=signState(plan,frame)
+export function displayState(plan,frame,day){
+ const {clock,landing,rows}=signState(plan,frame,day)
  const kPa=(frame.pressure||0)*ventSteps[0]
  const keys=[kPa>.5?'lock'+ventSteps.reduce((a,b)=>Math.abs(b-kPa)<Math.abs(a-kPa)?b:a):frame.door>=1&&lockPressure(frame.time)===0?'open':'vacuum']
  for(let pad=1;pad<=plan.pads.length;pad++)keys.push('pad'+pad+(pad===landing?'LANDING':'CLEAR'))
@@ -411,9 +411,13 @@ function panelMaterial(map,hall){
     *(.72+.5*veil+.06*colour);
    float brow=card.z>0.?1.-.54*(1.-smoothstep(0.,.068,card.y-p.y)):1.;
    diffuseColor.rgb*=brow;
+   #ifdef CINEMATIC_OPAL
+    if(opal&&card.x>14.)diffuseColor.rgb*=.28;
+   #endif
    vec3 activeLED=lit*emit*(1.-grit*.88);
    vec3 washLight=coat*(1.-glass)*max(0.,strip)*brow*(.68+.64*uv.y)*RECIPROCAL_PI;
-  `).replace('#include <roughnessmap_fragment>','$&\nroughnessFactor=mix(.35,.8,clamp(grit*2.+.42*(grain-.5),0.,1.));')
+  `).replace('#include <roughnessmap_fragment>','$&\nroughnessFactor=mix(.35,.8,clamp(grit*2.+.42*(grain-.5),0.,1.));\n#ifdef CINEMATIC_OPAL\nif(opal&&card.x>14.)roughnessFactor=.76;\n#endif\n')
+   .replace('#include <lights_fragment_end>','$&\n#ifdef CINEMATIC_OPAL\nif(opal&&card.x>14.){reflectedLight.directSpecular*=.052;reflectedLight.indirectSpecular*=.12;}\n#endif\n')
    .replace('#include <lights_fragment_maps>','$&\n'+hallSignLight(hall))
    .replace('#include <emissivemap_fragment>','$&\nreflectedLight.indirectDiffuse+=washLight;totalEmissiveRadiance+=activeLED;')
    // Opaque HDR tag only, after lighting. Keep the optical shutter and
@@ -426,6 +430,7 @@ export function stationSigns(plan,kit,renderer){
  const boards=signLayout(plan),art=legends(boards),map=atlas(art,renderer)
  const root=new T.Group(),dynamic=[],last=[]
  const plate=panelMaterial(map,plan.hall)
+ if(kit.cinematic)plate.defines.CINEMATIC_OPAL=1
  const rim=new T.MeshBasicMaterial({color:new T.Color(.19,.57,1).multiplyScalar(SENSOR*850/136000)})
  function sheet(b){
   const pos=[],uv=[],col=[],indices=[],washLux=[]
@@ -539,7 +544,7 @@ export function stationSigns(plan,kit,renderer){
   const open=frame.door>=1
   if(tick!==frame.elapsed||door!==open){
    tick=frame.elapsed;door=open
-   refreshLegends(last,displayState(plan,frame),write)
+   refreshLegends(last,displayState(plan,frame,kit.utc),write)
   }
  }
  return {root,update}

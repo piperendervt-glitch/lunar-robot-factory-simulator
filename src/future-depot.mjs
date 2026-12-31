@@ -425,7 +425,7 @@ function inspection(parent,kit){
 
 export function depot(parent,plan,kit,drop){
  const tank=site(parent,'depot',plan.tanks,kit,yard,180)
- const mast=site(parent,'relay',plan.comms,kit,f=>relay(seenUtc(),f),230)
+ const mast=site(parent,'relay',plan.comms,kit,f=>relay(kit.utc??seenUtc(),f),230)
  const inspect=inspection(tank.root,kit)
  const red=beacons(mast.root,[[0,0,44.78],[1.14,-1.14,40.17],[-1.14,-1.14,40.17]],0xff3012)
  beacons(tank.root,tanks.map((t,i)=>[tankX(i),3,t.barrel+2.56+platform]),0xff290a).multiplyScalar(2.2)

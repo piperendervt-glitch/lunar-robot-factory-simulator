@@ -2,6 +2,7 @@
 // solar depth maps, and four height slices of directional irradiance.
 // No readback of the shadow buffer or CPU ray cast per vehicle.
 import * as T from 'three'
+import {deckGrid,deckLookup} from './cinematic-metal-deck.mjs'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {SENSOR} from './exposure.mjs'
 import {depthRanges,rangePass} from './visit-sun.mjs'
@@ -326,8 +327,8 @@ function quad(uniforms,fragmentShader){
 function target(w,h){
  return new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false})
 }
-export function bounceField(renderer,scene,sun,ground,direction,plan){
- const cabin=cabLight(renderer,direction)
+export function bounceField(renderer,scene,sun,ground,direction,plan,cinematic=false){
+ const cabin=cabLight(renderer,direction,!cinematic)
  const far=scene.children.find(o=>o.isDirectionalLight&&o!==sun&&!o.intensity)
  const source=target(1,1),result=target(1,1)
  const soilGrid={value:[32,160,1536,192].map(d=>new T.Vector3(0,0,d))}
@@ -363,8 +364,9 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   })
  }
  const walls={value:null},terminalReturn={value:false}
- let outside,apron,pad,terminalRoot
- function facades(patches,levels){
+ let outside,apron,pad,terminalRoot,deck
+ function facades(patches,levels,shaded){
+  if(cinematic)deck=deckGrid(scene,plan,direction,sun.intensity,map.survey.value,shaded)
   returnApron(map.survey.value,plan,levels)
   apron=levels
   apron.terminalGrid=terminalGrid
@@ -612,13 +614,21 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
    shader.vertexShader='uniform bool terminalReturn;\n'+shader.vertexShader
   }
   const courts=shader.defines?.SERVICE_COURTS
+  const truss=courts&&deck&&shader.defines.SURFACE_SCANS
+  if(truss){
+   Object.assign(shader.uniforms,deck)
+   shader.fragmentShader=deckLookup+shader.fragmentShader
+  }
+  const detail=truss?'lunarDeckVisibility(pos,nonPerturbedNormal*mat3(viewMatrix),viewRay*mat3(viewMatrix),material.roughness,metalnessFactor,skyReturn);':''
   // The steel deck extends past the pressure seal. Its lip and the
   // surrounding liner use the same fixed exterior survey at the joint.
   const walkField=headset&&room&&!liner&&!shader.defines?.LOCK_TYRE&&!road
-  const outsideLight=road?'skyReturn.rgb+=trayReturn(pos,N);':(walkField&&metal?'skyReturn.rgb*=access.y;':'')+'skyReturn.rgb+=wallReturn(pos,N);'+wallSpots+(courts?courtLight(plan.terraces):'')
+  const outsideLight=road?'skyReturn.rgb+=trayReturn(pos,N);':(walkField&&metal?'skyReturn.rgb*=access.y;':'')+'skyReturn.rgb+=wallReturn(pos,N);'+detail+wallSpots+(courts?courtLight(plan.terraces):'')
   const field=road?'#define ROAD_RETURN\n'+receive+panFlux:receive+'uniform vec4 wallHeads['+plan.lamps.length+'],rowHeads['+rows.length+'];uniform vec2 rowAxes['+rows.length+'];\n'+wallShader+(courts?courtShader+'\n':'')
   if(cabReceiver)cabin.bind(shader)
-  else if(road)cabin.bind(shader,true)
+  // The real-time walk has no multi-exposure wheel sweep. Keep the
+  // instantaneous vehicle shadows and reserve this sampler for the soil.
+  else if(road&&!cinematic)cabin.bind(shader,true)
   const cab=cabReceiver?'#define CAB_GROUND\nuniform bool cabEnabled;uniform vec3 cabCentre;uniform mat3 cabAxes;\n':''
   const fixed=shell&&(liner||shader.defines.LOCK_TYRE)
   const rooms=pressure?panelLight+(fixed?fixedVessel:industrial?roomFunctions:vesselFunctions):industrial?workshopFunctions:''

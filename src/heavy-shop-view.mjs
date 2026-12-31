@@ -4,6 +4,7 @@ import {box as B,cyl as C,rod as R,group,tilt,lathe,loft,sheet} from './mesh.mjs
 import {facing} from './building-finish.mjs'
 import {steel,rim,alloy,dark,seal,foil,cloth,safety,white,edge,both,tau,beam,cable,ring} from './heavy-geometry.mjs'
 
+const plain={rolled:B,brace:beam}
 export const columns=[-8.6,-4.3,0,4.3,8.6]
 export function floor(l){
  B(0,0,-.081,18,12,.157,dark)
@@ -80,7 +81,7 @@ export function skirt(l,t,z,road,soil=false){
   })),soil?steel:dark)
  }
 }
-export function portal(l){
+export function portal(l,{rolled:B,brace:beam}=plain){
  for(const s of both){
   const y=5.61*s
   B(0,y,3.405,l?.119:.351,.362,6.81,l?edge:white)
@@ -110,7 +111,7 @@ export function portal(l){
   }
  }
 }
-export function rails(l){
+export function rails(l,{rolled:B,brace:beam}=plain){
  for(const s of both){
   const y=s*5.61
   B(0,y,6.82,17.994,l?.135:.424,.596,alloy)
@@ -137,7 +138,7 @@ export function rails(l){
   }
  }
 }
-export function bridge(l){
+export function bridge(l,{rolled:B}=plain){
  for(const s of both){
   B(.498*s,0,7.513,.284,11.554,.466,edge)
   B(0,5.612*s,7.376,1.982,.436,.314,white)

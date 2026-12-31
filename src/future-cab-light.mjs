@@ -361,7 +361,7 @@ const projected=`
   return mix(ground,mask.x,mask.y);
  }
 `
-export function cabLight(renderer,direction){
+export function cabLight(renderer,direction,projectRoad=true){
  const camera=new T.OrthographicCamera(-x,x,y,-y,0,8)
  camera.up.set(0,0,1)
  camera.position.copy(direction).multiplyScalar(4)
@@ -399,7 +399,7 @@ export function cabLight(renderer,direction){
   camera.updateMatrixWorld()
   uniforms.cabAxes.value.setFromMatrix4(camera.matrixWorldInverse)
   uniforms.cabFromBeam.value.setFromMatrix4(root.matrixWorld).premultiply(uniforms.cabAxes.value).transpose()
-  const road=!!view?.userData?.moving&&!renderer.xr.isPresenting
+  const road=projectRoad&&!!view?.userData?.moving&&!renderer.xr.isPresenting
   const spin=road?speed:0
   let dirty=spin!==previousSpeed,seen=0
   previousSpeed=spin
@@ -430,7 +430,10 @@ export function cabLight(renderer,direction){
    if(q.parent!==layer)layer.add(q)
    if(turning)wheels.push(o)
    const u=q.userData,epoch=o.geometry.attributes.position.version
-   if(o.isSkinnedMesh)q.skeleton=o.skeleton
+   if(o.isSkinnedMesh){
+    q.skeleton=o.skeleton
+    if(view?.userData.cinematic&&o.boundingSphere)q.boundingSphere=o.boundingSphere
+   }
    if(!poses(o,u)||u.last!==version-1||epoch!==u.epoch||!q.matrix.equals(o.matrixWorld)){
     q.matrix.copy(o.matrixWorld)
     q.matrixWorldNeedsUpdate=true

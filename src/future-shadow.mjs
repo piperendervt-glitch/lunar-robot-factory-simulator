@@ -194,9 +194,9 @@ function windowState(scene,light){
  }
 }
 
-export function tourShadowCache(scene,near,far){
+export function tourShadowCache(scene,near,far,day){
  scene.userData.staggerSun=true
- if(typeof __SURVEY_WORKER__!=='undefined')scene.userData.sunSurvey=sunSurvey(daylightAt(seenUtc()))
+ if(typeof __SURVEY_WORKER__!=='undefined')scene.userData.sunSurvey=sunSurvey(day??daylightAt(seenUtc()))
  const windows=[windowState(scene,near),windowState(scene,far)],lights=[near,far]
  const before=scene.onBeforeRender,after=scene.onAfterRender,reused=[]
  const layers=sunLayers(scene,far,identical)

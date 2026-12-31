@@ -4,6 +4,8 @@
 import {scanSet,scansWhileWorn} from './scan-assets.mjs'
 import {plan,futureGround} from './future-plan.mjs'
 import {trialState,reach} from './trial.mjs'
+import {lookoutStart} from './cinematic.mjs'
+import {cinematicHeight} from './cinematic-soil.mjs'
 import {moonWalk,seatPose} from './trial-walk.mjs'
 import {trialGround} from './trial-ground.mjs'
 import {trialMovers} from './trial-movers.mjs'
@@ -40,8 +42,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  let connection,stock
  let paved,active=false,entered=false,pending=false,vr=false,first=false,error='',more=false
  let trial,walk,ground,movers,view,warm,wait,u,note,noteText='',caption,drag,keys={},leaving=0,time=0,stockReady=true,veiled=false
- // Which of the two visits: the tour with its guide, or the landing.
- let landing=false
+ // Desktop film lighting is local to one walk. It never selects a headset profile.
+ let landing=false,cinematic=false,meter,frames=0,since=0
  const japanese=()=>D('en','ja')==='ja'
  const sound=trialSound()
  const next=()=>new Promise(requestAnimationFrame)
@@ -97,17 +99,20 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   movers=trialMovers(()=>trial.frame)
   inside=pass=null;greeted.clear()
   const floor=()=>inside?.scene.ground||(landing?paved:ground)
-  walk=moonWalk({support:(...a)=>floor().support(...a),solid:(x,y,z,r)=>!inside&&liftWall(x,y,r)||floor().solid(x,y,z,r),movers:()=>inside?[]:movers()})
-  trial=(landing?arrivalState:trialState)({free:(x,y,z)=>walk.free(x,y,z)})
+  const support=(x,y,z)=>cinematic&&!inside?ground.support(x,y,z,cinematicHeight):floor().support(x,y,z)
+  walk=moonWalk({support,solid:(x,y,z,r)=>!inside&&liftWall(x,y,r)||floor().solid(x,y,z,r),movers:()=>inside?[]:movers()})
+  trial=(landing?arrivalState:trialState)({lookout:cinematic,free:(x,y,z)=>walk.free(x,y,z)})
   leaving=time=0;first=choosing=opened=false;change=null
   u={frame:trial.frame,graphics:headsetPictures.smooth('visit',landing),renderScale:100,alt:-.04,az:-Math.PI/2,walker:walk,grips:false,
    helmet:{ja:japanese(),stable:true,step:false,stereo:false,visit:true,action}}
-  walk.put(u,{x:plan.airlock.x-5,y:plan.airlock.y+1.65,z:plan.airlock.z})
+  if(cinematic){walk.put(u,lookoutStart);u.alt=-.08}
+  else walk.put(u,{x:plan.airlock.x-5,y:plan.airlock.y+1.65,z:plan.airlock.z})
   if(landing){walk.sit();u.az=trial.facing-Math.PI/2;u.alt=-.10;u.frame.eye=trial.frame.rear}
  }
  function stop(){
   if(connection)return connection.back()
   stock=null;stockReady=true;feel(null)
+  meter?.remove();meter=null;flash=null;cinematic=false
   active=entered=pending=vr=choosing=veiled=false
   loading?.close()
   change?.job?.return();change=null
@@ -164,10 +169,10 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   yield;yield
   let turns=0
   while(!(view=stage.excursion(true,u.graphics,true))){made('build',++turns,10);yield}
-  view.preload(u.graphics)
+  const preload=view.preload(u.graphics)
   stockReady=false;scansWhileWorn(true)
   const ticket=stock={}
-  const materials=()=>scanSet(view.host.renderer).prepare()
+  const materials=()=>cinematic?preload:scanSet(view.host.renderer).prepare()
   // The card and the chosen entrance share this attempt. The loader
   // itself handles missing optional scans. A failed job must be retried.
   const job=__QA__&&globalThis.__xrPrepare?globalThis.__xrPrepare(materials,pending):materials()
@@ -178,7 +183,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(landing&&!u.cabinPreview)return
   if(u.cabinPreview&&view.prepareLighting)yield* view.prepareLighting()
   if(landing)yield* embark()
-  yield* view.prepare(u,settings(),()=>{first=true})
+  yield* view.prepare(u,cinematic?u.graphics:settings(),()=>{first=true})
   first=true
  }
  function* embark(){
@@ -191,6 +196,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(!active){
    active=true;more=false;error='';landing=k==='arrive'
    document.getElementById('home').inert=true
+   cinematic=k==='cinematic'&&!!stage.excursion
+   if(cinematic){reset();dialog('');return act('flat')}
    if(!dated)setSeen(__QA__&&globalThis.filmDay||rideDay)
    dated=true
    reset();dialog('trial')
@@ -203,7 +210,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(k==='more'){more=!more;return dialog('trial')}
   if(k.startsWith('record'))return log.press(k)
   pending=veiled=true;error=''
-  const title=landing?D('Crew shuttle to the base','月面基地行きの連絡艇'):D('The base 13 years on','約 13 年後の基地')
+  const title=cinematic?D('Cinematic · the lookout','シネマティック　月面基地の展望台'):landing?D('Crew shuttle to the base','月面基地行きの連絡艇'):D('The base 13 years on','約 13 年後の基地')
   vr=k==='vr'
   sound.start(volume())
   if(vr){
@@ -216,7 +223,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
     reset:cardAgain,retry:()=>act('vr'),flat:onScreen,prepare:begin})
   }
   loading?.open(title,{scene:'visit',back:exit,
-   hint:D('WASD to walk, drag to look, E to board and open doors, Esc to leave','WASD で歩く　ドラッグで見回す　E で乗り降りと扉　Esc で終わる')})
+   hint:cinematic?D('WASD to walk, drag to look, E to interact, F for FPS, Esc to exit','WASD で歩く　ドラッグで見回す　E で乗降と扉　F で FPS 表示　Esc で終了'):
+    D('WASD to walk, drag to look, E to board and open doors, Esc to leave','WASD で歩く　ドラッグで見回す　E で乗り降りと扉　Esc で終わる')})
   const request=u
   try{
    await painted()
@@ -231,7 +239,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    }
    else{
     // Its own programs for the settings of this screen.
-    const g=settings()
+    const g=cinematic?preset('cinematic'):settings()
     u.graphics=g.density>=2?{...g,filmTone:true}:{...smooth(),scale:g.scale,filmTone:true}
     u.renderScale=u.graphics.scale
     u.cabinPreview=true
@@ -240,7 +248,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    const status=document.getElementById('trialPreparing'),begun=performance.now()
    // The monitor may start after twenty seconds. In a headset finish
    // the surface transfers before taking the waiting sign down.
-   const stocked=()=>stockReady||!vr&&performance.now()-begun>20000
+   const stocked=()=>stockReady||!vr&&!cinematic&&performance.now()-begun>20000
    // Decode the rooms alongside the outdoor links. Keep the waiting
    // sign up through the last batch and the first tracked picture.
    if(vr&&stage.session){
@@ -285,7 +293,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
     }
    }
    if(!valid()||request!==u)return
-   view=stage.excursion()
+   view=stage.excursion(false,u.graphics)
    wait?.dispose();wait=null;entered=true
    document.body.classList.add('visiting')
    if(!vr){u.helmet.lowered=1;log.close()}
@@ -297,7 +305,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    // The controls, on the visor until the first steps. Aboard the shuttle
    // they would hang in the window, so there they wait for the bridge.
    if(vr&&!landing)u.helmet.guide={}
-   if(!landing)sound.say('lock-start',japanese()?'ja':'en')
+   if(!landing&&!cinematic)sound.say('lock-start',japanese()?'ja':'en')
    pending=false
  }
  // Another day. The scene is made again for its Sun, in the dark.
@@ -320,6 +328,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   stage.retire()
  }
  function openDay(){
+  if(cinematic){flash=[D('Cinematic uses a fixed Sun.','シネマティックでは太陽の位置を固定しています。'),time+3];return}
   if(change||pass||trial.busy||warm)return
   if(inside){flash=[D('The day can be changed outdoors.','日付は、外にいる時に変えられます。'),time+3];return}
   day=Date.parse(seenUtc());field=2;choosing=true;keys={}
@@ -700,6 +709,15 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   }
   advance(dt,frame,now)
   draw(dt)
+  if(meter){
+   frames++
+   const t=performance.now()
+   if(t-since>=750){
+    const gl=view.host.renderer.getContext()
+    meter.textContent=(1000*frames/(t-since)).toFixed(1)+' FPS   '+gl.drawingBufferWidth+' × '+gl.drawingBufferHeight
+    since=t;frames=0
+   }
+  }
   if(veiled){veiled=false;loading?.close()}
   heel()
  }
@@ -800,6 +818,14 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(!entered||vr)return
   if(/^(Key[WASD]|Arrow|Shift)/.test(e.code))keys[e.code]=true
   else if((e.code==='KeyE'||e.code==='Space'||e.code==='Enter')&&!e.repeat)use()
+  else if(e.code==='KeyF'&&cinematic&&!e.repeat){
+   if(meter){meter.remove();meter=null}
+   else{
+    meter=document.createElement('output')
+    meter.className='visitFps';meter.textContent='… FPS'
+    document.body.append(meter);since=performance.now();frames=0
+   }
+  }
   else if(e.code==='KeyT'&&!e.repeat)openDay()
   else if(e.code==='KeyV'&&!e.repeat&&!u.helmet.off)u.helmet.visor=walk.e.visor=!walk.e.visor
   else return

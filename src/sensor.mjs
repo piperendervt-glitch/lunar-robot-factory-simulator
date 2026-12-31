@@ -13,6 +13,7 @@ import {tourMeter,meterVertex} from './tour-meter.mjs'
 import {visitTargets} from './visit-picture.mjs'
 import {xrDiagnostics} from './xr-diagnostics.mjs'
 import {roomGlow} from './room-glow.mjs'
+import {glintThreshold,solarGlass,highlightGlow,printLatitude} from './cinematic-optics.mjs'
 import {helmetOpening} from './helmet-opening.mjs'
 
 const unit=SENSOR.toFixed(1)
@@ -259,7 +260,7 @@ export function shutterTransmission(closed){
 }
 const shut='if(transmission<=0.){gl_FragColor=vec4(0.,0.,0.,1.);return;}'
 const attenuate='if(transmission<1.)gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,1.)*transmission;'
-const display=xr=>`
+const display=(xr,cinematic=false)=>`
 ${xr?'const vec3 liveExposure=vec3(0.);':'varying vec3 liveExposure;'}
 uniform float filmTone;
 // Split tone of the print in display code values. Grade the neutral
@@ -273,12 +274,13 @@ vec3 filmColour(vec3 colour){
  float dye=6.*smoothstep(0.,30.,code)+5.4*smoothstep(29.,66.,code)
    -4.*smoothstep(74.,104.,code)-10.4*smoothstep(109.,153.,code);
  float balance=neutral*(dye-.82*(ink.b-ink.r))*(1.-smoothstep(203.,250.,code));
- ink+=vec3(-.55,.118,.45)*balance;
+ ${cinematic?'ink+=vec3(-.55,.118,.45)*balance*.26;':'ink+=vec3(-.55,.118,.45)*balance;'}
  // The neutral strip on the reference print also has a small
  // green component, most visible on weathered grey surfaces.
  float green=(1.45*smoothstep(0.,33.,code)+4.5*smoothstep(70.,134.,code)
     -1.48*smoothstep(73.,89.,code)*(1.-smoothstep(134.,150.,code)));
- ink+=neutral*green*(1.-smoothstep(193.,244.,code))*vec3(-1.,.398,-1.);
+ ${cinematic?'ink+=neutral*green*(1.-smoothstep(193.,244.,code))*vec3(-.24,.072,-.24);':
+  'ink+=neutral*green*(1.-smoothstep(193.,244.,code))*vec3(-1.,.398,-1.);'}
  vec3 graded=sRGBTransferEOTF(vec4(max(ink,vec3(0.))/255.,1.)).rgb;
  return graded*(Y/max(1.e-10,luminance(graded)));
 }
@@ -487,7 +489,7 @@ vec3 flare(vec2 p){
   float blade=abs(v.y*(3.-4.*v.y*v.y));
   float spike=.065*exp(-blade*angle*4.);
   float cosine=clamp(dot(ray,beam),0.,1.);
-  return seen*glare*residualVeil(1.-cosine*cosine)*vec3(1.,1.,.982)*(1.+spike)/max(.070225,angle*angle);
+  ${cinematic?solarGlass:`return seen*glare*residualVeil(1.-cosine*cosine)*vec3(1.,1.,.982)*(1.+spike)/max(.070225,angle*angle);`}
  }
  // Light from the disc spreads most strongly within the first degree.
  float hood=photo?1.:1.-.77*smoothstep(9.,51.,angle);
@@ -507,8 +509,8 @@ vec3 sourceExcess(vec3 v){
  return v*max(0.,1.-${photosite.white.toFixed(8)}/max(.0001,luminance(v)));
 }
 vec3 scatterWing(vec2 p){
- vec2 a=vec2(2.71,.89),b=vec2(-a.y,a.x);
- return ${(.25*photosite.leak).toFixed(8)}*(sourceExcess(sampleAt(p+pitch*a))+sourceExcess(sampleAt(p-pitch*a))
+ ${cinematic?'vec2 a=vec2(1.57,.69),b=vec2(-a.y,a.x);':'vec2 a=vec2(2.71,.89),b=vec2(-a.y,a.x);'}
+ return ${cinematic?'.018':(.25*photosite.leak).toFixed(8)}*(sourceExcess(sampleAt(p+pitch*a))+sourceExcess(sampleAt(p-pitch*a))
       +sourceExcess(sampleAt(p+pitch*b))+sourceExcess(sampleAt(p-pitch*b)));
 }
 // Short scratches on curved glass. Keep their centres fixed in viewing
@@ -608,7 +610,7 @@ void main(){
   // A few pixels away from the bright disc, neighbouring samples see
   // the same lens glow. Do not blur the exposed disc into a black sky.
   float halo=luminance(light);
-  vec3 core=light*(halo*halo/(halo*halo+3.));
+  ${cinematic?'vec3 core=light;':'vec3 core=light*(halo*halo/(halo*halo+3.));'}
   if(roadInk){
    print=roadPrint(travel,sweepWidth,scale,light);
    scatterLight=scatterWing(uvFrame);
@@ -655,6 +657,7 @@ void main(){
   vec2 r=uvFrame-.5;
   if(!lensHood)print*=1.+(film?.155:.59)*(1.-smoothstep(.045,.23,luminance(print)));
   if(!lensHood||filmTone>.5)print*=1.-(lensHood?.20:.24)*dot(r,r);
+  ${cinematic?highlightGlow:''}
   colour=sRGBTransferEOTF(vec4(print,1.)).rgb+toe*.32+scatterLight;
  }else if(film){
   vec3 exposed=1.1*gain*c;
@@ -706,6 +709,7 @@ void main(){
  }
  ${xr?`gl_FragColor=vec4(colour*(clearPane>0.?cavity(uvFrame,eyeDepth):1.),1.);`:`float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
  ${grade}
+ ${cinematic?printLatitude:''}
  gl_FragColor=vec4(colour*cavity(uvFrame,rangeAt(uvFrame))*(1.+.105*grain*noise),1.);
  // Shade spans few steps of the screen. Scatter the rounding.
  if(film&&!lensHood)gl_FragColor.rgb+=noise*.00035*step(1e-7,luminance(c));
@@ -782,7 +786,7 @@ export function sampleProjection(camera,width,height,{x=0,y=0}){
 
 export function sensor(renderer){
  const indirect=nearLight(renderer),average=steady(renderer)
- let bars,halo
+ let bars,halo,cinematicOutput,cinematicHistory=false
  const makeTarget=()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)})
  const hdr=makeTarget(),screen=hdr,visit=visitTargets(renderer,makeTarget)
  const meter=new T.WebGLRenderTarget(...meterSize,{depthBuffer:false})
@@ -914,11 +918,15 @@ export function sensor(renderer){
   if(changed){room=world.userData.room;roomEV=null;meterRun++}
   adaptationMode.value=mode
   darkTau.value=visitTau(mode)
-  uniforms.visor.value=helmet&&!helmet.off?(helmet.visor?2:1):0
+  // V still lowers the sun visor. The clear setting on the desktop film
+  // uses the unobstructed frame, leaving the suit and its shadow in place.
+  uniforms.visor.value=helmet&&!helmet.off?(helmet.visor?2:graphics?.cinematic?0:1):0
   uniforms.bracketed.value=!!camera.userData.bracketed
   uniforms.surfaceView.value=world.userData.lunarGround===true
-  uniforms.film.value=graphics?.level==='photoreal'&&!renderer.xr.isPresenting
-  const print=uniforms.emulsion.value=!room&&uniforms.surfaceView.value&&!renderer.xr.isPresenting&&['high','ultra','photoreal'].includes(graphics?.level)
+  const exterior=!room&&uniforms.surfaceView.value&&!renderer.xr.isPresenting
+  const cinematic=!!(exterior&&world.userData.lensHood&&graphics?.cinematic&&!graphics.tourVR&&!viewport?.headset)
+  uniforms.film.value=cinematic||graphics?.level==='photoreal'&&!renderer.xr.isPresenting
+  const print=uniforms.emulsion.value=exterior&&(cinematic||['high','ultra','photoreal'].includes(graphics?.level))
   uniforms.photo.value=!!optics.photo
   uniforms.lensHood.value=!!world.userData.lensHood
   uniforms.filmTone.value=!room&&(graphics?.filmTone??uniforms.lensHood.value)?1:0
@@ -953,7 +961,10 @@ export function sensor(renderer){
   hdr.setSize(x,y)
   renderer.setRenderTarget(hdr)
   const settings=renderer.xr.isPresenting?headset(graphics):graphics
-  if(!still)average.reset()
+  // Temporal coverage stores developed pixels. Never reproject a print
+  // made with the other optical response, even at the same eye position.
+  if(!still||cinematicHistory!==cinematic)average.reset()
+  cinematicHistory=cinematic
   const back=still&&!warm&&average.aim(camera,x,y)
   const restore=shot&&sampleProjection(camera,x,y,shot)
   try{
@@ -1122,12 +1133,17 @@ export function sensor(renderer){
   uniforms.indoor.value=room?2**roomEV:0
   // What is well above printed white shines.
   if(room)uniforms.glow.value=(halo??=roomGlow(renderer)).draw(frame.value,x,y,1.5/uniforms.indoor.value*SENSOR)
+  else if(cinematic&&graphics.bloom!==false&&optics.bloom>0)
+   uniforms.glow.value=(halo??=roomGlow(renderer)).draw(frame.value,x,y,glintThreshold)
   const result=response(ev,optics,peak)
   if(sinceReading.value>=0)baseKnee.value=response(0,optics,peak).knee
   for(const k in result)uniforms[k].value=result[k]
   uniforms.bloom.value=optics.bloom*(graphics?.bloom===false?0:.76)
   uniforms.dof.value=optics.photo&&graphics?.dof?1:0
   uniforms.grain.value=!xr&&optics.photo&&graphics?.grain?1:0
+  // Share the meter, colour history and HDR buffer. Only a walk that
+  // requests this lens needs its shader. XR keeps its own eye pass.
+  const desktop=cinematic?(cinematicOutput??=quad(uniforms,display(false,true),meterVertex)):output
   const finalTarget=viewport?.target||null
   const clear=renderer.autoClear
   if(viewport){
@@ -1141,7 +1157,7 @@ export function sensor(renderer){
    // a bright rail and a dark gap as one HDR sample overweights the rail.
    printImage.setSize(x,y)
    renderer.setRenderTarget(printImage)
-   output.render(renderer)
+   desktop.render(renderer)
    const result=average.resolve({width:x,height:y,texture:printImage.texture,depthTexture:hdr.depthTexture},camera,x,y)
    present.material.uniforms.picture.value=result
    renderer.setRenderTarget(finalTarget)
@@ -1166,7 +1182,7 @@ export function sensor(renderer){
      }finally{renderer.setClearColor(savedColor,alpha)}
     }
    }else if(xr)eyeOutput.render(renderer)
-   else output.render(renderer)
+   else desktop.render(renderer)
   }
   if(viewport){
    renderer.autoClear=clear

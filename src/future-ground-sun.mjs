@@ -59,7 +59,7 @@ export function groundReceiver(sh,texture,axis){
   float casterDepth(vec4 z){
    return onGrade&&abs(z.a-1./255.)<.5/255.?1.:unpackRGBAToDepth(z);
   }
-  #ifdef TOUR_SOFT_SUN
+  #if defined(TOUR_SOFT_SUN) || defined(CINEMATIC_SOIL_SUN)
    // At walking height one 10 cm cell can fill dozens of pixels.
    // Reconstruct static disc coverage with a cubic B-spline. Pair
    // the four nonnegative weights along each axis for bilinear taps.
@@ -85,7 +85,7 @@ export function groundReceiver(sh,texture,axis){
    // either side of the sampled bed. Leave the ground to its live
    // shadows and horizon. The berms and lock roof still use world Z.
    float daylight=onGrade?texture2D(surveyLight,siteUV).r:(gradePlane>.5?1.:siteDisc(vWorld));
-   #ifdef TOUR_SOFT_SUN
+   #if defined(TOUR_SOFT_SUN) || defined(CINEMATIC_SOIL_SUN)
     vec2 cells=vec2(textureSize(surveyLight,0));
     vec2 dx=dFdx(siteUV)*cells,dy=dFdy(siteUV)*cells;
     float footprint=max(dot(dx,dx),dot(dy,dy));
@@ -129,6 +129,7 @@ export function groundSun(scene,renderer,models,terrain,works,day){
  const {surveyLight:texture,surveyAxis}=sunlight(scene),depths=new Map()
  surveyAxis.value.set(light.u,light.v,Math.tan(light.el))
  const material=terrain.material,compile=material.onBeforeCompile
+ if(scene.userData.cinematic)material.defines.CINEMATIC_SOIL_SUN=1
  material.onBeforeCompile=(sh,r)=>{
   compile.call(material,sh,r)
   groundReceiver(sh,texture,surveyAxis)

@@ -54,7 +54,7 @@ function clearTime(leg,from){
  return first+offset
 }
 
-export function trialState({free=()=>true}={}){
+export function trialState({free=()=>true,lookout=false}={}){
  let clock=0,base=-before,stage='lock',waited=0,ready=false,opened=0
  // leg 0 is the first ride to the lookout. Then round and round: 1 down
  // to the pad, 2 to the stop before the works, 3 up to the lookout.
@@ -179,6 +179,13 @@ export function trialState({free=()=>true}={}){
    tell('stand',{x:spot.x,y:spot.y,z:futureGround(spot.x,spot.y),yaw:spot.face})
   }}
   return true
+ }
+ // The PC walk joins the same traffic clock after the first stop. Keep
+ // the car available for the next leg, without playing the airlock cues.
+ if(lookout){
+  ready=true;opened=3;stage='foot';base=389
+  run=stopTime=rideDuration()
+  waited=lockTimes.noise+lockTimes.vent+lockTimes.open+base+settle+swapAt
  }
  advance(0)
  return {frame,advance,board,leave,near,canLeave,

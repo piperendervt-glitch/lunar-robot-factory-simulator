@@ -60,7 +60,8 @@ import {field} from './future-field.mjs'
 import {lightingLayout} from './future-network.mjs'
 import {plan as sitePlan,futureGround,cleared} from './future-plan.mjs'
 import {distantPhase,distantGlobe,earthDistance} from './future-sky.mjs'
-import {seenUtc,daylightAt,earthSpin} from './future-date.mjs'
+import {seenUtc,daylightAt,earthSpin,rideDay} from './future-date.mjs'
+import {cinematicDay,cinematicFov,lookoutStart} from './cinematic.mjs'
 import {planet} from './planets.mjs'
 import {distanceFromTrail,gradedApron} from './future-relief.mjs'
 import {screenedAlbedo} from './future-sun-grid.mjs'
@@ -186,14 +187,19 @@ export function limitTourDepth(terrain,origin,sun){
  }
 }
 
-export function* futureView({renderer,hardware,landscape,stars,detector,expose,viewport,detail,preview,prime}){
+export function* futureView({renderer,hardware,landscape,stars,detector,expose,viewport,detail,preview,prime,onCancel}){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(58,1,.055,13000)
+ const cinematic=!!preview?.cinematic
+ let channel,helmet,gravel
+ onCancel?.(dispose)
+ scene.userData.cinematic=camera.userData.cinematic=cinematic
  scene.userData.lensHood=true
  scene.background=new T.Color(0)
  camera.up.set(0,0,1)
- const entry={x:plan.airlock.x-5,y:plan.airlock.y+1.65}
+ const entry=cinematic?lookoutStart:{x:plan.airlock.x-5,y:plan.airlock.y+1.65}
  if(!prime)yield
- const utc=seenUtc(),own=utc!==plan.utc,day=daylightAt(utc),s=day.sky
+ const utc=cinematic?rideDay:seenUtc(),own=cinematic||utc!==plan.utc
+ const day=cinematic?cinematicDay():daylightAt(utc),s=day.sky
  const direction=V(...day.direction),sky=surfaceSky(stars.sky)
  const rotation=new T.Matrix3()
  if(own){
@@ -213,14 +219,14 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  scene.add(sun,sun.target,shine,sky.mesh)
  const maps=solarMaps(scene,sun,renderer.capabilities.maxTextureSize,true)
  const distantSun=scene.children.find(o=>o.isDirectionalLight&&!o.intensity)
- tourShadowCache(scene,sun,distantSun)
+ tourShadowCache(scene,sun,distantSun,day)
  const receivers=tourShadowMaterials(distantSun)
  const previousTarget=V()
  const depths=plan.route.map(p=>direction.dot(p))
  const depthOrigin=direction.clone().multiplyScalar((Math.min(...depths)+Math.max(...depths))/2)
  let lastPair=-Infinity,nearTurn=false,farTime=-Infinity,farQuality
  let parkedQuality,parkedTime=-Infinity
- const fieldLight=bounceField(renderer,scene,sun,futureGround,direction,plan)
+ const fieldLight=bounceField(renderer,scene,sun,futureGround,direction,plan,cinematic)
  const metal=hardware.tourMetal(fieldLight.tune)
  // The lock is seen from arm's length. Its metal keeps the photographs.
  const lockMetal=hardware.tourMetal(fieldLight.tune,true)
@@ -234,7 +240,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   receivers.add(m)
   if(m!==metal&&m!==boardMetal&&m!==lockMetal)fieldLight.install(m)
  }
- const kit={metal,boardMetal,scans,slabs:[],grains:fieldLight.grains,sheets:fieldLight.sheets,install,
+ const kit={cinematic,utc,sky:s,metal,boardMetal,scans,slabs:[],grains:fieldLight.grains,sheets:fieldLight.sheets,install,
   ground:futureGround,mesh(fn,fine=true){
   const g=fine?withDetail(()=>pack(fn)):pack(fn)
   openGround(g)
@@ -307,15 +313,15 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   renderer.getContext().flush()
   yield
  }
- const helmet=helmetView(scene,renderer)
- const channel=tourSurvey()
- site.gravel=gravelLane()
+ helmet=helmetView(scene,renderer)
+ channel=tourSurvey(cinematic?direction:null)
+ site.gravel=gravel=gravelLane()
  // Give the compositor the card and its exit action before surveying
  // the first terrain mesh, even when the title already linked the cab.
  if(prime)yield
  // Survey the exterior in parallel with the slowest link, the optical
  // material in the cab. The regolith cover needs this same road shader.
- const ground=landscape(scene,futureGround,entry,channel,renderer),soil=photoSoil(ground.terrain.material)
+ const ground=landscape(scene,futureGround,entry,channel,renderer,cinematic),soil=photoSoil(ground.terrain.material)
  if(presenting())yield
  // Give small fragments at the tyre tracks both solar windows and the
  // site survey before the material traversal. Shared terrain stays local.
@@ -406,11 +412,11 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const sunlight=sunPatches(direction,fieldLight.survey,[
   terraces.root,domes,passages.root,...base.root.children.filter(unit=>unit.isGroup).map(unit=>unit.children[1]),
   works.root.getObjectByName('stage6'),works.root.getObjectByName('shed')
- ])
+ ],undefined,cinematic)
  if(presenting())yield
  const banks=[]
  const levels=apronLight(fieldLight.survey,plan,sunlight,banks)
- fieldLight.facades(sunlight.patches.concat(banks),levels)
+ fieldLight.facades(sunlight.patches.concat(banks),levels,cinematic?sunlight.shaded:undefined)
  if(presenting())yield
  let landing
  const bankDisc=firedRoad(ground.terrain,plan,direction,fieldLight.sheets,levels,channel?.takeBeds())
@@ -547,7 +553,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   drive.speed=motion?p.v:0
   drive.leadSpeed=motion?frame.lead.v:0
   drive.onboard=!flat&&frame.seated&&!frame.boarding
-  camera.fov=flat?.fov||60
+  camera.fov=flat?.fov||(cinematic&&!scene.userData.room?cinematicFov(u.snapshot?.aspect||innerWidth/innerHeight):60)
   const lod=detailScale(camera.fov,g.tourVR)
   camera.position.set(...(flat?.eye||frame.eye||(frame.seated?frame.rear:[entry.x,entry.y,start.z+1.64])))
   const eye=camera.position
@@ -918,18 +924,20 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    try{expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport,light)}
    finally{shadow.autoUpdate=auto;scene.matrixWorldAutoUpdate=matrices}
   }
-  // On the platform a stationary observer has an identical far projection.
-  // The train moves under 8.8 cm in 40 ms, less than a distant
-  // texel (at least 14.6 cm). Reuse each fresh map just
-  // for up to 40 ms. The near map, stills and seeks get current depth.
+  // While walking at the stop the far projection remains snapped. At
+  // 2.2 m/s, 40 ms of travel is 8.8 cm (60 ms is 13.2 cm at the 800 m
+  // film setting). The near map, stills and seeks get current depth.
   const parked=!renderer.xr.isPresenting&&frame.stopped&&!u.freeze&&!u.camera&&
    u.graphics.distance>=600&&u.graphics.shadow>=2&&distantSun.castShadow
   if(parked){
-   const age=frame.time-parkedTime
-   if(parkedQuality===u.graphics&&age>0&&age<.040&&previousTarget.equals(sun.target.position)){
+   // The film Sun is fixed. Invalidate against the far map's own
+   // snapped origin, independent of the much finer live near cascade.
+   const age=frame.time-parkedTime,target=cinematic?distantSun.target.position:sun.target.position
+   if(parkedQuality===u.graphics&&age>0&&age<(cinematic?.060:.040)&&previousTarget.equals(target)&&
+     !distantSun.shadow.needsUpdate&&!renderer.shadowMap.needsUpdate){
     reuse=distantSun.shadow
    }else parkedTime=frame.time
-   previousTarget.copy(sun.target.position)
+   previousTarget.copy(target)
    parkedQuality=u.graphics
   }else parkedTime=-Infinity
   const auto=reuse?.autoUpdate,farAuto=distantSun.shadow.autoUpdate
@@ -958,8 +966,9 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  }
  function dispose(){
   scene.userData.visitBounds?.dispose()
-  channel?.close()
-  helmet.dispose?.()
+  channel?.close();gravel?.close()
+  scene.userData.sunSurvey?.stop()
+  helmet?.dispose?.()
   const done=new Set()
   const free=x=>{if(x?.dispose&&!done.has(x)){done.add(x);x.dispose()}}
   scene.traverse(o=>{
@@ -1051,7 +1060,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    xr.enabled=enabled
   }
  }
- return {prepare,draw,capture,collectVisit(job,u){for(const _ of collectHeadset(job,u)){}},screenPrograms,dispose,utc,scene,host:{renderer,expose,viewport,detector},prepareLighting:fieldLight.prepare,
+ return {prepare,draw,capture,collectVisit(job,u){for(const _ of collectHeadset(job,u)){}},screenPrograms,dispose,utc,cinematic,scene,host:{renderer,expose,viewport,detector},prepareLighting:fieldLight.prepare,
   display:tourDisplay(renderer.getContext()),
   preload:g=>{if(scanLevel(g))return Promise.all([scans.prepare(true),prepareRocks(renderer)])},
   ...(__QA__?{fieldLight,scene,camera,models,ground,faces,renderer,frameCount:()=>frames}:{})}

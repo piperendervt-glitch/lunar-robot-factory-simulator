@@ -11,6 +11,7 @@ import {printedSkin,printedFinish,pressureSeat,gateSeat,printEdge,chamber} from 
 import {storeCooling} from './future-processing.mjs'
 import {storeService} from './future-service-detail.mjs'
 import {panelStock} from './future-panel-stock.mjs'
+import {lunarRoofGlint} from './cinematic-metal-roof.mjs'
 
 const {abs,ceil,cos,sin,PI,max,min}=Math
 const half=PI/2
@@ -215,6 +216,12 @@ export function shells(plan,kit){
   const skin=wrap(g.skin,mat),plates=wrap(g.plates,mat)
   if(p===plan.hall){solarBox(skin);solarBox(plates)}
   o.add(skin,plates)
+  let cover
+  if(kit.cinematic&&(p===plan.hall||(p.rover&&p.x===473&&p.y===-2041))){
+   cover=lunarRoofGlint(p)
+   kit.slabs?.push(cover.mesh.material)
+   o.add(cover.mesh)
+  }
   if(p.store&&kit.mesh){
    const cooler=kit.mesh(()=>storeCooling(p),false)
    panelStock(cooler.geometry,'cooler')
@@ -228,7 +235,7 @@ export function shells(plan,kit){
   }
   if(g.hot)o.add(wrap(g.hot,burn))
   root.add(o)
-  units.push({p,skin,plates,coarse:false})
+  units.push({p,skin,plates,cover,coarse:false})
  }
  let updateRooms,prepareRooms
  if(plan.hubs?.length){
@@ -279,6 +286,7 @@ export function shells(plan,kit){
    if(bank.size!==size)yield
   }
   for(const q of bank.values()){yield q.skin;yield q.plates}
+  for(const {cover} of units)if(cover){yield cover.near;yield cover.far}
  }
  function update(eye,frame,g,lod=1,pixelsPerRad=540*Math.sqrt(3)){
   const active=!!kit.scans&&scanLevel(g)
@@ -291,6 +299,7 @@ export function shells(plan,kit){
   for(const unit of units){
    const {p,skin,plates}=unit
    const d=wallDistance(eye,p)
+   unit.cover?.update(d)
    unit.coarse=distant(p,d,pixelsPerRad,unit.coarse)
    const model=shape(p,!unit.coarse&&d*lod<(g.density>1?(p.building?36:30):12),unit.coarse)
    skin.geometry=model.skin

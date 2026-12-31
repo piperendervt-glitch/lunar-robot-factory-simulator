@@ -34,8 +34,10 @@ import {lunarSky} from './future-sky.mjs'
 import {seenUtc} from './future-date.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {panelStock} from './future-panel-stock.mjs'
+import {lunarDeckPress} from './cinematic-metal-press.mjs'
 
 const {steel,edge,white,alloy,dark,safety,seal,foil,rim,both,beam}=M
+const plain={rolled:B,brace:beam}
 const ochre='e8a22a',red='bf4b24'
 const pi=Math.PI,half=pi/2,V=(...v)=>new T.Vector3(...v)
 const add=(parent,o,x=0,y=0,z=0,yaw=0)=>{
@@ -176,14 +178,14 @@ function firing(kit){
 
 // The circulars carry no workpiece at the edge of a bay. Keep the same
 // five portal positions, feed hopper, pot and runout table at every LOD.
-function shopParts(l){
+function shopParts(l,press){
  shop.floor(l)
  shop.skirt(l,{x:0,y:0},.17,()=>0)
  for(const x of shop.columns)group([x,0,0],0,()=>{
-  shop.portal(l)
+  shop.portal(l,press)
   for(const s of both)B(0,s*5.61,-.216,.813,.782,.146,steel)
  })
- shop.rails(l)
+ shop.rails(l,press)
  group([4.6,0,0],0,()=>shop.furnace(l))
  // A polished guard returns the upward rays to the inspection deck.
  B(4.6,1.45+visor.reach/2,1.865+visor.rise+.019,2*visor.halfWidth,visor.reach+.258,.038,alloy)
@@ -195,18 +197,29 @@ function shopParts(l){
   group([-5.712,2.811+i*.106,.014+j*.14],0,()=>shop.stock('beam',l))
  }
 }
-function works(kit,hot){
+function works(kit,hot,deckForm){
  const patterns=[],stock=[],stations=new Map()
+ // During a desktop switch the scene traverses only attached LODs.
+ // Release any other uploaded shop geometries with their furnace.
+ if(kit.cinematic)hot.material.addEventListener('dispose',()=>{
+  const spare=new Set(patterns.flatMap(p=>Object.values(p)))
+  for(const {fixed,crane} of stock){spare.delete(fixed.geometry);spare.delete(crane.geometry)}
+  for(const geometry of spare)geometry.dispose()
+ })
  let batches
  const open=hot.material.emissive.clone()
- function pattern(l){
-  return patterns[l]??={
-   fixed:finish(shopStock(kit.mesh(()=>shopParts(l),l===2).geometry),.71),
-   crane:finish(kit.mesh(()=>shop.bridge(l),l===2).geometry,.43)
+ function pattern(l,press){
+  // At the last LOD the folds are sub-pixel. Reuse the plain stock
+  // and its draw batches for all six workshops.
+  if(!l)press=undefined
+  return patterns[press?l+3:l]??={
+   fixed:finish(shopStock(kit.mesh(()=>shopParts(l,press),l===2).geometry),.71),
+   crane:finish(kit.mesh(()=>shop.bridge(l,press),l===2).geometry,.43)
   }
  }
  function install(site,parent,p){
-  parent.userData.visitGeometry??=()=>Object.values(pattern(1))
+  const press=site.stage===6?deckForm:undefined
+  parent.userData.visitGeometry??=()=>Object.values(pattern(1,press))
   const start=pattern(0)
   const placed=p.u!==undefined,yaw=placed?p.yaw:0
   const portal=add(parent,new T.Group(),placed?p.u:p.x-site.x,placed?p.v:p.y-site.y,.17)
@@ -219,7 +232,7 @@ function works(kit,hot){
   const rig=stations.get(parent)
   rig.stationary.push(fixed,window)
   rig.bridges.push(crane)
-  stock.push({fixed,crane,centre:V(p.x,p.y,p.z+3.7),mouth:V(4.6,1.579,2.035).applyAxisAngle(V(0,0,1),yaw).add(p),yaw,
+  stock.push({press,fixed,crane,centre:V(p.x,p.y,p.z+3.7),mouth:V(4.6,1.579,2.035).applyAxisAngle(V(0,0,1),yaw).add(p),yaw,
    shed:!!site.aisle,level:0})
  }
  function update(eye,t,g){
@@ -234,10 +247,10 @@ function works(kit,hot){
    // The open stages are visible down the road. At 91 m even a
    // 100 mm upright spans a pixel at 1080p. Keep their stock in the
    // same instances as the vehicle passes each portal.
-   const exposed=g.density>=2&&!p.shed
+   const exposed=g.density>=2&&!p.shed&&(!kit.cinematic||d<(p.level?210:196))
    const l=g.density>=2&&d<26+(p.level===2?4:0)?2:exposed||d<(g.density?91:58)+(p.level?8:0)?1:0
    if(l!==p.level){
-    const geometry=pattern(l)
+    const geometry=pattern(l,p.press)
     p.fixed.geometry=geometry.fixed
     p.crane.geometry=geometry.crane
     p.level=l
@@ -339,7 +352,7 @@ function trolley(){
   else tilt([x,t*EXCAVATOR.track,1.1],-t*half,()=>dig.wheel(1))
  }
 }
-function assemblyStand(stage){
+function assemblyStand(stage,{rolled:B,brace:beam}=plain){
  // Leave the original rear shields on the crossing side of the
  // works so the low Sun can still reach the pedestrian approach.
  // On the open southern row, shield the furnaces at the inlet end.
@@ -1097,7 +1110,8 @@ function illumination(kit,benchSite,hall,bridge,load){
 }
 
 export function factories(plan,kit){
- const root=new T.Group(),sky=lunarSky(seenUtc())
+ const root=new T.Group(),sky=kit.cinematic&&kit.sky||lunarSky(seenUtc())
+ const deckForm=kit.cinematic?lunarDeckPress():undefined
  const stations=plan.stages.map(s=>base(root,s,'stage'+s.stage))
  const suns=plan.stages.map(s=>({...sky,yaw:s.yaw}))
  const plots=plotOffsets.map(([x,y],i)=>{
@@ -1107,7 +1121,7 @@ export function factories(plan,kit){
  })
  const [stage1,stage2,stage3,stage4,stage5,stage6]=plots
  const p=plan.factory,hall=base(root,p,'factory')
- const heat=works(kit,firing(kit))
+ const heat=works(kit,firing(kit),deckForm)
  const robots=fitter(kit)
  const stock=new Set()
  const part=(parent,draw,fine=false,age=.63,screen)=>{
@@ -1142,11 +1156,11 @@ export function factories(plan,kit){
  robots.install(stage2,-5.5,1,12)
  robots.install(stage3,-4.76,7.42,9)
  const fourth=part(stage4,blockYard),fifth=part(stage5,paverBay)
- const sixth=part(stage6,()=>{assemblyStand(plan.stages[5]);wheelLine()})
+ const sixth=part(stage6,()=>{assemblyStand(plan.stages[5],deckForm);wheelLine()})
  first.name='spliceRack';second.name='trussLine'
  third.name='driveBench';fourth.name='blockYard'
  fifth.name='paverBay';sixth.name='wheelRack'
- const handling=stageHandling(root,plots,part,kit)
+ const handling=stageHandling(root,plots,part,kit,deckForm)
  for(const q of plan.shops)heat.install(p,hall,q)
  const structure=part(hall,()=>shed(p),false,.63,p)
  structure.name='shed'
@@ -1210,6 +1224,9 @@ export function factories(plan,kit){
  // A change of day can start beside any plot. Reserve the distant
  // cut even for a building that is close in the entry view.
  const distant=v=>v.proxy??=distantStock(v.site,v.parts,v.cell,kit.metal)
+ // Do the clustering during loading. Crossing a distance threshold
+ // on foot should only change visibility, never rebuild the shed.
+ if(kit.cinematic)for(const v of stockViews)distant(v).visible=false
  root.userData.visitGeometry=()=>{
   for(const v of stockViews)if(!v.proxy)distant(v).visible=false
   for(const v of stockViews)stock.add(v.proxy.geometry)
@@ -1218,7 +1235,8 @@ export function factories(plan,kit){
  function update(eye,frame,g){
   const t=frame.time
   for(const v of stockViews){
-   const far=g.density<2&&eye.distanceToSquared((v.at||v.site).position)>(v.range-(v.proxy?.visible?14:0))**2
+   const range=kit.cinematic?2*v.range:v.range
+   const far=(kit.cinematic||g.density<2)&&eye.distanceToSquared((v.at||v.site).position)>(range-(v.proxy?.visible?14:0))**2
    if(far||v.proxy)distant(v).visible=far
    for(const o of v.parts)o.visible=!far
   }
@@ -1246,14 +1264,17 @@ export function factories(plan,kit){
   lighting(eye,t,full)
   for(const o of attendants){
    eyeAt.copy(o.parent.position).add(o.position)
-   o.visible=full||eye.distanceToSquared(eyeAt)<(g.density?132:85)**2
+   o.visible=full&&!kit.cinematic||eye.distanceToSquared(eyeAt)<(kit.cinematic?340:g.density?132:85)**2
   }
   if(dispatch.visible)for(const o of dispatch.children)o.userData.inspect(t)
   const range=Math.hypot(eye.x-p.x,Math.max(0,Math.abs(eye.y-p.y)-p.length/2),eye.z-p.z-5)
   floor.visible=full||range<367
-  for(const o of jigs)o.visible=full||range<209
-  cabinets.visible=full||range<204
-  lane.visible=full||range<250
+  // Preserve the shell, floor, active lamps and crane at long range.
+  // The small indoor fixtures occupy just a few pixels through slots.
+  const inside=full&&!kit.cinematic,scale=kit.cinematic?1.5:1
+  for(const o of jigs)o.visible=inside||range<209*scale
+  cabinets.visible=inside||range<204*scale
+  lane.visible=inside||range<250*scale
  }
  return {root,update,moving:[...handling.moving,dispatch]}
 }

@@ -2250,7 +2250,7 @@ function contents(k){
   s=skyPanel(w,u,rates(w),{D,button,key})
  }else if(k==='graphics'){
   title=D('Graphics','グラフィック')
-  s=graphicsPanel(u.graphics,{D,button,measuring:pacer.measuring,reason:graphicsReason(),fullscreen:!!document.fullscreenElement})
+  s=graphicsPanel(u.graphics,{D,button,canVisit:!w&&!!stage.excursion,measuring:pacer.measuring,reason:graphicsReason(),fullscreen:!!document.fullscreenElement})
  }else if(k==='polar'){
   title=D('South pole · field operations','南極域の作業と輸送')
   s=polarPanel(w,{D,button,duration})
@@ -3298,10 +3298,11 @@ async function openYard(){
 // To find what a button does, search for cmd==='name'.
 function carryOut(key){
  if(developer)return
- if(!w&&!openDesk()&&(key==='future'||key==='trial'||key==='arrival')){
+ if(!w&&!openDesk()&&(key==='future'||key==='trial'||key==='arrival'||key==='cinematic'&&stage.excursion)){
   preparingGraphics?.return();preparingGraphics=null;preparationMessage()
   // The title mixer stops ticking for the whole visit. End any old radio line first.
-  if(key==='arrival')sound.silence()
+  if(key==='arrival'||key==='cinematic')sound.silence()
+  if(key==='cinematic')return visitDesk.action(key)
   return key==='future'?tourDesk.action():visitDesk.action(key==='arrival'?'arrive':undefined)
  }
  const desk=openDesk()
@@ -5291,6 +5292,7 @@ if(checks)checks=openChecks()
 readout();if(!w){home(true);photosReady.then(drawHome)}else loading.close(true)
 // The VR launcher opens the page at the trial itself.
 if(!w&&location.hash==='#moonwalk')photosReady.then(()=>{if($('home'))launch({baseStart:'moonwalk'})})
+if(!w&&location.hash==='#cinematic')photosReady.then(()=>{if($('home'))dispatch('cinematic')})
 if(!w&&location.hash==='#visit')photosReady.then(()=>{if($('home'))dispatch('trial')})
 if(!w&&location.hash==='#arrival')photosReady.then(()=>{if($('home'))dispatch('arrival')})
 if(!w&&location.hash==='#testyard')photosReady.then(()=>{if($('home'))dispatch('testyard')})

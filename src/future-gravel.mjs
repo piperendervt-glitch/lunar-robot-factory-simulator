@@ -18,7 +18,7 @@ export function gravelLane(){
  worker.onerror=worker.onmessageerror=stop
  worker.onmessage=({data})=>{if(data.wave===wave)ready.set(data.id,data)}
  return {
-  get active(){return !!worker},
+  close:stop,get active(){return !!worker},
   cancel(){wave++;ready.clear()},
   // A footprint touches only a few nodes. Transfer each overwrite once
   // instead of cloning the growing track history for every tile.

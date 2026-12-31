@@ -34,9 +34,10 @@ export function trialGround(ready){
  }
  return {
   get loaded(){return tiles.size},
-  support(x,y){
+  support(x,y,z,grade){
    if(Math.abs(x-a.x)<a.length/2&&Math.abs(y-a.y)<4.2)return a.z+cellAt(x,y,'deck')*.02
-   return futureGround(x,y)+cellAt(x,y,'deck')*.02
+   const h=futureGround(x,y)
+   return (grade?grade(x,y,h):h)+cellAt(x,y,'deck')*.02
   },
   solid(x,y,z,r){
    // Outside the surveyed square there is nothing but the Moon.

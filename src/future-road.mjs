@@ -27,6 +27,7 @@ import {stoneMesh} from './stones.mjs'
 import {cleared,futureGround,forecourt} from './future-plan.mjs'
 import {roadDust} from './future-tracks.mjs'
 import {passageDeposits,depositedFines} from './future-deposit.mjs'
+import {drift,shoulder,grains} from './cinematic-soil-shader.mjs'
 
 // The pave head leaves staggered plates in each 4 m pass, with a
 // separate, thicker core. Keep every joint on the survey triangles.
@@ -1188,6 +1189,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
  map.minFilter=map.magFilter=T.LinearFilter
  map.needsUpdate=true
  const material=terrain.material,apply=material.onBeforeCompile
+ const cinematic=material.defines?.CINEMATIC_SOIL
  const plume=material.userData.plume={value:new T.Vector4(9,0,0,0)}
  const plumeAt=material.userData.plumeAt={value:new T.Vector2()}
  const arrivals=material.userData.arrivals=passageDeposits(plan)
@@ -1226,6 +1228,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
     }
    #endif`)
   shader.fragmentShader=panelLight+highlandTerms+`
+   ${cinematic?drift:''}
    varying vec3 reflectedSolar;
    #ifdef BROAD_BANKS
     varying float bankDisc;
@@ -1246,10 +1249,10 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
     float margin=min(1.31,.13+.39*pitch);
     float fade=1.-smoothstep(${width/2}-margin,${width/2}+margin,dist+.46*(rock-.58));
     float joint=1.-smoothstep(.009,.045+pitch,abs(dist-${swath/2}.-.03*(fine-.58)));
-    float verge=smoothstep(3.76,4.16,dist);
+    ${cinematic?shoulder:'float verge=smoothstep(3.76,4.16,dist);'}
     float lane=mix(.58,.95,smoothstep(0.,.32,abs(dist-1.08)));
     float tone=mix(.45,.78,rock)*(.6+.52*fine)*(1.-.69*joint/(1.+pitch*8.));
-    diffuseColor.rgb*=mix(1.,tone*lane+.18*verge,fade);
+    diffuseColor.rgb*=mix(1.,${cinematic?'mix(tone*lane+.18*verge,1.,.42*lunarSummit)':'tone*lane+.18*verge'},fade);
     ${landingSurface(plan)}
     ${early.shader}
    `).replace('#include <aomap_fragment>',`$&
@@ -1315,7 +1318,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
       (${(SENSOR/Math.PI).toFixed(4)}*plume.y*apron)/(beam*beam);
     }`).replaceAll('1.-.53*tr','(1.-.53*max(tr,compacted))')
     .replace('tone*(.5+.55*loose)','tone*(.5+.55*loose)*(1.-.61*channel)*mix(.5,1.,surveyBlend)')
-    .replace('mapN=normalize(vec3(reliefFade',`grit.xy*=1.-.63*fade;
+    .replace('mapN=normalize(vec3(reliefFade',`grit.xy*=1.-${cinematic?'(.63-.29*lunarSummit)':'.63'}*fade;
     float patina=1.-.82*tr;
     grit.xy*=1.-.44*compacted*patina;
     grit.xy*=1.-.89*smoothBed;
@@ -1359,6 +1362,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
        diffuseColor.rgb*=1.+nearFines*powder.a;
       }
      #endif
+     ${cinematic?grains:''}
      soilSun=min(soilSun,min(bankDisc,1.-grainShadow));
      ${highlandLight}
     #endif

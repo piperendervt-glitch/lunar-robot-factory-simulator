@@ -17,6 +17,8 @@ const choices={cap:[30,60,120,0],distance:[40,80,160,240,500,600,800],
  stars:[0,1000,4000,9096],aa:[0,1,2,4,8]}
 export function preset(level='high',auto=false){
  if(auto&&!levels.includes(level))return preset('high',true)
+ // A visit owns this profile for its lifetime. Never write it to preferences.
+ if(level==='cinematic')return {...preset('photoreal'),preset:level,cinematic:true,filmTone:true,bloom:true,rayTracing:false}
  if(level==='vr')return {...preset('low'),preset:'vr',level,scale:80,cap:0,stars:0,particles:0,stats:true}
  if(level==='photoreal')return {...preset('ultra'),level,preset:level,scale:100,bloom:false,aa:8,
   ...Object.fromEntries(photoOptions.map(k=>[k,true]))}
@@ -132,7 +134,7 @@ const rows=[
  ['weathering',1,'砂ぼこりと使用の跡','Dust and wear marks','写実のみ。付着量や使用履歴に応じて継ぎ目の砂や角のすれを描く','Photoreal only. Show dust in seams and worn edges from recorded deposits and use'],
  ['rayTracing',2,'レイトレーシング','Ray tracing','太陽の影、照り返し、映り込みを光線で計算（WebGPU が必要。使えない時は今までの方式）','Trace sunlight, bounced light and reflections (needs WebGPU, otherwise the previous method)']
 ]
-export function graphicsPanel(g,{D,button,measuring,reason,fullscreen}){
+export function graphicsPanel(g,{D,button,measuring,reason,fullscreen,canVisit=false}){
  const name=i=>D(['Low','Medium','High','Ultra','Photoreal','VR'][i],names[i])
  const label=k=>k==='auto'?D('Auto','自動'):k==='custom'?D('Custom','カスタム'):name(manualLevels.indexOf(k))
  const costs=[D('Small','小'),D('Medium','中'),D('Large','大')]
@@ -157,6 +159,8 @@ export function graphicsPanel(g,{D,button,measuring,reason,fullscreen}){
  return '<div class="gfx"><div class="spread"><b id="gCurrent">'+active+'</b>'+button('settings',D('Back to settings','設定へ戻る'))+'</div>'+
   '<div class="gPresets">'+['auto',...manualLevels].map(k=>button('gPreset:'+k,k==='auto'?D('Auto test','自動計測'):label(k),g.preset===k?'sel':'')).join('')+'</div>'+
   '<small>'+D('Device only · Auto measures this view again.','この端末だけに保存。自動計測で今の視点を再測定します。')+'</small>'+
+  (canVisit?'<div class="spread">'+button('cinematic',D('Cinematic · walk from the lookout','シネマティック　展望台から歩く'))+
+   '<small>'+D('PC visit only · keeps your settings','PC 見学専用。今の画質設定は変わりません。')+'</small></div>':'')+
   '<output id="gPreparing" hidden></output>'+
   (reason?'<p>'+reason+'</p>':'')+rows.filter(([k])=>g.level!=='vr'||!photoOptions.includes(k)).map(args=>row(...args)).join('')+
   '<div class="spread"><span>'+D('Full screen','全画面表示')+' '+cost(1)+'<small>'+D('Fill the display · Esc to exit','画面いっぱいに表示・Esc で解除')+'</small></span>'+

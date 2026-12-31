@@ -191,7 +191,8 @@ export function wheelLine(){
  for(const s of both)for(const t of both)
   cable([[s*6.21,t*6.75,.49],[s*6.67,t*6.75,.094],[s*8.89,t*6.75,.094],[s*9,t*7.43,.094]],.068,dark)
 }
-function liftBridge(){
+const plain={rolled:B,brace:beam}
+function liftBridge({rolled:B,brace:beam}=plain){
  // Same rail gauge as assemblyStand. Triangular crown braces span
  // the aisle, with the winch between them, not over a shop runway.
  for(const s of both){
@@ -511,12 +512,12 @@ export function wheelEnvelope(geometry){
  const box=new T.Box3(new T.Vector3(-.418-r,-.457-w,.18-r),new T.Vector3(.418+r,.457+w,.18+r))
  return box.expandByScalar(.00001)
 }
-export function stageHandling(root,stations,part,kit){
+export function stageHandling(root,stations,part,kit,press){
  // One of the three racks of the first site has reached the second.
  const rack=part(stations[1],()=>plateRack(1))
  rack.name='deliveredPlates'
  rack.position.set(-3.1,6.55,0)
- const bridge=part(stations[5],liftBridge),beam=part(stations[1],beamLift)
+ const bridge=part(stations[5],()=>liftBridge(press)),beam=part(stations[1],beamLift)
  const load=part(bridge,wheelLoad)
  load.name='wheelLoad'
  load.position.z=top
