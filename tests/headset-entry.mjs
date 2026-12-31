@@ -169,7 +169,7 @@ try{
   {loading,enterHeadset({prepare,flat}){resume=flat;return prepare(()=>true)}})
  await monitor.action()
  for(let i=0;i<6;i++)monitor.tick(0)
- assert.ok(monitor.ready)
+ assert.ok(!monitor.view,'do not warm the wrong site before a film or VR choice')
  await monitor.action('vr')
  assert.ok(monitor.entered&&monitor.u.graphics.tourVR)
  const walk=monitor.walk

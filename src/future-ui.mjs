@@ -90,8 +90,11 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading,
   error=e?D('Could not enter. Try again. ','開始できませんでした。もう一度お試しください。')+
    String(e.message||e).replace(/[<>&]/g,''):''
   dialog('future')
-  warm=prepare()
+  warm=cardPreview()
  }
+ // The film landscape and the headset landscape cannot share a queue
+ // of shader links. Start the right one after the entrance is chosen.
+ const cardPreview=()=>stage.excursion&&!settings()?.cinematic?prepare():null
  function onScreen(){
   if(!entered){
    if(vr)cardAgain()
@@ -132,7 +135,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading,
    document.getElementById('home').inert=true
    reset();dialog('future')
    setSeen(__QA__&&globalThis.filmDay||rideDay)
-   if(stage.excursion)warm=prepare()
+   warm=cardPreview()
    return
   }
   if(entered||pending)return
@@ -143,7 +146,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading,
    dialog('future');return
   }
   if(+k>=1&&+k<=4){
-   mark=+k;reset();warm?.return();warm=prepare()
+   mark=+k;reset();warm?.return();warm=cardPreview()
    dialog('future');return
   }
   pending=veiled=true;error=''

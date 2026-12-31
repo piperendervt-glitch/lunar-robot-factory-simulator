@@ -98,6 +98,8 @@ try{
   const tour=excursionDesk(ui(false),{excursion:()=>view},{},()=>{},()=>{},()=>desktop,null,
    ({prepare,flat})=>{resume=flat;return prepare(()=>true)})
   await tour.action()
+  for(let i=0;i<5;i++)tour.tick(.01)
+  assert.ok(!tour.view,'do not precompile a disposable headset scene')
   await tour.action('vr')
   const frame=tour.state
   assert.ok(tour.u.graphics.tourVR)

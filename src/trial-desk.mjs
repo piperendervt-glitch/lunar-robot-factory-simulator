@@ -212,7 +212,9 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    if(!dated)setSeen(__QA__&&globalThis.filmDay||rideDay)
    dated=true
    reset();dialog('trial')
-   if(stage.excursion)warm=prepare()
+   // A film visit uses a different site. Wait for the choice instead
+   // of linking a headset scene that will immediately be discarded.
+   if(stage.excursion&&!settings()?.cinematic)warm=prepare()
    log.arm()
    return
   }
