@@ -102,10 +102,16 @@ for(const {id} of starts){
  assert.equal(command(w,'eva',['move',{x:1,y:0}]),'')
  advanceTicks(w,10)
  assert.ok(w.crew.eva.x>site.x+.25&&w.crew.eva.distance>.25,id)
- land(w,floor)
- denied(w,{x:wall.x,y:wall.y-1,z:wall.z})
+ // The survey starts on bare ground, before the first structures are built.
+ if(id==='survey'){
+  assert.equal(w.buildings.length,0)
+  assert.equal(w.habitats.length,0)
+ }else{
+  land(w,floor)
+  denied(w,{x:wall.x,y:wall.y-1,z:wall.z})
+  denied(w,w.habitats[0])
+ }
  denied(w,soil(w,rover.x,rover.y))
- denied(w,w.habitats[0])
  denied(w,soil(w,outside.x,outside.y))
  denied(w,{...site,z:site.z+3})
  for(const key of ['x','y','z'])for(const value of [null,undefined,'0',NaN,Infinity,-Infinity,1e30])
@@ -115,7 +121,8 @@ for(const {id} of starts){
  const places=destinations(w,true)
  for(const point of destinations(w,false))assert.ok(point.name.startsWith(targets[point.kind][1]))
  const count=kind=>places.filter(p=>p.kind===kind).length
- for(const kind of ['base','port','driver'])assert.ok(count(kind),id+' '+kind)
+ assert.equal(count('base'),1,id)
+ for(const kind of ['port','driver'])assert.equal(count(kind),id==='survey'?0:1,id+' '+kind)
  if(w.fission||w.equipment.reactor&&!w.realism.remote)assert.ok(count('fission'))
  assert.equal(count('habitat'),w.habitats.length)
  assert.equal(count('rover'),w.rovers.length)
