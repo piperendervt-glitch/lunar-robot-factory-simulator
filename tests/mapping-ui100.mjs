@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import {init,command,advanceTicks,SAVE_VERSION} from '../src/sim.mjs'
+import {simulate} from '../src/sim-batch.mjs'
 import {loadMission} from '../src/save.mjs'
 import {excavate,ground,SCALE,STRIDE,terrainState} from '../src/terrain.mjs'
 import {initEarth,earthDisplay} from '../src/earth.mjs'
@@ -278,6 +279,40 @@ function openings(){
  assert.doesNotMatch(d.html(),/data-map="break"/)
  d.close()
 }
+function service(){
+ const world=surveyTrial(),m=world.mapping,q=m.tenders[0],t=m.worms[0]
+ const d=desk(world,en,{trial:true})
+ assert.match(d.html(),/item:groundCars/)
+ assert.match(d.html(),/item:serviceRobot/)
+ d.press('hold:'+q.id)
+ assert.equal(q.phase,'hold')
+ d.press('go:'+q.id)
+ d.press('standby:'+q.id)
+ d.update()
+ d.tap(12,2)
+ d.press('post')
+ assert.deepEqual(q.post,{x:12,y:2})
+ d.press('home:'+q.id)
+ assert.deepEqual(q.post,q.home)
+ d.type('length:'+t.id,9)
+ d.press('length:'+t.id)
+ assert.equal(t.target,9)
+ advanceTicks(world,300*30)
+ d.update()
+ assert.equal(t.cars.length,9)
+ d.close()
+ const base=init()
+ for(const key of ['watchPillarShort','watchPillarTall','serviceRobot','groundCars'])base.equipment[key]=1
+ const fresh=desk(base,ja)
+ for(let i=0;i<4;i++)fresh.press('unpack')
+ assert.deepEqual(base.mapping.pillars.map(p=>p.size),[1.8,5])
+ assert.equal(base.mapping.stock.length,5)
+ assert.equal(base.mapping.tenders.length,1)
+ fresh.press('move:'+base.mapping.pillars[0].id)
+ fresh.type('tower',base.mapping.pillars[1].id)
+ assert.equal(fresh.draft.tower,base.mapping.pillars[1].id)
+ fresh.close()
+}
 function journey(){
  const m=w.mapping,t=m.worms[0],p=m.pillars[0]
  const d=desk(w,ja,{trial:true})
@@ -336,10 +371,17 @@ function journey(){
  step(w,'watch','')
  d.type('night:'+p.id,'relay')
  assert.equal(p.night,'relay')
+ // A returning train or service camera can see the cut before the next
+ // tower sweep. Wait until they are home so the tower is the observer.
+ advanceTicks(w,7200*30,undefined,()=>m.worms.every(t=>!t.area&&['idle','charge'].includes(t.phase))&&
+  !m.left.length&&!m.tenders[0].rack.length&&!m.tenders[0].job)
+ assert.equal(t.cars.length,10)
+ assert.equal(m.left.length,0)
  excavate(w,{x:p.x+4,y:p.y},250,.8)
  advanceTicks(w,3700*30)
  d.update()
  assert.ok(d.draft.done[3])
+ assert.ok(m.news.some(e=>e.by===p.id&&Math.hypot(e.x-p.x-4,e.y-p.y)<2))
  d.press('news:0')
  assert.equal(d.draft.view.x,m.news[0].x)
  assert.equal(d.draft.view.y,m.news[0].y)
@@ -364,6 +406,29 @@ function journey(){
  assert.equal(old.boxes,0)
  assert.equal(JSON.stringify(w),before)
 }
+// Exercise the same 60 Hz fallback budget as play(). Count the CPU work
+// needed to submit the chart and refresh the desk, without a GPU driver.
+function pace(){
+ const world=surveyTrial(),d=desk(world,en,{trial:true})
+ for(const [k,v] of Object.entries({x0:55,y0:1,x1:98,y1:31}))d.type(k,v)
+ d.press('send')
+ const frames=[]
+ while(world.t<1800){
+  const start=performance.now()
+  const {used,reason}=simulate(world,{speed:10000,ticks:5000,budget:12,steer:[0,0,0],off:{}})
+  assert.ok(used||reason)
+  d.update()
+  frames.push(performance.now()-start)
+ }
+ assert.equal(world.mapping.areas[0].lanes.length,3)
+ assert.ok(Object.keys(world.mapping.rocks).length)
+ const sorted=frames.slice().sort((a,b)=>a-b)
+ let run=0,max=0
+ for(const t of frames)max=Math.max(max,run=t>50?run+1:0)
+ console.log('10000x survey, CPU only, '+frames.length+' frames: median '+sorted[frames.length>>1].toFixed(1)+
+  ' ms, max '+sorted.at(-1).toFixed(1)+' ms, longest run over 50 ms: '+max)
+ d.close()
+}
 function reports(){
  const copy=structuredClone(w)
  copy.realism.earthOnly=true
@@ -380,7 +445,11 @@ function reports(){
   assert.equal(earthDisplay(copy).mapping[k][0].x,q.x)
  }
  const display=earthDisplay(copy)
- assert.equal(display.mapping.tiles,copy.mapping.tiles)
+ assert.deepEqual(display.mapping.tiles,copy.mapping.tiles)
+ assert.notEqual(display.mapping.tiles,copy.mapping.tiles)
+ const received=structuredClone(display.mapping.tiles)
+ feel(copy,250,250,{by:1})
+ assert.deepEqual(earthDisplay(copy).mapping.tiles,received)
  assert.ok(Object.keys(display.mapping.tiles).length)
  desk(display,en).close()
 }
@@ -388,8 +457,10 @@ try{
  Object.assign(globalThis,dom)
  chart()
  openings()
+ service()
  journey()
  reports()
+ if(process.argv.includes('--pace'))pace()
 }finally{
  for(const [k,old] of saved)if(old)Object.defineProperty(globalThis,k,old)
  else delete globalThis[k]

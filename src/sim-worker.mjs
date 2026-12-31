@@ -2,7 +2,8 @@
 // Plain messages are ticks to play. Those with an experiment are forecasts.
 // build.mjs bundles this file and embeds it in the page as text.
 import {integrator} from './sim-batch.mjs'
-import {tripEstimate,plan} from './sim.mjs'
+import {plan} from './sim.mjs'
+import {mapTrip} from './mapping-trip.mjs'
 import {parkQuote,parkYear} from './park.mjs'
 import {annual,readArchive,planningCopy,sensitivity,matches} from './winter-record.mjs'
 
@@ -11,7 +12,7 @@ self.onmessage=({data})=>{
  if(!data.experiment)return self.postMessage(step(data))
  if(data.experiment==='trip'){
   const {world,index,point,id}=data
-  return self.postMessage({id,estimate:tripEstimate(world,world.rovers[index],point)})
+  return self.postMessage({id,estimate:mapTrip(world,world.rovers[index],point)})
  }
  const progress=fraction=>self.postMessage({fraction})
  try{

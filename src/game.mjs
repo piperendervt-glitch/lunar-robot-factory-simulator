@@ -142,7 +142,10 @@ import {mountWinter} from './winter-ui.mjs'
 import {mountPark,parkSchedule,parkImportNotes} from './park-ui.mjs'
 import {mountHeavy,heavyImportNotes,heavyDriving} from './heavy-ui.mjs'
 import {mountGroundMap} from './mapping-ui.mjs'
+import {surveyCamera,surveyRobot,surveyLabel} from './mapping-focus.mjs'
 import {breakCar,mappingQuote} from './mapping.mjs'
+import {faultFeed} from './mapping-feed.mjs'
+import {alternative,stripReport} from './mapping-strip.mjs'
 import {cabPacket} from './giant-ui.mjs'
 import {CARRIER,fixed} from './heavy-spec.mjs'
 import {parkApproach} from './park-parts.mjs'
@@ -884,7 +887,7 @@ function mode(m,reset=false,focus=true){
  }
  if(reset){delete u.pan;delete u.inspectFocus;delete u.follow;Object.assign(u,{az:.4,alt:.48,dist:21})}
  else if(u.subject){u.inspectFocus={...u.subject};delete u.follow}
- delete u.selected;delete u.lineDraft;delete u.linePreview;delete u.heavyFocus;assignment=false
+ delete u.selected;delete u.lineDraft;delete u.linePreview;delete u.heavyFocus;delete u.surveyFocus;assignment=false
  delete u.town;delete u.buildPreview
  delete u.detached;delete u.buildDetails
  delete u.supply;delete u.service;delete u.truck;delete u.impact;delete u.port;delete u.rack;delete u.outpost
@@ -2360,7 +2363,8 @@ function show(k,same,sections,position,chosen){
   groundDesk?.dispose()
   groundDesk=mountGroundMap($('groundDesk'),w,u.groundDraft??={},ui(),{simple:onEasy(),trial:u.groundTrial,issue(p){
    invalidateBatch()
-   const err=u.groundTrial&&p.do==='break'?breakCar(world,p.id,p.k,'fault'):command(w,'mapping',[p])
+   const err=u.groundTrial&&p.do==='break'?breakCar(world,p.id,p.k,'fault'):
+    u.groundTrial&&p.do==='cut'?faultFeed(world,world.mapping.feeds?.find(f=>f.id===p.id),p.index):command(w,'mapping',[p])
    if(!err)save()
    readout()
    return {err,w}
@@ -2660,7 +2664,11 @@ async function launch(plan){
    save()
    // The card can be read while the base is still being made behind it.
    if(plan.baseStart==='moonwalk'){paused=false;startVRDemo();entering='';preparationMessage()}
-   else if(plan.baseStart==='survey'){paused=false;u.groundTrial=true;openFace('groundMap','detail')}
+   else if(plan.baseStart==='survey'){
+    paused=false
+    Object.assign(u,{groundTrial:true,inspectFocus:{x:9,y:5,z:.7},az:2.66,alt:.56,dist:innerWidth<innerHeight?24:14,snap:true})
+    openFace('groundMap','detail')
+   }
    else if(trial){u.first='seed';introduce('guide-seed')}
    readout()
    if(base.ryuguReport)dispatch('ryugu')
@@ -2865,6 +2873,11 @@ function remotePacket(){
  return null
 }
 function drawFrame(dt,prepare=false){
+ if(u.surveyFocus){
+  const camera=surveyCamera(w,u.surveyFocus)
+  if(camera)u.inspectFocus=camera.inspectFocus
+  else delete u.surveyFocus
+ }
  if(u.heavyFocus!=null){
   const t=w.heavy?.find(t=>t.id===u.heavyFocus)
   if(t)u.inspectFocus={x:t.x,y:t.y,z:(t.z??ground(t.x,t.y,w))+({shop:3.5,crane:9,carrier:3.5,paver:2,depot:3,tower:16,passage:1.4,lights:1,home:4,shelter:5,cruiser:2.2}[t.kind]||1.5)}
@@ -2955,6 +2968,21 @@ function selectRover(i,focus=true){
  mode('drive',false,focus)
 }
 function chooseObject(obj,focus=false){
+ if(obj?.kind==='mapping'){
+  const robot=surveyRobot(w,obj.id)
+  if(!robot)return
+  const draft=u.groundDraft??={}
+  const feed=robot.kind==='feed'
+  const point=feed?surveyCamera(w,obj.id).inspectFocus:robot.t
+  draft.selected=robot.t.id
+  draft.view={x:point.x,y:point.y,span:robot.kind==='pillar'?65:32}
+  openFace('groundMap','detail')
+  const row=$('groundDesk')?.querySelector(feed?'#gmWorks [data-section="gmUnit'+draft.selected+'"]':'.gmSelected')
+  const section=row?.closest('details')
+  if(section)section.open=true
+  row?.scrollIntoView({block:'center'})
+  return
+ }
  if(obj?.kind==='heavy'){dispatch('heavy:'+obj.id);return}
  if(obj?.kind==='samplePod'){dispatch('pods:'+obj.id);return}
  const id=machineId(obj)
@@ -3470,6 +3498,12 @@ function driveButtons(cmd,value,key){
  const vehicle=w?.rovers[u.rover]
  let err=''
  if(cmd==='helm'||cmd==='rover')selectRover(cmd==='helm'?u.rover:+value)
+ else if(cmd==='surveyView'){
+  const target=key.slice('surveyView:'.length),camera=surveyCamera(w,target,innerWidth/innerHeight)
+  if(!camera)return finish('missing')
+  dialog('');mode('base',true)
+  Object.assign(u,camera,{surveyFocus:target})
+ }
  else if(cmd==='heavyView'||cmd==='heavyDrive'){
   const t=w.heavy?.find(t=>t.id===+value)
   if(!t)return finish('missing')
@@ -3829,6 +3863,33 @@ function routeButtons(cmd,value,key){
   u.lineDraft=value==='driver'?driverDraft(w):{kind:value,points:[],options:{}}
  }
  else if(cmd==='routeCancel'||cmd==='cancelBuild')mode('base')
+ else if(cmd==='routeStudy'&&u.lineDraft){
+  const {points,kind,options}=u.lineDraft
+  if(value==='grade'){
+   const q=stripReport(w,points,kind,options.mu)?.work[+key.split(':')[2]]
+   if(!q)return finish('missing')
+   area=Object.fromEntries(['x','y','z','width','height'].map(k=>[k,+q[k].toFixed(2)]))
+   dialog('grade')
+  }else if(value==='bend'){
+   const bend=alternative(w,points,kind,options.mu)
+   if(bend)u.lineDraft.points=bend.points
+  }else{
+   const p=value==='strip'?{do:'strip',points}:{do:'feed',method:value,points}
+   err=command(w,'mapping',[structuredClone(p)])
+   if(!err){
+    mode('base')
+    save()
+    openFace('groundMap','detail')
+   }
+  }
+ }
+ else if(cmd==='routeReuse'){
+  const area=w.mapping?.areas.find(p=>p.id===+key.split(':')[2])
+  if(!area?.strip)return finish('missing')
+  dialog('')
+  mode('base')
+  u.lineDraft={kind:value,points:structuredClone(area.strip),options:{}}
+ }
  else if(cmd==='routePoint'){
   const yard=w.yards?.find(y=>'yard'+y.id===value)
   const unit=value==='solarPark'?$('routePark')?.value:value
@@ -4755,6 +4816,10 @@ function selectBox(rect,done,project){
  groupSelect(selected)
 }
 function hoverHint(obj){
+ if(obj.kind==='mapping'){
+  $('hoverHint').classList.remove('refused')
+  return D('Open ground survey','地面の測量を開く')
+ }
  const order=selectedRovers(u).map(i=>rightOrder(w,i,obj)).find(Boolean)
  const reason=order?.kind==='dig'?digReason(order):''
  $('hoverHint').classList.toggle('refused',!!reason)
@@ -4787,6 +4852,7 @@ function surfaceTap(obj,e,onMap=false){
  else{deselect();readout()}
 }
 function orbit(turn,tilt){
+ delete u.surveyFocus
  const scale=u.observe?u.fov/52:1
  u.az-=turn*scale
  u.alt=clamp(u.alt+tilt*.006*scale,u.observe?-Math.PI/2:.09,1.45)
@@ -4795,6 +4861,7 @@ function orbit(turn,tilt){
 function displace(delta){
  if(!delta||!Number.isFinite(delta.x+delta.y))return
  delete u.heavyFocus
+ delete u.surveyFocus
  if(u.follow){
   u.inspectFocus=u.subject?{...u.subject}:{...w.rovers[u.rover]}
   delete u.follow
@@ -4863,7 +4930,7 @@ function hoverAtPoint(x,y){
  u.hover=obj
  const hint=$('hoverHint')
  canvas.style.cursor=terrainHit(obj)?u.mode==='drive'?'crosshair':'grab':'pointer'
- hint.textContent=labelOf(obj,visibleObjects,ui())+'　'+hoverHint(obj)
+ hint.textContent=(obj.kind==='mapping'?surveyLabel(w,obj.id,D):labelOf(obj,visibleObjects,ui()))+'　'+hoverHint(obj)
  placePopup(hint,x,y)
 }
 function leaveSurface(){

@@ -115,7 +115,7 @@ export function strut(l){
  for(const z of [.12,.46,.565,.83])C(0,0,z,.018,.048,z===.565?black:rim,n,.001)
 }
 
-function plate(l,head){
+export function plate(l,head){
  const w=head?.155:.096,d=head?.139:.111,x=head?.021:-.038,y=head?.016:.002
  B(x,y,.2625,w,d,.005,l===2?alu:iron,l?0:.004)
  if(l===2)return
@@ -130,12 +130,15 @@ function plate(l,head){
 
 // A single set of painted strokes can label all the trailers.
 export function bars(n){
- const bits=[0,6,91,79,102,109,125,7,127,111][n]
+ const digits=String(n),scale=digits.length>1?.72:1
  const out=[]
- for(let i=0;i<7;i++)if(bits&(1<<i)){
-  const h=i%3===0
-  const x=h?0:i<3?.010:-.010,y=h?i===0?.019:i===3?-.019:0:i===1||i===5?.0095:-.0095
-  out.push([.066+x,y,.2634,h?.019:.004,h?.004:.018])
+ for(let j=0;j<digits.length;j++){
+  const bits=[63,6,91,79,102,109,125,7,127,111][digits[j]]
+  for(let i=0;i<7;i++)if(bits&(1<<i)){
+   const h=i%3===0
+   const x=h?0:i<3?.010:-.010,y=h?i===0?.019:i===3?-.019:0:i===1||i===5?.0095:-.0095
+   out.push([.066+x*scale+.021*(j-(digits.length-1)/2),y,.2634,(h?.019:.004)*scale,h?.004:.018])
+  }
  }
  return out
 }
@@ -163,7 +166,7 @@ function eye(l){
  lathe([[.012,.0101],[.0131,.0081]],'204968',12,PI,.86)
  lathe([[.0125,.0099],[.0135,.0075]],alu,6,3.9,.27)
 }
-function stereo(l){
+export function stereo(l){
  const n=l===2?6:l?10:20
  B(0,0,1.2,.09,.16,.09,white,l?0:.004,.0018)
  for(const s of both)fore(.045,s*.043,1.2,()=>eye(l))
@@ -279,9 +282,9 @@ function nose(l){
  }
 }
 
-export function body(l,head){
+export function body(l,head,closed=true){
  group([head?.155:0,0,0],0,()=>blanket(l,head))
- plate(l,head)
+ if(closed)plate(l,head)
  C(-.087,-.075,.264,.0055,.008,black,l?6:12)
  for(const s of both){
   guides(l,-.145,(head?.11:.1)*s,-1)

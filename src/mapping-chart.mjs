@@ -1,6 +1,7 @@
 import {MAP,PILLAR} from './mapping-spec.mjs'
 import {cellAt,coverage,reach,tileCells} from './mapping-record.mjs'
 import {carPoses} from './worm.mjs'
+import {laidRoute} from './line-chart.mjs'
 
 const ink='#071625',sea='#12283a',ice='#7ff9e6',gold='#ffd282',white='#f3fbff',red='#ff786d'
 const day=86400,turn=2*Math.PI,N=MAP.size
@@ -233,9 +234,9 @@ export function postAt(F,posts,p){
  return near
 }
 
-export function groundOverlay(g,F,w,{D,area,posts=[],selected,simple=false,unknown=false,avoid=[],drawn=[]}){
+export function groundOverlay(g,F,w,{D,area,posts=[],selected,choice,unit,simple=false,unknown=false,avoid=[],drawn=[],hits}){
  const {width:W,height:H,scale:z,pixel,angle}=F
- const {areas=[],worms=[],pillars=[],news=[]}=w.mapping||{}
+ const {areas=[],worms=[],pillars=[],tenders=[],left=[],news=[]}=w.mapping||{}
  if(!unknown&&!w.mapping)return
  g.save()
  hatch(g,F,areas,unknown)
@@ -279,7 +280,24 @@ export function groundOverlay(g,F,w,{D,area,posts=[],selected,simple=false,unkno
  }
  const preview=area&&typeof area==='object'&&area.id==null
  let draft
+ for(const f of w.mapping?.feeds||[]){
+  const color=f.open?red:f.net?'#fbd455':'#9fadb6'
+  if(!f.ready)line(f.points.map(p=>pixel(p)),color,1,[3,5])
+  const built=laidRoute(f).map(p=>pixel(p))
+  if(built.length){
+   line(built,ink,4)
+   line(built,color,2,f.method==='buried'?[3,3]:[])
+  }
+  for(const p of f.posts)circle(...pixel(p),4,p.down?red:color,ink)
+  if(f.rig.phase!=='park')circle(...pixel(f.rig),5,white,ink)
+  if(f.open)name(D('Open wire','断線'),...pixel(f.fault),red)
+ }
  for(const [k,a] of (preview?[...areas,area]:areas).entries()){
+  if(a.strip){
+   if(!a.t||!w.mapping?.feeds?.length)line(a.strip.map(p=>pixel(p)),ice,2,[6,4])
+   for(const l of a.lanes)line([pixel(point(l.a)),pixel(point(l.b))],l.done?white:ice,1,[4,3])
+   continue
+  }
   const {x0,y0,x1,y1}=a,active=a===area||a.id===area?.id||a.id===area
   const corners=[[x0,y1],[x1,y1],[x1,y0],[x0,y0],[x0,y1]].map(p=>pixel(point(p)))
   const color=active&&preview&&(x1-x0<20||x1-x0>200||y1-y0<20||y1-y0>200)?red:active?ice:white
@@ -300,9 +318,11 @@ export function groundOverlay(g,F,w,{D,area,posts=[],selected,simple=false,unkno
   name(text,x,y,color)
  }
  const groups=[]
- function mark(p,i,type,color){
+ function mark(p,i,type,color,kind){
   const [x,y]=pixel(p)
   occupied.push([x,y])
+  if(unit===p.id)circle(x,y,14,null,white,2)
+  if(hits&&x>=0&&y>=0&&x<W&&y<H)hits.push({x,y,s:{x:p.x,y:p.y,name:type+(i+1),obj:{kind:'mapping',id:kind+':'+p.id}}})
   const fault=p.why||p.fault||p.cars?.some(c=>c.fault)
   if(fault){
    circle(x+8,y-8,7,'#b12d29',white)
@@ -330,13 +350,14 @@ export function groundOverlay(g,F,w,{D,area,posts=[],selected,simple=false,unkno
   g.fillStyle=ice
   g.fill()
   g.restore()
-  mark(t,i,D('Train ','ミミズ '),ice)
+  mark(t,i,D('Train ','ミミズ '),ice,'worm')
  }
  for(const [i,p] of pillars.entries()){
   const [x,y]=pixel(p),color=p.sleep?'#8091a3':gold
   if(p.mast>=1){
-   circle(x,y,watchRadius*z,null,ink+'99',2.5)
-   circle(x,y,watchRadius*z,null,color)
+   const radius=reach(p.size??PILLAR.height,PILLAR.detail)*z
+   circle(x,y,radius,null,ink+'99',2.5)
+   circle(x,y,radius,null,color)
   }
   if(p.phase==='post'||p.phase==='home'){
    const dest=p.phase==='post'?p.post:p.home
@@ -352,7 +373,35 @@ export function groundOverlay(g,F,w,{D,area,posts=[],selected,simple=false,unkno
   line([[-2,-3],[2,-3]],ink,1.5)
   if(!p.sleep&&p.mast>=1)for(const s of [-1,1])line([[6*s,-5],[10*s,-5]],gold,1.5)
   g.restore()
-  mark(p,i,D('Tower ','塔 '),color)
+  mark(p,i,D('Tower ','塔 '),color,'pillar')
+ }
+ for(const [i,p] of tenders.entries()){
+  const [x,y]=pixel(p),color='#cdadff'
+  if(p.path?.length)line([[x,y],...p.path.map(a=>pixel(point(a)))],color,1.6,[3,3])
+  const r=z<6?5:7
+  circle(x,y,r,ink,color,1.5)
+  line([[x-r*.6,y],[x+r*.6,y]],color,2)
+  line([[x,y-r*.6],[x,y+r*.6]],color,2)
+  mark(p,i,D('Service ','整備 '),color,'tender')
+ }
+ for(const [i,p] of left.entries()){
+  const [x,y]=pixel(p)
+  circle(x,y,4,red,ink)
+  mark(p,i,D('Detached car ','外した車 '),red,'left')
+ }
+ if(w.terrain?.rough||w.realism?.rough){
+  const shown=new Set()
+  for(let i=(w.history?.length||0)-1;i>=0&&shown.size<6;i--){
+   const e=w.history[i]
+   if(w.t-e.t>day)break
+   if(e.type!=='stalled'||e.detail!=='rock'||shown.has(e.id)||!Number.isFinite(e.x+e.y))continue
+   shown.add(e.id)
+   const [x,y]=pixel(e)
+   circle(x,y,8,ink,red,2)
+   line([[x-3,y-3],[x+3,y+3]],red,2)
+   line([[x-3,y+3],[x+3,y-3]],red,2)
+   name(D('Stopped at rock','岩で停止'),x,y,red)
+  }
  }
  for(const q of groups)name(q.type+q.ids.join('·'),q.x,q.y,q.color)
  for(const n of news)if(w.t-n.t<=day){
@@ -372,7 +421,7 @@ export function groundOverlay(g,F,w,{D,area,posts=[],selected,simple=false,unkno
  const active=chosen?posts.findIndex(p=>p.x===chosen.x&&p.y===chosen.y):-1
  if(chosen){
   const [x,y]=pixel(chosen)
-  circle(x,y,z*watchRadius,'#ffd28220',gold,2)
+  if(!choice?.rack)circle(x,y,z*reach(choice?.size??PILLAR.height,PILLAR.detail),'#ffd28220',gold,2)
   if(active<0){
    occupied.push([x,y])
    circle(x,y,6,gold,ink,2)

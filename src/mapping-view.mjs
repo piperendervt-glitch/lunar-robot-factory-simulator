@@ -1,11 +1,14 @@
 import * as T from 'three'
 import {pack} from './assemblies.mjs'
 import {group,cyl,facets,withDetail} from './mesh.mjs'
-import {deckGround} from './building-space.mjs'
+import {deckGround,onDeck} from './building-space.mjs'
 import {tag} from './selection.mjs'
 import {mappingPose} from './mapping-pose.mjs'
 import * as worm from './worm-shapes.mjs'
 import * as tower from './pillar-shapes.mjs'
+import {bays,tenderPose} from './tender-pose.mjs'
+import * as service from './tender-shapes.mjs'
+import {feedShapes,feedView} from './feed-view.mjs'
 
 const {sin,cos,PI,hypot}=Math
 const move=(x,y,z)=>new T.Matrix4().makeTranslation(x,y,z)
@@ -23,13 +26,20 @@ function along(a,b,width=1){
 }
 
 const builders={
+ ...feedShapes,
  head:l=>chassis(l,true),car:l=>chassis(l,false),
+ openHead:l=>chassis(l,true,false),openCar:l=>chassis(l,false,false),
+ headPlate:l=>worm.plate(l,true),carPlate:l=>worm.plate(l,false),
  wheel:worm.wheel,spike:worm.spike,arm:worm.arm,strut:worm.strut,
  fold:worm.ridge,cone:worm.cone,lid:worm.lid,
- lamp:()=>cyl(-.087,-.075,.2725,.0045,.009,'4de3af',10),
+ lamp:()=>cyl(0,0,0,1,1,'b86e08',12),
  ink:()=>facets([[[-.5,-.5,0],[.5,-.5,0],[.5,.5,0],[-.5,.5,0]]],'1c1e20'),
  base:tower.base,mast:tower.mast,leg:tower.leg,brace:tower.brace,
- big:l=>worm.wheel(l,true),fork:tower.fork,lens:tower.lens,beacon:tower.beacon,
+ big:l=>worm.wheel(l,true),fork:tower.fork,lens:tower.lens,
+ tube:tower.tube,panel:tower.panel,aerial:tower.aerial,
+ frame:service.frame,steer:service.steer,lock:service.lock,cover:service.cover,
+ optics:service.optics,link:service.link,pivot:service.pivot,hand:service.hand,grip:service.grip,
+ fault:()=>facets([[[-.032,-.024,0],[.032,-.024,0],[.032,.024,0],[-.032,.024,0]]],'b42b0f'),
  shaft:()=>cyl(0,0,.5,1,1,'bdc4c8',4),
  print:()=>{
   const strip=(x,u,c)=>facets([[[x,-.5,0],[u,-.5,0],[u,.5,0],[x,.5,0]]],c)
@@ -40,8 +50,8 @@ const builders={
  }
 }
 
-function chassis(l,head){
- worm.body(l,head)
+function chassis(l,head,closed=true){
+ worm.body(l,head,closed)
  group([-.185,0,.175],0,()=>worm.socket(l))
  if(!head)group([.125,0,.175],0,()=>worm.root(l))
 }
@@ -51,9 +61,9 @@ function shape(key,l){
  const {position:p,color:c,finish:f,surf:s,dust}=g.attributes
  for(let i=0;i<p.count;i++){
   const z=p.getZ(i)
-  if(key==='beacon'){
+  if(key==='lamp'){
    s.setZ(i,1)
-   c.setXYZ(i,1,.4,.045)
+   c.setXYZ(i,1,1,1)
   }
   if(key==='fold'){
    const shade=.78+.22*Math.max(0,(hypot(z,p.getY(i))-.031)/.0065)
@@ -72,24 +82,11 @@ function shape(key,l){
  return g
 }
 
-// A ray hit must expose its own selection to inspect(), even when the
-// same wheel occurs under several owners in the same draw.
-function pick(ray,hits){
- const start=hits.length
- T.InstancedMesh.prototype.raycast.call(this,ray,hits)
- for(let i=start;i<hits.length;i++){
-  const hit=hits[i],id=this.userData.instances[hit.instanceId]
-  if(id!==this.userData.selection.id){
-   const part=Object.create(this)
-   part.userData={...this.userData}
-   hit.object=tag(part,'mapping',id)
-  }
- }
-}
-
 function batches(scene,metal){
  const list=new Map()
- function put(key,l,m,id){
+ const black=new T.Color(.027,.027,.027),white=new T.Color(1,1,1)
+ const green=new T.Color(.025,.95,.19),amber=new T.Color(1,.4,.045)
+ function put(key,l,m,id,alternate=false){
   const name=key+l
   let o=list.get(name)
   if(!o||o.count===o.instanceMatrix.count){
@@ -101,9 +98,12 @@ function batches(scene,metal){
    next.receiveShadow=true
    next.instanceMatrix.setUsage(T.DynamicDrawUsage)
    next.userData.instances=o?.userData.instances||[]
-   if(key!=='print')next.raycast=pick
    if(o){
     next.instanceMatrix.array.set(o.instanceMatrix.array)
+    if(o.instanceColor){
+     next.setColorAt(0,white)
+     next.instanceColor.array.set(o.instanceColor.array)
+    }
     scene.remove(o)
     o.dispose()
    }
@@ -112,7 +112,9 @@ function batches(scene,metal){
    list.set(name,o)
    scene.add(o)
   }
-  if(id!==undefined&&!o.count)tag(o,'mapping',id)
+  if(key==='lens')o.setColorAt(o.count,alternate?black:white)
+  if(key==='lamp')o.setColorAt(o.count,alternate?amber:green)
+  if(id!==undefined&&(!o.count||!o.userData.selection))tag(o,'mapping',id)
   o.userData.instances[o.count]=id
   o.setMatrixAt(o.count++,m)
  }
@@ -127,6 +129,7 @@ function batches(scene,metal){
    o.instanceMatrix.clearUpdateRanges()
    o.instanceMatrix.addUpdateRange(0,o.count*16)
    o.instanceMatrix.needsUpdate=true
+   if(o.instanceColor)o.instanceColor.needsUpdate=true
    o.boundingSphere=null
   }
  }
@@ -155,10 +158,16 @@ function tube(put,q,l){
 function car(put,q,l){
  const {owner:id,p,X,Y,Z,head}=q
  const m=axes(p,X,Y,Z)
- put(head?'head':'car',l,m,id)
- if(q.lit&&l<2)put('lamp',0,m,id)
+ if(q.hatch&&l<2){
+  put(head?'openHead':'openCar',l,m,id)
+  const x=head?.0985:-.086
+  const hinge=m.clone().multiply(move(x,0,.26)).multiply(pitch(q.hatch*(head?1:-1)))
+  put(head?'headPlate':'carPlate',l,hinge.multiply(move(-x,0,-.26)),id)
+  if(q.fault)put('fault',0,hinge.clone().multiply(move(head?.021:-.055,0,.271)),id)
+ }else put(head?'head':'car',l,m,id)
+ if(q.lit&&l<2)put('lamp',0,scale(m.clone().multiply(move(-.087,-.075,.2725)),.0045,.0045,.009),id)
  if(!head){
-  if(l<2)for(const [x,y,z,w,h] of worm.bars(Number(String(q.id).split('.').at(-1))))
+  if(l<2)for(const [x,y,z,w,h] of worm.bars(q.number??Number(String(q.id).split('.').at(-1))))
    put('ink',0,scale(m.clone().multiply(move(x,y,z)),w,h,1),id)
   tube(put,q,l)
  }
@@ -182,23 +191,87 @@ function car(put,q,l){
 function pillar(put,q,l){
  const {owner:id,x,y,z,a,eye}=q
  const cap=move(x,y,z+eye-3).multiply(yaw(a))
- put('base',l,move(x,y,z).multiply(yaw(a)),id)
- put('mast',l,cap,id)
- if(l<2)put('lens',0,move(x,y,z+eye).multiply(yaw(a+q.scan)).multiply(pitch(q.dip)),id)
- if(q.flash)put('beacon',1,cap,id)
+ const root=move(x,y,z).multiply(yaw(a)),stock=l?2:0
+ put('base',stock,root,id)
+ put('mast',stock,cap,id)
+ for(const [r,h,d] of q.tubes)
+  put('tube',stock,scale(move(x,y,z+h).multiply(yaw(a)),r/.12,r/.12,d),id)
+ for(let i=0;i<3;i++){
+  const face=root.clone().multiply(yaw((1+i*2)*PI/3))
+  for(const [j,[r,v,h,b]] of q.panels.entries()){
+   put('panel',stock,face.clone().multiply(move(r-.136,v,h-1.02)),id)
+   // Hang the outer frame above the lower rim throughout its travel.
+   const top=q.tubes.length===1?1.61:h+.474
+   if(l===2)continue
+   for(const s of [-1,1]){
+    const y=s*.024
+    put('shaft',0,face.clone().multiply(along([b-.006,y,top],[r-.003,v+y,top],.009)),id)
+    if(q.tubes.length===1)
+     put('shaft',0,face.clone().multiply(along([r-.003,v+y,top],[r-.003,v+y,h+.48],.009)),id)
+   }
+  }
+ }
+ if(l<2){
+  put('lens',0,move(x,y,z+eye).multiply(yaw(a+q.scan)).multiply(pitch(q.dip)),id,q.dark)
+  put('aerial',0,cap.clone().multiply(move(.086,0,3.11)).multiply(pitch(q.aerial)).multiply(move(-.086,0,-3.11)),id)
+ }else{
+  const mast=cap.clone().multiply(move(.086,0,3.11)).multiply(pitch(q.aerial))
+  put('shaft',0,scale(mast,.005,.005,.35),id)
+ }
+ if(q.flash)put('lamp',0,scale(cap.clone().multiply(move(0,0,3.139)),.024,.024,.034),id,true)
  for(const w of q.wheels){
   const axle=move(...w.p).multiply(yaw(w.steer))
+  if(w.tilt)axle.multiply(new T.Matrix4().makeRotationX(w.tilt))
   put('fork',l?1:0,axle,id)
   put('big',l,axle.multiply(pitch(q.roll)),id)
   if(l===2){
    put('shaft',0,along(w.pin,w.end,.027),id)
    put('shaft',0,along(w.root,w.brace,.012),id)
   }else{
-   put('leg',l,along(w.pin,w.end),id)
+   put('leg',0,along(w.pin,w.end),id)
    put('brace',0,along(w.root,w.brace),id)
   }
  }
 }
+
+function tender(put,q,l){
+ const {owner:id,p,X,Y,Z,arm:[base,elbow,wrist,tip]}=q
+ const m=axes(p,X,Y,Z),k=l?2:0
+ put('frame',l,m,id)
+ put('optics',k,m.clone().multiply(move(.62,-.36,1.2)).multiply(yaw(q.pan)).multiply(pitch(q.tilt)),id)
+ if(l<2){
+  const tilt=new T.Matrix4().makeRotationX(q.empty?1.78:0)
+  put('cover',0,m.clone().multiply(move(.6,.28,.69)).multiply(tilt),id)
+  for(const [i,[x,y,z]] of bays.entries())
+   put('lock',1,m.clone().multiply(move(x+.075,y,z+.055)).multiply(pitch((q.locks[i]-1)*1.7)),id)
+  if(q.lit)put('lamp',0,scale(m.clone().multiply(move(.71,-.36,.485)),.012,.012,.027),id,q.jump)
+ }
+ for(const w of q.wheels){
+  const a=axes(w.p,X,Y,Z).multiply(yaw(w.steer))
+  if(w.tilt)a.multiply(new T.Matrix4().makeRotationX(w.tilt))
+  if(w.side<0)a.multiply(new T.Matrix4().makeRotationZ(PI))
+  put('steer',k,a,id)
+  put('big',l,a.multiply(pitch(w.side*w.roll)),id)
+ }
+ const alongArm=along(elbow,wrist,.86)
+ put('link',k,along(base,elbow),id)
+ put('link',k,alongArm,id)
+ const turn=yaw(Math.atan2(tip[1]-base[1],tip[0]-base[0]))
+ for(const v of [base,elbow])put('pivot',k,move(...v).multiply(turn),id)
+ put('hand',k,scale(along(wrist,tip),1,1,12.5),id)
+ if(q.jump){
+  let a=localPoint(m,-.052,.55,.32)
+  for(let i=1;i<=12;i++){
+   const u=i/12,f=Math.max(0,2*u-1)
+   const c=localPoint(m,-.052+.892*Math.min(2*u,1),.55,.32+.12*u)
+   const next=c.map((v,j)=>v+(tip[j]-v)*f)
+   next[2]-=.072*sin(2*PI*u)**2
+   put('shaft',0,along(a,next,.006),id)
+   a=next
+  }
+ }
+}
+function localPoint(m,x,y,z){return new T.Vector3(x,y,z).applyMatrix4(m).toArray()}
 
 // path is the itinerary. Only trail behind the current position has
 // actually been traversed. Align the bars with absolute distance so
@@ -235,25 +308,40 @@ function marks(put,t,h,cam){
  }
 }
 
-export function mappingView({scene,metal,support}){
- let pool
+export function mappingView({scene,metal,support,origin,drawn}){
+ let pool,feeds
  return (w,cam,density)=>{
   if(!w?.mapping){
    if(pool){pool.begin();pool.end()}
    return
   }
-  const h=(x,y)=>support(x,y,deckGround(x,y,w))
+  // Keep a raised deck at its surveyed level, even inside the fine grid.
+  const h=(x,y)=>w.terrain?.rough&&drawn&&!onDeck(x,y,w)?drawn(x,y):support(x,y,deckGround(x,y,w))
   const {cars,pillars}=mappingPose(w,h),all=cars.concat(pillars)
+  if(w.mapping.tenders?.length){
+   for(const q of tenderPose(w,h,all))all.push(q,...q.load)
+   for(let i=all.length-1;i>=0;i--)if(all[i].picked)all.splice(i,1)
+  }
   for(const q of all)q.d=(q.x-cam.x)**2+(q.y-cam.y)**2+(q.z-cam.z)**2
   all.sort((a,b)=>a.d-b.d)
   pool??=batches(scene,metal)
   pool.begin()
   for(let i=0;i<all.length;i++){
    const p=all[i],level=p.d>35**2?2:p.d>8**2||i>=12?1:0
-   if(p.spikes)car(pool.put,p,level)
+   if(p.arm)tender(pool.put,p,level)
+   else if(p.spikes){
+    car(pool.put,p,level)
+    if(level<2&&p.owner.startsWith('tender:')){
+     const m=axes(p.p,p.X,p.Y,p.Z)
+     pool.put('grip',0,m,p.owner)
+     if(p.fault&&!p.hatch)pool.put('fault',0,m.multiply(move(p.head?.021:-.055,0,.271)),p.owner)
+    }
+   }
    else pillar(pool.put,p,level)
   }
   if(density!==0)for(const t of w.mapping.worms||[])marks(pool.put,t,h,cam)
+  if(w.mapping.feeds?.length)feeds??=feedView()
+  if(feeds)feeds(w,h,pool.put,along,origin?.value)
   pool.end()
  }
 }

@@ -36,11 +36,11 @@ export function collectorFree(w){
 export function stock(w,k){
  return k==='feed'?w.feed-w.packedFeed:vitaminMass[k]?w.equipment[k]:w.metal.stock[k]
 }
-function profile(w,waypoints){
+function profile(w,waypoints,measurements){
  let length=0,grade=0,radius=1e6
  const points=[],corners=[]
  function sample(x,y){
-  const z=ground(x,y,w),p={x,y,z},last=points.at(-1)
+  const z=measurements?measurements[points.length].z:ground(x,y,w),p={x,y,z},last=points.at(-1)
   if(last){
    const run=dist(p,last)
    length+=Math.hypot(run,z-last.z)
@@ -81,11 +81,11 @@ function supports(l){
   }
  }
 }
-export function lineQuote(w,kind,waypoints,options={}){
+export function lineQuote(w,kind,waypoints,options={},measurements){
  const invalid={err:'range',points:[],parts:{}}
  if(!kinds.includes(kind)||!Array.isArray(waypoints)||waypoints.length<2||waypoints.length>32||
     !waypoints.every(valid)||!options||typeof options!=='object')return invalid
- const path=profile(w,waypoints)
+ const path=profile(w,waypoints,measurements)
  if(!path||path.length<2||path.length>3000)return invalid
  const o={mu:.18,gap:4,tension:1200,fluid:'water',wall:.25,pressure:.5,count:1,...options}
  for(const key of ['battery','signals','core','insulated','buried','wrap','heated']){

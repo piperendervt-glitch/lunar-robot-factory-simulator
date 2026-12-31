@@ -6,6 +6,7 @@ import {terrainNodes,changedNodes,SCALE} from './terrain.mjs'
 import {clamp} from './physics.mjs'
 import {vehicle,capacity} from './rover.mjs'
 import {groundObservation} from './atlas-route.mjs'
+import {routeKnownAt} from './traverse.mjs'
 import {position} from './line-physics.mjs'
 import {location} from './apron.mjs'
 import {podOnGround} from './town-space.mjs'
@@ -142,10 +143,11 @@ export function raster(){
   // Cuts are drawn live over the shaded tile, so the tile itself follows a
   // digging rover every other second instead of being traced all the time.
   const now=performance.now(),recut=patch&&patch.rev!==w.terrain.rev&&(work||now-patch.at>2000)
-  if(stale(patch)||recut||patch.sun!==sun||patch.estimated!==w.terrain.estimated){
+  const rough=!!w.terrain.rough
+  if(stale(patch)||recut||patch.sun!==sun||patch.estimated!==w.terrain.estimated||patch.rough!==rough){
    // Complete the in-flight tile even when successive cuts change the
    // ground. Dirty nodes are drawn live over it until the next tile.
-   if(!work||work.span!==span||work.n!==n||distance(work,frame)>span/2){
+   if(!work||work.span!==span||work.n!==n||distance(work,frame)>span/2||work.rough!==rough){
     if(!patch||patch.span!==span||distance(patch,frame)>span/4){
      // A low resolution surface is visible during the first draw. Use
      // the base illumination until the local horizon traces complete.
@@ -159,7 +161,7 @@ export function raster(){
     const tile=document.createElement('canvas')
     tile.width=tile.height=n
     const ctx=tile.getContext('2d'),image=ctx.createImageData(n,n)
-    work={tile,x,y,n,span,rev:w.terrain.rev,sun,estimated:w.terrain.estimated}
+    work={tile,x,y,n,span,rev:w.terrain.rev,sun,estimated:w.terrain.estimated,rough}
     work.render=relief(w,work,image.data)
     work.finish=()=>ctx.putImageData(image,0,0)
    }
@@ -203,8 +205,8 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
   g.save();g.translate(...px(patch));g.rotate(angle)
   g.drawImage(patch.tile,-side/2,-side/2,side,side);g.restore()
  }
- const vehicles=atlasSymbols(w,objects,D),drawn=[]
- if(large&&w.mapping)groundOverlay(g,f,w,{D,avoid:vehicles,drawn})
+ const vehicles=atlasSymbols(w,objects,D),drawn=[],survey=[]
+ if(large&&w.mapping)groundOverlay(g,f,w,{D,avoid:vehicles,drawn,hits:survey})
  const edge=surveyLimit
  stroke([[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([a,b])=>px(surveyCorner(edge*a,edge*b))),'#85bad0',1.5,[8,4])
  // Draw metric footprints in world coordinates.
@@ -329,7 +331,7 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
  const ticks=[[11,H-13],[11,H-9],[11+metres*z,H-9],[11+metres*z,H-13]]
  stroke(ticks,ink,4);stroke(ticks,white,2)
  label(metres>=1000?metres/1000+' km':metres+' m',10,H-17)
- return hits
+ return hits.concat(survey)
 }
 
 export function createAtlas(el,{D,tap,box,onOpen,estimate,hoverHint,selection,closeMenu,park}){
@@ -446,7 +448,7 @@ export function createAtlas(el,{D,tap,box,onOpen,estimate,hoverHint,selection,cl
    if(!open&&!hit){tip.hidden=true;return}
    if(!picks.hidden)return
    if(hit)Object.assign(p,{x:hit.x,y:hit.y})
-   const measured=surveyed(p.x,p.y)&&!w.terrain.estimated
+   const measured=surveyed(p.x,p.y)&&!w.terrain.estimated&&routeKnownAt(w,p.x,p.y)
    let info=(hit?.name||D('Ground','地面'))+' · '+hoverHint(hit?.obj||p)+(open?'\nX '+number(p.x)+'　Y '+number(p.y):'')
    if(open&&measured){
     const {z,ice,light,shadow,grade,kelvin,dz}=groundObservation(w,p)
@@ -459,6 +461,7 @@ export function createAtlas(el,{D,tap,box,onOpen,estimate,hoverHint,selection,cl
       (cm<.1?D('under 0.1 cm','0.1 cm 未満'):cm.toFixed(1)+' cm')
     }
    }else if(open&&!surveyed(p.x,p.y))info+='\n'+D('Outside survey','測量範囲外')
+   else if(open&&w.terrain.rough)info+='\n'+D('Not surveyed yet.','まだ測っていません。')
    const show=text=>{
     tip.hidden=false;tip.textContent=text
     tip.style.left=clamp(x+12,4,frame.width-tip.offsetWidth-4)+'px'

@@ -46,6 +46,9 @@ export function atlasPlaces(w,D){
 // Bilinear interpolation is for the chart alone. Cursor readings use the
 // unfiltered physics, and permanent shadow is the surveyed binary mask.
 export function* relief(w,{x,y,span,n},pixels,preview=false){
+ // Keep sub-grid craters and their shadows off the orbital chart. Only
+ // the survey overlay can reveal detail recorded by a robot on the ground.
+ if(w.terrain?.rough)w={...w,terrain:{...w.terrain,rough:undefined}}
  const step=span/n,m=n+2,heights=new Float32Array(m*m)
  const X=i=>x+(i-.5-n/2)*step,Y=j=>y-(j-.5-n/2)*step
  const t=w.terrain?.estimated,lights=n>300?16:10,s=lights+1

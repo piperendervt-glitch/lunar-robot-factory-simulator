@@ -3,7 +3,7 @@ import {CELL_EFF,DISCHARGE_EFF} from './rover.mjs'
 import {ground} from './terrain.mjs'
 import {roughSoil} from './rough.mjs'
 import {chordHeight,station} from './radio.mjs'
-import {CHARGER,PILLAR as P,PILLAR_SIZES} from './mapping-spec.mjs'
+import {CHARGER,PILLAR as P,PILLAR_SIZES,WORM} from './mapping-spec.mjs'
 import {cellAt,look,reach,visibleMap} from './mapping-record.mjs'
 import {mappedClear,mappedRoute,postField} from './mapping-route.mjs'
 import {wormGrip,wheelSoil} from './worm.mjs'
@@ -47,17 +47,41 @@ function link(w,a,b){
 
 export function suggestPosts(w,area,n,size=P.height){
  if(!w.mapping?.tiles||!area||!Number.isInteger(n)||n<1||!Number.isFinite(size)||!Object.hasOwn(PILLAR_SIZES,size))return []
- const {x0,y0,x1,y1}=area
- if(![x0,y0,x1,y1].every(Number.isFinite)||x1<=x0||y1<=y0||x1-x0>200||y1-y0>200)return []
+ let {x0,y0,x1,y1}=area,signal
+ if(![x0,y0,x1,y1].every(Number.isFinite)||x1<=x0||y1<=y0)return []
+ if(x1-x0>200||y1-y0>200){
+  // Bound the search to a 200 m square. The head backed up to
+  // wait, so check the link to the point it actually lost, not its stop.
+  const t=area.strip&&w.mapping.worms?.find(t=>t.area===area.id&&t.why==='radio')
+  if(!t)return []
+  const {x,y}=t.signal??t,c=cellAt(w,x,y)
+  if(!c)return []
+  signal={x,y,z:c.z+WORM.height}
+  x0=Math.max(x0,t.x-100)
+  x1=Math.min(x1,t.x+100)
+  y0=Math.max(y0,t.y-100)
+  y1=Math.min(y1,t.y+100)
+ }
  const starts=[],r=CHARGER.radius
  for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++)if(x*x+y*y<=r*r&&cellAt(w,x,y))starts.push({x,y})
  if(!starts.length)return []
  const road=pillarSpec(size),gradeAt=postField(w,starts,road),sites=[]
- for(let y=Math.ceil(y0);y<y1;y+=2)for(let x=Math.ceil(x0);x<x1;x+=2){
+ const step=signal?1:2
+ for(let y=Math.ceil(y0);y<y1;y+=step)for(let x=Math.ceil(x0);x<x1;x+=step){
   const grade=gradeAt(x,y)
-  if(grade<=P.level&&(road.stance<=1||room(w,{x,y},road)))sites.push({x,y,grade,size,z:cellAt(w,x,y).z+size})
+  if(!(grade<=P.level)||road.stance>1&&!room(w,{x,y},road))continue
+  const p={x,y,grade,size,z:cellAt(w,x,y).z+size}
+  if(signal){
+   const d=Math.hypot(x-signal.x,y-signal.y)
+   if(d<road.stance+WORM.half||!link(w,p,signal))continue
+   p.elevation=(p.z-signal.z)/d
+  }
+  sites.push(p)
  }
  if(!sites.length)return []
+ // A higher apparent antenna clears more of the near crater rim. Prefer
+ // that for the first relay, then use ordinary additional map coverage.
+ if(signal)sites.sort((a,b)=>b.elevation-a.elevation)
 
  const range=reach(size,P.detail),pad=Math.ceil(range),left=Math.floor(x0)-pad,bottom=Math.floor(y0)-pad
  const width=Math.ceil(x1)+pad-left,height=Math.ceil(y1)+pad-bottom
@@ -76,11 +100,13 @@ export function suggestPosts(w,area,n,size=P.height){
   })
  }
  for(const a of links)for(const p of old)if(!links.includes(p)&&link(w,a,p))links.push(p)
+ const minimum=.05*Math.PI*range**2
  while(out.length<n){
   let best=null,seen=0
   for(const p of sites){
    if(!p.cells){
     if(!links.some(a=>link(w,a,p)))continue
+    if(signal&&old.some(a=>Math.hypot(p.x-a.x,p.y-a.y)<2*road.stance))continue
     let count=0
     visibleMap(w,eye(p),(x,y)=>{cells[count++]=x-left+(y-bottom)*width})
     p.cells=cells.slice(0,count)
@@ -90,12 +116,13 @@ export function suggestPosts(w,area,n,size=P.height){
    if(gain>seen){
     best=p
     seen=gain
+    if(signal&&!out.length&&seen>=minimum)break
    }
   }
-  if(!best||seen<.05*Math.PI*range**2)break
+  if(!best||seen<minimum)break
   const {x,y,grade}=best
   out.push({x,y,seen,grade,link:true})
-  links.push(best)
+  if(!signal)links.push(best)
   for(const k of best.cells)watched[k]=1
  }
  return out
@@ -312,7 +339,10 @@ function scan(w,p){
    const id=key(i,j),next=cells.get(id)
    if(cells.delete(id))group.push(next)
   }
-  news.unshift({t:w.t,x:c.x,y:c.y,n:group.length,by:p.id})
+  let max=0
+  for(const {was,now} of group)for(const delta of [now.z-was.z,now.rock-was.rock])
+   if(Math.abs(delta)>Math.abs(max))max=delta
+  news.unshift({t:w.t,x:c.x,y:c.y,n:group.length,by:p.id,cells:group.map(q=>[q.x,q.y]),max})
  }
  if(news.length>20)news.length=20
 }

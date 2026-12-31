@@ -12,6 +12,9 @@ import {localLine} from '../src/radio.mjs'
 import {vehicleMass} from '../src/rover.mjs'
 import {initializeChassis,EXCAVATOR,travel,rolling,heavyCollision,creep} from '../src/heavy.mjs'
 import {actuate} from '../src/actuation.mjs'
+import {look} from '../src/mapping-record.mjs'
+import {restoreMapping} from '../src/mapping.mjs'
+import {routeKnown} from '../src/atlas-route.mjs'
 
 const close=(a,b,tol=1e-9)=>assert.ok(Math.abs(a-b)<=tol,a+' vs '+b+' ± '+tol)
 const copy=w=>JSON.parse(JSON.stringify(w))
@@ -304,7 +307,13 @@ for(const preset of Object.keys(levels)){
 for(const preset of ['intro','standard']){
  const w=fieldLaunch(start(preset)),r=w.rovers[0],p={x:r.x,y:r.y-150}
  assert.ok(rockContact(w,r.x,r.y,p.x,p.y,.578,.32))
+ // The no-stop trip requires a surveyed strip. The companion known100
+ // test starts without a map and checks the stop, scan and detour.
+ for(let i=0;i<=150;i+=5)for(const dx of [-5,5])
+  look(w,{x:r.x+dx,y:r.y-i,height:1.2,detail:.05,rays:72,by:1})
+ restoreMapping(w)
  assert.ok(target(w,0,'point',null,p))
+ assert.equal(routeKnown(w,[r,...r.path,p]).unknown,0)
  let prev=r
  for(const q of r.path){
   const dx=q.x-prev.x,dy=q.y-prev.y,d=Math.hypot(dx,dy),n=Math.ceil(d/.5)

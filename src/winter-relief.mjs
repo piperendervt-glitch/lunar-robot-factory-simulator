@@ -2,7 +2,8 @@ import * as T from 'three'
 import {MOON} from './physics.mjs'
 import {ground,NEAR_ICE,terrainDelta} from './terrain.mjs'
 import {elevation,regionalElevation} from './lola.mjs'
-import {faceNormals} from './ground-grid.mjs'
+import {faceNormals,N} from './ground-grid.mjs'
+import {reliefSampler} from './rough.mjs'
 import {regionalShell,transition,lastMoving,joinRows} from './future-ridges.mjs'
 
 // Attach to the outermost 128 intervals per side of the 768 m working
@@ -40,6 +41,61 @@ export function surveyNormals(geometry,height=elevation,slopes){
  n.needsUpdate=true
 }
 
+// The fine working rows and the distant rings use different spacing.
+// Fade out the rim with the bowl before either becomes sub-grid.
+export function reliefSpacing(r){
+ return r<=13?.10:r<=48?.63:r<100?2:r<600?Math.max(4,r/64):12
+}
+
+// A narrow rim can pass exactly between two stretched rows. Fit its
+// midpoint as well as the two vertices to keep it from disappearing.
+// No correction is made on the working lattice or at the shared seam.
+function fitRims(position,base,relief,sample,residual){
+ const edge=N*(N-1),m=(N-1)/2
+ residual.fill(0)
+ for(let i=0;i<edge;i++){
+  if(i%N===N-1||!relief[i]&&!relief[i+1]&&!relief[i+N]&&!relief[i+N+1])continue
+  const x=position.getX(i),y=position.getY(i)
+  const dx=position.getX(i+1)-x,dy=y-position.getY(i+N)
+  if(dx<.11&&dy<.11)continue
+  const mid=sample(x+dx/2,y-dy/2,1.26)
+  const err=mid-(relief[i+1]+relief[i+N])/2
+  residual[i+1]+=err*.32
+  residual[i+N]+=err*.32
+ }
+ for(let i=N;i<edge;i++){
+  if(!residual[i])continue
+  const r=Math.max(Math.abs(i%N-m),Math.abs(Math.floor(i/N)-m))
+  if(r<=130||r===m)continue
+  const dz=Math.max(-.05,Math.min(.05,residual[i]))
+  relief[i]+=dz
+  base[i]+=dz
+  position.setZ(i,base[i])
+ }
+}
+
+// The geometric slope of the procedural part is added to the filtered
+// LOLA slope. Using vertex differences avoids another four terrain scans.
+function localSlopes(p,relief,slopes){
+ const cell=N*N
+ for(let i=0;i<cell;i++){
+  const left=i%N?i-1:i,right=i%N<N-1?i+1:i
+  const top=i<N?i:i-N,bottom=i>=cell-N?i:i+N
+  slopes[2*i]+=(relief[left]-relief[right])/(p.getX(right)-p.getX(left))
+  slopes[2*i+1]+=(relief[bottom]-relief[top])/(p.getY(top)-p.getY(bottom))
+ }
+ // Solve dz = dx*gx + dy*gy along the side and across the two rings.
+ for(let i=cell;i<p.count-count;i++){
+  const j=(i-cell)%count,a=j?i-1:i+count-1,b=j<count-1?i+1:i-count+1
+  const u=i<cell+count?i:i-count,v=i+count
+  const dx=p.getX(b)-p.getX(a),dy=p.getY(b)-p.getY(a),dz=relief[b]-relief[a]
+  const ex=p.getX(v)-p.getX(u),ey=p.getY(v)-p.getY(u),ez=relief[v]-relief[u]
+  const det=dx*ey-ex*dy
+  slopes[2*i]+=(dy*ez-ey*dz)/det
+  slopes[2*i+1]+=(ex*dz-dx*ez)/det
+ }
+}
+
 // Prepare the next 10 m shift off the live mesh. A fixed number of
 // vertices per draw makes the changeover independent of CPU speed.
 // On a teleport the same operations run immediately, in the same order.
@@ -74,15 +130,18 @@ export function terrainSurvey(mesh,xy,grade){
    slopes[2*i+j]=(l+u*(r-l))*(1-v)+(q+u*(t-q))*v
   }
  }
- let job,delta
+ let job,delta,relief,sample,residual,seed=''
  return (x0,y0,w,immediate=false,headset=false)=>{
   const t=w?.terrain,hits=t?.impacts?.length||0
+  const rough=!grade&&t?.rough,identity=rough?JSON.stringify(rough):''
   // The excursion is wholly outside both landing-site transitions.
   // There surveyNormals replaces the *entire* geometric normal by the
   // normalised survey slope. Do this once, in the same batch as heights.
   const remote=!!(headset&&grade&&Math.abs(y0)>start+64)
-  if(!job||job.x!==x0||job.y!==y0||job.remote!==remote){
-   job={x:x0,y:y0,i:0,dz:t?.dz,revision:t?.rev,hits,remote}
+  if(!job||job.x!==x0||job.y!==y0||job.remote!==remote||job.identity!==identity){
+   job={x:x0,y:y0,i:0,dz:t?.dz,revision:t?.rev,hits,remote,identity}
+   if(rough)relief??=new Float32Array(count)
+   if(identity!==seed){seed=identity;sample=rough?reliefSampler(rough):null}
    if(hits)job.delta=delta??=new Float64Array(count)
   }
   // An excavation or impact during the move makes the pending cuts
@@ -95,12 +154,15 @@ export function terrainSurvey(mesh,xy,grade){
    const end=immediate?count:Math.min(count,job.i+step)
    for(;job.i<end;job.i++){
     const i=job.i,x=x0+xy[2*i],y=y0+xy[2*i+1]
-    const radius=grade?Math.max(Math.abs(x-x0),Math.abs(y-y0)):0
+    const radius=grade||rough?Math.max(Math.abs(x-x0),Math.abs(y-y0)):0
     const outer=radius>=155
     if(remote&&outer&&!job.outer&&!immediate){job.outer=true;break}
     if(remote&&radius>=306)job.far=true
     const raw=ground(x,y)
-    base[i]=grade?grade(x,y,raw):raw
+    if(rough){
+     relief[i]=sample(x,y,2*reliefSpacing(radius))
+     base[i]=raw+relief[i]
+    }else base[i]=grade?grade(x,y,raw):raw
     if(grade&&!outer)incline(i,x,y)
     else if(grade&&base[i]!==Math.fround(raw))surveySlope(x,y,slopes,i,grade)
     else surveySlope(x,y,slopes,i)
@@ -116,6 +178,10 @@ export function terrainSurvey(mesh,xy,grade){
    if(!immediate)return null
   }
   if(!remote&&!job.faces){
+   if(rough){
+    fitRims(position,base,relief,sample,residual??=new Float32Array(N*N))
+    localSlopes(position,relief,slopes)
+   }
    faceNormals(draft)
    job.faces=true
    if(!immediate)return null
@@ -136,10 +202,17 @@ export function terrainSurvey(mesh,xy,grade){
 // for each axis to cross 5 m separately can force a second full
 // rebuild before its draft is ready. Only the grid is predicted.
 export function surveySchedule(survey,distant,background){
- let staging,lastX,lastY
+ let staging,lastX,lastY,land=''
  const snap=x=>Math.round(x/10)*10
  return (w,ox,oy,goal,wide,headset)=>{
   const {x,y}=goal,range=(a,b)=>Math.max(Math.abs(x-a),Math.abs(y-b))
+  const profile=w.terrain?.rough?JSON.stringify(w.terrain.rough):''
+  if(profile!==land){
+   land=profile
+   staging=null
+   lastX=x;lastY=y
+   return survey(snap(x),snap(y),w,true,headset)
+  }
   const far=range(ox,oy),dx=x-(lastX??x),dy=y-(lastY??y)
   lastX=x;lastY=y
   const parallel=background?.ready&&wide&&w.treads&&!w.terrain.rev&&!w.terrain.impacts?.length

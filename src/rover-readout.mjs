@@ -3,6 +3,8 @@
 import {roverModel,capacity,parkedHours,sleepHeat,SETPOINT,RECEIVER} from './rover.mjs'
 import {docked} from './realism.mjs'
 import {tripEstimate,rates} from './sim.mjs'
+import {mapTrip} from './mapping-trip.mjs'
+import {surveyWarning} from './route-report.mjs'
 import {maintenanceQuote,actors} from './maintenance.mjs'
 import {incidentLabel} from './station-panel.mjs'
 
@@ -86,15 +88,17 @@ export function tripNote(w,i,p,D,render=tripEstimate){
  if(!p||!r||![p.x,p.y].every(Number.isFinite))return ''
  if(w.terrain.estimated||r.stale)return D('No estimate · route conditions not received','経路の地形・日照を未受信のため見積もれません')
  const e=render(w,r,p)
+ const warning=surveyWarning(e?.unknown??0,D)
+ const prefix=warning?warning+'\n':''
  if(!e||!Number.isFinite(e.out)){
   const line=D('Straight line ','直線 ')+number(Math.hypot(p.x-r.x,p.y-r.y))+' m\n'
-  return line+(e?D('Insufficient traction on the outbound slope','往路の坂を登る駆動力が足りません'):D('No route found for this estimate','見積もりに使える経路がありません'))
+  return prefix+line+(e?D('Insufficient traction on the outbound slope','往路の坂を登る駆動力が足りません'):D('No route found for this estimate','見積もりに使える経路がありません'))
  }
- if(!Number.isFinite(e.back))return D('One way ','片道 ')+number(e.distance)+' m · '+number(e.outSeconds)+' s · '+number(e.out)+' Wh\n'+
+ if(!Number.isFinite(e.back))return prefix+D('One way ','片道 ')+number(e.distance)+' m · '+number(e.outSeconds)+' s · '+number(e.out)+' Wh\n'+
   D('Insufficient traction on the return slope with a full load','満載では復路の坂を登る駆動力が足りません')
  const status=e.stranded?D('Insufficient charge even one way','片道分にも足りません'):
   e.short?D('Only enough charge for one way','片道分しかありません'):D('Enough for a round trip','往復できます')
- return D('Rover ','採掘ローバー ')+two(i)+D(' estimate · ',' の予測 ・ ')+status+'\n'+
+ return prefix+D('Rover ','採掘ローバー ')+two(i)+D(' estimate · ',' の予測 ・ ')+status+'\n'+
   D('Outbound ','往路 ')+number(e.out)+' Wh · '+D('Return ','復路 ')+number(e.back)+' Wh · '+
   D('Available ','残り ')+number(r.kwh*1000)+' Wh\n'+
   D('One way ','片道 ')+number(e.distance)+' m · '+number(e.outSeconds??e.seconds)+' s · '+D('Total ascent ','往復の上り ')+number(e.climb)+' m · '+
@@ -114,12 +118,12 @@ export function tripReader(source){
  function fallback(){
   disabled=true
   worker?.terminate()
-  for(const read of pending.values())read(tripEstimate)
+  for(const read of pending.values())read(mapTrip)
   pending.clear()
  }
  return (w,i,p,D,show)=>{
   const r=w.rovers[i]
-  if(disabled||!r||w.terrain.estimated||r.stale||![p.x,p.y].every(Number.isFinite))return show(tripNote(w,i,p,D))
+  if(disabled||!r||w.terrain.estimated||r.stale||![p.x,p.y].every(Number.isFinite))return show(tripNote(w,i,p,D,mapTrip))
   if(!worker){
    const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}))
    try{
@@ -131,7 +135,7 @@ export function tripReader(source){
     worker.onmessageerror=worker.onerror=fallback
    }catch{
     fallback()
-    return show(tripNote(w,i,p,D))
+    return show(tripNote(w,i,p,D,mapTrip))
    }finally{URL.revokeObjectURL(url)}
   }
   // Keep the height edits and the road and traffic layers. Neither the

@@ -19,7 +19,7 @@ const names=new Set([...body.matchAll(/k==='(\w+)'/g)].map(m=>m[1]))
 for(const k of ['contracts','port','industry','ledger','people','safety','inquiry','suits'])names.add(k)
 assert.ok(names.size>45,names.size)
 const own=[...names].filter(k=>keepsTime(k)&&!followsBase(k)).sort()
-assert.deepEqual(own,['assemblyDesign','assignBuilder','breakage','driverMap','grade','heavy','park','pointForm','search','shapes','supply','supplyDesign','survey','winter'])
+assert.deepEqual(own,['assemblyDesign','assignBuilder','breakage','driverMap','grade','groundMap','heavy','park','pointForm','search','shapes','supply','supplyDesign','survey','winter'])
 for(const k of names)if(followsBase(k))assert.ok(keepsTime(k),k)
 
 // The guide says what the clock does while its page is open.

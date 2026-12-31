@@ -10,6 +10,11 @@ const standard={heavyWinch:165,slewRing:270,legDrive:70,legActuator:55,magnetron
  fusionCoil:900,fusionVessel:350,fusionRadio:400,fusionBank:150,millOven:300,heliumBottle:3}
 export function before69(world){
  const w=JSON.parse(JSON.stringify(world))
+ // Request 100 added the opt-in terrain flag to restored saves. Verify the
+ // old flat-ground setting before comparing against the original bytes.
+ assert.equal(w.realism.rough,false)
+ assert.ok(!('rough' in w.terrain))
+ delete w.realism.rough
  assert.equal(w.pallets,undefined)
  for(const [key,price] of Object.entries(standard)){
   assert.equal(w.equipment[key],0,'equipment.'+key)

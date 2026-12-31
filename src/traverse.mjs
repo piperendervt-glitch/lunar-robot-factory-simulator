@@ -3,7 +3,7 @@ import {SOIL,sky,terrainLight,groundTemperature} from './physics.mjs'
 import {movingTool} from './machine-duty.mjs'
 import {vehicle,heatLeak,sleepHeat,SETPOINT} from './rover.mjs'
 import {ground,roadFactor,looseSoil,SCALE} from './terrain.mjs'
-import {cellAt,knownRocks} from './mapping-record.mjs'
+import {cellAt,fineHeight,knownRocks} from './mapping-record.mjs'
 import {MAP} from './mapping-spec.mjs'
 import {surveyed} from './lola.mjs'
 import {townBlocked,townClearance} from './town-space.mjs'
@@ -166,6 +166,18 @@ export function routeHeight(w,x,y){
  if(!rough||w.buildings?.length&&onDeck(x,y,w))return deckGround(x,y,w)
  const c=cellAt(w,x,y)
  if(!c)return levelled(rough,x,y)?deckGround(x,y,w):ground(x,y)
+ if(w.mapping.fine){
+  const i=Math.floor(2*x)/2,j=Math.floor(2*y)/2,a=2*(x-i),b=2*(y-j)
+  const z=(x,y)=>fineHeight(w,x,y)??interpolate(w,x,y)
+  const low=a?z(i,j)*(1-a)+z(i+.5,j)*a:z(i,j)
+  if(!b)return low
+  const high=a?z(i,j+.5)*(1-a)+z(i+.5,j+.5)*a:z(i,j+.5)
+  return low*(1-b)+high*b
+ }
+ return interpolate(w,x,y,c)
+}
+function interpolate(w,x,y,c=cellAt(w,x,y)){
+ if(!c)return ground(x,y)
  const i=Math.round(x),j=Math.round(y),a=x-i,b=y-j
  if(!a&&!b)return c.z
  const u=i+Math.sign(a),v=j+Math.sign(b)
@@ -221,7 +233,10 @@ function routeSurface(w,r,end){
   if(!d2)return true
   // A small crater can have both lips on one grid edge.
   const d=Math.sqrt(d2)
-  return grade(x,y,u,v,d,Math.ceil(d/.2))
+  // Centimetre readings can miss a centimetre of rise over a 0.5 m edge.
+  const a=height(x,y),b=height(u,v)
+  if(Math.abs(b-a)>=.18*d-1e-9&&(fineHeight(w,x,y)!=null||fineHeight(w,u,v)!=null))return false
+  return grade(x,y,u,v,d,Math.ceil(d/.2),a,b)
  }
  return {rough,body,height,grade,clear}
 }
@@ -445,7 +460,10 @@ export function polarRoute(w,start,end,vehicle,footprint,guest){
   const dist=Math.min(Math.max(Math.abs(tx-p.i),Math.abs(ty-p.j)),Math.max(Math.abs(p.i),Math.abs(p.j)))
   // Long straight regional edges rarely fit between metre-scale rocks.
   const jump=!regional||dist<=48?1:rough?4:dist<320?16:64
-  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+  // An off-grid stop between a slope and a rock may have just one
+  // tangential exit. Test the next ring as well on the first step.
+  const n=rough&&p===source&&cellAt(w,p.x,p.y)?2:1
+  for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){
    const q=node((Math.round(p.i/jump)+i)*jump,(Math.round(p.j/jump)+j)*jump)
    if(!q||q.closed||p.i!==q.i&&(inLane(q.x,q.y)||inLane(p.x,p.y)))continue
    const d=rough||jump>1?Math.hypot(p.x-q.x,p.y-q.y):i&&j?Math.SQRT1_2:.5,grade=Math.abs(q.z-p.z)/d

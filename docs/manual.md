@@ -239,3 +239,16 @@ See the [control reference](controls42.md), [operator scripts and recordings](vo
 Use **More → Residents & safety** to plan a crew flight. Check supply valves, stores, the airlock and shielding before placing an order. The checklist is advisory. Under **Safety**, inspect each room, choose a refuge during particle alerts and monitor the crew’s exposure. Intro records warnings, Standard allows injuries, and Realistic permits fatalities. Review the findings under **Reports** and verify corrective actions before resuming crew flights. Choose **Robots only** in launch details or disable residents in Settings after the crew leave.
 
 Under **Spacewalk**, complete prebreathing and command the exit. Delegate a task or use first person, with WASD to walk, drag to look, V for the visor and R to return. Leaving the view keeps the crew member outside. Stereo preview and seated WebXR share the same world and wrist display. [Model assumptions, example reports and test campaigns](../MODEL.md#crew28) are in Japanese.
+
+## Ground survey and power lines
+
+Choose **Visits and VR → Survey the ground with worm robots**. The trial uses rough terrain and leaves the mission save intact. Use the detailed controls and let the clock run for commands to reach the Moon.
+
+1. Tap opposite corners of an area 20–200 m across and send one or more trains. Hatching marks unknown ground. Slip readings require physical contact. Select a surveyed area and place a tower at a suggested site or on measured ground. It reports visible changes hourly. A relay may restore contact in a radio shadow.
+2. Choose **View in 3D** to follow a machine. In the trial you can fail a car. The service robot recovers detached cars and supplies replacements. Under **Build a survey car on the Moon**, an idle service arm at base uses 3 kg of plate and one imported drive kit to assemble a trailing car in 30 minutes.
+3. In **Routes and power**, select **Survey the east test line · 20 m** and wait for both passes. A strip can also be used for road and rail estimates. Unknown cross sections withhold the rock count and cut and fill estimates.
+4. Selecting a cable method reserves the equipment and starts construction. Surface cable is fast. Poles add relays and sensors. Burial takes more power and time to move the soil. Two poles on the test line take about 1 h 57 min at rated power. The terminal supplies survey units within 4 m.
+5. Once connected, **Simulate a break**. Watch the power drop and the service robot respond. Repairs need communication, access, energy, 2 kg of parts and 10 minutes on site. **Pause service** cancels the request.
+6. Under **Laser backup**, select a receiver. Wired power takes priority. Terrain or crossing traffic interrupts the beam. Choose **Stop laser** to disarm it.
+
+**Survey from base to ice** starts a longer survey. Close gaps in coverage and revise steep routes before approving work. Automatic construction of the entire transport corridor is still pending.

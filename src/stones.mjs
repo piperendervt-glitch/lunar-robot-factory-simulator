@@ -218,7 +218,21 @@ function shapes(detail,trail=false){
 const buried=-.28
 const forms=[],form0=(n,trail)=>forms[n+(trail?4:0)]??=shapes(n,trail)
 const caps=[]
+const physical=new WeakMap()
 function stoneForm(s,n){
+ if(s.physical){
+  const a=form0(n,false)[s.shape]
+  if(!physical.has(a)){
+   // Preserve the simulation radius and exposed height at every LOD.
+   let r=0,top=0
+   for(let i=0;i<a.length;i+=3){
+    r=Math.max(r,Math.hypot(a[i],a[i+1]))
+    top=Math.max(top,a[i+2])
+   }
+   physical.set(a,a.map((v,i)=>i%3===2?v/top:v/r))
+  }
+  return physical.get(a)
+ }
  if(!s.clod)return form0(n,s.trail)[s.shape]
  const crusted=s.windrow||s.shape%3!==0
  const index=s.shape+(crusted?1:0)*SHAPES
@@ -319,7 +333,7 @@ function* stoneParts(list,height,sun,limit=Infinity){
   // A slab settles partway into the local bed. Keep a limit on the
   // tilt so that a block on the lip of a steep bank still protrudes.
   const slope=Math.max(.001,Math.abs(dx),Math.abs(dy))
-  const settle=s.trail?Math.min(.96,.4/slope):Math.min(.72,.16/slope)
+  const settle=s.physical?0:s.trail?Math.min(.96,.4/slope):Math.min(.72,.16/slope)
   const tone=s.clod?s.albedo??.12:s.trail?.12+.024*s.tone:.065+.106*s.tone*s.tone
   const warm=(s.trail?.01:.026)*Math.sin(5.7*s.shape),worn=s.trail?(s.d>=.1?.24:.048):.063+.075*s.sunk
   const pitch=s.trail?s.flat*s.lean:.48*s.lean,roll=s.trail?s.flat*(s.roll||0):0
@@ -344,7 +358,7 @@ function* stoneParts(list,height,sun,limit=Infinity){
     p[k+2]=s.rounded&&form[i+k+2]<0?bed-.065*r:z+lift+settle*bed
     if(p[k+2]-bed>buried*r)low=false
    }
-   if(low&&!(s.trail&&s.d>=.3))continue
+   if(low&&!s.physical&&!(s.trail&&s.d>=.3))continue
    const ax=p[3]-p[0],ay=p[4]-p[1],az=p[5]-p[2],bx=p[6]-p[0],by=p[7]-p[1],bz=p[8]-p[2]
    let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx
    const l=Math.sqrt(nx*nx+ny*ny+nz*nz)||1
@@ -540,7 +554,7 @@ export function stoneField(scene,relief,sunlight,layers){
   photoFlag(mat,'TRAIL_STONES',!!w.cleared)
   const objects=[density,lens,mat.defines.PHOTO_TILES,w.terrain.impacts?.length||0,w.buildings?.length||0,w.habitats?.length||0,w.landers?.length||0,
    w.port?.x,w.port?.y,!!w.driver,w.winter?.towers.length||0,w.park?.units.length?w.rev:0,Math.round(projection)].join()
-  const now=ox+','+oy+','+objects
+  const now=ox+','+oy+','+objects+(w.terrain.rough?JSON.stringify(w.terrain.rough):'')
   const travel=eye?Math.hypot(camera.x-eye.x,camera.y-eye.y,camera.z-eye.z):Infinity
   // Keep the field under the observer, even when the inspection target
   // is many tens of metres away. Build a complete wave before the next

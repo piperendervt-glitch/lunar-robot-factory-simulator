@@ -81,10 +81,11 @@ function stationPacket(w,previous){
  if(w.heavy?.length)body.heavy=w.heavy.map(({path,...t})=>({...t,
   x:quantize(t.x,.002),y:quantize(t.y,.002),a:quantize(t.a||0,.001),z:quantize(ground(t.x,t.y,w),.002)}))
  if(w.mapping){
-  const {worms,pillars,areas,news,left}=w.mapping
-  const fix=({path,leg,trail,...t})=>({...t,x:quantize(t.x,.002),y:quantize(t.y,.002),a:quantize(t.a||0,.001),
+  const {worms,pillars,tenders=[],stock=[],areas,news,left,feeds,laser}=w.mapping
+  const fix=({path,leg,trail,elapsed,...t})=>({...t,x:quantize(t.x,.002),y:quantize(t.y,.002),a:quantize(t.a||0,.001),
    trail:trail?.map(pair=>pair.map(x=>quantize(x,.002))),walk:!!leg?.walk})
-  body.mapping={worms:worms.map(fix),pillars:pillars.map(fix),areas,news,left}
+  body.mapping={worms:worms.map(fix),pillars:pillars.map(fix),tenders:tenders.map(fix),stock,areas,news,left,laser,
+   feeds:feeds?.map(({samples,breakAt,...f})=>f)}
  }
  if(body.fission)body.fission={...body.fission,line:[]}
  if(body.winter?.towers.length)body.winter={...body.winter,towers:body.winter.towers.map(t=>({...t,line:[],baseZ:quantize(ground(t.x,t.y,w),.01)}))}
@@ -141,6 +142,26 @@ export function initEarth(w){
  if(!w.realism.earthOnly)return
  // The landing handover includes the initial inventory and surveyed fixes.
  w.downlink={report:stationPacket(w),queue:[],sent:0}
+ if(w.mapping)w.downlink.chart=chartPatch(w.mapping)
+}
+// Reports carry only changes. An outage must freeze the measurements too.
+function chartPatch(m,prev){
+ const patch={tiles:{},origins:{},rocks:{},fine:{},owners:m.owners.slice()}
+ for(const [name,tile] of Object.entries(m.tiles)){
+  if(tile===prev?.tiles[name])continue
+  patch.tiles[name]=tile
+  patch.origins[name]=m.origins[name]
+  patch.rocks[name]=structuredClone(m.rocks[name]||{})
+ }
+ for(const [key,val] of Object.entries(m.fine||{}))if(String(val)!==String(prev?.fine?.[key]))patch.fine[key]=val.slice()
+ for(const key in prev?.fine)if(!m.fine?.[key])patch.fine[key]=null
+ return patch
+}
+function updateChart(prev,patch){
+ const chart={owners:patch.owners}
+ for(const key of ['tiles','origins','rocks','fine'])chart[key]={...prev?.[key],...patch[key]}
+ for(const key in patch.fine)if(!patch.fine[key])delete chart.fine[key]
+ return chart
 }
 function fix(r){
  return {t:r.sampled,spec:{...r.spec},kind:'rover',x:r.x,y:r.y,z:r.z,v:r.v,a:r.a,pitch:0,roll:0,
@@ -156,9 +177,15 @@ export function earthTick(w,s,channel){
  if(channel&&s.at===s.end&&(w.t-d.sent>=Math.max(1,delay/3)||w.free!==d.report.free&&!d.queue.some(p=>p.body.free))){
   d.sent=w.t
   d.queue.push({due:w.t+delay,reacquired:!!d.outage,body:stationPacket(w,d.queue.at(-1)?.body||d.report)})
+  if(w.mapping){
+   let last=d.chart
+   for(const p of d.queue)if(p.chart)last=updateChart(last,p.chart)
+   d.queue.at(-1).chart=chartPatch(w.mapping,last)
+  }
   d.outage=false
  }
  while(d.queue.length&&d.queue[0].due<=w.t+1e-8){
+  if(d.queue[0].chart)d.chart=updateChart(d.chart,d.queue[0].chart)
   const {body,reacquired,due}=d.queue.shift(),a=d.report.rovers[0],b=body.rovers[0]
   if(a&&b&&!b.stale&&b.sampled>a.sampled){
    const elapsed=b.sampled-a.sampled
@@ -174,11 +201,8 @@ export function earthDisplay(w){
  const r=w.downlink.report
  // Landing coordinates are the operator's own editable plan.
  const display={...r,realism:w.realism,landing:w.landing,radio:r.radio&&{...r.radio,queue:w.radio.queue.filter(c=>c.stage==='queued')}}
- // The measured chart lives outside the queue of position reports.
- if(r.mapping&&w.mapping){
-  const {tiles,origins,owners,rocks}=w.mapping
-  display.mapping={...r.mapping,tiles,origins,owners,rocks}
- }
+ // A legacy save can lack a received chart until the first downlink.
+ if(r.mapping)display.mapping={...r.mapping,...w.downlink.chart}
  return display
 }
 export function externalFrame(d,now,delay){

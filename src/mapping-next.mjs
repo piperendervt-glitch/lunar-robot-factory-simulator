@@ -1,5 +1,6 @@
-import {WORM} from './mapping-spec.mjs'
-import {coverage} from './mapping-record.mjs'
+import {PILLAR,WORM} from './mapping-spec.mjs'
+import {coverage,reach} from './mapping-record.mjs'
+import {hanging,wormWatts,wormPack} from './worm.mjs'
 import {lanePlan} from './mapping-route.mjs'
 import {DISCHARGE_EFF} from './rover.mjs'
 
@@ -14,6 +15,15 @@ export function estimate(area,n){
 const free=t=>['idle','charge'].includes(t.phase)&&t.kwh>0&&!t.fault
 export const freeWorms=w=>(w.mapping?.worms||[]).filter(t=>free(t)&&!t.area&&!t.cars?.some(c=>c.fault))
 export const freeTowers=w=>(w.mapping?.pillars||[]).filter(p=>free(p)&&!p.post)
+export const towers=[[3,'watchPillar'],[1.8,'watchPillarShort'],[5,'watchPillarTall']]
+export const sight=size=>reach(size??PILLAR.height,PILLAR.detail)
+export function trainSize(n){
+ // Use the same level-sand wheel load and temperature as the survey estimate.
+ const drag=(.672*(n-1)+1.49)
+ const watts=wormWatts(100,n,false,drag,.14)
+ const kwh=wormPack({cars:{length:n}})
+ return {length:(n-1)*WORM.gap,hours:kwh*1000*DISCHARGE_EFF/watts,overhang:hanging(n)*WORM.gap}
+}
 export const minutesToScan=(w,p)=>p.phase==='watch'&&!p.sleep&&!p.fault&&p.kwh>0&&Number.isFinite(p.next)?
  Math.max(0,Math.ceil((p.next-w.t)/60)):null
 
@@ -37,9 +47,9 @@ function remaining(a,t){
 const inArea=(a,p)=>p.x>=a.x0&&p.x<=a.x1&&p.y>=a.y0&&p.y<=a.y1
 function trouble(w,t,areas){
  const unit=t.cars?'worm':'pillar',list=t.cars?w.mapping.worms:w.mapping.pillars
- const why=t.phase==='hold'?'hold':t.why||(t.fault?'fault':'blocked')
+ const why=t.phase==='hold'?'hold':t.fault==='radio'?'transmitter':t.fault||t.why||'blocked'
  const s={kind:'trouble',why,unit,subject:unit,id:t.id,number:list.indexOf(t)+1,action:'locate'}
- if(why==='radio'){
+ if(why==='radio'&&!t.fault){
   const tower=freeTowers(w)[0]
   if(tower)return {...s,action:'choose',id:tower.id,unit:'pillar',area:areas.find(a=>a.id===t.area)||areas[0]}
   if(w.mapping.pillars.some(p=>p.post&&p.phase!=='watch'))return s
@@ -56,10 +66,18 @@ function trouble(w,t,areas){
 export function nextStep(w,draft={}){
  const {worms=[],pillars=[],areas=[]}=w.mapping||{}
  const stuck=t=>t.why||t.fault||t.phase==='blocked'||t.phase==='hold'
+ const delivery=towers.find(([,item])=>w.equipment?.[item]>0)
  const t=worms.find(stuck)||pillars.find(stuck)
- if(t)return trouble(w,t,areas)
+ if(t){
+  if(w.equipment?.serviceRobot>0&&(t.fault||t.cars?.[0].fault||!t.kwh))return {kind:'unpack',action:'unpack',unit:'tender'}
+  const s=trouble(w,t,areas)
+  if(s.action==='order'&&delivery)return {...s,action:'unpack',size:delivery[0]}
+  return s
+ }
  if(w.equipment?.groundWorm>0)return {kind:'unpack',action:'unpack',unit:'worm'}
- if(w.equipment?.watchPillar>0)return {kind:'unpack',action:'unpack',unit:'pillar'}
+ if(delivery)return {kind:'unpack',action:'unpack',unit:'pillar',size:delivery[0]}
+ if(w.equipment?.serviceRobot>0)return {kind:'unpack',action:'unpack',unit:'tender'}
+ if(w.equipment?.groundCars>0)return {kind:'unpack',action:'unpack',unit:'cars'}
  if(!worms.length)return {kind:'orderWorm',action:'order',unit:'worm'}
  if(draft.area&&freeWorms(w).length)return {kind:'send',action:'send',area:draft.area}
  if(!areas.length&&!draft.area)return {kind:'draw',action:''}
@@ -86,18 +104,41 @@ export function nextStep(w,draft={}){
 }
 
 const phases={
+ tow:['Towing to level ground','平地へ引き戻し中'],assist:['Going to help another train','別のミミズ型の応援へ移動中'],
+ couple:['Joining trains','別のミミズ型と連結中'],mend:['Under repair at base','基地で修理中'],
  idle:['Ready','待機中'],survey:['Surveying','測量中'],repair:['Reconnecting','つなぎ直し中'],
  home:['Returning to base','基地へ帰る途中'],resume:['Returning to work','作業場所へ移動中'],
  charge:['Charging','充電中'],back:['Backing up','後退中'],hold:['Paused','一時停止中'],
  wait:['Waiting','待っています'],blocked:['Stopped','停止中'],post:['Moving to site','設置場所へ移動中'],
  fold:['Lowering tower','塔を縮めています'],raise:['Raising tower','塔を立てています'],watch:['Watching','見張り中']
 }
+const operations={
+ lead:['Repairing the lead car','先頭車を修理中'],jump:['Sharing charge','電気を分けています'],
+ mend:['Repairing a robot','機体を修理中'],pick:['Recovering a car','車を回収中'],
+ attach:['Attaching a car','車を連結中'],fix:['Repairing a car on board','荷台で修理中']
+}
 export function phase(t,D){
+ if(t.fabricate&&t.phase==='work')return D('Assembling a car','測量車を組み立て中')
+ if(t.job?.kind==='line'&&t.phase==='work')return D('Repairing the feeder','送電線を修理中')
  if(t.sleep)return D('Sleeping','眠っています')
+ if(t.rack&&t.phase==='post')return D('Going to standby point','待機場所へ移動中')
+ if(t.phase==='service')return t.job?.kind==='pick'?D('Going to recover a car','車を拾いに移動中'):
+  t.job?.kind==='attach'?D('Delivering a spare car','予備の車を運搬中'):D('On the way to assist','救援へ移動中')
+ if(t.phase==='work'&&operations[t.job?.kind])return D(...operations[t.job.kind])
  if(t.phase==='survey'&&(t.walk||t.leg?.walk))return D('Walking on spikes','スパイクで歩いています')
  return D(...(phases[t.phase]||phases.wait))
 }
 const reasons={
+ gradeLimit:['This cable cart cannot climb past 12°.','電線の車は 12 度を超える坂を通れません。'],
+ slope:['Unable to reconnect on this slope.','この坂ではつなぎ直せません。'],
+ step:['The step is too high to cross.','段差が大きすぎて越えられません。'],
+ wheel:['A wheel has failed.','車輪が故障しました。'],
+ eye:['The camera has failed.','カメラが故障しました。'],
+ transmitter:['The radio has failed.','無線機が故障しました。'],
+ tender:['A service robot is needed.','整備ロボットが必要です。'],
+ rover:['Bring an idle rover with an arm within 4 m.','腕のある空きローバーを 4 m 以内に寄せてください。'],
+ home:['Return the robot to base for repairs.','修理のため機体を基地に戻してください。'],
+ spares:['At least 2 kg of spare parts are needed.','修理部品が 2 kg 必要です。'],
  down:['The base has tipped over. Operations have stopped.','基地が倒れたため、作業が止まっています。'],
  state:['Check the radio link to the base.','基地との通信を確認してください。'],
  missing:['Check the selected robot or the cargo at the base.','選んだ機体か、基地に届いた荷を確認してください。'],
@@ -129,7 +170,9 @@ export function stepText(s,D,txt){
  if(kind==='trouble'){
   const name=s.subject==='pillar'?D('Tower ','塔 '):D('Train ','ミミズ ')
   text=name+s.number+' · '+reason(why,D,txt)
- }else if(kind==='unpack')text=tower?D('A tower has arrived.','塔が届きました。'):D('A survey train has arrived.','ミミズ型が届きました。')
+ }else if(kind==='unpack')text=tower?D('A tower has arrived.','塔が届きました。')+' '+(s.size??3)+' m':
+  unit==='tender'?D('A service robot has arrived.','整備ロボットが届きました。'):
+  unit==='cars'?D('Five spare cars have arrived.','予備の車 5 台が届きました。'):D('A survey train has arrived.','ミミズ型が届きました。')
  else if(kind==='orderWorm')text=D('Order a survey train on a supply flight. 40 Cr · 57 kg','補給便でミミズ型を取り寄せます。1 匹 40 Cr・57 kg')
  else if(kind==='draw')text=D('Tap two opposite corners on the map to outline the area to survey.','地図で 2 か所を押して、調べたい範囲を囲みます。')
  else if(kind==='send')text=D('Ready to survey the outlined area.','囲んだ範囲を測りに行けます。')

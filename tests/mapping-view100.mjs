@@ -6,6 +6,7 @@ import {newPillar} from '../src/pillar.mjs'
 import {WORM} from '../src/mapping-spec.mjs'
 import {mappingPose,local,gait} from '../src/mapping-pose.mjs'
 import {mappingView} from '../src/mapping-view.mjs'
+import {feedGeometry,feedView} from '../src/feed-view.mjs'
 import * as W from '../src/worm-shapes.mjs'
 import * as P from '../src/pillar-shapes.mjs'
 import {inspect} from '../src/selection.mjs'
@@ -16,7 +17,7 @@ const check=(a,b,d=.003)=>assert.ok(abs(a-b)<=d,a+' vs '+b+' ±'+d)
 const distance=(p,q)=>hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])
 const same=(a,b,d=.002)=>check(distance(a,b),0,d)
 const flat=()=>0,slope=(x,y)=>.2*x-.065*y,bumpy=(x,y)=>.018*sin(5*x)*cos(4*y)
-const world=(t,p)=>({t:0,terrain:{estimated:true},mapping:{worms:t?[t]:[],pillars:p?[p]:[],left:[]}})
+const world=(t,p)=>({t:0,terrain:{estimated:true},mapping:{tiles:{},worms:t?[t]:[],pillars:p?[p]:[],left:[]}})
 function bounds(draw,include=()=>true){
  const a=geometry(draw),box=new T.Box3()
  for(let i=0;i<a.length;i+=6){
@@ -91,3 +92,147 @@ function verify(cars,h){
   assert.ok(d>=.40&&d<=.70,'hose '+d)
  }
 }
+
+const worm=newWorm(1,0,0),tower=newPillar(2,0,3)
+const w=world(worm,tower)
+for(const h of [flat,slope,bumpy]){
+ verify(mappingPose(w,h).cars,h)
+ worm.leg={from:{x:-.12,y:0},x:1.88,y:0,walk:true,seconds:500}
+ verify(mappingPose(w,h).cars,h)
+ worm.leg=null
+}
+for(let t=0;t<49;t+=1/60){
+ let moving=0
+ for(let i=0;i<10;i++){
+  const a=gait(t,i,10),b=gait(t+1/60,i,10)
+  assert.ok(abs(a.step)<.075)
+  check(a.step,b.step,.02)
+  if(a.up>0)moving++
+ }
+ assert.ok(moving<=1)
+}
+const bend=newWorm(3,0,0)
+bend.trail=Array.from({length:101},(_,i)=>{
+ const a=(i-100)*.08/WORM.turn
+ return [WORM.turn*sin(a),WORM.turn*(1-cos(a))]
+})
+verify(mappingPose(world(bend),flat).cars,flat)
+for(const [size,folded,r] of [[1.8,1.8,.9],[3,1.95,.9],[5,2.15,1.2]]){
+ tower.size=size
+ let last
+ for(let i=0;i<=3600;i++){
+  tower.mast=i/3600
+  const a=mappingPose(world(null,tower),bumpy).pillars[0]
+  if(!i||i===3600)check(a.eye,i?size:folded)
+  if(last)check(a.eye,last.eye,.02)
+  assert.ok(a.panels[1][0]-a.panels[0][0]>.014)
+  for(const [j,{p}] of a.wheels.entries()){
+   check(p[2],bumpy(p[0],p[1])+.2,.005)
+   if(!i||i===3600)check(hypot(p[0]-a.x,p[1]-a.y),i?r:.6)
+   if(last)same(p,last.wheels[j].p,.02)
+  }
+  last=a
+ }
+}
+for(const fault of ['radio','eye','wheel']){
+ const p=mappingPose(world(null,{...tower,fault}),flat).pillars[0]
+ assert.ok(!p.flash)
+ assert.ok(fault==='eye'?p.dark&&p.dip:fault==='wheel'?p.wheels[0].tilt:p.aerial)
+}
+const repair=newWorm(6,0,0),broken=world(repair)
+assert.equal(breakCar(broken,6,4),'')
+let previous
+for(let sec=0;sec<=238;sec++){
+ repair.elapsed=sec
+ const {cars}=mappingPose(broken,flat)
+ if(previous)for(const [i,q] of cars.entries())same(q.p,previous[i].p,.05)
+ previous=cars
+}
+const leg=repair.leg
+repair.leg=null
+wormEnd(broken,repair,leg)
+const after=mappingPose(broken,flat).cars
+for(const q of after)same(q.p,previous.find(p=>q.id===p.id).p)
+assert.equal(after.at(-1).owner,'left:6.4')
+assert.equal(carPoses(repair).length,9)
+
+const scene=new T.Scene(),material=new T.MeshStandardMaterial()
+const draw=mappingView({scene,metal:material,support:flat})
+const camera=new T.Vector3()
+draw({},camera,3)
+assert.equal(scene.children.length,0)
+function count(t,p,d){
+ draw(world(t,p),camera.set(0,d,0),0)
+ const active=scene.children.filter(q=>q.visible)
+ assert.ok(active.length<=40)
+ assert.ok(active.every(o=>o.castShadow&&o.receiveShadow))
+ return active.reduce((n,o)=>n+o.count*o.geometry.attributes.position.count/3,0)
+}
+for(const [d,head,car,pillar] of [[0,45000,28000,60000],[15,10000,6000,14000],[44,1500,800,2000]]){
+ const first=count({...worm,cars:worm.cars.slice(0,1)},null,d)
+ assert.ok(first<=head)
+ assert.ok((count(worm,null,d)-first)<=9*car)
+ assert.ok(count(null,tower,d)<=pillar)
+}
+const second=newWorm(3,0,2)
+draw(world({...worm,cars:[...worm.cars,...second.cars]}),camera.set(-7,0,0),0)
+const near=scene.children.filter(o=>o.visible&&/^mapping-(car|head)0$/.test(o.name))
+assert.equal(near.reduce((n,o)=>n+o.count,0),12)
+const pair=world(worm)
+pair.mapping.worms.push(second)
+draw(pair,camera,0)
+scene.updateMatrixWorld()
+const ray=new T.Raycaster(new T.Vector3(-2.4,2,3),new T.Vector3(0,0,-1))
+assert.equal(inspect(ray,scene)?.id,'worm:3')
+const placement=new Placement(0,new Parts())
+assert.ok(placement.update(scene).list.length>20)
+draw(null,camera,2)
+assert.ok(!scene.children.some(o=>o.visible))
+
+const points=[{x:0,y:0,s:0},{x:40,y:0,s:40}]
+const feed={id:7,method:'poles',points,built:40,length:40,
+ posts:points.map(p=>({...p,stayed:true})),rig:{x:37,y:0,a:.6,phase:'work'}}
+const lines=[]
+feedGeometry(feed,flat,(kind,l,m)=>{if(kind==='wire')lines.push(m)},(a,b,r)=>({a,b,r}))
+const mid=lines.find(({b})=>b[0]===20)
+check(mid.b[2],4-.3248,1e-6)
+check(abs(mid.b[1]),.225)
+const grid=world()
+grid.mapping.feeds=[feed]
+const instances=k=>scene.children.find(o=>o.name==='mapping-'+k+'0')?.count||0
+draw(grid,camera,0)
+assert.equal(instances('pole'),2)
+assert.equal(instances('feeder'),1)
+assert.equal(instances('feedWheel'),4)
+assert.equal(instances('feedDrum'),1)
+assert.equal(instances('anchor'),4)
+feed.posts[1].down=true
+feed.ready=true
+draw(grid,camera,0)
+assert.equal(instances('anchor'),2)
+assert.equal(instances('feeder'),0)
+assert.equal(instances('feedWheel'),0)
+assert.equal(instances('feedDrum'),0)
+feed.rig.phase='return'
+feed.method='buried'
+draw(grid,camera,0)
+assert.equal(instances('terminal'),2)
+assert.equal(instances('feeder'),1)
+assert.equal(instances('wire'),0)
+feed.method='surface'
+feed.built=12
+draw(grid,camera,0)
+assert.equal(instances('terminal'),1)
+assert.equal(instances('wire'),48)
+assert.equal(instances('pole'),0)
+const linesCache=feedView(),posts=[]
+const add=(kind,l,m)=>{if(kind==='terminal')posts.push(m.elements[14])}
+linesCache(grid,flat,add,flat,{x:0,y:0})
+linesCache(grid,()=>.05,add,flat,{x:10,y:0})
+assert.deepEqual(posts,[0,.05])
+const feet=[]
+linesCache(grid,slope,(kind,l,m)=>{
+ if(kind==='feedWheel')feet.push(new T.Vector3(0,0,feet.length%2?-.2:.2).applyMatrix4(m))
+},flat,{x:40,y:0})
+assert.equal(feet.length,4)
+for(const p of feet)check(p.z,slope(p.x,p.y),1e-5)

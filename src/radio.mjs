@@ -6,6 +6,7 @@ import {ground} from './terrain.mjs'
 import {draw,record} from './incidents.mjs'
 import {pillarAwake} from './pillar.mjs'
 import {PILLAR} from './mapping-spec.mjs'
+import {repeaters} from './mapping-feed.mjs'
 
 export const DIRECT_MBPS=10,RELAY_MBPS=4
 const altitude=1e6,radius=MOON.radius+altitude
@@ -106,7 +107,8 @@ export function radioLinks(w,extra=[]){
  const local=w.rovers.map(r=>baseSight(w,r,base))
  const n=local.length
  if(!extra.length&&!local.includes(false))return local
- const peers=w.mapping?.pillars?.filter(p=>pillarAwake(w,p)).map(p=>({x:p.x,y:p.y,z:ground(p.x,p.y,w)+PILLAR.height}))||[]
+ const peers=w.mapping?.pillars?.filter(p=>pillarAwake(w,p)).map(p=>({x:p.x,y:p.y,z:ground(p.x,p.y,w)+(p.size??PILLAR.height)}))||[]
+ if(w.mapping?.feeds)peers.push(...repeaters(w))
  peers.push(...extra)
  for(const p of peers)local.push(localLine(w,base,p))
  if(!local.includes(false))return local

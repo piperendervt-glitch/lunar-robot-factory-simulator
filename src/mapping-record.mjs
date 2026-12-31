@@ -71,6 +71,28 @@ export function cellAt(w,x,y){
  const m=w.mapping
  return m?.tiles?at(m,pages(m),Math.round(x),Math.round(y)):null
 }
+// Half-metre rover nodes on a crater lip can exceed the grade limit
+// even if the metre-centre readings agree. Keep three extra centimetre
+// samples only on uneven cells. Each sample belongs to this same cell.
+function relief(w,x,y,z,by){
+ if(!w.terrain?.rough)return
+ const m=w.mapping,id=x+65536*y
+ // A rover's quick camera sweep has no survey lidar. Retire samples
+ // from its updated cells instead of mixing two observation times.
+ if(by<0){
+  if(m.fine)delete m.fine[id]
+  return
+ }
+ const a=ground(x-.5,y,w),b=ground(x,y-.5,w),c=ground(x-.5,y-.5,w)
+ if(Math.max(Math.abs(a-z),Math.abs(b-z),Math.abs(c-z))>.025){
+  m.fine??={}
+  m.fine[id]=[Math.round(a*100),Math.round(b*100),Math.round(c*100)]
+ }else if(m.fine)delete m.fine[id]
+}
+export function fineHeight(w,x,y){
+ const i=Math.round(x),j=Math.round(y),h=w.mapping?.fine?.[i+65536*j]
+ if(h&&(i!==x||j!==y))return h[(x!==i?1:0)+(y!==j?2:0)-1]/100
+}
 const empty=Object.freeze(Array(count).fill(null))
 export function tileCells(w,name){
  const m=w.mapping
@@ -78,11 +100,27 @@ export function tileCells(w,name){
  const [i,j]=name.split(',').map(Number),p=page(m,pages(m),i,j)
  return p.view??=Object.freeze(p.cells.slice())
 }
-export function coverage(w,{x0,y0,x1,y1}){
+export function coverage(w,{x0,y0,x1,y1,strip}){
  const m=w.mapping
  if(!m?.tiles||x1<=x0||y1<=y0)return 0
  const book=pages(m)
  let seen=0,total=0
+ if(strip){
+  // Count only cells inside the 20 m band, once at a bend.
+  const used=new Set()
+  for(let i=1;i<strip.length;i++){
+   const a=strip[i-1],b=strip[i],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)
+   for(let u=0;u<d;u++)for(let v=-10;v<10;v++){
+    const x=Math.round(a.x+(u*dx-v*dy)/d),y=Math.round(a.y+(u*dy+v*dx)/d)
+    const key=x+65536*y
+    if(used.has(key))continue
+    used.add(key)
+    if(at(m,book,x,y))seen++
+    total++
+   }
+  }
+  return total?seen/total:0
+ }
  for(let y=Math.ceil(y0);y<y1;y++)for(let x=Math.ceil(x0);x<x1;x++){
   if(at(m,book,x,y))seen++
   total++
@@ -127,6 +165,7 @@ function writer(w,by){
   const k=index(x,y),i=k*bytes,a=p.data,was=p.cells[k]
   const dz=Math.max(1,clip(32768+Math.round(100*z)-p.base,65535))
   const h=stones(w,p,k,x,y)
+  relief(w,x,y,z,by)
   a[i]=dz
   a[i+1]=dz>>8
   a[i+2]=clip(h*100,255)

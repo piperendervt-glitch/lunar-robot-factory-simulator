@@ -1,5 +1,6 @@
 import {carPoses} from './worm.mjs'
-import {WORM as W,MAP} from './mapping-spec.mjs'
+import {WORM as W,MAP,TENDER,PILLAR} from './mapping-spec.mjs'
+import {pillarRadius} from './pillar.mjs'
 import {knownRocks} from './mapping-record.mjs'
 
 const {sin,cos,atan,atan2,hypot,PI}=Math
@@ -51,9 +52,15 @@ function spin(t,leg,r){
 
 // Predict the replacement trail without committing a survey, discarding
 // batteries or touching the mission's list of obstacles.
-function bypass(w,t,poses,{k,n}){
+function bypass(w,t,{k,n}){
+ const poses=carPoses(t)
  const left=poses.slice(k,k+n),before=poses[k-1],after=poses[k+n]
  const obstacles=[...left,...knownRocks(w,left[0].x,left[0].y,3+n)]
+ for(const q of w.mapping.worms)if(q.id!==t.id&&q.id!==t.help){
+  for(const {x,y} of carPoses(q))obstacles.push({x,y,d:.66})
+ }
+ for(const q of w.mapping.pillars||[])obstacles.push({x:q.x,y:q.y,d:2*pillarRadius(q)})
+ for(const q of w.mapping.tenders||[])obstacles.push({x:q.x,y:q.y,d:2*TENDER.half})
  for(const side of [1,-1]){
   const path=left.map(p=>({x:p.x-side*W.offset*sin(p.a),y:p.y+side*W.offset*cos(p.a)}))
   let a=before,clear=true
@@ -81,34 +88,49 @@ function bypass(w,t,poses,{k,n}){
 }
 
 function repair(w,t,poses,leg){
- const {k,n,last,seconds}=leg,start=k+n
- const time=(last?0:W.detach+W.bypass/W.speed)+W.detach-seconds
+ const {k,n,last,seconds,lead}=leg,start=k+n
+ const duration=W.bypass/(leg.walk?W.walk:W.speed)
+ const time=(last?0:W.detach+duration)+W.detach-seconds
  const off=ease(time/W.detach),on=last?0:ease(1-seconds/W.detach)
- const arc=last?null:bypass(w,t,poses,leg)
+ const arc=last?null:bypass(w,t,leg)
  if(!last&&!arc)return
- const u=ease((time-W.detach)/(W.bypass/W.speed))
+ const u=ease((time-W.detach)/duration)
  const release=off*(1-on)
- poses[k-1].open=last?1-ease((off-.65)/.35):1-.38*release
+ poses[k-1].open=last?1-ease((off-.65)/.35):lead?off:1-.38*release
+ // An axle exactly at the turn can take its new heading from either
+ // adjoining segment. Match the heading selected by the final trail.
+ if(arc)for(let i=0;i<k;i++){
+  const p=poses[i],q=arc.end[i]
+  p.x=mix(p.x,q.x,u)
+  p.y=mix(p.y,q.y,u)
+  p.a=turn(p.a,q.a,u)
+ }
  for(let i=k;i<start;i++){
   const p=poses[i]
-  p.lean=off
   p.open=i===poses.length-1?0:1-ease((off-.65)/.35)
-  p.free=off
-  p.roll*=1-off
+  if(!p.head)p.free=off
  }
  if(last)return
  const tail=poses[start]
  tail.free=release
  tail.to=u===1?k-1:k+n-1
+ const roll=poses[0].roll
  for(let i=start;i<poses.length;i++){
-  const p=poses[i],q=arc.end[i-n],f=ease((u-.3)/.7)
-  // Let the first free axle clear the wreck before advancing the train.
-  const side=arc.side*W.offset*ease(u/.45)*(1-f)/(1+(i-start)*.82)
-  p.x=mix(p.x,q.x,u)-sin(p.a)*side
-  p.y=mix(p.y,q.y,f)+cos(p.a)*side
+  const p=poses[i],q=arc.end[i-n],c=cos(p.a),s=sin(p.a)
+  // Resolve the sidestep in the axle frame. Staging a world X motion
+  // before world Y would drive straight through the wreck on a northbound leg.
+  const v=-(q.x-p.x)*s+(q.y-p.y)*c
+  const cross=arc.side*W.offset*ease(u/.36)/(1+Math.max(0,i-start-n+1)*.82)
+  const side=mix(cross,v,ease((u-.5)/.5))-v*u
+  const advance=dist(p,q)
+  p.x=mix(p.x,q.x,u)-s*side
+  p.y=mix(p.y,q.y,u)+c*side
   p.a=turn(p.a,q.a,u)
-  p.roll+=u*Math.round(dist(poses[i-n],q)/(.13*PI/6)+n*W.gap/(.13*PI/6))*PI/6
+  // A transferred trailer ends on the other train's encoder phase.
+  const tooth=PI/6
+  p.roll+=u*(roll-p.roll+tooth*Math.round((advance/.13+p.roll-roll)/tooth))
  }
+ return u
 }
 
 // Find the intersection along the guide, including the horizontal
@@ -194,23 +216,29 @@ function hose(q,to,h){
  q.cone=v
 }
 
-function train(w,t,h,cars){
- const poses=carPoses(t),leg=active(w,t),roll=spin(t,leg,.13)
+function line(t,leg,h){
+ const poses=carPoses(t),roll=spin(t,leg,.13)
  const walk=leg?.walk&&leg.from
  const sec=walk?dist(t,leg.from)/W.walk:0
  const blend=walk?ease(Math.min(sec,leg.seconds)/1.2):0
  for(let i=0;i<poses.length;i++){
   const p=poses[i],car=t.cars[i]
   p.id=car.id
+  p.number=i
   p.owner='worm:'+t.id
   p.head=i===0
   p.open=+(i<poses.length-1)
   p.lit=!car.fault&&t.kwh!==0
-  p.lean=p.free=0
+  p.lean=car.fault?1:0
+  p.free=0
   p.lift=p.up=1
-  p.roll=roll
-  if(blend){
-   const g=gait(sec,i,poses.length),d=g.step*blend
+  p.roll=car.fault?0:roll
+  if(blend&&!car.fault){
+   // The trail is measured in plan. Reserve hose travel for the slope
+   // before applying the visual advance of a lifted car.
+   const dz=h(p.x+W.gap*cos(p.a),p.y+W.gap*sin(p.a))-h(p.x,p.y)
+   const slack=clamp(1-(hypot(W.gap,dz)-W.gap)/.15)
+   const g=gait(sec,i,poses.length),d=g.step*blend*slack
    p.x+=d*cos(p.a)
    p.y+=d*sin(p.a)
    p.lift=mix(1,g.lift,blend)
@@ -218,43 +246,81 @@ function train(w,t,h,cars){
    p.roll+=d/.13
   }
  }
- if(leg?.k>0)repair(w,t,poses,leg)
- const curve=poses[1]?Math.max(-1/W.turn,Math.min(1/W.turn,turn(0,poses[0].a-poses[1].a,1)/W.gap)):0
+ return poses
+}
+
+function train(w,t,h,cars){
+ let leg=active(w,t)
+ const poses=line(t,leg,h)
+ if(leg?.lead){
+  const q=w.mapping.worms.find(p=>p.id===t.help)
+  if(q?.cars[0]?.fault){
+   leg={...leg,k:poses.length,n:1}
+   poses.push(...line(q,active(w,q),h))
+   t={...t,trail:[...q.trail,[t.x,t.y]],cars:t.cars.concat(q.cars)}
+  }
+ }
+ const u=leg?.k>0?repair(w,t,poses,leg):0
  for(const p of poses)p.z=h(p.x,p.y)
  for(let i=0;i<poses.length;i++){
-  const p=chassis(poses[i],poses[i-1],poses[i+1],curve,h)
-  if(i)hose(p,poses[p.to??i-1],h)
+  const p=poses[i]
+  let front=poses[i-1],back=poses[i+1]
+  if(u&&i===leg.k+leg.n)front={z:mix(front.z,poses[leg.k-1].z,u)}
+  if(u&&i===leg.k-1){
+   const tail=poses[leg.k+leg.n]
+   back={z:mix(back.z,tail.z,u),a:turn(back.a,tail.a,u)}
+  }
+  const curve=p.head&&back&&!p.lean?Math.max(-1/W.turn,Math.min(1/W.turn,turn(0,p.a-back.a,1)/W.gap)):0
+  chassis(p,front,back,curve,h)
+  if(!p.head)hose(p,poses[p.to??i-1],h)
   cars.push(p)
  }
 }
 
 function tower(w,t,h){
- const {x,y,a,mast}=t,z=h(x,y),radius=.6+.3*ease((mast-.04)/.29)
- const steer=ease((mast-.33)/.17),eye=1.95+1.05*ease((mast-.5)*2)
+ const {x,y,a=0,mast=0,size=3,fault}=t,z=h(x,y)
+ const spread=ease((mast-.04)/.29),extend=ease((mast-.5)*2)
+ const radius=mix(.6,pillarRadius(t,1),spread)
+ const steer=ease((mast-.33)/.17)
+ const eye=mix(size===5?2.15:size===3?1.95:1.8,size,extend)
+ // The stops retain overlap at full extension. Stage lengths are constant.
+ const tubes=size===5?[[.13,.30,1.74],[.11,.34+1.45*extend,1.68],[.09,.37+2.85*extend,1.67]]:
+  size===3?[[.12,.30,1.15],[.10,eye-1.63,1.52]]:[[.12,.30,1.39]]
+ // The short tower has no telescoping section to carry the outer frame.
+ // Slide the pair sideways, leaving the corners open for the braces.
+ const panels=size===1.8?[[.20,-.145*spread,1.08,.12],[.229,.145*spread,1.08,.12]]:
+  [[.136,0,1.02,tubes[0][0]],[.165,0,eye-.86,tubes.at(-1)[0]]]
  const wheels=[],roll=spin(t,active(w,t),.2)
  for(let i=0;i<3;i++){
   const theta=i*2*PI/3,c=cos(theta+a),s=sin(theta+a)
   const r=x+c*radius,v=y+s*radius
-  const p=[r,v,h(r,v)+.2],pin=[x+c*.22,y+s*.22,z+.42]
-  const end=[r,v,p[2]+.27],root=[x+c*.16,y+s*.16,z+.75]
+  const tilt=!i&&fault==='wheel'?PI/9:0
+  const yaw=turn(a,a+theta+PI/2,steer)
+  const p=[r,v,h(r,v)+.2*cos(tilt)+.06*sin(tilt)],pin=[x+c*.22,y+s*.22,z+.42]
+  const end=[r+.27*sin(tilt)*sin(yaw),v-.27*sin(tilt)*cos(yaw),p[2]+.27*cos(tilt)]
+  const root=[x+c*.16,y+s*.16,z+.75]
   const brace=pin.map((x,i)=>mix(x,end[i],.58))
-  wheels.push({p,pin,end,root,brace,steer:turn(a,a+theta+PI/2,steer)})
+  wheels.push({p,pin,end,root,brace,steer:yaw,tilt})
  }
- const asleep=t.sleep||t.fault||t.kwh===0
- const look=t.next?t.next-3600:0
- const scan=asleep||mast<1?0:clamp((w.t-look)/26)
- return {id:t.id,owner:'pillar:'+t.id,x,y,a,z,eye,wheels,roll,
-  scan:2*PI*scan,dip:asleep?.34:0,flash:!asleep&&mast>=1&&w.t%4<.15}
+ const asleep=t.sleep||t.kwh===0||fault==='eye'
+ const look=t.next?t.next-PILLAR.period:0
+ const scan=asleep||mast<1?0:clamp(((w.t||0)-look)/26)
+ return {id:t.id,owner:'pillar:'+t.id,x,y,a,z,eye,wheels,roll,tubes,panels,
+  scan:2*PI*scan,dip:asleep?.34:0,dark:fault==='eye',aerial:fault==='radio'?PI/2:0,
+  flash:!fault&&!asleep&&mast>=1&&w.t%4<.15}
 }
 
 export function mappingPose(w,h){
  if(!w?.mapping)return
  const cars=[],pillars=[]
- for(const t of w.mapping.worms||[])train(w,t,h,cars)
+ for(const t of w.mapping.worms||[]){
+  if(t.cars[0]?.fault&&w.mapping.worms.some(q=>q.help===t.id&&active(w,q)?.lead))continue
+  train(w,t,h,cars)
+ }
  for(const t of w.mapping.left||[]){
-  const p=chassis({...t,owner:'left:'+t.id,z:h(t.x,t.y),head:false,roll:0,
+  const p=chassis({...t,owner:'left:'+t.id,z:h(t.x,t.y),head:!!t.lead,roll:0,
    up:1,lift:1,open:0,lean:1,free:1,lit:false},null,null,0,h)
-  hose(p,null,h)
+  if(!p.head)hose(p,null,h)
   cars.push(p)
  }
  for(const t of w.mapping.pillars||[])pillars.push(tower(w,t,h))

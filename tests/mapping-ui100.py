@@ -22,19 +22,19 @@ def limit_cpu():
 limit_cpu()
 from playwright.sync_api import sync_playwright
 
-out = Path('logs/mapping100/ui')
-out.mkdir(parents=True, exist_ok=True)
 flags = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
          '--enable-webgl', '--ignore-gpu-blocklist', '--disable-background-networking']
 start = time.monotonic()
 
 
-def survey(page, lang, width, height):
+def survey(page, lang, width, height, play=False):
  tag = f'{lang}-{width}'
+ out = Path('logs/mapping100/play' if play else 'logs/mapping100/ui')
+ out.mkdir(parents=True, exist_ok=True)
  errors = []
  page.on('pageerror', lambda e: errors.append(str(e)))
  page.on('console', lambda m: m.type == 'error' and errors.append(m.text))
- page.set_default_timeout(15000)
+ page.set_default_timeout(45000)
  page.add_init_script("""localStorage.setItem('lrfs40.graphics','{"level":"low","preset":"low"}')
  localStorage.setItem('lrfs40.mix','{"music":0,"effects":0,"voice":0}')""")
  page.goto(Path('play/qa.html').resolve().as_uri()+'?manual&easy', timeout=90000)
@@ -49,7 +49,7 @@ def survey(page, lang, width, height):
   page.wait_for_timeout(140)
   page.screenshot(path=out/f'{tag}-{name}.png')
   assert not errors, (tag, name, errors)
-  if not desk.count():
+  if not desk.is_visible():
    return
   bad = desk.evaluate("""desk=>{
    const m=desk.closest('.modal'),b=m.getBoundingClientRect(),bad=[]
@@ -100,6 +100,26 @@ def survey(page, lang, width, height):
  def top():
   desk.evaluate("e=>e.closest('.modal').scrollTop=0")
 
+ def model(key, name, pick=False):
+  press('surveyView:'+key)
+  ev("lab.render()")
+  assert ev('lab.u.surveyFocus') == key
+  assert ev('!lab.modal')
+  shot(name)
+  if pick:
+   x,y,visible=ev("""()=>{const t=lab.w.mapping.worms[0]
+    return lab.projection.ground(t.x,t.y,.19)}""")
+   assert visible
+   page.mouse.move(x,y)
+   page.wait_for_function("()=>lab.u.hover?.kind==='mapping'")
+   assert ev('lab.u.hover.id') == key
+   page.mouse.click(x,y)
+   desk.wait_for()
+   assert desk.locator('[data-section=gmUnit1].gmSelected').count()==1
+  else:
+   ev("lab.cmd('detail:groundMap');lab.run(0)")
+  top()
+
  try:
   ev("lab.quality('low',{});lab.home()")
   ev("localStorage.setItem('lrfs40.world','untouched')")
@@ -110,6 +130,7 @@ def survey(page, lang, width, height):
   desk.wait_for()
   assert ev("lab.w.mapping.worms.length===3&&lab.w.mapping.pillars.length===4&&!!lab.w.terrain.rough")
   assert ev("document.querySelector('#modal').dataset.face==='detail'")
+  assert ev("lab.w.mapping.tenders.length===1&&lab.w.mapping.stock.length===5")
   shot('03-desk')
   press('easy:face:easy')
   assert not desk.locator('input,select').count()
@@ -137,7 +158,12 @@ def survey(page, lang, width, height):
   click('break')
   assert ev("lab.w.mapping.worms[0].cars[5].fault&&lab.w.mapping.worms[0].phase==='repair'")
   shot('08-repair')
-  tick(300)
+  if play:
+   tick(110)
+   model('worm:1','08a-reconnecting',True)
+   tick(190)
+  else:
+   tick(300)
   assert ev("lab.w.mapping.worms[0].cars.length===9&&lab.w.mapping.worms[0].phase==='survey'")
   shot('09-resume')
   tick(300)
@@ -155,19 +181,44 @@ def survey(page, lang, width, height):
   top()
   shot('12-choice')
   click('post')
-  tick(300)
+  if play:
+   tick(50)
+   assert ev("lab.w.mapping.pillars[0].phase==='post'")
+   model('pillar:4','12a-move')
+   assert ev("lab.w.mapping.tenders[0].job?.kind==='attach'")
+   model('tender:8','12b-attach')
+   tick(50)
+   assert ev("lab.w.mapping.pillars[0].phase==='raise'")
+   model('pillar:4','12c-raise')
+   tick(200)
+  else:
+   tick(300)
   assert ev("lab.w.mapping.pillars[0].phase==='watch'"), ev('lab.w.mapping.pillars[0]')
   spot(25,15,True)
   shot('13-watch')
+  if play:
+   model('pillar:4','13a-tower')
+   tick(110)
+   assert ev("lab.w.mapping.tenders[0].job?.kind==='pick'")
+   model('tender:8','13b-recover')
+   tick(490)
+   assert ev("lab.w.mapping.tenders[0].job?.kind==='fix'")
+   model('tender:8','13c-repair')
+   tick(2100)
+  else:
+   tick(2700)
+  assert ev("lab.w.mapping.worms[0].cars.length===10&&!lab.w.mapping.left.length&&lab.w.mapping.tenders[0].phase==='idle'")
   press('close')
-  ev("lab.cmd('rover:0');lab.run(0);lab.atlas.draw(lab.w);lab.atlas.focus(lab.w.sites[0],12)")
+  # Aim across the centre of the measured squares. A narrow cut between
+  # two rows leaves both samples intact. Let the service robot park first.
+  ev("lab.cmd('rover:0');lab.run(0);lab.atlas.draw(lab.w);lab.atlas.focus({x:4,y:-4},12)")
   page.wait_for_timeout(400)
   page.locator('.atlasPlot canvas').click(button='right')
   tick(2)
   assert ev("lab.w.rovers[0].fieldTask?.kind==='dig'"), ev('[lab.u.mode,lab.w.history.slice(-3)]')
   shot('14-dig')
   tick(3600)
-  assert ev('lab.w.rovers[0].load>0&&lab.w.mapping.news.length>0'), ev('lab.w.mapping.news')
+  assert ev('lab.w.rovers[0].load>0&&lab.w.mapping.news.some(n=>n.by===4&&n.max<0)'), ev('[lab.w.rovers[0].load,lab.w.mapping.news]')
   ev("lab.cmd('detail:groundMap');lab.run(0)")
   assert desk.locator('#gmTrial li.done').count()==4
   cam = ev('[lab.u.az,lab.u.alt,lab.u.dist]')
@@ -196,21 +247,48 @@ def survey(page, lang, width, height):
   assert before==ev('lab.u.groundDraft.view')
   assert ev("localStorage.getItem('lrfs40.world')==='untouched'")
   shot('19-keyboard')
-  print(tag,'PASS',round(time.monotonic()-start,1),'s',ev('lab.w.mapping.news'),flush=True)
- except Exception:
-  page.screenshot(path=out/f'{tag}-failure.png')
-  print(tag,errors,ev("document.querySelector('#gmStep')?.innerText"),flush=True)
+  if play:
+   for key,value in [('x0','55'),('y0','1'),('x1','98'),('y1','31')]:
+    field(key).fill(value)
+   click('send')
+   tick(1800)
+   assert ev("Object.keys(lab.w.mapping.rocks).length>0")
+   click('fit')
+   top()
+   shot('20-rocks')
+   model('worm:1','21-rough')
+   press('close')
+   ev("lab.cmd('menu')")
+   press('title')
+   press('discard:title')
+   page.locator('#home').wait_for()
+   assert ev("!lab.w&&localStorage.getItem('lrfs40.world')==='untouched'")
+   shot('22-return')
+  print(tag,'PASS',round(time.monotonic()-start,1),'s',flush=True)
+ except Exception as err:
+  print(tag,errors,repr(err),flush=True)
+  try:
+   print(ev("document.querySelector('#gmStep')?.innerText"),flush=True)
+   page.screenshot(path=out/f'{tag}-failure.png')
+  except Exception:
+   pass
   raise
 
 
-with sync_playwright() as sw:
- browser = sw.chromium.launch(channel=os.environ.get('PW_CHANNEL','chrome'),args=flags)
- for lang in ('ja','en'):
-  for width,height in [(1440,810),(1024,768),(390,844)]:
+def run(play=False):
+ cases=[('ja',1440,900),('en',390,844)] if play else [
+  (lang,w,h) for lang in ('ja','en') for w,h in [(1440,810),(1024,768),(390,844)]]
+ with sync_playwright() as sw:
+  browser = sw.chromium.launch(channel=os.environ.get('PW_CHANNEL','chrome'),args=flags)
+  for lang,width,height in cases:
    if len(sys.argv)>1 and f'{lang}-{width}' not in sys.argv[1:]:
     continue
    page = browser.new_page(offline=True,locale='ja-JP' if lang=='ja' else 'en-US',
                            viewport=dict(width=width,height=height),has_touch=width<500)
-   survey(page,lang,width,height)
+   survey(page,lang,width,height,play)
    page.close()
- browser.close()
+  browser.close()
+
+
+if __name__=='__main__':
+ run()
