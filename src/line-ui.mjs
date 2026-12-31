@@ -1,5 +1,7 @@
 import {builderLabel} from './builder-berths.mjs'
 import {lineQuote,stock} from './line-build.mjs'
+import {routeStudy} from './mapping-works-ui.mjs'
+import {stripReport} from './mapping-strip.mjs'
 import {gradeLimit,boilingPoint,pipeHead} from './line-physics.mjs'
 import {icon} from './icons.mjs'
 import {routeBill} from './production-items.mjs'
@@ -75,7 +77,8 @@ export function lineEditor(w,d,{D,ja,button,duration}){
   check('wrap',D('Fibre wrap','繊維巻き'))+check('insulated',D('Blanket','保温材'))+check('heated',D('Heat trace','加熱線'))+check('buried',D('Buried','埋設'))
  if(kind==='rail'||kind==='rope')opts+=check('core',D('Core memory · full loads','磁気コア・満載発車'))
  opts+=choose('trip',D('Limit per run','1往復の施工長'),[[600,D('Payload limit','積載上限')],[200,'200 m'],[100,'100 m'],[40,'40 m'],[10,'10 m']])
- const q=points.length>=2?lineQuote(w,kind,points,o):null
+ const study=(w.realism?.rough||w.mapping)&&['road','rail','grid'].includes(kind)?stripReport(w,points,kind,o.mu):null
+ const q=points.length>=2&&!study?.unknown?lineQuote(w,kind,points,o,study?.samples):null
  let html='<div class="spread"><h2 class="routeName">'+linePicture(kind,D,o)+lineName(kind,D)+'</h2>'+button('routeCancel','×')+'</div>'+
   '<p>'+D('Click the ground in order. The last point is the terminus.','地面を順にクリック。最後の点が終点です。')+'</p>'+
   actions(pick('dock',D('Dock','ドック'))+pick('near',D('Near ice','近い氷'))+pick('ice',D('Ice 296 m','採氷点 296 m'))+
@@ -88,8 +91,9 @@ export function lineEditor(w,d,{D,ja,button,duration}){
   '<input type="number" step=".1" aria-label="Y" id="routeY" placeholder="Y">'+pick('coords','＋')+
   button('routeUndo','↶','',!points.length,D('Remove last','末尾を削除'))+'</div>'+
   '<small class="mono">'+points.map(xy).join(' → ')+'</small><div class="routeOpts">'+opts+'</div>'
+ if(study)html+=routeStudy(w,d,study,{D,button})
  if(q?.length){
-  html+='<hr>'+stat(D('Length / max grade','延長 / 最大勾配'),fmt(q.length)+' m · '+(w.terrain.estimated?'?':fmt(q.grade*100)+'%'))+
+  html+='<hr>'+stat(D('Length / max grade','延長 / 最大勾配'),fmt(q.length)+' m · '+(w.terrain.estimated&&!study?'?':fmt(q.grade*100)+'%'))+
    stat(D('Payload / trips','総質量 / 運搬'),fmt(q.kg)+' kg · '+q.trips+D(' trips',' 往復'))+
    stat(D('Nominal time','工期の目安'),duration(q.seconds))+
    (q.joules?stat(D('Firing','焼結'),fmt(q.joules/3.6e6,2)+' kWh'):'')

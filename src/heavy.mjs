@@ -1,7 +1,7 @@
 // Shared rolling chassis. kg, m, s, kW at the connectors, stored kWh.
 import {MOON,SOIL,clamp,wheel,BLOCK,SUPPLY} from './physics.mjs'
 import {CHARGE_EFF,DISCHARGE_EFF,SETPOINT,PACK_LIMIT,BOARD_LIMIT,heatLeak,sleepHeat} from './rover.mjs'
-import {SCALE,STRIDE,ground,paved,stiffness} from './terrain.mjs'
+import {SCALE,STRIDE,ground,paved,stiffness,looseSoil,rockContact} from './terrain.mjs'
 import {surveyLimit,surveyRadius} from './lola.mjs'
 import {townBlocked} from './town-space.mjs'
 import {parkContact} from './park-space.mjs'
@@ -98,11 +98,13 @@ export const sweepRadius=sweepOf({kind:'excavator'})
 export const sectionRadius=u=>Math.abs(u)>2?1.78:2.3
 // The display can enlarge each section to rule out a whole interval
 // in one query. Motion always uses the unmodified contact surfaces.
-export function heavyCollision(w,t,x,y,a,pad=0){
+export function heavyCollision(w,t,x,y,a,pad=0,move=false){
  // Cover the frame with overlapping transverse sections. The two drums
  // have narrower end caps than the wheel arches.
- const c=Math.cos(a),s=Math.sin(a)
- for(const {u,v,r:body,tall} of (machine(t)||EXCAVATOR).sections){
+ const c=Math.cos(a),s=Math.sin(a),m=machine(t)||EXCAVATOR
+ const sweep=w.terrain?.rough&&move,ca=sweep?Math.cos(t.a):c,sa=sweep?Math.sin(t.a):s
+ const bend=sweep?(a-t.a)**2/2:0
+ for(const {u,v,r:body,tall} of m.sections){
   const X=x+c*u-s*v,Y=y+s*u+c*v,r=body+pad
   const near=(p,d)=>p&&Math.abs(X-p.x)<d+r&&Math.abs(Y-p.y)<d+r&&Math.hypot(X-p.x,Y-p.y)<d+r
   if(tall){
@@ -122,6 +124,12 @@ export function heavyCollision(w,t,x,y,a,pad=0){
   if(park)return {u,park}
   if(w.crew?.eva?.phase==='outside'&&near(w.crew.eva,.46))return {u,walker:w.crew.eva}
   if(!(surveyRadius(X,Y)<=surveyLimit-pad))return {u,kind:'edge'}
+  if(w.terrain?.rough){
+   // Bound the interpolation error by half the angular step squared
+   // times the lever arm, even when the machine is also translating.
+   const x0=sweep?t.x+ca*u-sa*v:X,y0=sweep?t.y+sa*u+ca*v:Y
+   if(rockContact(w,x0,y0,X,Y,r,m.D,bend?bend*Math.hypot(u,v):0))return {u,kind:'site',rock:true}
+  }
   if(X<.75+r&&X> -8.8-r&&Math.abs(Y)<2.04+r)return {u,kind:'base'}
   if(townBlocked(w,X,Y,r,false,t))return {u,kind:'site'}
   if(near(w.fission,1))return {u,kind:'reactor'}
@@ -134,6 +142,10 @@ export function heavyCollision(w,t,x,y,a,pad=0){
 }
 // The common outcome of touching something, at walking pace or faster.
 function strike(w,t,hit,force){
+ if(hit.rock){
+  t.v=0
+  return halt(t,'rock')
+ }
  if(hit.rover)hit.rover.damage=1
  if(hit.walker)hit.walker.collision=w.t
  if(hit.other&&machine(hit.other))failHeavy(w,hit.other,'collision')
@@ -141,7 +153,7 @@ function strike(w,t,hit,force){
  t.v=0;failHeavy(w,t,'collision')
 }
 export function creep(w,t,dx,dy,da){
- const hit=(dx||dy||da)&&heavyCollision(w,t,t.x+dx,t.y+dy,t.a+da)
+ const hit=(dx||dy||da)&&heavyCollision(w,t,t.x+dx,t.y+dy,t.a+da,0,true)
  if(hit){strike(w,t,hit,0);return false}
  t.x+=dx;t.y+=dy;t.a+=da;t.metres+=Math.hypot(dx,dy)
  return true
@@ -150,8 +162,9 @@ export function travel(w,t,target,turn,dt){
  const m=machine(t),mass=heavyMass(t),c=Math.cos(t.a),s=Math.sin(t.a)
  const z=u=>(ground(t.x+c*u-s*m.track,t.y+s*u+c*m.track,w)+ground(t.x+c*u+s*m.track,t.y+s*u-c*m.track,w))/2
  const grade=(z(m.axle)-z(-m.axle))/(2*m.axle)
- const f=paved(w,t.x,t.y)?8:stiffness(t.x+m.axle*c-m.track*s,t.y+m.axle*s+m.track*c,w,m.b,m.D)
- const soil=f===1?SOIL:{...SOIL,kc:SOIL.kc*f,kphi:SOIL.kphi*f}
+ const X=t.x+m.axle*c-m.track*s,Y=t.y+m.axle*s+m.track*c
+ const f=paved(w,t.x,t.y)?8:stiffness(X,Y,w,m.b,m.D)
+ const soil=f!==1?{...SOIL,kc:SOIL.kc*f,kphi:SOIL.kphi*f}:w.terrain?.rough?looseSoil(w,X,Y):SOIL
  const max=rolling(mass,grade,1,m,soil),slope=m.n*max.W*grade
  // Motor torque and contact shear are separate limits. Braking the
  // heavier payload at the same motor torque takes longer. No regeneration.
@@ -173,7 +186,7 @@ export function travel(w,t,target,turn,dt){
  t.slip=Math.sign(force)*lo;t.sink=max.z
  const yaw=clamp(turn,-1,1)*.18*dt,d=(speed+t.v)*.5*dt
  const x=t.x+c*d,y=t.y+s*d,a=t.a+yaw
- const hit=(d||yaw)&&heavyCollision(w,t,x,y,a)
+ const hit=(d||yaw)&&heavyCollision(w,t,x,y,a,0,true)
  if(hit){
   strike(w,t,hit,mass*speed/dt)
   return 0

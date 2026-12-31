@@ -4,6 +4,9 @@ import {MOON,sky} from './physics.mjs'
 import {earthVisible} from './solar.mjs'
 import {ground} from './terrain.mjs'
 import {draw,record} from './incidents.mjs'
+import {pillarAwake} from './pillar.mjs'
+import {PILLAR} from './mapping-spec.mjs'
+import {repeaters} from './mapping-feed.mjs'
 
 export const DIRECT_MBPS=10,RELAY_MBPS=4
 const altitude=1e6,radius=MOON.radius+altitude
@@ -70,7 +73,7 @@ export function localLine(w,a,b){
 }
 const lines=new WeakMap()
 const centimetre=x=>Math.round(100*x)/100
-function station(w){
+export function station(w){
  const x=-.43,y=-2.7,z=1.75+(w.equipment.mast?4:0)
  const cp=Math.cos(w.pitch),sp=Math.sin(w.pitch),cr=Math.cos(w.roll),sr=Math.sin(w.roll)
  const h=cp*z-sp*x
@@ -99,20 +102,31 @@ function repeat(w,r,i){
  return r.spec?.relay!==false&&!h?.failed&&!h?.stripped&&!(h?.until>w.t)&&r.kwh!==0&&
   (!w.realism.battery||r.goal||r.service||r.dig||r.grade||r.loading||r.ramp||r.v||r.w||w.camera===i)
 }
-export function localNetwork(w){
- if(!w.rovers.length)return []
+export function radioLinks(w,extra=[]){
  const base=station(w)
  const local=w.rovers.map(r=>baseSight(w,r,base))
+ const n=local.length
+ if(!extra.length&&!local.includes(false))return local
+ const peers=w.mapping?.pillars?.filter(p=>pillarAwake(w,p)).map(p=>({x:p.x,y:p.y,z:ground(p.x,p.y,w)+(p.size??PILLAR.height)}))||[]
+ if(w.mapping?.feeds)peers.push(...repeaters(w))
+ peers.push(...extra)
+ for(const p of peers)local.push(localLine(w,base,p))
  if(!local.includes(false))return local
  const reached=local.flatMap((ok,i)=>ok?[i]:[])
+ const antenna=i=>i<n?aerial(w,w.rovers[i]):peers[i-n]
  for(const i of reached){
-  const from=w.rovers[i]
-  if(!repeat(w,from,i))continue
-  for(const [j,to] of w.rovers.entries())if(!local[j]&&localLine(w,aerial(w,from),aerial(w,to))){
+  if(i<n&&!repeat(w,w.rovers[i],i))continue
+  for(let j=0;j<local.length;j++)if(!local[j]&&localLine(w,antenna(i),antenna(j))){
    local[j]=true
    reached.push(j)
   }
  }
+ return local
+}
+export function localNetwork(w){
+ if(!w.rovers.length)return []
+ const local=radioLinks(w)
+ local.length=w.rovers.length
  return local
 }
 

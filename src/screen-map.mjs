@@ -11,6 +11,7 @@ export const groups=[
   ['opsGrowth','bot','More rovers','ローバーの増車']]},
  {id:'fleet',icon:'bot',name:['Machines','機体と運搬'],screens:[
   ['fleet','bot','Fleet & logistics','機体と物流'],
+  ['groundMap','goal','Ground survey','地面の測量'],
   ['polar','ore','Ice & cargo routes','採氷・運搬経路'],
   ['station:health','settings','Service','摩耗と保守',w=>!!w.health],
   ['station:radio','sky','Links','通信と中継',w=>!!w.radio],

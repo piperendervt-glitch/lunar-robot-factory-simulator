@@ -21,6 +21,7 @@ import {driverLoads} from './driver-load.mjs'
 import {parkCut} from './park-parts.mjs'
 import {shopLoads} from './heavy-shop.mjs'
 import {heavyLoads} from './heavy.mjs'
+import {mappingLoads} from './mapping.mjs'
 import {portWorksLoads} from './depot.mjs'
 import {nuclearRates,nuclearLoads} from './nuclear.mjs'
 import {fusionPower,fusionLoads} from './fusion.mjs'
@@ -432,6 +433,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  if(nuclear&&!w.lunarOnly)for(const q of [...nuclear,...fusion])gen+=q.kw
  const industry=industryLoads(w,sun,load,base)
  const metal=metalLoad(w,load,base)
+ if(w.mapping)mappingLoads(w,load)
  if(w.heavy?.length){
   shopLoads(w,load)
   heavyLoads(w,load)

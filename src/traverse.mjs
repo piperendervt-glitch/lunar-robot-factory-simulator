@@ -2,10 +2,12 @@ import {parkShade,parkObstacles} from './park-space.mjs'
 import {SOIL,sky,terrainLight,groundTemperature} from './physics.mjs'
 import {movingTool} from './machine-duty.mjs'
 import {vehicle,heatLeak,sleepHeat,SETPOINT} from './rover.mjs'
-import {ground,roadFactor,SCALE} from './terrain.mjs'
+import {ground,roadFactor,looseSoil,SCALE} from './terrain.mjs'
+import {cellAt,fineHeight,knownRocks} from './mapping-record.mjs'
+import {MAP} from './mapping-spec.mjs'
 import {surveyed} from './lola.mjs'
 import {townBlocked,townClearance} from './town-space.mjs'
-import {deckGround,shelter} from './building-space.mjs'
+import {deckGround,onDeck,shelter} from './building-space.mjs'
 import {position,railClearance} from './line-physics.mjs'
 import {LAMP_WATTS,lampRequest,roverLampWatts} from './lighting.mjs'
 
@@ -20,6 +22,10 @@ export const inLane=(x,y)=>y>=-3.5&&y<=-2&&Math.abs(x+1)<=.12
 // in the wheel law, including its effect on shear contact length.
 export function roadSoil(f){
  return f?{...SOIL,kc:SOIL.kc*(1+f),kphi:SOIL.kphi*(1+f),K:f===7?SOIL.K/2:SOIL.K}:SOIL
+}
+export function roverSoil(w,r,deck=onDeck(r.x,r.y,w)){
+ const f=deck?7:roadFactor(w,r.x,r.y)
+ return !f&&w.terrain?.rough?looseSoil(w,r.x,r.y):roadSoil(f)
 }
 export function roadPreference(w,x,y){
  const f=roadFactor(w,x,y)
@@ -112,11 +118,134 @@ function crossesHull(x,y,u,v){
  return crosses(-8.8,.75,-2.04,2.04)||crosses(-2.2,-1.12,-3.45,-2)||crosses(-.88,.2,-3.45,-2)
 }
 
+function levelled(rough,x,y){
+ for(const p of rough.keep)if((x-p.x)**2+(y-p.y)**2<=p.r*p.r)return true
+ return false
+}
+export function routeKnownAt(w,x,y){
+ const rough=w.terrain?.rough
+ return !rough||levelled(rough,x,y)||!!cellAt(w,x,y)
+}
+
+// Clip the prepared circles first, then split at half-integer boundaries.
+// Both the price of a grid edge and the displayed length use this measure.
+export function unknownMetres(w,x,y,u,v){
+ const rough=w.terrain?.rough
+ if(!rough)return 0
+ const dx=u-x,dy=v-y,d2=dx*dx+dy*dy
+ if(!d2)return 0
+ const sx=Math.sign(dx),sy=Math.sign(dy)
+ function outside(t,end,k){
+  for(;k<rough.keep.length;k++){
+   const p=rough.keep[k],a=p.x-x,b=p.y-y
+   const h=p.r*p.r*d2-(a*dy-b*dx)**2
+   if(h<=0)continue
+   const dot=a*dx+b*dy,r=Math.sqrt(h)
+   const lo=Math.max(t,(dot-r)/d2),hi=Math.min(end,(dot+r)/d2)
+   if(hi>lo)return (lo>t?outside(t,lo,k+1):0)+(hi<end?outside(hi,end,k+1):0)
+  }
+  if(!w.mapping?.tiles)return end-t
+  let i=Math.round(x+dx*t),j=Math.round(y+dy*t),sum=0
+  while(t<end){
+   const a=sx?(i+.5*sx-x)/dx:Infinity,b=sy?(j+.5*sy-y)/dy:Infinity
+   const next=Math.min(end,a,b)
+   if(!cellAt(w,i,j))sum+=next-t
+   if(a<=b)i+=sx
+   if(b<=a)j+=sy
+   t=next
+  }
+  return sum
+ }
+ return Math.sqrt(d2)*outside(0,1,0)
+}
+
+// Interpolate measured heights between cell centres. A staircase of
+// centimetre readings would make a gentle slope impassable at a cell edge.
+export function routeHeight(w,x,y){
+ const rough=w.terrain?.rough
+ if(!rough||w.buildings?.length&&onDeck(x,y,w))return deckGround(x,y,w)
+ const c=cellAt(w,x,y)
+ if(!c)return levelled(rough,x,y)?deckGround(x,y,w):ground(x,y)
+ if(w.mapping.fine){
+  const i=Math.floor(2*x)/2,j=Math.floor(2*y)/2,a=2*(x-i),b=2*(y-j)
+  const z=(x,y)=>fineHeight(w,x,y)??interpolate(w,x,y)
+  const low=a?z(i,j)*(1-a)+z(i+.5,j)*a:z(i,j)
+  if(!b)return low
+  const high=a?z(i,j+.5)*(1-a)+z(i+.5,j+.5)*a:z(i,j+.5)
+  return low*(1-b)+high*b
+ }
+ return interpolate(w,x,y,c)
+}
+function interpolate(w,x,y,c=cellAt(w,x,y)){
+ if(!c)return ground(x,y)
+ const i=Math.round(x),j=Math.round(y),a=x-i,b=y-j
+ if(!a&&!b)return c.z
+ const u=i+Math.sign(a),v=j+Math.sign(b)
+ const z=(i,j)=>cellAt(w,i,j)?.z??ground(i,j)
+ const f=Math.abs(a),g=Math.abs(b)
+ return (c.z*(1-f)+z(u,j)*f)*(1-g)+(z(i,v)*(1-f)+z(u,v)*f)*g
+}
+
+// Only the drive controller can make contact with an unseen rock.
+// Index the snapshots for this search alone, including their true radii.
+function rockField(w,D,body){
+ const bins=new Map()
+ return (x,y,u,v,d2,margin)=>{
+  if(!w.mapping)return false
+  const i=Math.floor((x+u)/16),j=Math.floor((y+v)/16),key=i+j*65536
+  let list=bins.get(key)
+  if(d2>16)list=knownRocks(w,(x+u)/2,(y+v)/2,body+margin+1.5+Math.sqrt(d2)/2)
+  else if(!list){
+   list=knownRocks(w,i*8+4,j*8+4,10+body+D/2).filter(p=>p.h>.45*D)
+   bins.set(key,list)
+  }
+  const dx=u-x,dy=v-y
+  for(const p of list){
+   if(p.h<=.45*D)continue
+   const a=p.x-x,b=p.y-y,k=a*dx+b*dy
+   // At a fresh stop the start lies inside the extra turning margin.
+   if(d2&&k<=0)continue
+   const t=d2?Math.min(1,k/d2):0
+   if((a-dx*t)**2+(b-dy*t)**2<(body+margin+p.d/2)**2)return true
+  }
+  return false
+ }
+}
+function routeSurface(w,r,end){
+ const rough=w.terrain?.rough,D=vehicle(r).D,body=roverSeparation(r,r)/2
+ const hit=rough&&rockField(w,D,body)
+ const height=rough?(x,y)=>routeHeight(w,x,y):(x,y)=>deckGround(x,y,w)
+ const pristine=!rough&&!w.buildings?.length&&!w.terrain?.rev&&!w.terrain?.estimated
+ const sample=pristine?ground:height
+ function grade(x,y,u,v,d,n,z=height(x,y),last=height(u,v)){
+  for(let i=1;i<n;i++){
+   const h=sample(x+(u-x)*i/n,y+(v-y)*i/n)
+   if(Math.abs(h-z)>.2*d/n)return false
+   z=h
+  }
+  return Math.abs(z-last)<=.2*d/n
+ }
+ function clear(x,y,u,v,d2){
+  // The controller can round a bend by one wheel radius. At the
+  // requested endpoint only the physical footprint needs to fit.
+  const margin=u===end.x&&v===end.y?0:D/2
+  if(hit(x,y,u,v,d2,margin))return false
+  if(!d2)return true
+  // A small crater can have both lips on one grid edge.
+  const d=Math.sqrt(d2)
+  // Centimetre readings can miss a centimetre of rise over a 0.5 m edge.
+  const a=height(x,y),b=height(u,v)
+  if(Math.abs(b-a)>=.18*d-1e-9&&(fineHeight(w,x,y)!=null||fineHeight(w,u,v)!=null))return false
+  return grade(x,y,u,v,d,Math.ceil(d/.2),a,b)
+ }
+ return {rough,body,height,grade,clear}
+}
+
 // Each midpoint test covers the complete interval by adding its half
 // length to the swept radius. Subdivide only near a wall. This shares
 // the live door, bridge, work site, return pod and rail/debris shapes.
 const townMargin=.64-townClearance
-export function routeCheck(w,start,end,r,footprint,guest){
+export function routeCheck(w,start,end,r,footprint,guest,surface=routeSurface(w,r,end)){
  const obstacles=routeObstacles(w,r,footprint,guest)
  // A row of foundations has many separate contact circles. Index their
  // expanded bounds once per route. Long edges use the complete list.
@@ -146,13 +275,13 @@ export function routeCheck(w,start,end,r,footprint,guest){
    const n=Math.ceil(length*SCALE)
    for(let i=0;i<=n;i++){
     const a=x+dx*i/n,b=y+dy*i/n
-    if(Math.abs(deckGround(a+hx,b+hy,w)-deckGround(a-hx,b-hy,w))>.2*.6)return false
+    if(Math.abs(surface.height(a+hx,b+hy)-surface.height(a-hx,b-hy))>.2*.6)return false
    }
    break
   }
   return true
  }
- const debris=w.debris?.filter(p=>p.landed)||[],body=roverSeparation(r,r)/2
+ const debris=w.debris?.filter(p=>p.landed)||[],body=surface.body
  const built=w.buildings?.length||w.habitats?.length||w.port?.bridge?.open||w.driver||
   w.yards?.length||w.lineWork||w.ryuguLog?.landings?.length||debris.length||w.heavy?.length
  function occupied(x,y,margin){
@@ -186,8 +315,66 @@ export function routeCheck(w,start,end,r,footprint,guest){
    const t=d2?Math.max(0,Math.min(1,k/d2)):0
    if(Math.hypot(a-dx*t,b-dy*t)<=limit)return false
   }
+  if(surface.rough&&!surface.clear(x,y,u,v,d2))return false
   if(d2&&pits?.length&&!rim(x,y,u,v,dx,dy,d2))return false
   return !built||town(x,y,u,v,Math.sqrt(d2)/2)
+ }
+}
+
+// The fine grid would exhaust the search budget trying to cross a
+// kilometre-wide valley. Use the coarse route to order candidates only.
+function regionalGuide(w,start,end,r,footprint,guest){
+ const path=polarRoute({...w,terrain:{}},start,end,r,footprint,guest)
+ if(!path)return
+ const legs=[]
+ let tail=0,p=end
+ for(let i=path.length-1;i>=-1;i--){
+  const q=i<0?start:path[i],dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)
+  if(d)legs.push({p,dx:dx/d,dy:dy/d,d,tail})
+  tail+=d
+  p=q
+ }
+ return (x,y)=>{
+  let best=Infinity,left=0
+  for(const {p,dx,dy,d,tail} of legs){
+   const a=x-p.x,b=y-p.y,t=Math.min(d,Math.max(0,a*dx+b*dy))
+   const gap=(a-dx*t)**2+(b-dy*t)**2
+   if(gap<best){
+    best=gap
+    left=tail+t
+   }
+  }
+  return 4*(left+Math.sqrt(best))
+ }
+}
+
+// Count the cost of crossing gaps in the survey, even on a detour.
+// Project whole tiles onto the trip axis so a parallel measured road
+// stays attractive and a long unexplored stretch doesn't flood the grid.
+function gaps(w,start,end){
+ const length=Math.hypot(start.x-end.x,start.y-end.y)
+ const dx=(start.x-end.x)/length,dy=(start.y-end.y)/length
+ const along=(x,y)=>(x-end.x)*dx+(y-end.y)*dy
+ const cost=new Float64Array(Math.ceil(length)+1).fill(1)
+ function cover(x,y,r){
+  const d=along(x,y)
+  cost.fill(0,Math.max(0,Math.floor(d-r)),Math.max(0,Math.ceil(d+r)))
+ }
+ for(const p of w.terrain.rough.keep)cover(p.x,p.y,p.r)
+ const n=MAP.size
+ for(const name in w.mapping?.tiles){
+  const [i,j]=name.split(',').map(Number)
+  cover((i+.5)*n-.5,(j+.5)*n-.5,n*(Math.abs(dx)+Math.abs(dy))/2)
+ }
+ let sum=0
+ for(let i=0;i<cost.length;i++){
+  const price=cost[i]
+  cost[i]=sum
+  sum+=price
+ }
+ return (x,y)=>{
+  const d=Math.max(0,Math.min(cost.length-1,along(x,y))),i=Math.floor(d)
+  return 1.2*(cost[i]+(d-i)*(cost[Math.ceil(d)]-cost[i]))
  }
 }
 
@@ -196,38 +383,35 @@ export function routeCheck(w,start,end,r,footprint,guest){
 // way along each edge. Keep short edges at the ends and near the lander.
 export function polarRoute(w,start,end,vehicle,footprint,guest){
  if(!surveyed(end.x,end.y)||landerWall(end.x,end.y))return null
- const clear=routeCheck(w,start,end,vehicle,footprint,guest)
+ const surface=routeSurface(w,vehicle,end),{rough,height}=surface
+ const clear=routeCheck(w,start,end,vehicle,footprint,guest,surface)
  const cache=new Map(),heap=[]
  const tx=Math.round(2*end.x),ty=Math.round(2*end.y)
  const sx=Math.round(2*start.x),sy=Math.round(2*start.y)
  if(sx===tx&&sy===ty)return clear(start.x,start.y,end.x,end.y)?[]:null
  const regional=Math.hypot(start.x-end.x,start.y-end.y)>900
- const pristine=!w.buildings?.length&&!w.terrain.rev&&!w.terrain.estimated
+ const guide=rough&&regional&&regionalGuide(w,start,end,vehicle,footprint,guest)
+ const extra=rough&&!guide&&gaps(w,start,end)
  function node(i,j){
   const k=i+131072*j
   if(cache.has(k))return cache.get(k)
   let x=i/2,y=routeY(x,j/2)
   const origin=i===sx&&j===sy
   if(origin){x=start.x;y=start.y}
-  if(i===tx&&j===ty&&!clear(x,y,end.x,end.y)){x=end.x;y=end.y}
+  if(i===tx&&j===ty&&(rough||!clear(x,y,end.x,end.y))){x=end.x;y=end.y}
   if(!surveyed(x,y)||!origin&&!clear(x,y,x,y)){
    cache.set(k,null);return null
   }
   const a=Math.abs(tx-i),b=Math.abs(ty-j)
-  const p={i,j,x,y,z:deckGround(i/2,j/2,w),cost:Infinity,h:(Math.max(a,b)+.41421356237*Math.min(a,b))*.6}
+  const z=rough?height(x,y):height(i/2,j/2)
+  const h=guide?guide(x,y):(Math.max(a,b)+.41421356237*Math.min(a,b))*.6+(extra?extra(x,y):0)
+  const p={i,j,x,y,z,cost:Infinity,h}
   cache.set(k,p)
   return p
  }
  function traversable(p,q,d){
   const n=Math.max(Math.abs(p.i-q.i),Math.abs(p.j-q.j))
-  let z=p.z
-  for(let k=1;k<n;k++){
-   const x=p.x+(q.x-p.x)*k/n,y=p.y+(q.y-p.y)*k/n
-   const h=pristine?ground(x,y):deckGround(x,y,w)
-   if(Math.abs(h-z)>.2*d/n)return false
-   z=h
-  }
-  return Math.abs(z-q.z)<=.2*d/n
+  return surface.grade(p.x,p.y,q.x,q.y,d,n,p.z,q.z)
  }
  function put(p,cost,prev){
   p.cost=cost;p.prev=prev
@@ -257,7 +441,7 @@ export function polarRoute(w,start,end,vehicle,footprint,guest){
  const source=node(sx,sy),dest=node(tx,ty)
  if(!source||!dest)return null
  put(source,0,null)
- while(heap.length&&cache.size<(regional?42000:120000)){
+ while(heap.length&&cache.size<(regional&&!rough?42000:120000)){
   const p=pop()
   if(p.closed)continue
   if(p===dest){
@@ -274,14 +458,20 @@ export function polarRoute(w,start,end,vehicle,footprint,guest){
   }
   p.closed=true
   const dist=Math.min(Math.max(Math.abs(tx-p.i),Math.abs(ty-p.j)),Math.max(Math.abs(p.i),Math.abs(p.j)))
-  const jump=!regional||dist<=48?1:dist<320?16:64
-  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+  // Long straight regional edges rarely fit between metre-scale rocks.
+  const jump=!regional||dist<=48?1:rough?4:dist<320?16:64
+  // An off-grid stop between a slope and a rock may have just one
+  // tangential exit. Test the next ring as well on the first step.
+  const n=rough&&p===source&&cellAt(w,p.x,p.y)?2:1
+  for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){
    const q=node((Math.round(p.i/jump)+i)*jump,(Math.round(p.j/jump)+j)*jump)
    if(!q||q.closed||p.i!==q.i&&(inLane(q.x,q.y)||inLane(p.x,p.y)))continue
-   const d=jump>1?Math.hypot(p.x-q.x,p.y-q.y):i&&j?Math.SQRT1_2:.5,grade=Math.abs(q.z-p.z)/d
+   const d=rough||jump>1?Math.hypot(p.x-q.x,p.y-q.y):i&&j?Math.SQRT1_2:.5,grade=Math.abs(q.z-p.z)/d
    if(grade>.2)continue
-   const cost=p.cost+d*(1+.6*grade-roadPreference(w,q.x,q.y))
-   if(cost<q.cost&&clear(p.x,p.y,q.x,q.y)&&(jump===1||traversable(p,q,d)))put(q,cost,p)
+   const length=rough?d+unknownMetres(w,p.x,p.y,q.x,q.y):d
+   const road=rough&&!routeKnownAt(w,q.x,q.y)?0:roadPreference(w,q.x,q.y)
+   const cost=p.cost+length*(1+.6*grade-road)
+   if(cost<q.cost&&clear(p.x,p.y,q.x,q.y)&&(rough||jump===1||traversable(p,q,d)))put(q,cost,p)
   }
  }
  return null

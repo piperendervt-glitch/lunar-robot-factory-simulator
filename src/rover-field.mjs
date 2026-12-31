@@ -5,8 +5,8 @@ import {polarIndex} from './atlas-terrain.mjs'
 import {shearDust} from './deposition.mjs'
 import {lampRequest,cameraRate,LAMP_WATTS} from './lighting.mjs'
 import {ground,roadFactor,paved} from './terrain.mjs'
-import {deckGround,shelter} from './building-space.mjs'
-import {roadSoil,coldLoad} from './traverse.mjs'
+import {shelter} from './building-space.mjs'
+import {roadSoil,coldLoad,routeHeight,routeKnownAt} from './traverse.mjs'
 import {chassisPlane,mastStowed} from './chassis.mjs'
 import {vehicle,vehicleMass,capacity,panelHeight,solarWatts,dustDepth,trackerWatts,batteryKW,roadPoint,parkedHours} from './rover.mjs'
 
@@ -48,7 +48,10 @@ export function roverSolar(w,r,sun){
 
 // Reverse the same polyline. Use a loaded return as the conservative
 // reference for an outbound mining order. No excavation or dock dwell.
-export function estimatePath(w,r,points){
+export function estimatePath(world,r,points){
+ // Predict light and temperature against orbital relief. The real
+ // crater seed must not leak through the range or battery forecast.
+ const w=world.terrain?.rough?{...world,terrain:{...world.terrain,rough:null}}:world
  const m=vehicle(r),mass=vehicleMass(r)
  let seconds=0,climb=0,length=0,lit=0,depth=dustDepth(r)
  function leg(path,payload,initial){
@@ -57,16 +60,17 @@ export function estimatePath(w,r,points){
    const a=path[i-1],b=path[i],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)
    if(!d)continue
    const count=Math.ceil(d/Math.max(4,d/64)),dist=d/count
-   let z=deckGround(a.x,a.y,w)
+   let z=routeHeight(world,a.x,a.y)
    for(let j=1;j<=count;j++){
-    const h=deckGround(a.x+dx*j/count,a.y+dy*j/count,w)
+    const h=routeHeight(world,a.x+dx*j/count,a.y+dy*j/count)
     const x=a.x+dx*(j-.5)/count,y=a.y+dy*(j-.5)/count
     const shade=sky(w.t+seconds,undefined,w)
     const eye=ground(x,y,w)+.5
     const vis=parkShade(w,x,y,eye,shade)?0:terrainLight(shade,x,y,eye,w)
     const head=m.lamps?lampRequest(r.lights?.head??'linked',true,vis):0
-    const rate=m.camera?cameraRate(vis,head):.5
-    const drive=roadPoint(m,mass+payload,(h-z)/dist,w.realism.drive,roadSoil(roadFactor(w,x,y)),r.machine?.efficiency,rate)
+    const known=routeKnownAt(world,x,y)
+    const rate=(m.camera?cameraRate(vis,head):.5)*(known?1:.5)
+    const drive=roadPoint(m,mass+payload,(h-z)/dist,w.realism.drive,roadSoil(known?roadFactor(w,x,y):0),r.machine?.efficiency,rate)
     if(!drive.speed)return {wh:Infinity,peak:Infinity}
     const dt=dist/drive.speed,sun=sky(w.t+seconds+dt/2,undefined,w)
     // Two wheels each capture 3/2 of the shear dose on one end.

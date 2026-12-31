@@ -80,7 +80,7 @@ function voyage(w,_,ui){
  return [[['Expedition','遠征'],stages[m.phase]||m.phase],...(s?[[['Sample collected','採った試料'],s.cargo.toFixed(2)+' kg'],[['Battery','電池'],Math.round(s.battery/3600)+' Wh']]:[])]
 }
 // Windows that show the same subject share one page.
-export const pageOf=(k,ryugu)=>k==='earth'&&ryugu?'ryugu':({driverMap:'driver',port:'spaceport',safety:'people',suits:'people'})[k]||(Object.hasOwn(pages,k)&&k!=='easy'?k:'')
+export const pageOf=(k,ryugu)=>k==='earth'&&ryugu?'ryugu':({driverMap:'driver',port:'spaceport',safety:'people',suits:'people',groundMap:'groundMap'})[k]||(Object.hasOwn(pages,k)&&k!=='easy'?k:'')
 
 const text=(ui,s)=>Array.isArray(s)?ui.D(...s):s
 const titleOf=id=>{
@@ -163,6 +163,8 @@ export function easyHub(w,ui){
   return button('easy:open:'+k,ico(p.icon)+'<span><b>'+text(ui,p.name)+'</b><small>'+(p.about?text(ui,p.about):'')+'</small></span>'+(n?'<i>'+D(n+' running',n+' 件 進行中')+'</i>':''),n?'busy':'')
  }
  const list=Object.entries(pages).filter(([,p])=>!p.hub&&p.about)
+ list.push(['groundMap',{icon:'goal',name:['Survey the ground','地面を測る'],
+  about:['Map an area and put up a watchtower.','ミミズ型で地図を作り、塔で見張ります。'],tasks:()=>[]}])
  return '<p>'+D('Choose what you want. Earth Control gives the orders one after another. They use the same material, power, time and money as your own orders, and you can stop at any time.',
   'やりたいことを選ぶと、管制室が必要な指示を順番に出します。使う材料・電力・時間・お金は、自分で操作したときと同じです。いつでもやめられます。')+'</p>'+
   (runs.length?'<h3>'+D('Under way','進行中')+'</h3><div class="easyCards">'+runs.map(r=>runCard(w,r,ui)).join('')+'</div>':'')+

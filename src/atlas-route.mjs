@@ -4,14 +4,29 @@ import {ATLAS,surveyed} from './lola.mjs'
 import {groundTemperature,terrainLight} from './physics.mjs'
 import {baseSight} from './radio.mjs'
 import {polarIndex} from './atlas-terrain.mjs'
-import {landerWall} from './traverse.mjs'
+import {landerWall,roverSeparation,unknownMetres,routeHeight,routeKnownAt} from './traverse.mjs'
+import {knownRocks} from './mapping-record.mjs'
+import {vehicle} from './rover.mjs'
 import {townBlocked} from './town-space.mjs'
 import {railObstacles} from './line-physics.mjs'
 import {footprint} from './supply.mjs'
 import {landedGuest} from './services.mjs'
 
+export function routeKnown(w,path){
+ let known=0,unknown=0
+ for(let i=1;i<path.length;i++){
+  const a=path[i-1],b=path[i],d=unknownMetres(w,a.x,a.y,b.x,b.y)
+  known+=Math.hypot(a.x-b.x,a.y-b.y)-d
+  unknown+=d
+ }
+ return {known,unknown}
+}
+
+function height(x,y,w){
+ return w.terrain?.rough?routeHeight(w,x,y):ground(x,y,w)
+}
 export function gradeAt(w,{x,y}){
- return Math.hypot(ground(x+.3,y,w)-ground(x-.3,y,w),ground(x,y+.3,w)-ground(x,y-.3,w))/.6
+ return Math.hypot(height(x+.3,y,w)-height(x-.3,y,w),height(x,y+.3,w)-height(x,y-.3,w))/.6
 }
 
 export function groundObservation(w,p,withRadio=false){
@@ -19,8 +34,8 @@ export function groundObservation(w,p,withRadio=false){
  if(!surveyed(x,y))return {outside:true}
  // Never treat a zero elevation in a downlink packet as a flat, lit
  // surface. Only designated sites have a transmitted height and grade.
- if(w.terrain.estimated)return {unknown:true}
- const z=ground(x,y,w)
+ if(w.terrain.estimated||!routeKnownAt(w,x,y))return {unknown:true}
+ const z=height(x,y,w)
  return {z,grade:gradeAt(w,p),kelvin:groundTemperature(w.sun,x,y,w),
   light:terrainLight(w.sun,x,y,z+.02,w),shadow:!!ATLAS.psr[polarIndex(x,y)],
   ice:iceGrade(x,y,w.seed),dz:terrainDelta(x,y,w),...(withRadio?{visible:baseSight(w,p)}:{})}
@@ -42,6 +57,11 @@ export function routeReason(w,r,p){
  if(!r)return ['Select a rover to drive.','運転するローバーを選びます。']
  if(r.service||r.remote||r.unloading||r.aligning||r.loading||r.installing||r.ramp||r.freight)
   return ['The rover is handling another operation.','ローバーは別の作業中です。']
+ if(w.terrain?.rough){
+  const body=roverSeparation(r,r)/2
+  if(knownRocks(w,x,y,body+1.5).some(p=>p.h>.45*vehicle(r).D&&near(p,body+p.d/2)))
+   return ['A rock on the map blocks this spot. Choose a point beside it.','ここには地図に載っている岩があります。少し離れた所を選んでください。']
+ }
  if(gradeAt(w,p)>.2)return ['Steep slope here. Routes avoid grades above 20%.','ここは急斜面です。勾配20%を超える進路を避けます。']
  return ['No route found around obstacles and grades over 20%. Try a closer waypoint.',
   '障害物や勾配20%を超える坂を避ける経路が見つかりません。途中の地点も指定できます。']

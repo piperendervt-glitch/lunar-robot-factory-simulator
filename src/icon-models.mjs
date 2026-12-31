@@ -34,6 +34,10 @@ const copied='lBelt lCoil lLathe lMre lCast lEbm lGlass lSieve lFurnace lArm lEx
 const shipped='film mirror'
 const aliases=(from,to,list)=>keys(from,list).map(k=>[k,k.replace(from+':',to+':')])
 export const modelAliases={
+ 'cargo:groundWorm':'cargo:rover','cargo:groundCars':'cargo:rover','cargo:serviceRobot':'cargo:builder',
+ 'cargo:watchPillar':'cargo:mast','cargo:watchPillarTall':'cargo:mast','cargo:watchPillarShort':'cargo:mast',
+ 'cargo:wireCart':'cargo:cable','cargo:surveyWire':'cargo:cable','cargo:poleRig':'cargo:earthBorer',
+ 'cargo:relayPost':'cargo:mast','cargo:ditchRig':'cargo:extractor','cargo:beamKit':'cargo:science','cargo:carDrive':'cargo:rover',
  ...Object.fromEntries([...aliases('metal','kit',copied),...aliases('metal','member',members),...aliases('cargo','kit',shipped)]),
  'cargo:earthPod':'town:pod','cargo:earthTunnel':'town:tunnel','cargo:earthLock':'town:lock',
  'town:probe':'cargo:earthBorer'

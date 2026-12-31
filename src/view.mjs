@@ -213,6 +213,7 @@ import {gravelShader,surfaceDetail,surveyDetail,soilTexture,strata,soilReady} fr
 import {reliefFunctions,reliefSurface} from './soil-shader.mjs'
 import {terrainMesh,N,putHeight,drawnHeight,ringHeight,faceNormals,centreChanges} from './ground-grid.mjs'
 import {stoneField} from './stones.mjs'
+import {roughView} from './rough-view.mjs'
 import {rayDevice,RayScene,probe} from './ray-trace.mjs'
 import {opaque} from './ray-scene.mjs'
 import {distantRelief,surveyNormals,terrainSurvey,surveySchedule} from './winter-relief.mjs'
@@ -220,6 +221,7 @@ import {winterView} from './winter-view.mjs'
 import {parkView} from './park-view.mjs'
 import {giantShips} from './giant-ship-view.mjs'
 import {heavyView,chassisPose} from './heavy-view.mjs'
+import {mappingView} from './mapping-view.mjs'
 import {parkClimb,parkRack} from './park-pose.mjs'
 import {cabOf,cabTurn} from './heavy-seat.mjs'
 import {lineView} from './line-view.mjs'
@@ -414,8 +416,13 @@ function landscape(s,grade,start,channel,renderer,cinematic=false){
  if(!grade)terrain.customDepthMaterial=slot.depth
  else terrain.userData.xrBed=xrBed
  const distant=distantRelief(terrain,grade),stones=stoneField(s,relief,sunlight,layers,cinematic)
- const drawn=(x,y)=>Math.max(Math.abs(x-ox),Math.abs(y-oy))<=48?
-  drawnHeight(p,x-ox,y-oy,!!grade):support(x,y,surfaceHeight(x,y))
+ const blocks=!grade&&roughView(s,stones.material)
+ const drawn=(x,y)=>{
+  const r=Math.max(Math.abs(x-ox),Math.abs(y-oy))
+  if(r<=48)return drawnHeight(p,x-ox,y-oy,!!grade)
+  if(!grade&&field?.rough)return r<50?ground(x,y,{terrain:field}):support(x,y,0)
+  return support(x,y,surfaceHeight(x,y))
+ }
  let field=null,version,edited=new Set(),craters=0,workRev=0
  function reshape(w,goal,density,wide,eye,soft,enhanced,lens,headset=false){
   photoFlag(groundMat,'PHOTO_TILES',!!(enhanced&&soilReady&&layers.value))
@@ -426,6 +433,7 @@ function landscape(s,grade,start,channel,renderer,cinematic=false){
   const began=headset?performance.now():0
   shape(w,goal,density,wide,!!(lens&&w.treads),headset)
   stones.update(w,ox,oy,density,drawn,true,eye,lens,headset&&performance.now()-began>1,p)
+  if(blocks)blocks.update(w,ox,oy,eye,drawn,lens)
   fragments(eye,density,drawn,w.terrain)
  }
  const shift=surveySchedule(survey,distant,channel)
@@ -520,8 +528,9 @@ function landscape(s,grade,start,channel,renderer,cinematic=false){
  const earth=distantEarth(1000*Math.tan(.95*pi/180))
  put(earth)
  const support=(x,y,z)=>ringHeight(p,terrain.children[0]?.geometry.attributes.position,x-ox,y-oy,z,!!grade)
- return {terrain,earth,reshape,contact,nearDetail,basin,support,channel,busy:stones.busy,stoneMaterial:stones.material,lightStones:stones.light,
-  origin,launchGrid,prepareFragments:fragments.prepare,get base(){return base}}
+ const busy=blocks?()=>stones.busy()||blocks.busy():stones.busy
+ return {terrain,earth,reshape,contact,nearDetail,basin,support,channel,busy,stoneMaterial:stones.material,lightStones:stones.light,
+  origin,drawn,launchGrid,prepareFragments:fragments.prepare,get base(){return base}}
 }
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -535,7 +544,7 @@ export function view(canvas){
  if(__QA__)globalThis.rtScene={renderer,scene,cam,T,rayDevice,RayScene,probe,opaque}
  const suitView=helmetView(scene,renderer)
  const withWearer=wearerMap(renderer)
- const {terrain,earth,reshape,contact,nearDetail,basin,support,stoneMaterial}=landscape(scene)
+ const {terrain,earth,reshape,contact,nearDetail,basin,support,stoneMaterial,origin,drawn}=landscape(scene)
  let prepare,lighting,warm,goggles=false
  // Drawing for a headset, or getting its programs ready beforehand.
  const headed=()=>goggles||renderer.xr.isPresenting
@@ -1203,6 +1212,7 @@ export function view(canvas){
  const drawPark=parkView({scene,metal,looseSoil,base,support})
  const powder=powderLight(sun,scene.children.find(o=>o.isDirectionalLight&&o!==sun&&o!==shine),flood)
  const drawHeavy=heavyView({scene,metal,looseSoil,support,powder})
+ const drawMapping=mappingView({scene,metal,support,origin,drawn})
  const drawLines=lineView(scene,metal,soil,base)
  const giantFleet=giantShips({scene,metal})
  const portHardware=spaceportView(scene,metal,shipLevel)
@@ -2256,6 +2266,7 @@ export function view(canvas){
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
   drawPark(land?w:null,cam.position,road,direction,density,workers,fleet)
   drawHeavy(land?w:null,cam.position,road,density,particleShare,dust.material,fleet)
+  drawMapping(land?w:null,cam.position,density)
   drawDriver(land?w:null,cam.position,road,goal,graphics)
   drawReceivers(land?w:null,cam.position,road)
   drawPods(land?w.ryuguLog?.landings?.filter(p=>podOnGround(p)&&

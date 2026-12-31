@@ -2,6 +2,21 @@
 // to the unloading arm, including the smaller electronics tins.
 // Each large kit keeps the same number of keyed subassemblies from
 // the landing pallet to the builder. No rigid item weighs over 100 kg.
+export const mappingCargo={
+ groundWorm:[57,.33,40,'Ground survey train','ミミズ型測量ロボット'],
+ serviceRobot:[70,.35,50,'Service robot','整備ロボット'],
+ groundCars:[26,.15,18,'Five survey cars','測量車 5 台'],
+ watchPillarShort:[60,.20,40,'Survey and relay pillar (1.8 m)','測量・中継塔ロボット（1.8 m）'],
+ watchPillar:[75,.25,50,'Survey and relay pillar','測量・中継塔ロボット'],
+ watchPillarTall:[95,.33,65,'Survey and relay pillar (5 m)','測量・中継塔ロボット（5 m）'],
+ carDrive:[2.15,.012,3,'Survey drive, battery and controller','測量車の駆動部・電池・制御器'],
+ wireCart:[40,.3,35,'Cable cart','電線の車'],
+ poleRig:[120,.7,85,'Pole erector with auger','電柱を立てるロボット',2],
+ ditchRig:[30,.2,30,'Cable trencher','電線用の掘削機'],
+ surveyWire:[10,.04,4,'Insulated pair · 100 m','被覆電線 2 本組・100 m'],
+ relayPost:[10,.06,8,'Relay pole with stays','中継電柱・控え線付き'],
+ beamKit:[8,.04,20,'Backup laser and receiver','予備送電用レーザーと受光器']
+}
 export const heavyCargo={
  earthLiner:[200,.24,175,'Heavy shop · electrodes and lining','重工場の電極と内張り',2],
  earthRectifier:[300,.24,450,'Heavy shop · 200 kW power supply','重工場の電源 200 kW',4],
@@ -48,6 +63,7 @@ export const heavyCargo={
 }
 export const townCargo={
  ...heavyCargo,
+ ...mappingCargo,
  earthFeet:[20,.2,30,'Solar park · outrigger and bin','発電所の張り出し脚と箱'],
  earthHub:[49,.24,100,'Solar park · turntable, winch and controls','発電所の旋回台・巻き上げ機・制御器'],
  earthMast:[10,.088,11,'Solar park · nested mast section','発電所の伸縮柱 1 段分'],

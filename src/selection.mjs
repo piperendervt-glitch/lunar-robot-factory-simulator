@@ -36,7 +36,7 @@ export function inspect(ray,scene,limit=Infinity){
  if(hit&&hit.distance<=limit){
   const {x,y}=hit.point
   const obj=target(hit.object)
-  if(obj.kind==='park'&&hit.object.userData.instances)
+  if((obj.kind==='park'||obj.kind==='mapping')&&hit.object.userData.instances)
    return {...obj,id:hit.object.userData.instances[hit.instanceId],x,y}
   if(obj.id==='sieve'){
    // The open grate shares its mesh with the separator below it.
