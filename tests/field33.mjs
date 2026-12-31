@@ -88,7 +88,7 @@ assert.ok(Object.values(cues).every(([k])=>Object.hasOwn(mix.levels,k)))
 for(const ja of [true,false]){
  const panel=(resume,page)=>departure(resume,{D:(en,jp)=>ja?jp:en,button:k=>'['+k+']',ico:()=>''},[],[],page)
  assert.ok(!panel(false).includes('[resume]')&&panel(true).includes('[resume]'))
- assert.ok(panel(false).includes('[liftoff]')&&!panel(false).includes('[planFlight]'))
+ assert.ok(panel(false).includes('[liftoff]')&&panel(false).includes('[planFlight]'))
  assert.ok(panel(false).includes('[homePage:more]')&&panel(false,'more').includes('[planFlight]'))
  assert.ok(panel(false,'more').includes('[homePage]')&&panel(false,'visit').includes('[homePage]'))
  assert.ok(!panel(false).includes('[lang]'))

@@ -29,7 +29,7 @@ export function departure(resume,{D,button,ico,quality},starts=[],trials=[],page
    '<p class="homeNote">'+D('VR works with Quest 3 and other headsets connected to this PC.','VR は、Quest 3 などを PC につないで使います。')+'</p>':
   page==='more'?heading(D('Detailed start and test sites','詳しい始め方・実験場'),D('For choosing the conditions yourself.','条件を自分で細かく決めたい人向けです。'))+
    group(D('Choose how to begin','始め方を選ぶ'),
-    item('planFlight',D('Launch details','打ち上げの詳細設定'),D('Rocket, cargo, realism and funds','ロケット・積み荷・現実度・資金'),'settings'),
+    item('planFlight',D('Launch details','打ち上げの詳細設定'),D('Graphics, rocket, cargo and realism','画質・ロケット・積み荷・現実度'),'settings'),
     ...starts.map(({id,day})=>item('startBase:'+id,labels[id],D('Day '+day,day+' 日目'),'base')))+
    group(D('Test sites','実験場'),
     item('testyard',D('Earth test yard','地球の試験場'),D('A small rover in real weather and soil','本物の天気と土で、小さなローバーを走らせる')),
@@ -41,7 +41,9 @@ export function departure(resume,{D,button,ico,quality},starts=[],trials=[],page
   '<p>'+D('Guide a rover from Earth. Dig lunar soil, turn it into parts and build a self-sustaining factory.','地球からローバーを動かし、月の砂を部材に変えて、自給できる工場を築こう。')+'</p>'+
   (resume?button('resume',D('Continue','続きから')+ico('play'),'hot'):'')+
   item('liftoff',D('New game','はじめから'),D('Launch from Earth and learn to dig on the Moon','地球を出発し、月面で最初の採掘を学ぶ'),'go',resume?'':'hot')+
-  button('graphics','<span>'+D('Graphics','画質')+'</span><b id="homeQuality">'+(quality||D('Auto','自動'))+'</b>'+ico('settings'),'homeQuality')+
+  '<div class="homeLaunchOptions">'+
+   button('graphics','<span>'+D('Graphics','画質')+'</span><b id="homeQuality">'+(quality||D('Auto','自動'))+'</b>','homeQuality')+
+   button('planFlight',D('Launch settings','詳細設定')+ico('settings'),'homePlan')+'</div>'+
   item('challenges',D('Challenges','課題に挑む'),D('Solve one problem at a time','1つずつ解いて、仕事をおぼえる'),'goal')+
   item('homePage:visit',D('Visits and VR','見学・VR体験'),D('Walk on the Moon, tour a base','月面を歩く、未来の基地を見る'),'sky')+
   button('homePage:more',D('Detailed start and test sites','詳しい始め方・実験場')+ico('settings'),'homeMore')
@@ -63,7 +65,7 @@ export function displaySettings(sound,size,{D,button,ico},menus='easy'){
   '</div>'+volumeControls(sound,D)+
   button('settingsMore',D('Detailed settings','詳細設定を開く')+ico('go'),'toDetail')
 }
-const topics={play:['Time and notices','時間と知らせ'],input:['Controls and view','操作と視点'],vr:['VR','VR'],mission:['This mission','このミッション'],terrain:['Terrain data','地形のデータ']}
+const topics={play:['Graphics and play','画質と進行'],input:['Controls and view','操作と視点'],vr:['VR','VR'],mission:['This mission','このミッション'],terrain:['Terrain data','地形のデータ']}
 // parts: {play, input, vr, mission, terrain}, each the HTML of a page or empty.
 export function detailSettings(tab,parts,{D,button}){
  const list=Object.keys(topics).filter(k=>parts[k]),open=parts[tab]?tab:list[0]

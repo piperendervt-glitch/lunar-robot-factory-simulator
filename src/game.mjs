@@ -137,7 +137,7 @@ import {SERVICE,roundTrip} from './services.mjs'
 import {photosReady} from './surface.mjs'
 import {soilReady} from './gravel.mjs'
 import {PRELUDE,flightFrame} from './opening.mjs'
-import {planner} from './planner.mjs'
+import {planner,showPlanQuality} from './planner.mjs'
 import {mountWinter} from './winter-ui.mjs'
 import {mountPark,parkSchedule,parkImportNotes} from './park-ui.mjs'
 import {mountHeavy,heavyImportNotes,heavyDriving} from './heavy-ui.mjs'
@@ -852,6 +852,7 @@ function applyGraphics(g,persist=true){
  u.graphics=g;u.renderScale=g.scale;u.lite=g.shadow===0
  if(anew)queueGraphics()
  if($('homeQuality'))$('homeQuality').textContent=pictureName(g.preset,D)
+ if($('planGraphics'))showPlanQuality($('planGraphics'),g.preset,D)
  if(!w&&$('home')&&!preparingGraphics)homeSamples=1
  productImages?.quality(g)
  $('frameStats').hidden=!g.stats
@@ -2052,6 +2053,9 @@ function dialog(k,returning=false){
  $('game').classList.toggle('tabsLive',tabs)
  $('modal').classList.toggle('tabsLive',tabs)
  $('hud').classList.toggle('clockLive',clock)
+ // Visits and base loading manage their own lock on the title.
+ if($('home')&&!openDesk()&&!entering)$('home').inert=!!k
+ if($('planner'))$('planner').inert=!!k
  $('game').inert=!!k&&!tabs&&!clock
  for(const child of $('game').children)child.inert=child.id==='timeline'?tabs&&!clock:child.tagName==='FOOTER'?clock&&!tabs:tabs||clock
  for(const id of ['workSummary','workList','eta'])$(id).inert=clock
@@ -2081,7 +2085,6 @@ function dialog(k,returning=false){
   return
  }
  if(k==='luna'){
-  if($('home'))$('home').inert=true
   html('modal','<section id="luna" class="modal" role="dialog" aria-modal="true" aria-label="'+
    D('Wave plate lab','波で判定する板の実験室')+'">'+D('Loading examples…','例を読み込み中…')+'</section>')
   const host=$('luna')
@@ -2111,7 +2114,8 @@ function detailParts(){
  const pick=(key,name,label,note='')=>'<div class="settingRow"><div><b>'+name+'</b>'+(note?'<small>'+note+'</small>':'')+'</div><div class="settingPick">'+button(key,label)+'</div></div>'
  const rows=(...list)=>'<div class="settingRows">'+list.filter(Boolean).join('')+'</div>'
  return {
-  play:rows(base&&flag('liveWindows',D('Keep time running while a window is open','画面を開いている間も時間を進める'),liveWindows,windowNote(D)),
+  play:rows(pick('graphics',D('Graphics','画質'),pictureName(u.graphics.preset,D)),
+    base&&flag('liveWindows',D('Keep time running while a window is open','画面を開いている間も時間を進める'),liveWindows,windowNote(D)),
     base&&pick('stopOptions',D('When fast-forward stops','早送りを止める条件'),D('Fast-forward settings','早送りの設定')),
     base&&pick('guideMode',D('Calls from Earth Control','管制室の声かけ'),D(...guideModes[guideMode])),
     pick('shortOpening',D('Launch film from the next time','次回の打ち上げの映像'),shortOpening?D('Short','短縮版'):D('Full','完全版'))),
@@ -2268,7 +2272,7 @@ function contents(k){
   s=skyPanel(w,u,rates(w),{D,button,key})
  }else if(k==='graphics'){
   title=D('Graphics','グラフィック')
-  s=graphicsPanel(u.graphics,{D,button,canVisit:!w&&!!stage.excursion,measuring:pacer.measuring,reason:graphicsReason(),fullscreen:!!document.fullscreenElement})
+  s=graphicsPanel(u.graphics,{D,button,canVisit:!!$('home')&&!!stage.excursion,inPlan:!!$('planner'),measuring:pacer.measuring,reason:graphicsReason(),fullscreen:!!document.fullscreenElement})
  }else if(k==='polar'){
   title=D('South pole · field operations','南極域の作業と輸送')
   s=polarPanel(w,{D,button,duration})
@@ -2847,6 +2851,7 @@ function openChecks(){
  })
 }
 function planFlight(){
+ preparingGraphics?.return();preparingGraphics=null;preparationMessage()
  $('home')?.remove()
  invalidateBatch()
  world=w=null
@@ -2860,6 +2865,7 @@ function planFlight(){
  H.prepend(element)
  planner(element,ja,{
   unavailable:loaded.unavailable,
+  get quality(){return u.graphics.preset},chooseQuality:chooseGraphics,fallback:stage.fallback,
   home,settings(fn){planLanguage=fn;dialog('startSettings')},
   winter(plan){
    const overlay=document.createElement('dialog')
@@ -3449,6 +3455,16 @@ const surfaceButtons=[missionButtons,watchButtons,townButtons,ryuguButtons,route
  supplyButtons,factoryButtons,energyButtons,fleetButtons,groundButtons,
  serviceButtons,buildButtons,placeButtons,windowButtons]
 // Language, text size, screen and graphics. These also work on the title.
+function chooseGraphics(value){
+ slow=false
+ if(value==='auto'&&!stage.fallback){
+  selectProfile(preset('high',true),false)
+  measureGraphics()
+  // A reload at the title must keep Auto and still measure the first surface.
+  write('graphics',{...u.graphics,measure:true})
+ }
+ else if(graphicsLevels.includes(value))selectProfile(preset(value))
+}
 function displayButtons(cmd,value){
  if(cmd==='lang'){
   sound.silence()
@@ -3471,14 +3487,7 @@ function displayButtons(cmd,value){
  }
  else if(cmd==='graphics')dialog(cmd)
  else if(cmd==='gPreset'){
-  slow=false
-  if(value==='auto'&&!stage.fallback){
-   selectProfile(preset('high',true),false)
-   measureGraphics()
-   // A reload at the title must keep Auto and still measure the first surface.
-   write('graphics',{...u.graphics,measure:true})
-  }
-  else if(graphicsLevels.includes(value))selectProfile(preset(value))
+  chooseGraphics(value)
   dialog('graphics')
  }
  else if(cmd==='clean'){if(modal)dialog('');clean(!u.clean)}

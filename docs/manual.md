@@ -4,7 +4,7 @@
 
 ## Start
 
-Choose **Launch** for the standard cargo or **Launch details** to plan a different flight. The chart in the corner shows your trajectory, elapsed flight time and distance to each world. It switches to the landing site and altitude on descent. You can also start at a developed base, a base ready for an expedition, or above Ryugu after a flight from the Moon or directly from Earth. **Trial · seed factories** opens a base about to grow from one workshop to two, without touching your saved mission.
+Choose **New game** for the standard cargo or **Launch settings** to set up your first flight. To play in cinematic quality from liftoff, select **Cinematic** under **Graphics**, then **Start game**. The chart in the corner shows your trajectory, elapsed flight time and distance to each world. It switches to the landing site and altitude on descent. You can also start at a developed base, a base ready for an expedition, or above Ryugu after a flight from the Moon or directly from Earth. **Trial · seed factories** opens a base about to grow from one workshop to two, without touching your saved mission.
 
 Ryugu’s globe, map and landing calculations share a [measured shape model](ryugu46.md) with a resolution of about 11 m. The positions of smaller rocks and pebbles and the amount of recoverable material are assumptions.
 
@@ -38,7 +38,7 @@ Lunar shadows are darker on Photoreal than on Ultra because Photoreal limits the
 
 The browser stores graphics preferences separately from your mission. The HTML includes a simulation worker. Busy vehicles may limit the speed you can reach during fast-forward.
 
-In **Plan your first flight**, choose a launcher and cargo within the displayed budget. Check the outlook for mining, sintering, assembly and the lunar night, then select **Launch**. Unspent credits carry over to the Moon. The **Standard** loadout includes one mining rover, two builders, three roll-out PV kits and no mirror kit.
+In **Plan your first flight**, choose a launcher and cargo within the displayed budget. Check the outlook for mining, sintering, assembly and the lunar night, then select **Start game**. Unspent credits carry over to the Moon. The **Standard** loadout includes one mining rover, two builders, three roll-out PV kits and no mirror kit.
 
 Choose **Realism** separately. **Intro** (default, 1,450 Cr) speeds up handling and travel. **Standard** (1,350 Cr) uses slower robots, a second sieve pass and a transmission delay for surface driving. **Realistic** (1,340 Cr) adds failures and communications outages. Every preset uses onboard batteries and the solar panels you select.
 
@@ -48,7 +48,7 @@ The trip estimate shows how long you can park at the destination. It assumes a f
 
 A sleeping rover still powers its receiver, clock and heater. In permanent shadow the default design lasts about 34.6 hours from full charge. The rover warns you at 20% and tries to reach a charging site if automatic trips are on. Without a heater or power, the interior cools on cold ground. Below 233 K the battery loses half its usable capacity. Below 193 K the controller fails. Both limits are assumptions. Order a replacement from **Fleet**. It uses spares and energy for warming. The helper stops heating while it still has the charge to get home, refills at the dock and returns to carry on. A deeply frozen rover can take more than a day. Tow it to the dock first and the base supplies the heat instead. Request a charge separately.
 
-Realism also sets contract payments, service rates, prices and launch fees. Before launch, open **Details** to adjust the initial budget, income and prices independently. Each multiplier starts at 1× for the selected preset and ranges from 0.10× to 3.00×. Prices include launch fees. Launching with any multiplier changed marks your score **Adjusted**.
+Realism also sets contract payments, service rates, prices and launch fees. Before launch, open **Customize rules** to adjust the initial budget, income and prices independently. Each multiplier starts at 1× for the selected preset and ranges from 0.10× to 3.00×. Prices include launch fees. Launching with any multiplier changed marks your score **Adjusted**.
 
 **Minimum** lands with daytime service power and communications. **Earth → Order supplies** is available from landing. A mining rover can travel on the same flight as the equipment you need. Give the freight order under **Fleet → Cargo routes** so it can carry the crates back and install equipment.
 

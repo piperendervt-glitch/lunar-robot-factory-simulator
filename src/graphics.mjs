@@ -148,7 +148,7 @@ const rows=[
  ['weathering',1,'砂ぼこりと使用の跡','Dust and wear marks','写実・シネマティックで、付着量や使用履歴に応じて継ぎ目の砂や角のすれを描く','Photoreal and Cinematic. Show dust in seams and worn edges from recorded deposits and use'],
  ['rayTracing',2,'レイトレーシング','Ray tracing','太陽の影、照り返し、映り込みを光線で計算（WebGPU が必要。使えない時は今までの方式）','Trace sunlight, bounced light and reflections (needs WebGPU, otherwise the previous method)']
 ]
-export function graphicsPanel(g,{D,button,measuring,reason,fullscreen,canVisit=false}){
+export function graphicsPanel(g,{D,button,measuring,reason,fullscreen,canVisit=false,inPlan=false}){
  const label=k=>profileName(k,D)
  const name=i=>label(levels[i])
  const costs=[D('Small','小'),D('Medium','中'),D('Large','大')]
@@ -170,7 +170,7 @@ export function graphicsPanel(g,{D,button,measuring,reason,fullscreen,canVisit=f
   return '<label><span>'+D(en,ja)+' '+cost(i)+'<small>'+D(e,j)+'</small></span>'+entry+'</label>'
  }
  const active=measuring?D('Measuring…','計測中…'):label(g.preset)+(g.preset==='auto'?' · '+label(g.level):'')
- return '<div class="gfx"><div class="spread"><b id="gCurrent">'+active+'</b>'+button('settings',D('Back to settings','設定へ戻る'))+'</div>'+
+ return '<div class="gfx"><div class="spread"><b id="gCurrent">'+active+'</b>'+(inPlan?button('close',D('Back to flight plan','計画に戻る')):button('settings',D('Back to settings','設定へ戻る')))+'</div>'+
   '<div class="gPresets">'+['auto',...profiles].map(k=>button('gPreset:'+k,k==='auto'?D('Auto test','自動計測'):label(k),g.preset===k?'sel':'')).join('')+'</div>'+
   '<small>'+D('Saved on this device for launch, missions and PC visits. VR has separate settings.','この端末に保存し、打ち上げ・本編・PC 見学に適用します。VR は専用設定です。')+'</small>'+
   (canVisit?'<div class="spread filmPreview"><small>'+D('Try the cinematic look in a separate visit. Your mission and settings are kept.','本編の記録と設定を変えずに、シネマティックを体験できます。')+'</small>'+

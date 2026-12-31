@@ -1,4 +1,5 @@
 import {icon} from './icons.mjs'
+import {profiles,profileName} from './graphics.mjs'
 import {MANIFEST} from './power.mjs'
 import {levels,features,realism} from './realism.mjs'
 import {BASE,BAY_VOLUME,TANK,rockets,presets,items,firstQuote,outcomes,itemName,tierName} from './manifest.mjs'
@@ -47,6 +48,17 @@ function vehicle(key,f){
  </svg>`
 }
 
+// A graphics change also comes from Settings. Keep the manifest, focus and
+// partially edited fields intact when reflecting the current profile.
+export function showPlanQuality(panel,quality,D){
+ for(const b of panel.querySelectorAll('[data-key^="planQuality:"]')){
+  const selected=b.dataset.key==='planQuality:'+quality
+  b.setAttribute('aria-pressed',String(selected))
+  b.classList.toggle('sel',selected)
+ }
+ panel.querySelector('output').textContent=profileName(quality,D)
+}
+
 export function planner(element,ja,handlers){
  const D=(en,jp)=>ja?jp:en
  const get=id=>element.querySelector('#'+id)
@@ -92,7 +104,7 @@ export function planner(element,ja,handlers){
    Object.entries(levels).map(([k,label])=>button('level:'+k,D(...label),
     `aria-pressed="${settings.preset===k}" class="${settings.preset===k?'sel':''}"`)).join('')+
    '</div><span>'+(custom?D('Custom','個別設定中'):labels[settings.preset])+'<small id="planEconomy"></small></span>'+
-   button('details',D('Details','詳細設定')+(details?' ▴':' ▾'),`aria-expanded="${details}" aria-controls="features"`)
+   button('details',D('Customize rules','ルールを調整')+(details?' ▴':' ▾'),`aria-expanded="${details}" aria-controls="features"`)
   const sliders=[
    ['budget',D('Initial budget','初期資金'),D('Funds before launch','出発前に使える資金')],
    ['income',D('Income','収入'),D('Contracts, services, oxygen and compute','契約・客機サービス・酸素・計算の売上')],
@@ -173,12 +185,18 @@ export function planner(element,ja,handlers){
      <h1>${D('Plan your first flight','最初の便の計画')}</h1>
     </div>
     <div id="presets" class="buttons">
-     <small>${D('Loadout','見本')}</small>
+     <small>${D('Loadout','積み荷')}</small>
      ${button('preset:standard',D('Standard','標準'))}
      ${button('preset:minimum',D('Minimum','最小'))}
      ${button('preset:power',D('Solar','太陽光重視'))}
     </div>
     <div class="planControls">${button('home',D('Back','戻る'))}${button('settings','⚙','aria-label="'+D('Settings','設定')+'"')}</div>
+   </div>
+   <div id="planGraphics" role="group" aria-labelledby="planGraphicsTitle">
+    <b id="planGraphicsTitle">${D('Graphics','画質')}</b>
+    <div class="buttons">${['auto',...profiles].map(k=>button('planQuality:'+k,profileName(k,D),handlers.fallback?'disabled':'')).join('')}</div>
+    <small>${handlers.fallback?D('2D map only. WebGL 2 and HDR required.','地図表示のみ。WebGL 2 と HDR が必要です。'):D('From liftoff to the lunar surface','打ち上げから月面まで適用')}</small>
+    <output aria-live="polite"></output>
    </div>
    <div id="levels"></div><div id="features" hidden></div>
    <div id="planGrid">
@@ -208,9 +226,10 @@ export function planner(element,ja,handlers){
    <div class="planBill">
     <div id="planErrors" role="alert"></div>
     <div id="planCost" aria-live="polite"></div>
-    ${button('launch',D('Launch','打ち上げ')+' <span>→</span>','class="hot"')}
+    ${button('launch',D('Start game','ゲーム開始')+' <span>→</span>','class="hot"')}
    </div>
   </div>`
+  showPlanQuality(get('planGraphics'),handlers.quality,D)
   options()
   setValues(values)
  }
@@ -308,7 +327,8 @@ export function planner(element,ja,handlers){
   const b=e.target.closest('button')
   if(!b)return
   const [cmd,k]=b.dataset.key.split(':')
-  if(cmd==='level'){settings=realism(k);options();update()}
+  if(cmd==='planQuality')handlers.chooseQuality(k)
+  else if(cmd==='level'){settings=realism(k);options();update()}
   else if(cmd==='resetEconomy'){settings.multipliers=realism(settings.preset).multipliers;options();update()}
   else if(cmd==='details'){details=!details;options()}
   else if(cmd==='configureRover'||cmd==='roverDetails')configureRover(Number(k||0))
