@@ -922,11 +922,12 @@ export function sensor(renderer){
   darkTau.value=visitTau(mode)
   // V still lowers the sun visor. The clear setting on the desktop film
   // uses the unobstructed frame, leaving the suit and its shadow in place.
-  uniforms.visor.value=helmet&&!helmet.off?(helmet.visor?2:graphics?.cinematic?0:1):0
+  const desktopFilm=!!(graphics?.cinematic&&!graphics.tourVR&&!renderer.xr.isPresenting&&!viewport?.headset)
+  uniforms.visor.value=helmet&&!helmet.off?(helmet.visor?2:desktopFilm?0:1):0
   uniforms.bracketed.value=!!camera.userData.bracketed
   uniforms.surfaceView.value=world.userData.lunarGround===true
   const exterior=!room&&uniforms.surfaceView.value&&!renderer.xr.isPresenting
-  const cinematic=!!(graphics?.cinematic&&!room&&!graphics.tourVR&&!renderer.xr.isPresenting&&!viewport?.headset)
+  const cinematic=desktopFilm&&!room
   uniforms.film.value=cinematic||graphics?.level==='photoreal'&&!renderer.xr.isPresenting
   const print=uniforms.emulsion.value=exterior&&(cinematic||['high','ultra','photoreal'].includes(graphics?.level))
   uniforms.photo.value=!!optics.photo

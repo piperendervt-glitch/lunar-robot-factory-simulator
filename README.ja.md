@@ -4,7 +4,7 @@
 
 月面に工場を着陸させ、次の工場をつくるロボットを生み出そう。
 
-[English](README.md) · **0.10.0-beta.2** · [遊び方の手引き](docs/manual.ja.md) · [世界モデルと仮定](MODEL.md) · [開発に参加する](CONTRIBUTING.md)
+[English](README.md) · **0.10.0-beta.2** · [遊び方の手引き](docs/manual.ja.md) · [初回プレイとシネマティック画質](docs/cinematic.ja.md) · [世界モデルと仮定](MODEL.md) · [開発に参加する](CONTRIBUTING.md)
 
 ![発展した基地。着陸船、ローバー、生産設備と建設の操作欄](docs/images/base-ja.jpg)
 

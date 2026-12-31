@@ -1189,6 +1189,9 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
  map.minFilter=map.magFilter=T.LinearFilter
  map.needsUpdate=true
  const material=terrain.material,apply=material.onBeforeCompile
+ material.addEventListener('dispose',()=>{
+  for(const texture of [map,hills,early.texture,horizon])texture.dispose()
+ })
  const cinematic=material.defines?.CINEMATIC_SOIL
  const plume=material.userData.plume={value:new T.Vector4(9,0,0,0)}
  const plumeAt=material.userData.plumeAt={value:new T.Vector2()}

@@ -164,8 +164,13 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   delete v.tracking;delete v.session;delete v.gait;delete v.guide
   u.helmet.lowered=1;u.handWorld=null;keys={}
   scansWhileWorn(false)
+  // Keep the same walk and clock. Detach the cabin before the desktop
+  // site can dispose the headset scene it was attached to.
+  inside?.scene.leave?.()
+  entered=false
+  return act('flat',true)
  }
- function* prepare(){
+ function* prepare(resume=false){
   yield;yield
   let turns=0
   while(!(view=stage.excursion(true,u.graphics,true))){made('build',++turns,10);yield}
@@ -182,7 +187,13 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   // sole ownership of the cabin decoder and its first picture.
   if(landing&&!u.cabinPreview)return
   if(u.cabinPreview&&view.prepareLighting)yield* view.prepareLighting()
-  if(landing)yield* embark()
+  if(resume){
+   if(inside){
+    const {door,scene}=inside
+    if(!scene.outlook&&scene.prepare)yield* scene.prepare(view)
+    scene.enter(view,door.dome,door)
+   }
+  }else if(landing)yield* embark()
   yield* view.prepare(u,u.cabinPreview?u.graphics:settings(),()=>{first=true})
   first=true
  }
@@ -192,7 +203,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   aboard()
   scene.update(u,0)
  }
- async function act(k){
+ async function act(k,resume=false){
   if(!active){
    active=true;more=false;error='';landing=k==='arrive'
    document.getElementById('home').inert=true
@@ -212,7 +223,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   pending=veiled=true;error=''
   const title=cinematic?D('Cinematic · the lookout','シネマティック　月面基地の展望台'):landing?D('Crew shuttle to the base','月面基地行きの連絡艇'):D('The base 13 years on','約 13 年後の基地')
   vr=k==='vr'
-  sound.start(volume())
+  if(!resume)sound.start(volume())
   if(vr){
    // The wearer can still change the film preference on the open card.
    u.graphics=headsetPictures.smooth('visit',landing)
@@ -228,10 +239,10 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   const request=u
   try{
    await painted()
-   if(active&&request===u)await begin(()=>active&&request===u)
+   if(active&&request===u)await begin(()=>active&&request===u,resume)
   }catch(e){if(active&&request===u)failed(e)}
  }
- async function begin(valid){
+ async function begin(valid,resume=false){
    const request=u
    if(vr){
     feel(stage.session)
@@ -243,7 +254,10 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
     u.graphics={...g,filmTone:g.cinematic?g.filmTone:true,lookout:cinematic}
     u.renderScale=u.graphics.scale
     u.cabinPreview=true
-    warm?.return();warm=prepare()
+    // The card may already have finished a headset frame. Wait for the
+    // newly selected screen profile and ignore any earlier scan callback.
+    warm?.return();first=false;stock=null;stockReady=false
+    warm=prepare(resume)
    }
    const status=document.getElementById('trialPreparing'),begun=performance.now()
    // The monitor may start after twenty seconds. In a headset finish
@@ -305,7 +319,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    // The controls, on the visor until the first steps. Aboard the shuttle
    // they would hang in the window, so there they wait for the bridge.
    if(vr&&!landing)u.helmet.guide={}
-   if(!landing&&!cinematic)sound.say('lock-start',japanese()?'ja':'en')
+   if(!resume&&!landing&&!cinematic)sound.say('lock-start',japanese()?'ja':'en')
    pending=false
  }
  // Another day. The scene is made again for its Sun, in the dark.

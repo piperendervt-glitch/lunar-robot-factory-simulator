@@ -315,6 +315,12 @@ function landscape(s,grade,start,channel,renderer,cinematic=false){
  const nearDetail={value:new T.Vector3()}
  const sunlight={value:new T.Vector4()},relief={value:soilTexture()}
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
+ // These two textures belong to this site, but are only reachable
+ // through shader uniforms. They are not part of Material.map.
+ groundMat.addEventListener('dispose',()=>{
+  relief.value.dispose()
+  layers.value?.dispose()
+ })
  const xrBed=grade&&xrGround(relief)
  groundMat.userData.soil=true
  if(cinematic)groundMat.defines.CINEMATIC_SOIL=1
@@ -545,7 +551,7 @@ export function view(canvas){
  if(__QA__)globalThis.rtScene={renderer,scene,cam,T,rayDevice,RayScene,probe,opaque}
  const suitView=helmetView(scene,renderer)
  const withWearer=wearerMap(renderer)
- const {terrain,earth,reshape,contact,nearDetail,basin,support,stoneMaterial,origin,drawn}=landscape(scene)
+ const {terrain,earth,reshape,contact,nearDetail,basin,support,stoneMaterial,origin,drawn,busy:terrainBusy}=landscape(scene)
  const siteDetail=missionSoil(terrain.material,stoneMaterial)
  let prepare,lighting,warm,goggles=false
  // Drawing for a headset, or getting its programs ready beforehand.
@@ -2552,6 +2558,7 @@ export function view(canvas){
   retired?.dispose();retired=null
  }
  return {draw,primeFlight,retire,prepareGraphics,excursion,rays:detector.rays.state,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
+  get terrainPending(){return !!terrainBusy()},
   get surfacePending(){return scanPending||!!tileLinks?.length},
   buildRay(x,y,yard){
    const frame=yard==null?base:decks.get(yard)

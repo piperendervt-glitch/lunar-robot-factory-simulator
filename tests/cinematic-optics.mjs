@@ -22,7 +22,7 @@ try{
  const cameraPass=sensor(renderer),profile={level:'cinematic',cinematic:true,aa:8,filmTone:true,bloom:true}
  function shot(graphics,viewport){
   passes.length=0
-  cameraPass.draw(world,camera,sun,1,.02,{graphics},true,viewport)
+  cameraPass.draw(world,camera,sun,1,.02,{graphics,helmet:{}},true,viewport)
   const down=passes.find(p=>p.material.uniforms.floor)
   const blur=passes.filter(p=>p.material.uniforms.step)
   const out=passes.find(p=>p.material.uniforms.filmGain&&p.material.fragmentShader.includes('filmColour('))
@@ -35,6 +35,7 @@ try{
  assert.ok(!old.shader.includes(solarGlass))
  const exposure=old.u.filmGain.value
  const film=shot(profile)
+ assert.equal(film.u.visor.value,0)
  assert.equal(film.first,true)
  assert.equal(film.u.filmGain.value,exposure)
  assert.ok(film.u.developed.value&&film.u.emulsion.value&&film.u.film.value)
@@ -75,6 +76,7 @@ try{
  world.userData.lensHood=true
  renderer.xr.isPresenting=true
  const eye=shot({...profile,aa:0},{eye:0,x:0,y:0,width:1152,height:1080,target:new WebGLRenderTarget(2304,1080)})
+ assert.equal(eye.u.visor.value,1)
  assert.equal(eye.down,undefined)
  assert.equal(eye.u.emulsion.value,false)
  assert.ok(!eye.shader.includes(solarGlass))

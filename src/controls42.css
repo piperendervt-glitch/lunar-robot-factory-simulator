@@ -6,6 +6,9 @@
 #firstSteps strong{font-size:14px}
 #firstSteps div,#orderQueue section div{display:flex;justify-content:space-between;align-items:center;gap:6px}
 #firstSteps b{font-weight:400}
+#game #firstSteps .firstHaul{border:0;box-shadow:none;padding:0 0 7px;background:none}
+#firstSteps .firstHaul small{font-size:inherit;margin:6px 0}
+#game #firstSteps .firstHaul button{display:block;width:100%;font-weight:700;color:#171b19;white-space:normal;min-height:33px}
 #firstSteps .tried b{color:var(--ice)}
 #firstSteps small{display:block;margin-top:5px;line-height:1.5;color:#ccdae3}
 #game :is(#firstSteps,#orderQueue) button{padding:4px 7px;min-height:27px;font-size:12px;white-space:nowrap;margin-block:1px}

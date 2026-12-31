@@ -358,7 +358,7 @@ async function prepareSpacewalk(live){
  }
 }
 function startVRDemo(){
- vrDemo={picture:read('vrPicture','smooth'),desktop:u.graphics}
+ vrDemo={picture:read('vrPicture','smooth'),desktop:u.graphics,measure:pacer.measuring}
  if(!Object.hasOwn(headsetPictures,vrDemo.picture))vrDemo.picture='smooth'
  residentAction('helmet')
  u.az=VR_VIEW;u.helmet.guide={}
@@ -369,7 +369,13 @@ function startVRDemo(){
 async function vrDemoAction(k){
  if(!vrDemo||!u.helmet)return
  if(k==='more'){vrDemo.more=!vrDemo.more;return dialog('vrDemo')}
- if(k==='flat'){vrDemo.begun=true;applyGraphics(vrDemo.desktop,false);if(preparingGraphics)waitFor=D('Outside in the spacesuit','宇宙服で外へ');return dialog('')}
+ if(k==='flat'){
+  vrDemo.begun=true
+  applyGraphics(vrDemo.desktop,false)
+  if(vrDemo.measure&&u.graphics.preset==='auto')measureGraphics()
+  if(preparingGraphics)waitFor=D('Outside in the spacesuit','宇宙服で外へ')
+  return dialog('')
+ }
  if(k!=='enter'){
   vrPicture(k);dialog('vrDemo')
   return
@@ -788,7 +794,7 @@ function graphicsReason(){
   slow?D('Very slow rendering · minimum quality','描画が非常に遅いため最低画質を選択'):''
 }
 const usesPhoto=g=>g&&photoOptions.some(key=>g[key])
-let preparingGraphics,homeSamples=0
+let preparingGraphics,homeSamples=0,homeBudget=0
 // The wait that covers the display: the name of the place that is entered.
 let entering='',waitFor=''
 const picturing=()=>u.graphics.cinematic?D('Preparing the cinematic view','シネマティックの表示を準備しています'):usesPhoto(u.graphics)?D('Preparing the photoreal view','写実の表示を準備しています'):D('Preparing the base view','基地の表示を準備しています')
@@ -870,7 +876,7 @@ function canMeasure(now){
  firstSurface??=now
  return soilReady&&!stage.surfacePending||now-firstSurface>4000
 }
-if(!stage.fallback&&!manual&&!savedGraphics)measureGraphics()
+if(!stage.fallback&&!manual&&(!savedGraphics||savedGraphics.preset==='auto'&&savedGraphics.measure))measureGraphics()
 const display={
  choose(level,ms,frames,warmup){
   if(__QA__)performance.mark('surface graphics measured',{detail:{firstSurface,warmup,frames,ms,level}})
@@ -1287,7 +1293,7 @@ const phases={
 }
 function telemetry(){
  if(atGoal){
-  html('intro',briefing(widget(),w.free))
+  html('intro',briefing(widget(),w.equipment.sieve&&w.rovers.some(r=>roverModel(r.spec).width)))
   return
  }
  const {phase,time,altitude,speed,body,rate,groundSpeed,q}=u.flight
@@ -1423,7 +1429,7 @@ function readout(){
  $('challengeGoal').hidden=!w.challenge||!!u.first||!$('lesson').hidden||!!u.selected||build||!!u.observe
  if(!$('challengeGoal').hidden)html('challengeGoal',goalCard(w,ui()))
  $('firstSteps').hidden=!(u.first||u.mouseHelp)||!!u.observe||!!u.selected||build||!!u.pin
- if(!$('firstSteps').hidden)html('firstSteps',firstSteps(w,u,ui()))
+ if(!$('firstSteps').hidden)html('firstSteps',firstSteps(w,u,{...ui(),beginner:menus==='easy'}))
  const queued=queuePanel(w,u,ui())
  $('orderQueue').hidden=!queued||!!u.observe||!!u.selected
  if(queued)html('orderQueue',queued)
@@ -2598,7 +2604,12 @@ function resetConsole(){
  control=radioDesk(sound,true,voiceLanguage)
  briefed=judged=true;entry=null
  atGoal=shortFlight=preparingFlight=paused=assignment=stereo=trialRun=false
- if(vrDemo){vrDemo=null;applyGraphics(preferences(read('graphics',null)),false)}
+ if(vrDemo){
+  vrDemo=null
+  const saved=read('graphics',null)
+  applyGraphics(preferences(saved),false)
+  if(!stage.fallback&&!manual&&u.graphics.preset==='auto'&&(!saved||saved.measure))measureGraphics()
+ }
  caption=lastProgress=undefined
  speed=1;limited=fraction=filmTime=unread=0
  logs.length=series.length=plan.length=0
@@ -2656,7 +2667,10 @@ function home(cold=false){
  // lander, mirrors and flight view to be rendered first.
  const preparing=cold===true&&!manual&&!stage.fallback
  if(preparing)queueGraphics()
- else drawHome()
+ else{
+  drawHome()
+  if(u.graphics.cinematic){homeSamples=6;homeBudget=120}
+ }
  if(!preparing)loading.close(manual)
  // The title shows the ship of a new mission. What is prepared for it here
  // also serves the landing, which follows without a pause.
@@ -3458,7 +3472,12 @@ function displayButtons(cmd,value){
  else if(cmd==='graphics')dialog(cmd)
  else if(cmd==='gPreset'){
   slow=false
-  if(value==='auto'&&!stage.fallback){selectProfile(preset('high',true),false);measureGraphics()}
+  if(value==='auto'&&!stage.fallback){
+   selectProfile(preset('high',true),false)
+   measureGraphics()
+   // A reload at the title must keep Auto and still measure the first surface.
+   write('graphics',{...u.graphics,measure:true})
+  }
   else if(graphicsLevels.includes(value))selectProfile(preset(value))
   dialog('graphics')
  }
@@ -4614,7 +4633,8 @@ H.addEventListener('input',e=>{
    // in-progress preparation alone when just the colour changes.
    u.graphics.filmTone=value
    input.previousElementSibling.textContent=value?'ON':'OFF'
-   write('graphics',u.graphics)
+   if(!w&&$('home')&&!preparingGraphics)homeSamples=1
+   write('graphics',pacer.measuring?{...u.graphics,measure:true}:u.graphics)
    return
   }
   slow=false
@@ -5264,8 +5284,17 @@ function loop(now,frame){
     preparationMessage()
     // A still picture. Traced light needs a second to average, then rests.
     homeSamples=stage.rays?.admitted?60:1
+    homeBudget=u.graphics.cinematic?120:0
    }
-  }else if(homeSamples&&!document.hidden){homeSamples--;drawHome()}
+  }else if(homeSamples&&!document.hidden){
+   homeSamples--;drawHome()
+   // The landing site adds nearby stones in batches. Let the still settle
+   // after the last tile, but also stop if an optional texture never arrives.
+   if(homeBudget>0&&u.graphics.cinematic&&$('home')){
+    homeBudget--
+    if(!soilReady||stage.terrainPending)homeSamples=6
+   }
+  }
   if(!stage.setAnimationLoop)requestAnimationFrame(loop)
   return
  }

@@ -103,6 +103,12 @@ try{
  assert.ok(!visit.uniforms.uBasin&&!visit.uniforms.uBeam)
  desk.key({code:'Escape',preventDefault(){}})
  assert.ok(returned&&!desk.active&&!desk.entered)
+ const released=new Set()
+ for(const k of ['routeBed','highlands','earlyBed','bankHorizon','uRelief']){
+  visit.uniforms[k].value.addEventListener('dispose',()=>released.add(k))
+ }
+ tour.dispose()
+ assert.equal(released.size,5,'release uniform textures on the retired visit')
  assert.equal(terrain.customProgramCacheKey(),key)
  assert.equal(map.version,version)
  // A cached program must see the reactivated beam. A fresh program

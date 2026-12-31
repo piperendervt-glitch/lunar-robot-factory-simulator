@@ -89,10 +89,30 @@ export function firstChoices(w,i,D){
  add('lander',D('Check equipment','初便の装備を確認'))
  return items.slice(0,3)
 }
-export function firstSteps(w,u,{D,button}){
+// Offer a single real action on the first trip. Never start a job without
+// a click, or replace another order while the rover or radio is busy.
+export function firstHaul(w,u,{D,button}){
+ const i=u.rover,r=w.rovers[i]
+ if(!r||!w.equipment.sieve||!vehicle(r).width||w.raw>0||w.feed>0||r.freight||r.quarry||w.tip)return ''
+ const busy=u.sent?.[i]||[...(w.uplink||[]),...(w.radio?.queue||[])].some(c=>c.rover===i)
+ const cut=r.operation==='cut'||r.fieldTask?.kind==='dig'
+ const waiting=busy||cut||r.operation||r.fieldTask||r.goal||r.dig||r.grade||r.queue?.length||!canAssign(w,i)
+ const driving=u.mode==='drive',full=r.load>0
+ const next=!driving?'rover:'+i:full?'unload':'collect'
+ const prompt=!driving?D('Select the rover','ローバーを選ぶ'):full?D('Unload at the hopper','投入口に砂を降ろす'):D('Dig straight ahead','前へ進んで砂を掘る')
+ const help=busy?D('Waiting for the Moon to confirm.','月からの応答を待っています。'):
+  cut?D('Digging. Wait until the rover stops.','採掘中です。止まるまで待ちましょう。'):
+  waiting?D('The rover is busy.','ローバーは作業中です。'):
+  !driving?D('Send your first load of soil to the factory.','最初の砂を工場へ届けましょう。'):
+  full?D('The rover will drive to the hopper.','ローバーが投入口まで自動で走ります。'):D('The rover will dig until its tray is full.','荷台がいっぱいになるまで掘ります。')
+ return '<section class="firstHaul"><small>'+help+'</small>'+
+  (waiting?'':button(next,prompt,'hot'))+'</section>'
+}
+export function firstSteps(w,u,{D,button,beginner}){
  const row=(cmd,label)=>'<div><b>'+label+'</b>'+button(cmd,D('Where?','どこ？'))+'</div>'
  const head=(label,cmd)=>'<div><strong>'+label+'</strong>'+button(cmd,'×','',false,D('Close','閉じる'))+'</div>'
  return (u.first==='seed'?seedAside(w,u.seedMemory?.seen||new Set(),{D,button}):u.first?'<section>'+head(D('First steps','はじめの一歩'),'hideFirst')+
+  (beginner?firstHaul(w,u,{D,button}):'')+
   firstChoices(w,u.rover,D).map(({id,title})=>row('where:'+id,title)).join('')+'</section>':'')+
   (u.mouseHelp?'<section>'+head(D('Mouse · K for help','マウス操作　K で案内'),'hideMouse')+
    D('Drag left · pan<br>Left-click · select / move menu<br>Right-click · dig / unload','左ドラッグ　視点移動<br>左クリック　選択・移動メニュー<br>右クリック　掘る・降ろす')+'</section>':'')

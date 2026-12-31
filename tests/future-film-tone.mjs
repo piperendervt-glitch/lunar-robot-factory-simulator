@@ -89,6 +89,25 @@ try{
   desk.stop()
   assert.ok(!home.inert&&!hud.hidden)
  }
+ // Even a low density cinematic customization needs the film scene.
+ // A monitor fallback must not reset the ride clock or keep the XR program.
+ {
+  let resume,prepared
+  const desktop={...preset('cinematic'),density:1,scale:85,filmTone:false}
+  const view={preload(){},*prepare(u){prepared=u.graphics},draw(){}}
+  const tour=excursionDesk(ui(false),{excursion:()=>view},{},()=>{},()=>{},()=>desktop,null,
+   ({prepare,flat})=>{resume=flat;return prepare(()=>true)})
+  await tour.action()
+  await tour.action('vr')
+  const frame=tour.state
+  assert.ok(tour.u.graphics.tourVR)
+  await resume()
+  assert.ok(tour.entered&&prepared.cinematic&&!tour.u.graphics.tourVR)
+  assert.equal(tour.state,frame)
+  assert.equal(tour.u.renderScale,85)
+  assert.equal(tour.u.graphics.filmTone,false)
+  tour.stop()
+ }
  // An early click can fall in the middle of assembly. Esc must cancel
  // it even if the next animation frame arrives after a new card opens.
  const pending=[]

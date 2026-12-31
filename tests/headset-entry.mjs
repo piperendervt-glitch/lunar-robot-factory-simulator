@@ -5,7 +5,7 @@ import {seenUtc,setSeen} from '../src/future-date.mjs'
 
 const noop=()=>{},D=(en,ja)=>ja
 const day=seenUtc()
-const saved=['document','window','__QA__','__xrPrepare','location'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])
+const saved=['document','window','__QA__','__xrPrepare','location','requestAnimationFrame'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])
 let panel,screen,back,session,requests=0,prepare,events=[]
 const loading={
  open(title,options){screen=title;back=options.back},
@@ -159,6 +159,26 @@ try{
  await Promise.resolve()
  assert.ok(!desk.card()[1].includes('stale'))
  desk.stop()
+ // Switch after an already prepared headset frame without moving the visitor.
+ globalThis.requestAnimationFrame=f=>queueMicrotask(f)
+ globalThis.__xrPrepare=()=>Promise.resolve()
+ const profile={level:'photoreal',cinematic:true,scale:85,filmTone:false}
+ let resume,prepared
+ const site={scene:{userData:{}},preload:noop,*prepare(u){prepared=u.graphics}}
+ const monitor=trialDesk({D,button:noop},{excursion:()=>site},{},noop,noop,()=>profile,
+  {loading,enterHeadset({prepare,flat}){resume=flat;return prepare(()=>true)}})
+ await monitor.action()
+ for(let i=0;i<6;i++)monitor.tick(0)
+ assert.ok(monitor.ready)
+ await monitor.action('vr')
+ assert.ok(monitor.entered&&monitor.u.graphics.tourVR)
+ const walk=monitor.walk
+ await resume()
+ assert.ok(monitor.entered&&prepared.cinematic&&!prepared.tourVR)
+ assert.equal(monitor.walk,walk)
+ assert.equal(monitor.u.renderScale,85)
+ assert.equal(monitor.u.graphics.filmTone,false)
+ monitor.stop()
  console.log('PASS visit preparation throws and rejections before and after VR selection, stale failure')
 }finally{
  setSeen(day)

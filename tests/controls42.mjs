@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {init,restorePower,command,advanceTicks,quote,request,railPreview,future,tripEstimate} from '../src/sim.mjs'
 import {fieldLaunch} from '../src/field.mjs'
 import {presets} from '../src/manifest.mjs'
-import {selectedRovers,firstChoices,rightOrder,flowGuide} from '../src/surface-orders.mjs'
+import {selectedRovers,firstChoices,firstSteps,rightOrder,flowGuide} from '../src/surface-orders.mjs'
 import {planToken,plans,planStatus} from '../src/build-plans.mjs'
 import {estimates} from '../src/timing.mjs'
 import {inside,rectangle} from '../src/gestures.mjs'
@@ -23,6 +23,16 @@ const ui={D:jp,duration:String,button:(k,v)=>k+v,name:String}
 }
 {
  const w=start(),r=w.rovers[0],before=copy(w)
+ const u={first:true,rover:0}
+ const hints=()=>firstSteps(w,u,{...ui,beginner:true})
+ assert.doesNotMatch(firstSteps(w,u,ui),/firstHaul/)
+ assert.match(hints(),/rover:0ローバーを選ぶ/)
+ u.mode='drive'
+ assert.match(hints(),/collect前へ/)
+ u.sent=[true]
+ assert.doesNotMatch(hints(),/collect前へ/)
+ delete u.sent
+ assert.match(firstSteps({...w,rovers:[{...r,load:200}]},u,{...ui,beginner:true}),/unload投入口/)
  const first=firstChoices(w,0,jp)
  assert.ok(first.length<=3&&first.some(o=>o.id==='rover0'))
  assert.match(flowGuide(w,0,ui),/砂を掘る.*ホッパー.*ふるい.*焼き固める.*フレーム/)
@@ -45,6 +55,7 @@ const ui={D:jp,duration:String,button:(k,v)=>k+v,name:String}
  assert.equal(r.queue.length,1)
  advanceTicks(w,350)
  assert.ok(r.load>0&&r.load<200&&r.operation==='cut')
+ assert.doesNotMatch(hints(),/unload投入口/)
  const other=restorePower(copy(w))
  advanceTicks(w,1200)
  for(const dt of [33,611,556])advanceTicks(other,dt)
@@ -53,6 +64,7 @@ const ui={D:jp,duration:String,button:(k,v)=>k+v,name:String}
  assert.equal(r.load,0)
  assert.ok(!r.lift&&!r.queue&&!r.fieldTask&&!r.tipping&&w.terrain.rev)
  assert.equal(firstChoices(w,0,jp)[0].id,'sieve')
+ assert.doesNotMatch(hints(),/firstHaul/)
  assert.equal(command(w,'configure',['sieve',1,'all']),'')
  advanceTicks(w,30*5000)
  assert.equal(firstChoices(w,0,jp)[0].id,'build')

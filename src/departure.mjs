@@ -97,10 +97,10 @@ export function confirmExit({D,button},action,trial=false){
   button('confirm:'+action,label,'hot')+'</div><output role="status" id="menuStatus"></output>']
 }
 
-export function briefing({D,button,ico},free){
+export function briefing({D,button,ico},mining){
  return '<article id="briefing"><div class="spread"><div class="cap">LR–01　/　'+D('LUNAR SOUTH POLE','月・南極域')+'</div>'+
   button('menu','⚙','',false,D('Pause menu','一時停止メニュー')+' · Esc')+'</div>'+
   '<h1>'+D('Your mission','あなたの目的')+'</h1><p>'+D('Build a robot factory that can keep running without supplies from Earth.','地球からの補給がなくても動き続けるロボット工場を、月に築こう。')+'</p>'+
-  '<p>'+D('Select a rover in First steps, then right-click bare ground to dig. When it has soil, send it to the hopper.','「はじめの一歩」でローバーの位置を確認し、ローバーを選んで地面を右クリックすると採掘できます。砂を積んだら、ホッパーへ運びましょう。')+'</p>'+
+  '<p>'+(mining?D('Choose the rover, dig the first load of soil and send it to the hopper. Find each machine in First steps.','最初はローバーで砂を掘り、工場の投入口へ運びます。機械の場所は「はじめの一歩」で確認できます。'):D('Check your power and the equipment that arrived with the first flight.','初便で届いた装備と発電量を確認しましょう。'))+'</p>'+
   button('begin',D('Take control','操作を始める')+ico('go'),'hot')+'</article>'
 }

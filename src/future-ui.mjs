@@ -97,9 +97,11 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading,
    if(vr)cardAgain()
    return action('flat')
   }
-  vr=veiled=false
-  u.blur=blur
+  // Keep this ride's seat, time and direction. Prepare the monitor
+  // programs against the same frame before the clock resumes.
+  entered=first=false
   delete u.helmet
+  return action('flat')
  }
  function* prepare(flat){
   // Let the card paint and dispatch its first input before committing
@@ -126,6 +128,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading,
  async function action(k){
   if(!active){
    active=true;chosen=false;error=''
+   filmTone=settings().cinematic?settings().filmTone:true
    document.getElementById('home').inert=true
    reset();dialog('future')
    setSeen(__QA__&&globalThis.filmDay||rideDay)
@@ -185,7 +188,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading,
     // starve the requested desktop links on a cold cache. Stop that
     // queue while the card is still visible. Preserve a ready cab.
     const desktop=picture(settings())
-    if(desktop.density>=2){
+    if(desktop.cinematic||desktop.density>=2){
      flat=desktop
      warm?.return()
      warm=prepare(flat)

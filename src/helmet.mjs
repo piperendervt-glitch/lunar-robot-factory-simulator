@@ -325,7 +325,7 @@ export function helmetView(scene,renderer){
    visorLayers(u.helmet).menus.tell({eva,pos,suit:eva.suit,person:eva.person,endless:eva.unlimited&&!w.status,
     state:info,seated,inside:!!w.room,radio:w.radio,teleop:w.teleop,marks:u.helmet.marks})
   }
-  if(u.helmet.off||u.graphics?.cinematic&&!u.helmet.visor){air?.hide();return}
+  if(u.helmet.off||u.graphics?.cinematic&&!xr.isPresenting&&!u.helmet.visor){air?.hide();return}
   air??=helmetAirView(scene)
   const {flow=0,active=true}=u.helmet.breath||{}
   air.update(dt,{light,flow,active})
