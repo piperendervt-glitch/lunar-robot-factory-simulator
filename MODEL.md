@@ -385,8 +385,8 @@ The two flight planners share unit masses and packing volumes in `src/supply.mjs
 | Drum drive | 120 | 0.16 | 180 | 64 | 0 | 2 |
 | Heavy linear actuator | 40 | 0.08 | 60 | 64 | 0 | 1 |
 | Drum teeth and wear plates | 60 | 0.04 | 90 | 64 | 0 | 1 |
-| Crane winch, brake and rope | 110 | 0.16 | 165 | 64 | 0 | 1 |
-| Crane slewing bearing and drive | 180 | 0.20 | 270 | 64 | 0 | 1 |
+| Crane winch, brake and rope | 110 | 0.16 | 165 | 64 | 0 | 2 |
+| Crane slewing bearing and drive | 180 | 0.20 | 270 | 64 | 0 | 2 |
 | Leg carrier wheel drive | 45 | 0.06 | 70 | 64 | 0 | 1 |
 | Leg carrier joint drive | 35 | 0.07 | 55 | 64 | 0 | 1 |
 | Paver microwave source and supply | 300 | 0.40 | 450 | 64 | 0 | 4 |
@@ -416,6 +416,19 @@ The two flight planners share unit masses and packing volumes in `src/supply.mjs
 | Helium-3 oven with heat pipes, 700 °C | 400 | 0.80 | 300 | 64 | 0 | 4 |
 | Helium-3 bottle, 100 g, with deuterium | 10 | 0.03 | 3 | 64 | 0 | 1 |
 | Reactor frame, legs and radiator lift | 120 | 0.40 | 40 | 64 | 0 | 2 |
+| Ground survey train | 57 | 0.33 | 40 | 64 | 0 | 1 |
+| Service robot | 70 | 0.35 | 50 | 64 | 0 | 1 |
+| Five survey cars | 26 | 0.15 | 18 | 64 | 0 | 1 |
+| Survey and relay pillar (1.8 m) | 60 | 0.20 | 40 | 64 | 0 | 1 |
+| Survey and relay pillar | 75 | 0.25 | 50 | 64 | 0 | 1 |
+| Survey and relay pillar (5 m) | 95 | 0.33 | 65 | 64 | 0 | 1 |
+| Survey drive, battery and controller | 2.15 | 0.012 | 3 | 64 | 0 | 1 |
+| Cable cart | 40 | 0.30 | 35 | 64 | 0 | 1 |
+| Pole erector with auger | 120 | 0.70 | 85 | 64 | 0 | 2 |
+| Cable trencher | 30 | 0.20 | 30 | 64 | 0 | 1 |
+| Insulated pair · 100 m | 10 | 0.04 | 4 | 64 | 0 | 1 |
+| Relay pole with stays | 10 | 0.06 | 8 | 64 | 0 | 1 |
+| Backup laser and receiver | 8 | 0.04 | 20 | 64 | 0 | 1 |
 | Solar park · outrigger and bin | 20 | 0.20 | 30 | 64 | 0 | 1 |
 | Solar park · turntable, winch and controls | 49 | 0.24 | 100 | 64 | 0 | 1 |
 | Solar park · nested mast section | 10 | 0.088 | 11 | 64 | 0 | 1 |

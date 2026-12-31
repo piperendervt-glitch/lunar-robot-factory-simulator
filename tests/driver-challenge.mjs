@@ -5,6 +5,7 @@ import {metals} from './metal-campaign.mjs'
 import {driverPlan,pilot} from '../src/driver-work.mjs'
 import {driverShot} from '../src/driver-physics.mjs'
 import {executeCommand,advanceTicks,shippingQuote} from '../src/sim.mjs'
+import {collectorFree} from '../src/line-build.mjs'
 import {yearlyKg} from '../src/driver.mjs'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
@@ -30,7 +31,8 @@ const results=workflow('standard',false,(opening,_,rows)=>{
    metals(w,until,[...rows])
    buy('large',{driverHead:1,rotorBank:8},{x:-8,y:-16})
   }else buy('large',{driverHead:1,coilKit:10,pulser:1,capBank:3},{x:6,y:-16})
-  until(()=>!w.rovers[0].goal&&!w.rovers[0].installing)
+  // Unloading can leave the collector at the dock recharging. Test stock once it can build.
+  until(()=>collectorFree(w),240)
   const q=driverPlan(w,plan)
   assert.equal(cmd('driver','build',plan),'stock')
   const next=local?{glassworks:1}:{capBank:1}
