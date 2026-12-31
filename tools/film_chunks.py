@@ -1,4 +1,5 @@
 """Frame-accurate Vlog checkpoints. One PNG at a time, one audio encode per take."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -6,6 +7,35 @@ from tempfile import TemporaryDirectory
 
 RATE = 48000  # All supported frame rates divide the soundtrack sample rate.
 TIMESCALE = ['-video_track_timescale', str(RATE), '-movie_timescale', str(RATE)]
+
+
+def camera_check(path, settings, start, length, quality):
+    """Bind checked pictures to their encoded bytes, take and camera settings."""
+    digest = hashlib.sha256()
+    with path.open('rb') as src:
+        for block in iter(lambda: src.read(1024 * 1024), b''):
+            digest.update(block)
+    return dict(settings=settings, start=start, count=length, sha256=digest.hexdigest(),
+                quality={k: quality[k] for k in ('level', 'filmTone', 'aa', 'size')})
+
+
+def checked_prefix(folder, settings, end):
+    """Require an unbroken set of checked chunks before the current run."""
+    step = settings.get('chunk', 0) * settings['fps']
+    if step <= 0 or not 0 < end <= settings['count'] or end != settings['count'] and end % step:
+        raise ValueError('Invalid camera checkpoint boundary.')
+    quality = None
+    for start in range(0, end, step):
+        path = chunk_path(folder, start)
+        marker = path.with_suffix('.checked.json')
+        if not marker.is_file() or not path.is_file():
+            raise ValueError(f'Missing camera verification for {path.name}.')
+        saved = json.loads(marker.read_text(encoding='utf8'))
+        if quality is None:
+            quality = saved['quality']
+        if saved != camera_check(path, settings, start, min(step, end-start), quality):
+            raise ValueError(f'Camera verification does not match {path.name}.')
+    return quality
 
 
 def verify(opt, path, count, audio=False, decode=True):
@@ -44,8 +74,9 @@ def verify(opt, path, count, audio=False, decode=True):
 class Chunks:
     """Only an entire decoded and verified file can become a checkpoint."""
 
-    def __init__(self, opt, folder, count, video_options):
+    def __init__(self, opt, folder, count, video_options, settings=None):
         self.opt, self.folder, self.count = opt, folder, count
+        self.settings = settings
         self.step = opt.chunk * opt.fps
         self.video_options = video_options
         self.next = 0
@@ -75,9 +106,16 @@ class Chunks:
                 pass
         self.stage.cleanup()
 
-    def add(self, index, png):
+    def add(self, index, png, quality=None):
         if index != self.next or index >= self.count:
             raise ValueError(f'Expected frame {self.next}, got {index}')
+        if self.settings is not None:
+            if not quality or quality.get('size') != list(map(int, self.opt.size.split('x'))):
+                raise ValueError(f'Missing camera check at frame {index}')
+            if self.encoder is None:
+                self.quality = quality
+            if quality != self.quality:
+                raise ValueError(f'Camera settings changed at frame {index}')
         if self.encoder is None:
             self.target = chunk_path(self.folder, index)
             # A final chunk of one or two frames cannot have the same
@@ -98,6 +136,13 @@ class Chunks:
             verify(self.opt, self.pending, self.next - self.start)
             if self.target.exists():
                 raise FileExistsError(self.target)
+            if self.settings is not None:
+                # Publish the check first. An interruption can leave a marker
+                # without a movie, but never a reusable movie without its check.
+                check = camera_check(self.pending, self.settings, self.start, self.next-self.start, self.quality)
+                tmp = self.pending.with_suffix('.checked.json')
+                tmp.write_text(json.dumps(check), encoding='utf8')
+                tmp.replace(self.target.with_suffix('.checked.json'))
             self.pending.rename(self.target)
             print(f'Checkpoint {self.next}/{self.count}  {self.target.name}', flush=True)
 

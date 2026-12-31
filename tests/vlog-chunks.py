@@ -22,22 +22,27 @@ def run(folder, opt, tail):
     assert options[:4] == ['-c:v', 'libx264', '-crf', '12']
     rate, step = film.RATE, opt.chunk * opt.fps
     count = 2 * step + tail
+    cfg = dict(count=count, chunk=opt.chunk, fps=opt.fps, size=opt.size, grid=2)
+    quality = dict(size=[64,36], level='photoreal', filmTone=True, aa='grid')
     png = [media(opt, '-f', 'lavfi', '-i', f'color={color}:s={opt.size}', '-frames:v', '1',
                  '-f', 'image2pipe', '-c:v', 'png') for color in ('black', 'white')]
     keep = folder / '00000000.png'
     keep.write_bytes(b'still image must be untouched')
     try:
-        with chunks.Chunks(opt, folder, count, options) as sink:
+        with chunks.Chunks(opt, folder, count, options, cfg) as sink:
             for i in range(step + 3):
-                sink.add(i, png[i % 2])
+                sink.add(i, png[i % 2], quality)
             raise KeyboardInterrupt
     except KeyboardInterrupt:
         pass
     assert list(folder.glob('*.mp4')) == [chunks.chunk_path(folder, 0)]
-    with chunks.Chunks(opt, folder, count, options) as sink:
+    assert chunks.checked_prefix(folder, cfg, step) == quality
+    assert len(list(folder.glob('*.checked.json'))) == 1
+    with chunks.Chunks(opt, folder, count, options, cfg) as sink:
         assert sink.next == step
         for i in range(sink.next, count):
-            sink.add(i, png[i % 2])
+            sink.add(i, png[i % 2], quality)
+    assert chunks.checked_prefix(folder, cfg, count) == quality
     assert chunks.Chunks(opt, folder, count, options).next == count
     assert keep.read_bytes() == b'still image must be untouched'
     audio = np.zeros(count * rate // opt.fps, '<f4')

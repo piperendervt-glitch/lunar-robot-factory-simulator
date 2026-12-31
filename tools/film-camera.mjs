@@ -123,7 +123,7 @@ function take(T,opt){
     last=time;where=scene
     if(renderer.getContext().isContextLost())throw Error('WebGL context lost')
     const canvas=integral?integral.finish(opt.grid**2):renderer.domElement
-    if(id!==null)await globalThis.saveImage(id,canvas.toDataURL('image/png').split(',')[1])
+    if(id!==null)return canvas.toDataURL('image/png').split(',')[1]
    })
   }finally{undo?.()}
  }
@@ -187,7 +187,7 @@ async function run(opt){
    if(motion)filmStance(shot)
    if(opt.fog&&!T.u.helmet.off)shot.breath=f.world[9]||0
    const before=performance.now(),original=opt.verify&&checkpoint(T)
-   await paint(shot,t,name)
+   const png=await paint(shot,t,name)
    if(!quality){
     const {scene,renderer}=T.view
     quality={level:graphics.level,filmTone:graphics.filmTone,aa:opt.grid>1?'grid':graphics.aa,
@@ -199,6 +199,9 @@ async function run(opt){
     if(original!==checkpoint(T))throw Error('The camera changed the replay at input '+i)
     checked++
    }
+   // Commit only after restoring the live scene and checking it. Even the
+   // last picture before a crash must have passed the same camera test.
+   if(name!==null)await globalThis.saveImage(name,png,opt.verify&&opt.chunk?quality:null)
    if(typeof name==='number'){rendering+=performance.now()-before;total++}
   }
   if(next<opt.count&&seconds>=preroll&&f.now<at()){

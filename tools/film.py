@@ -173,7 +173,7 @@ def capture(opt, settings, folder, head):
     chunks = None
     if opt.chunk:
         from film_chunks import Chunks
-        chunks = Chunks(opt, folder, count, video_options(opt))
+        chunks = Chunks(opt, folder, count, video_options(opt), settings if opt.verify else None)
         resume = chunks.next
     else:
         resume = 0
@@ -205,7 +205,7 @@ def capture(opt, settings, folder, head):
             page.on('console', lambda m: print(m.text[:1200], flush=True) if m.type == 'error' or
                     (m.type == 'warning' and 'Error:' in m.text) else None)
             last_shot = None
-            def save_image(index, data):
+            def save_image(index, data, quality=None):
                 nonlocal last_shot
                 if errors:
                     raise RuntimeError(errors[:5])
@@ -215,7 +215,7 @@ def capture(opt, settings, folder, head):
                         print(f'{index+1}/{count}   {(time.monotonic()-began)/(index+1-resume):.3f} s/frame', flush=True)
                     if chunks:
                         png = base64.b64decode(data, validate=True)
-                        chunks.add(index, png)
+                        chunks.add(index, png, quality)
                         if opt.stills:
                             last_shot = (index, png)
                         return

@@ -11,6 +11,7 @@ from vlog_story import scan, script
 from vlog_mix import mix, video
 from vlog_review import review
 from vlog_recovery import recover
+from film_chunks import checked_prefix
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEECH = ROOT/'tools/audiogen/vlog.mjs'
@@ -50,10 +51,18 @@ def verified(folder, take):
     if (result.get('eventMismatch') is not None or not 0<=result['off']<=.0001 or result['torn'] or
             result['frames']!=take['frames'] or not result['sound'].get('effectsOnly')):
         raise ValueError('Unverified headset replay or sound. Stop before generating dialogue.')
-    quality = result.get('quality') or {}
-    if (quality.get('level')!='photoreal' or not quality.get('filmTone') or
-            result.get('checked',0)<config['count'] or
-            config['grid']>1 and quality.get('aa')!='grid'):
+    # checked includes warm-up and test shots in THIS run. Those must never
+    # stand in for frames saved by an earlier run, even on a short resume.
+    count = config['count']
+    rendered = result.get('rendered', count)
+    if type(rendered) is not int or not 0 <= rendered <= count or result.get('checked',0) < rendered:
+        raise ValueError('Incomplete camera verification for the latest render.')
+    qualities = [result.get('quality') or {}] if rendered else []
+    if rendered < count:
+        qualities.append(checked_prefix(frames, config, count-rendered))
+    if any(q.get('level')!='photoreal' or not q.get('filmTone') or
+           config['grid']>1 and q.get('aa')!='grid' or
+           'size' in q and q['size']!=list(map(int,config['size'].split('x'))) for q in qualities):
         raise ValueError('Expected verified photoreal frames. Check the replay settings.')
     v = video(folder/'clean.mp4')
     if (v['codec_name']!='h264' or v['has_b_frames'] or v['time_base']!='1/48000'

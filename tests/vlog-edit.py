@@ -10,6 +10,7 @@ from vlog_story import scan, script
 from vlog_mix import RATE, edit, blocks, mix
 from vlog_review import review
 from vlog import choose, validate, verified
+from film_chunks import camera_check, chunk_path
 
 
 def fails(call):
@@ -80,6 +81,33 @@ with tempfile.TemporaryDirectory() as tmp:
                     '-f','lavfi','-i','anullsrc=r=48000:cl=mono','-c:v','libx264','-bf','0','-t',str(length),
                     '-c:a','aac','-video_track_timescale','48000','-movie_timescale','48000',str(out/'clean.mp4')],check=True)
     assert verified(out,take)==cfg
+    # The first two seconds predate a restart. Pre-roll checks cannot
+    # compensate for a missing, stale or corrupt section.
+    resumed = dict(cfg, chunk=2)
+    make(parts/'settings.json',resumed)
+    tail = dict(r, rendered=150, checked=167)
+    make(parts/'replay.json',tail)
+    fails(lambda:verified(out,take))
+    make(parts/'replay.json',dict(tail,checked=211))
+    fails(lambda:verified(out,take))
+    first = chunk_path(parts,0)
+    first.write_bytes(b'test section')
+    marker = first.with_suffix('.checked.json')
+    quality = dict(r['quality'],size=[320,180])
+    make(marker,camera_check(first,resumed,0,60,quality))
+    make(parts/'replay.json',tail)
+    assert verified(out,take)==resumed
+    make(parts/'replay.json',dict(tail,checked=149))
+    fails(lambda:verified(out,take))
+    make(parts/'replay.json',dict(tail,rendered=151))
+    fails(lambda:verified(out,take))
+    make(parts/'replay.json',tail)
+    make(parts/'settings.json',dict(resumed,grid=3))
+    fails(lambda:verified(out,take))
+    make(parts/'settings.json',resumed)
+    first.write_bytes(b'changed')
+    fails(lambda:verified(out,take))
+    make(parts/'settings.json',cfg)
     make(parts/'replay.json',{**r,'quality':{'level':'low'}})
     fails(lambda:verified(out,take))
     make(parts/'replay.json',{**r,'checked':0})
