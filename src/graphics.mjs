@@ -10,6 +10,14 @@ export function profileName(k,D){
  return k==='auto'?D('Auto','自動'):k==='custom'?D('Custom','カスタム'):
   D(['Low','Medium','High','Ultra','Photoreal','Cinematic','VR'][i],names[i])
 }
+// This control changes the desktop preference, not the conditions of a saved game.
+export function startPicture(g,D){
+ const list=['auto',...profiles]
+ if(g.preset==='custom')list.push('custom')
+ return '<label class="startPicture">'+D('PC graphics','PC の画質')+'<select data-start-picture>'+
+  list.map(k=>'<option value="'+k+'"'+(k===g.preset?' selected':'')+(k==='custom'?' disabled':'')+'>'+profileName(k,D)+'</option>').join('')+
+  '</select></label>'
+}
 export const photoOptions=['solarDisc','indirectAO','screenBounce','particulate','photoFinish','specularAA','localSky','microRelief','weathering','rayTracing']
 const fields={
  scale:[65,85,100,135],cap:[30,60,60,0],shadow:[0,1,2,3],distance:[80,240,600,800],

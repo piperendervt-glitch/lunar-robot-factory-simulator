@@ -4,7 +4,8 @@ import * as T from 'three'
 import {stoneRange} from './ryugu-stones.mjs'
 import {lunar} from './regolith.mjs'
 import {photoDisc} from './photo-disc.mjs'
-import {localLight} from './photo-light.mjs'
+import {localLight,photoFlag} from './photo-light.mjs'
+import {cinematicHardware} from './cinematic-hardware.mjs'
 
 // A tileable fracture field. RG hold slopes, B rough flakes and inclusions,
 // A the valleys between neighbouring grains. Mipmaps integrate subpixel detail.
@@ -137,6 +138,28 @@ const normals=`
  normal=normalize(normal-dir+normal*dot(dir,normal));
 `
 
+// Resolve fine, flatter mineral faces against the porous matrix. Reuse
+// the three body-fixed, mip-filtered fracture layers; no additional map.
+// The whole-body view converges to the original measured albedo.
+const fractureFinish=`
+ float ryFootprint=length(fwidth(rock));
+ float ryMicro=1.-smoothstep(.004,.043,ryFootprint);
+ float ryOpen=1.-smoothstep(.031,.175,ryFootprint);
+ float ryPit=ryOpen*smoothstep(.058,.54,vein);
+ float ryFacet=ryMicro*smoothstep(.53,.78,c.x+.09*b.x)*(1.-ryPit);
+ float ryRidge=ryOpen*smoothstep(.15,.64,length(g0+g1))*(1.-ryPit);
+ slopes+=ryOpen*(.32*g0+.49*g1)*axes+.34*ryMicro*(g2*axes);
+ slopes*=1.-.48*ryFacet;
+ diffuseColor.rgb*=1.+ryMicro*.28*(c.x-.5)+.12*ryRidge;
+ diffuseColor.rgb*=mix(vec3(1.),vec3(1.11,1.09,1.05),ryFacet);
+`
+const creaseOcclusion=`
+ // Keep the visible sun, angular phase and cast shadows independent of
+ // cavity visibility. Only reflected light is occluded in the fissures.
+ reflectedLight.indirectDiffuse*=1.-.52*ryPit;
+ reflectedLight.indirectSpecular*=1.-.79*ryPit;
+`
+
 let field
 export function minerals(){
  const disc=photoDisc()
@@ -172,6 +195,9 @@ export function minerals(){
    sh.fragmentShader=(bed?'#define RYUGU_BED\n':'')+surface+sh.fragmentShader
     .replace('#include <color_fragment>','$&\n'+color)
     .replace('#include <normal_fragment_maps>','$&\n'+normals)
+   if(m.defines.RYUGU_FRACTURE)sh.fragmentShader=sh.fragmentShader
+    .replace('#include <roughnessmap_fragment>',fractureFinish+'\n$&\nroughnessFactor-=.27*ryFacet+.08*ryRidge;')
+    .replace('#include <aomap_fragment>','$&\n'+creaseOcclusion)
    // Same granular phase-law assumption as lunar soil. Retain the
    // asteroid's own albedo, geographic normals and incident irradiance.
    if(m.defines.PHOTO_DISK)sh.fragmentShader=lunar(sh.fragmentShader)
@@ -191,5 +217,10 @@ export function minerals(){
   depth.onBeforeCompile=sh=>vertex(sh,false)
   return {m,depth}
  }
- return {shared,sunDisc:disc.update,bed:material('bed'),block:material('block'),loose:material('loose')}
+ const bed=material('bed'),block=material('block'),loose=material('loose')
+ const relief=g=>{
+  const film=cinematicHardware(g)
+  for(const {m} of [bed,block,loose])photoFlag(m,'RYUGU_FRACTURE',film)
+ }
+ return {shared,sunDisc:disc.update,bed,block,loose,relief}
 }

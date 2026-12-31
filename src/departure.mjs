@@ -7,11 +7,11 @@ export const terrainNote=D=>D(
 
 // The title has three pages: where to begin, what can be looked at without a
 // mission, and everything for those who want to choose more themselves.
-export function departure(resume,{D,button,ico,quality},starts=[],trials=[],page='',saves=false){
+export function departure(resume,{D,button,ico,quality,picture=''},starts=[],trials=[],page='',saves=false){
  const badge='<svg viewBox="0 0 98 72" aria-hidden="true"><path d="M6 57 Q46 -30 92 57 M3 61 H95 M20 69 H76" stroke-width="5"/><path d="M30 56 L47 22 L58 44 L63 34 L76 56 Z" fill="currentColor" stroke="none"/><circle cx="69" cy="10" r="6" fill="currentColor" stroke="none"/></svg>'
  const item=(key,name,note,icon='go',style='')=>button(key,'<span>'+name+(note?'<small>'+note+'</small>':'')+'</span>'+ico(icon),style)
  const has=id=>trials.some(a=>a.id===id)
- const heading=(title,text)=>'<header>'+button('homePage',ico('back')+D('Back','戻る'),'homeBack')+'<h2>'+title+'</h2><p>'+text+'</p></header>'
+ const heading=(title,text)=>'<header>'+button('homePage',ico('back')+D('Back','戻る'),'homeBack')+'<h2>'+title+'</h2><p>'+text+'</p></header>'+picture
  const group=(name,...items)=>items.some(Boolean)?'<section><h3>'+name+'</h3>'+items.filter(Boolean).join('')+'</section>':''
  const labels={advanced:D('From a developed base','発展した基地から'),ready:D('Ready for Ryugu','送り出しの準備が整った基地から'),
   arrival:D('Above Ryugu · from the Moon','リュウグウの上空に着いた所から'),

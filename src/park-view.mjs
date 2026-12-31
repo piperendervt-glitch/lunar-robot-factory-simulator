@@ -1,5 +1,6 @@
 // A rendering adapter only. No construction or tracking state lives here.
 import * as T from 'three'
+import {machineLevel} from './cinematic-machines.mjs'
 import {pack} from './assemblies.mjs'
 import {box as B,cyl as C,rod as R,lathe,withDetail} from './mesh.mjs'
 import {opticalClear} from './solar.mjs'
@@ -165,11 +166,12 @@ export function parkView({scene,metal,looseSoil,base,support,cover=arrayMaterial
  const levels=new Map()
  let active=false
  const wires=parkWires(put,base)
- function draw(t,eye,road,az,density,w,workers,fleet){
+ function draw(t,eye,road,az,density,w,workers,fleet,optics){
   const final=t.ready||t.panels===40
   const d=Math.hypot(t.x-eye.x,t.y-eye.y,eye.z-clamp(eye.z,t.baseZ,t.baseZ+34))
   const old=levels.get(t.id)
-  const l=density>=2&&d<(old===2?48:42)?2:d<(density?old?197:178:64)?1:0
+  const l=optics&&density>=2?machineLevel(d,optics,70,210,old):
+   density>=2&&d<(old===2?48:42)?2:d<(density?old?197:178:64)?1:0
   levels.set(t.id,l)
   const {deck,rotor}=frame(t,az)
   const seating=t.phase==='base'&&!t.footing&&!final
@@ -217,7 +219,7 @@ export function parkView({scene,metal,looseSoil,base,support,cover=arrayMaterial
   if(!t.fallen&&w.lineWork?.park&&w.lineWork.id===t.id&&w.lineWork.phase==='assemble')
    handling({piece,panel},t,rotor,w,workers,road)
  }
- return (w,eye,road,sun,density,workers,fleet)=>{
+ return (w,eye,road,sun,density,workers,fleet,optics=0)=>{
   const list=w?.park?.units
   if(!list?.length&&!active)return
   active=!!list?.length
@@ -225,7 +227,7 @@ export function parkView({scene,metal,looseSoil,base,support,cover=arrayMaterial
   for(const t of list||[]){
    if(t.staged&&Object.keys(t.staged).length)stack(piece,t,road)
    if(!t.dismantled&&(t.ready||t.fallen||t.footing||t.foundation||t.stages||t.phase==='base'&&t.progress>0))
-    draw(t,eye,road,az,density,w,workers,fleet)
+    draw(t,eye,road,az,density,w,workers,fleet,optics)
   }
   if(w?.lineWork?.park)for(const [i,r] of w.rovers.entries())if(r.parkCargo?.kg)
    transport(piece,w.lineWork.id,r.parkCargo,fleet[i])

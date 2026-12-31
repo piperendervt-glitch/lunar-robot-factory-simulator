@@ -10,6 +10,7 @@ import {grandway,grandBay,grandSled,grandShell,grandTrain} from './driver-grand.
 import {loadingSeconds,feederModules} from './driver-load.mjs'
 import {dock} from './realism.mjs'
 import {installed} from './driver-chart.mjs'
+import {machineLevel} from './cinematic-machines.mjs'
 import {buildingLevel,dustFoot} from './building-finish.mjs'
 
 const rad=Math.PI/180,sides=[-1,1],white='f2f0e6',orange='de511b',black='17202c',iron='586574',
@@ -409,20 +410,20 @@ function feederView(scene,metal){
  }
 }
 export function driverView(scene,metal){
- let root,key,bucket,train,bay,detail
+ let root,key,bucket,train,bay,detail,formed
  const run=feederView(scene,metal)
- const blocks=new Map(),payloads=[]
+ const blocks=new Map(),cuts=new Map(),payloads=[]
  let line
  const ensure=(i)=>{
   if(!payloads[i])payloads[i]=add(root,withDetail(()=>pack(bore(line)>1?grandShell:capsule)),metal)
   return payloads[i]
  }
- return (w,eye,road,goal,graphics)=>{
+ return (w,eye,road,goal,graphics,optics=0)=>{
   run(w,road);line=w?.driver
   const d=w?.driver,n=installed(d)
   const revision=d&&[d.x,d.y,d.z0,d.pitch,d.az,d.storage,d.switching,d.banks,d.gap,d.follow,d.levelAt,d.rc,bore(d)].join()
   if(root&&(!n||key!==revision)){
-   clear(root);blocks.clear();payloads.length=0
+   clear(root);blocks.clear();cuts.clear();payloads.length=0
    root=train=bucket=bay=null
   }
   if(!n)return
@@ -432,12 +433,15 @@ export function driverView(scene,metal){
    root=tag(new T.Group(),'driver')
    scene.add(root)
   }
-  const skin=buildingLevel(graphics,Math.hypot(d.x-eye.x,d.y-eye.y,d.z0-eye.z),detail)
-  if(!bay||skin!==detail){
+  const range=Math.hypot(d.x-eye.x,d.y-eye.y,d.z0-eye.z)
+  const film=!!optics&&buildingLevel(graphics,0)>0
+  const skin=film?machineLevel(range,optics,29*size,49*size,detail):buildingLevel(graphics,range,detail)
+  const shaped=skin===0||film&&skin===2
+  if(!bay||skin!==detail||shaped!==formed){
    if(bay)clear(bay)
-   detail=skin
+   detail=skin;formed=shaped
    const shape=()=>pack(()=>{group([0,0,0],0,()=>loadingBay(skin),size);if(wide)grandBay(size,skin<1?1:skin)})
-   bay=add(root,skin===0?withDetail(shape):shape(),metal)
+   bay=add(root,shaped?withDetail(shape):shape(),metal)
    bay.position.set(d.x,d.y,d.z0+size)
    bay.rotation.set(0,-d.pitch*rad,Math.PI/2-d.az*rad,'ZYX')
   }
@@ -446,15 +450,23 @@ export function driverView(scene,metal){
   const projected=((eye.x-d.x)*Math.cos(yaw)+(eye.y-d.y)*Math.sin(yaw))/Math.cos(pitch)
   const near=Math.hypot(eye.x-goal.x,eye.y-goal.y,eye.z-goal.z)
   const active=new Set()
+  if(!film&&cuts.size)cuts.clear()
   for(let s=0;s<n;){
-   const width=near<70&&Math.abs(s-projected)<250?10:100
+   const width=(film||near<70)&&Math.abs(s-projected)<250?10:100
    // Keep every cached mesh inside a single repairable section.
    const t=Math.min(n,s+width,(Math.floor(s/100)+1)*100),p=driverPoint(w,d,(s+t)/2)
    // Match the extra curvature on the existing outer LOLA annulus.
    const r=Math.max(Math.abs(p.x-goal.x),Math.abs(p.y-goal.y))
    if(r<6400){
     const dist=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z)
-    const level=dist<16+8*size?2:dist<55+30*size?1:0
+    // Split long spans near the eye, even with a distant camera target.
+    // Retain only close-cut decisions, not a second set of track meshes.
+    const level=film?machineLevel(dist,optics,26+10*size,61+32*size,cuts.get(s)):
+     dist<16+8*size?2:dist<55+30*size?1:0
+    if(film){
+     if(level)cuts.set(s,level)
+     else cuts.delete(s)
+    }
     const seg=d.sections[Math.floor(s/100)]
     const finished=skin>=0&&level>0
     const k=[s,t,level,seg?.commissioned,!!seg?.broken,seg?.banks,seg?.fillHeight,finished].join()

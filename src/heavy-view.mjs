@@ -1,6 +1,7 @@
 // Read-only adapter. The CPU, shadow maps and ray scene all see the
 // same rigid parts and pivots. Nothing in a frame is written to a save.
 import * as T from 'three'
+import {machineLevel} from './cinematic-machines.mjs'
 import {pack} from './assemblies.mjs'
 import {withDetail,box as B,cyl as C,rod as R,sheet} from './mesh.mjs'
 import {MOON,SOIL,SOLAR,clamp} from './physics.mjs'
@@ -615,14 +616,17 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
    part.o.visible=false;part.count=0
   }
   l=prior
- },draw(w,t,cam,road,density,share,dust,rovers,lod=1){
+ },draw(w,t,cam,road,density,share,dust,rovers,lod=1,optics=0){
   const plant=t.kind==='shop',station=stations[t.kind],p=t.ready||t.pallet?1:t.progress
   const wide=t.kind==='shelter'?1.5:station?2:giants[t.kind]?1.35:1
   const flat=t.kind==='fusionPlant'?Math.hypot(Math.max(0,Math.abs(cam.x-t.x)-20),Math.max(0,Math.abs(cam.y-t.y)-5)):t.boxes?Math.min(...t.boxes.map(([u,v,a,b])=>Math.hypot(Math.max(0,Math.abs(cam.x-t.x-u)-a),Math.max(0,Math.abs(cam.y-t.y-v)-b)))):t.kind==='shelter'?Math.max(0,Math.hypot(Math.max(0,Math.abs(t.x-cam.x)-shellSpan(t)),t.y-cam.y)-7):Math.hypot(t.x-cam.x,t.y-cam.y)
   const d=Math.hypot(t.ring?Math.max(0,flat-t.ring):flat,cam.z-road(t.x,t.y)-(t.kind==='tower'?clamp(cam.z-road(t.x,t.y),0,31):t.kind==='nuclear'||t.kind==='fusionPlant'?clamp(cam.z-road(t.x,t.y),0,18):t.kind==='shelter'||t.kind==='home'?clamp(cam.z-road(t.x,t.y),0,t.kind==='home'?8:13):plant?3.7:1.7))
   // A 48 mm tooth still spans 1.4 pixels at 32 m in a 1080p, 60°
   // view. Match the other machines' close range during the excursion.
-  l=density>=2&&d*lod<wide*(plant?29:fieldFinish?32:18)+(prior===2?3:0)?2:d*lod<wide*(density?88:38)+(prior?7:0)?1:0
+  // The main camera can zoom in on a working machine. Use the same
+  // geometry slots as the regular cuts and keep the tour independent.
+  if(optics&&density>=2)l=machineLevel(d,optics,wide*(plant?53:34),wide*110,prior)
+  else l=density>=2&&d*lod<wide*(plant?29:fieldFinish?32:18)+(prior===2?3:0)?2:d*lod<wide*(density?88:38)+(prior?7:0)?1:0
   if(minimumDetail&&density>=2)l=Math.max(l,minimumDetail(id))
   // Only the tour opts in, for machines standing on immutable surveyed
   // ground. The game must continue to solve tyre and drum contacts.
@@ -636,7 +640,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
     lamp:(r,g,b,k)=>lamps.emissive.setRGB(r,g,b).multiplyScalar(k*SENSOR),
     supply:(a,b)=>wire(a,b,road,w.terrain.rev)},w,t,p)
   }else if(t.pallet||giant){
-   const api={piece,cam,wire:lead,l,t,p,metal,soil:looseSoil,fused,screens,lamps,
+   const api={piece,cam,optics,wire:lead,l,t,p,metal,soil:looseSoil,fused,screens,lamps,
     lamp:(r,g,b,k)=>lamps.emissive.setRGB(r,g,b).multiplyScalar(k*SENSOR),road,support,grit,level:(x,y)=>ground(x,y,w)}
    if(t.pallet)drawPallet(api,w,t.pallet)
    else if(p>0){
@@ -676,7 +680,8 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,mini
 
 export function heavyView(api){
  const fleet=new Map(),slabs=slabView(api)
- const update=(w,cam,road,density,particles,dust,rovers,lod=1)=>{
+ const update=(w,cam,road,density,particles,dust,rovers,lod=1,optics=0)=>{
+  if(density<2)optics=0
   api.metal.heavyLight?.reset()
   if(w?.terrain?.slabs||slabs.live)slabs(w,cam,road,density),slabs.live=!!w?.terrain?.slabs
   if(!w?.heavy?.length&&!w?.pallets?.length&&!fleet.size)return
@@ -684,13 +689,13 @@ export function heavyView(api){
   for(const t of w?.heavy||[])if(t.ready||t.progress>0||w.lineWork?.plan?.id===t.id){
    active.add(t.id)
    if(!fleet.has(t.id))fleet.set(t.id,rig(api,t.id))
-   fleet.get(t.id).draw(w,t,cam,road,density,particles,dust,rovers,lod)
+   fleet.get(t.id).draw(w,t,cam,road,density,particles,dust,rovers,lod,optics)
   }
   for(const q of w?.pallets||[]){
    const id='pallet'+q.id
    active.add(id)
    if(!fleet.has(id))fleet.set(id,rig(api,id))
-   fleet.get(id).draw(w,{x:q.x,y:q.y,pallet:q},cam,road,density,particles,dust,rovers,lod)
+   fleet.get(id).draw(w,{x:q.x,y:q.y,pallet:q},cam,road,density,particles,dust,rovers,lod,optics)
   }
   for(const [id,r] of fleet)if(!active.has(id)){
    r.dispose()

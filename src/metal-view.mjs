@@ -2,6 +2,7 @@
 // jobs. There is no render clock for the deposit, electrode, dies or motors.
 import * as T from 'three'
 import {box as B,cyl as C,rod as R,lathe,group,along,loft,sheet,detailed} from './mesh.mjs'
+import {wheelFittings} from './cinematic-machines.mjs'
 import {pipe} from './plant-detail.mjs'
 import {cargo} from './hardware.mjs'
 import {bladeSection} from './mobility.mjs'
@@ -77,18 +78,20 @@ export function lunarWheel(mounted=true){
 
 // A detail change reconstructs the reference rig. Restore the original
 // photo data after a replacement, and keep each rim's own dust buffer.
-export function fitWheels(f,local,pack,bind){
+export function fitWheels(f,local,pack,bind,film=false){
  const {wheels}=f
  if(f.earth&&wheels[0].geometry!==f.lunar){
   for(const g of f.earth)g.geometry.dispose()
   delete f.earth;delete f.lunar
  }
- if(!f.earth&&local){
-  f.earth=wheels.map(({geometry,material})=>({geometry,material}))
-  f.lunar=pack(()=>lunarWheel())
+ if(local&&(!f.earth||!!f.lunar.userData.film!==film)){
+  if(f.earth)for(const w of wheels)w.geometry.dispose()
+  else f.earth=wheels.map(({geometry,material})=>({geometry,material}))
+  f.lunar=pack(()=>{lunarWheel();if(film)wheelFittings()})
+  if(film)f.lunar.userData.film=true
   wheels.forEach((wheel,i)=>{
    wheel.geometry=i?f.lunar.clone():f.lunar
-   bind('lunarWheel',[wheel])
+   bind(film?'cinema-lunarWheel':'lunarWheel',[wheel])
   })
  }else if(f.earth&&!local){
   wheels.forEach((wheel,i)=>{wheel.geometry.dispose();Object.assign(wheel,f.earth[i])})

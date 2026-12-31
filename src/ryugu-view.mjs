@@ -10,6 +10,8 @@ import {paneMaterial} from './optical-view.mjs'
 import {spaceSky,surfaceSky} from './planets.mjs'
 import {SENSOR,optics} from './exposure.mjs'
 import {photoFinish} from './photo-finish.mjs'
+import {cinematicHardware} from './cinematic-hardware.mjs'
+import {podTrim,busTrim,transferTrim,wheelTrim,chips} from './ryugu-detail.mjs'
 import {localLight} from './photo-light.mjs'
 import {skyIrradiance} from './star-view.mjs'
 import {ryuguSky,AU} from './ryugu-orbit.mjs'
@@ -70,7 +72,7 @@ function add(parent,o,x=0,y=0,z=0){
  o.position.set(x,y,z)
  return o
 }
-export function samplePod(){
+export function samplePod(film=false){
  lathe([[0,0],[0,.097],[.108,.038],[.12,.14],[.217,.179],[.614,.179],[.673,.126],[.69,0]],white,24)
  lathe([[-.003,.077],[-.003,.104],[.109,.041],[.109,.024],[.098,.024]],iron,20)
  for(const z of [.175,.386,.579]){
@@ -88,13 +90,30 @@ export function samplePod(){
  })
  C(0,0,.694,.105,.021,iron,20)
  C(0,0,.721,.076,.033,gold,16)
+ if(film===true)podTrim()
+}
+
+// Cache both shapes on demand. The original mesh stays attached to the
+// existing joint and keeps its selection, lighting and handling history.
+const alternatives=new WeakMap()
+function changeShell(o,film,emit){
+ let pair=alternatives.get(o)
+ if(!pair){
+  if(!film)return
+  pair=[o.geometry,withDetail(()=>pack(emit))]
+  alternatives.set(o,pair)
+ }
+ o.geometry=pair[film?1:0]
+}
+export function updateSamplePod(o,film){
+ changeShell(o,film,()=>samplePod(true))
 }
 
 // The lunar view passes only shells still standing at their landing sites.
 // Three crush legs terminate on the same surface as the lunar vehicles.
 export function landedPods(scene,metal){
  const pods=[]
- return (sites,road)=>{
+ return (sites,road,film=false)=>{
   const n=sites?.length||0
   while(pods.length>n){
    const o=pods.pop()
@@ -107,10 +126,10 @@ export function landedPods(scene,metal){
     const a=j*2*PI/3,u=.346*cos(a),v=.346*sin(a)
     return [u,v,road(x+u,y+v)-z]
    })
-   const key=[sites[i].id,x,y,z,...feet].join()
+   const key=[sites[i].id,x,y,z,...feet,film].join()
    if(pods[i]?.userData.footprint===key)continue
    const g=withDetail(()=>pack(()=>{
-    samplePod()
+    samplePod(film)
     for(const [u,v,h] of feet){
      C(u,v,h+.01,.041,.02,iron,12)
      R([u/2,v/2,.175],[u,v,h+.02],.013,alloy)
@@ -168,7 +187,7 @@ export function onBed(parent,x,y){
  return (a+b)/2
 }
 
-function machine(parent){
+export function machine(parent){
  const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.24,roughness:.46})
  metal.userData.hardware=true
  metal.onBeforeCompile=sh=>localLight(sh,metal)
@@ -179,7 +198,7 @@ function machine(parent){
  }
  const bus=add(parent,new T.Group())
  make(bus,builderBody,0,0,.37)
- make(bus,()=>{
+ const deck=()=>{
   B(0,0,.34,.85,.96,.098,alloy,.05,.009)
   B(0,0,.293,.77,.86,.05,dark,.06)
   for(const i of signs){
@@ -214,7 +233,8 @@ function machine(parent){
    R([-.3,.344+.08*s,1.18],[-.248,.344+.08*s,1.18],.045,dark)
    R([-.248,.344+.08*s,1.18],[-.243,.344+.08*s,1.18],.033,'204968')
   }
- })
+ }
+ const chassis=make(bus,deck)
  const collector=make(bus,()=>{
   lathe([[0,.085],[0,.105],[.17,.164],[.298,.278],[.4,.425],[.4,.411],[.31,.269],[.178,.15],[0,.085]],alloy,28)
   C(0,0,.001,.092,.013,dark,20)
@@ -225,12 +245,13 @@ function machine(parent){
  const feet=[]
  for(const i of signs)for(const j of signs){
   const strut=make(bus,()=>R([0,0,0],[0,0,1],.023,alloy),i*.29,j*.31,.31)
-  const wheel=make(bus,()=>{
+  const wheel=make(bus,rim)
+  function rim(){
    R([0,-.042,0],[0,.042,0],.075,dark,14)
    R([0,-.047,0],[0,.047,0],.052,gold,12)
    for(let k=-1;k<=1;k++)B(.028*k,0,0,.012,.096,.065,iron)
-  })
-  feet.push({i,j,strut,wheel})
+  }
+  feet.push({i,j,strut,wheel,rim})
  }
  const bag=make(bus,()=>{
   B(0,0,.5,.238,.487,1,white,.024,.012)
@@ -300,7 +321,7 @@ function machine(parent){
  }
  const pv=wings(false,2.33,3.7),mirror=wings(true,-2.16,-3)
  const capsule=make(parent,samplePod)
- const stage=make(parent,()=>{
+ const booster=()=>{
   C(0,0,-.2,.312,.357,iron,24)
   C(0,0,-.016,.42,.036,gold,24)
   for(let i=0;i<8;i++)group([0,0,0],i*PI/4,()=>{
@@ -314,10 +335,20 @@ function machine(parent){
   C(0,0,-2,.383,.21,iron,24)
   C(0,0,-2.128,.239,.208,gold,24)
   lathe([[-2.7,.243],[-2.7,.273],[-2.239,.119],[-2.17,.152],[-2.17,.103],[-2.7,.243]],iron,24)
- })
- let prev
+ }
+ const stage=make(parent,booster)
+ let prev,trim=false
  return ({back,local,m,s,sun,articulate,land,graphics})=>{
   photoFinish(metal,graphics)
+  const film=cinematicHardware(graphics)
+  if(trim!==film){
+   trim=film
+   updateSamplePod(capsule,film)
+   changeShell(chassis,film,()=>{deck();busTrim()})
+   changeShell(stage,film,()=>{booster();transferTrim()})
+   changeShell(sample,film,chips)
+   for(const {wheel,rim} of feet)changeShell(wheel,film,()=>{rim();wheelTrim()})
+  }
   bus.visible=local||!back
   capsule.visible=!local||!back
   capsule.position.set(...(back?[0,0,0]:[-.626,.02,.42]))
@@ -694,7 +725,7 @@ export function ryuguView(renderer,stars,environment,expose,articulate,surround)
   const close=!local&&!body&&moon.length()<1.6e9
   near.mesh.visible=close
   far.mesh.visible=!close
-  if(close)near.update(camera,earth,moon,sun,EARTH.spin*t,u.lite,pole)
+  if(close)near.update(camera,earth,moon,sun,EARTH.spin*t,u.lite,pole,1,cinematicHardware(u.graphics),t)
   else far.update(camera,sun,u.lite,data.au,earth,moon,renderer.domElement.height)
   // In the brightness-enhanced diagram a camera cut from the Moon
   // should not leave the instrument black while its meter adjusts.

@@ -54,6 +54,38 @@ export function foot(h,near){
  }
 }
 
+// Inside of a sealed door only. Keep the original clear opening, handle
+// and scale. Dimensions in metres, relative to the inner pressure plate.
+function trimHatch(x){
+ const screw=(depth,y,z)=>axial(x-depth,y,z,()=>{
+  C(0,0,0,.007,.003,metal,8)
+  C(0,0,-.0018,.003,.001,dark,6)
+ })
+ for(const s of sides){
+  // Laminated frame, compressible gasket, corner screws and hinge pins.
+  B(x-.012,.222*s,1.44,.011,.023,.284,edge,.003,.002)
+  B(x-.015,.208*s,1.44,.006,.006,.231,rubber)
+  B(x-.012,0,1.44+.13*s,.011,.424,.023,edge,.003,.002)
+  B(x-.015,0,1.44+.112*s,.006,.417,.005,rubber)
+  B(x-.006,0,1.44+.167*s,.009,.50,.006,metal)
+  for(const z of [1.322,1.558])screw(.018,.222*s,z)
+  for(const z of [.525,1.014,1.605]){
+   C(x-.021,.325*s,z,.009,.082,'989491',10,.002)
+   for(const j of sides)C(x-.021,.325*s,z+j*.033,.012,.013,metal,10)
+  }
+  for(const z of [.596,1.248,1.715])screw(.013,.277*s,z)
+  B(x-.007,.196*s,1.012,.013,.013,.259,edge,.003,.002)
+  B(x-.007,0,1.012+.131*s,.013,.405,.012,edge,.003,.002)
+  B(x-.007,0,1.227+s*.004,.009,.518,.007,s>0?metal:edge)
+ }
+ // The orange latch is fixed to a spindle, clear of the painted scale.
+ axial(x-.016,.073,.947,()=>C(0,0,0,.024,.014,edge,16,.002))
+ screw(.023,.073,.947)
+ tilt([x-.023,0,.987],-.5,()=>{
+  B(0,-.066,0,.014,.073,.042,'b77943',.005,.003)
+  for(let j=0;j<5;j++)B(-.007,-.092+j*.013,0,.002,.004,.037,'e9ae42')
+ })
+}
 export function hatch(open,near,h){
  const c=h.skin>=0?h.kind==='lock'?dark:'8a949d':h.kind==='lock'?orange:sea,hoop=h.kind!=='pod'
  const grip=h.skin>=0?'bc8260':orange
@@ -97,6 +129,7 @@ export function hatch(open,near,h){
      B(x,0,.697,.018,.321,.107,edge)
      continue
     }
+    if(s<0&&h.interior)trimHatch(x)
     for(const i of sides){
      B(x+s*.006,.277*i,1.143,.012,.026,1.21,'a8adaf')
      for(const z of [.525,1.014,1.605]){
@@ -203,6 +236,16 @@ function podSector(i,h,open,near,glass){
    B(.879,0,1.402,.079,.383,.698,edge,.013)
    B(.83,0,1.402,.04,.335,.606,light,.013)
    B(.808,0,1.465,.012,.291,.309,dark)
+   if(h.interior)for(const s of sides){
+    B(.802,.151*s,1.465,.012,.012,.328,metal,.003,.002)
+    B(.802,0,1.465+.16*s,.012,.29,.011,metal,.003,.002)
+    for(const z of [1.185,1.651])axial(.809,.145*s,z,()=>C(0,0,0,.008,.006,edge,6))
+    B(.8,.087*s,1.217,.021,.064,.082,rubber,.006,.003)
+    for(const z of [1.092,1.594,1.991]){
+     B(.838,.237*s,z,.086,.044,.024,edge,.007)
+     C(.811,.237*s,z,.022,.029,metal,12,.003)
+    }
+   }
    for(let j=0;j<4;j++)B(.798,.016,1.384+j*.052,.013,.167+.045*(j%2),.018,'91c5c4')
    for(let j=0;j<3;j++)B(.794,(j-1)*.087,1.218,.028,.047,.063,j===i%3?orange:metal)
   }

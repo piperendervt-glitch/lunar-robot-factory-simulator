@@ -7,6 +7,7 @@ import {drawHabitat,ports,foot} from './habitat-hardware.mjs'
 import {below,shaft,outerFace,openTrench,cutFaces,rise,shaftFrame,cutter} from './underground-view.mjs'
 import {weldAngle,weldHead,weldCart} from './rigid-view.mjs'
 import {glow} from './metal-view.mjs'
+import {machineLevel} from './cinematic-machines.mjs'
 import {buildingLevel,dustFoot} from './building-finish.mjs'
 
 const key=p=>[p.kind,p.x,p.y,p.z,p.rot,p.material,p.level,p.sand,p.broken,p.hole,p.bottom,p.window,p.feet,p.outer,p.approach,
@@ -169,7 +170,7 @@ export function townView(scene,metal=newPaint(),gain=1){
    preview.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(lines),ruler))
   }
  }
- return (w,q,eye={x:0,y:0,z:0},ground,firstPerson,hooks,graphics,debugPlot)=>{
+ return (w,q,eye={x:0,y:0,z:0},ground,firstPerson,hooks,graphics,debugPlot,optics=0)=>{
   occupants(w,eye,ground,firstPerson)
   plan(q,ground)
   const job=w?.lineWork?.town?w.lineWork:null,bay=job?.bays[0]
@@ -190,7 +191,8 @@ export function townView(scene,metal=newPaint(),gain=1){
    }
    return a
   }
-  const span=buildingLevel(graphics,0)>0?4:12
+  const panels=buildingLevel(graphics,0)>0,span=panels?4:12,film=panels&&!!optics
+  const level=(d,prior)=>film?machineLevel(d,optics,30,49,prior):buildingLevel(graphics,d,prior)
   function queue(p){
    const x=Math.floor(p.x/span),y=Math.floor(p.y/span),a=plot(x*4096+y)
    a.list.push(p)
@@ -251,18 +253,25 @@ export function townView(scene,metal=newPaint(),gain=1){
   }
   for(const id of seen){
    const a=plots.get(id),{list,root}=a,p=list[0]
-   const d=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-(eye.z??0)),skin=buildingLevel(graphics,d,a.skin)
+   // Each plot may contain several courses and the first member can
+   // be on the wrong side of the range boundary from the nearest face.
+   let d=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-(eye.z??0))
+   if(film)for(let i=1;i<list.length;i++){
+    const b=list[i]
+    d=Math.min(d,Math.hypot(b.x-eye.x,b.y-eye.y,b.z-(eye.z??0)))
+   }
+   const skin=level(d,a.skin)
    const near=skin<0?d<(a.near?29:25):skin===2
-   // Use the procedural panel pattern only on the plain distant walls.
-   // Nearby covers have their own seams, fasteners and identification plate.
-   const detailed=skin<0?near:skin===0&&list.some(p=>p.kind==='wall')
+   // Cinematic close panels retain the formed surfaces and fasteners.
+   // Skin alone does not distinguish a high-to-film switch at close range.
+   const detailed=skin<0?near:film&&near||skin===0&&list.some(p=>p.kind==='wall')
    debugPlot?.(root,list,near,detailed,skin)
-   if(a.skin!==skin||a.near!==near||a.members?.length!==list.length||!list.every((p,i)=>sameMember(p,a.members[i]))){
+   if(a.skin!==skin||a.near!==near||a.detailed!==detailed||a.members?.length!==list.length||!list.every((p,i)=>sameMember(p,a.members[i]))){
     clear(root)
     insert(root,metal,glass,detailed,g=>{
      for(const p of list)drawMember(p,near,g,false,skin)
     })
-    Object.assign(a,{near,skin,members:list.map(member)})
+    Object.assign(a,{near,skin,detailed,members:list.map(member)})
    }
    if(skin===2)dustFoot(root.children[0].geometry,w,p,p.z-.10)
   }
@@ -273,22 +282,25 @@ export function townView(scene,metal=newPaint(),gain=1){
    installing:['assemble','weld'].includes(job.phase)}:null
   for(const h of pending?[...visible,frame]:visible){
    const a=plot('h'+h.id),{root}=a,open=ports(h,w.habitats)
-   const d=Math.hypot(h.x-eye.x,h.y-eye.y,h.z-(eye.z??0)),skin=buildingLevel(graphics,d,a.skin)
+   const d=Math.hypot(h.x-eye.x,h.y-eye.y,h.z-(eye.z??0)),skin=level(d,a.skin)
    const near=skin<0?d<(a.near?30:25):skin===2
    debugPlot?.(root,h,near)
    const face=shaft(h)?outerFace(h,visible):h.rot
    const c=w.chipStore,tins=c?.x===h.x&&c.y===h.y?c.vault?.length:0
    const dial=h.shell==='iron'?Math.min(16,Math.round((h.pressure||0)/10)):0
    const k=[key(h),open.join(),h.inflate>0,face,tins,dial].join('/')
-   if(k!==a.k||a.near!==near||a.skin!==skin){
+   // Service fittings are visible at arm's length. Only rebuild this
+   // room when crossing the margin or changing the desktop profile.
+   const interior=film&&near&&d*optics<(a.interior?6:5)
+   if(k!==a.k||a.near!==near||a.skin!==skin||a.interior!==interior){
     clear(root)
     root.position.set(h.x,h.y,h.z)
-    const part={...h,x:0,y:0,z:0,bottom:(h.bottom??h.z-.1)-h.z,feet:h.feet?.map(z=>z-h.z),face,tins,dial,skin,
+    const part={...h,x:0,y:0,z:0,bottom:(h.bottom??h.z-.1)-h.z,feet:h.feet?.map(z=>z-h.z),face,tins,dial,skin,interior,
      surface:below(h)?h.surface-h.z:0}
     insert(root,metal,glass,near,g=>drawHabitat(part,open,near,g))
     if(h===frame)for(const node of root.children)bottomUp(node.geometry)
     a.pad=mesh(root,pack(()=>foot(part,near)),metal)
-    Object.assign(a,{near,k,skin})
+    Object.assign(a,{near,k,skin,interior})
    }
    if(skin===2&&!below(h)){
     dustFoot(root.children[0].geometry,w,h,-.1)

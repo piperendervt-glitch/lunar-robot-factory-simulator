@@ -329,6 +329,7 @@ export function landscape(scene){
  }
  function detail(hover,s,graphics){
   soilSettings(graphics)
+  mat.relief(graphics)
   shared.hoverId.value=hover?.kind==='rock'?hover.id:-1
   const pit=shared.cut.value
   if(s&&s.z<1)shared.foot.value.copy(groundPoint(s))

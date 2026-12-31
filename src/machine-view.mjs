@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {box as B,cyl as C,rod as R,detailed,tilt} from './mesh.mjs'
 import {stator,rotor,winding,gearBlank,builderBody,roverBody,localPlants} from './machine-hardware.mjs'
+import {localFittings} from './cinematic-machines.mjs'
 import {pipe} from './plant-detail.mjs'
 import {clamp} from './physics.mjs'
 import {controllers} from './drives.mjs'
@@ -22,16 +23,19 @@ const unloading=j=>j?.stage==='sinter'?1-ease(j.p/.1):0
 
 // A load or preset change may put an Earth machine back at this index.
 // Never apply the reference photographs to a newly cast body.
-export function fitBody(o,local,kind,pack,bind){
+export function fitBody(o,local,kind,pack,bind,film=false){
  const b=o.parts.body
  if(o.original&&o.local!==b.geometry){
   o.original.geometry.dispose()
   delete o.original;delete o.local
  }
- if(local&&!o.original){
-  o.original={geometry:b.geometry,material:b.material}
-  b.geometry=o.local=pack(kind==='builder'?builderBody:roverBody)
-  bind('local-'+kind,[b])
+ if(local&&(!o.original||!!o.local.userData.film!==film)){
+  if(o.original)b.geometry.dispose()
+  else o.original={geometry:b.geometry,material:b.material}
+  const body=kind==='builder'?builderBody:roverBody
+  b.geometry=o.local=pack(film?()=>{body();localFittings(kind)}:body)
+  if(film)o.local.userData.film=true
+  bind((film?'cinema-local-':'local-')+kind,[b])
  }else if(!local&&o.original){
   b.geometry.dispose();Object.assign(b,o.original)
   delete o.original;delete o.local

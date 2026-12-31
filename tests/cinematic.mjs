@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {preset,manualLevels,profiles,preferences,chooseProfile,graphicsPanel} from '../src/graphics.mjs'
+import {preset,manualLevels,profiles,preferences,chooseProfile,graphicsPanel,startPicture} from '../src/graphics.mjs'
 import {departure} from '../src/departure.mjs'
 import {cinematicDay,cinematicFov,lookoutStart} from '../src/cinematic.mjs'
 import {cinematicHeight} from '../src/cinematic-soil.mjs'
@@ -33,6 +33,15 @@ for(const jp of [false,true]){
  const kit={D:(a,b)=>jp?b:a,button:(k,v)=>k+' '+v,ico:()=>''}
  const title=departure(false,kit)
  assert.ok(title.includes('liftoff')&&title.includes('homeQuality')&&title.includes(jp?'はじめから':'New game'))
+ for(const page of ['visit','more']){
+  const picture=startPicture(visit,kit.D)
+  const screen=departure(false,{...kit,picture},[],[],page)
+  assert.ok(screen.includes(picture)&&picture.includes(jp?'PC の画質':'PC graphics'))
+  assert.match(picture,/<option value="cinematic" selected>/)
+  assert.equal(picture.match(/ selected/g).length,1)
+  for(const preset of ['auto',...profiles])assert.ok(picture.includes('value="'+preset+'"'))
+ }
+ assert.match(startPicture({...visit,preset:'custom'},kit.D),/value="custom" selected disabled/)
  const menu=graphicsPanel(visit,kit)
  assert.ok(menu.includes('gPreset:cinematic')&&menu.includes(jp?'シネマティック':'Cinematic'))
  const html=departure(false,{D:(a,b)=>jp?b:a,button:(k,v)=>k+' '+v,ico:()=>''},[],[],'visit')

@@ -123,7 +123,7 @@ import {groundTemperature} from './physics.mjs'
 import {trackingLight} from './solar.mjs'
 import {view} from './view.mjs'
 import {mapView} from './map-view.mjs'
-import {preset,preferences,graphicsPanel,framePacer,reduceScale,profiles as graphicsLevels,profileName as pictureName,chooseProfile,photoOptions} from './graphics.mjs'
+import {preset,preferences,graphicsPanel,framePacer,reduceScale,profiles as graphicsLevels,profileName as pictureName,startPicture,chooseProfile,photoOptions} from './graphics.mjs'
 import {defaultOptics} from './exposure.mjs'
 import {skyPanel} from './sky-panel.mjs'
 import {skyMatrix} from './stars.mjs'
@@ -851,6 +851,7 @@ function applyGraphics(g,persist=true){
  const anew=preparingGraphics||usesPhoto(g)||usesPhoto(u.graphics)||u.graphics&&looks(g)!==looks(u.graphics)
  u.graphics=g;u.renderScale=g.scale;u.lite=g.shadow===0
  if(anew)queueGraphics()
+ for(const select of H.querySelectorAll('[data-start-picture]'))select.value=g.preset
  if($('homeQuality'))$('homeQuality').textContent=pictureName(g.preset,D)
  if($('planGraphics'))showPlanQuality($('planGraphics'),g.preset,D)
  if(!w&&$('home')&&!preparingGraphics)homeSamples=1
@@ -1919,7 +1920,7 @@ function back(){
   restoreSections(root,entry.sections)
   for(const [i,v] of entry.values.entries()){
    const input=root.querySelectorAll('input,select')[i]
-   if(input&&input.name===v.name&&input.id===v.id){
+   if(input&&!input.hasAttribute('data-start-picture')&&input.name===v.name&&input.id===v.id){
     if(input.type==='checkbox')input.checked=v.checked
     else if(input.type!=='file')input.value=v.value
    }
@@ -2154,10 +2155,10 @@ function contents(k){
   s=w?.challenge?pauseChallenge(widget())+storageWarning():pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)+storageWarning()
  }else if(k==='challenges'){
   title=D('Challenges','課題に挑む')
-  s=challengeList(records,runs.run,widget())
+  s=pictureChoice()+challengeList(records,runs.run,widget())
  }else if(k==='challenge'){
   title=D(...challengeOf(chosenChallenge).name)
-  s=challengeSheet(chosenChallenge,wish,records,runs.run,widget())
+  s=pictureChoice()+challengeSheet(chosenChallenge,wish,records,runs.run,widget())
  }else if(k==='challengeTune'){
   title=D(...challengeOf(chosenChallenge).name)+D(' · detailed settings','　詳細設定')
   s=challengeTune(chosenChallenge,wish,widget())
@@ -2681,7 +2682,8 @@ function home(cold=false){
  if(!preparing&&u.graphics.rayTracing)queueGraphics()
  setTimeout(()=>{if($('home')&&!openDesk())stage.primeFlight?.(u.graphics)},1250)
 }
-const titlePage=()=>departure(!!loaded.world,{...widget(),quality:pictureName(u.graphics.preset,D)},[...starts,...arrivals],trials,homePage,!!checks)
+const pictureChoice=()=>stage.fallback?'':startPicture(u.graphics,D)
+const titlePage=()=>departure(!!loaded.world,{...widget(),picture:homePage?pictureChoice():'',quality:pictureName(u.graphics.preset,D)},[...starts,...arrivals],trials,homePage,!!checks)
 // Another page of the title. The picture behind it stays.
 function turnTitle(page=''){
  const from=homePage
@@ -4530,6 +4532,7 @@ H.addEventListener('click',e=>{
  else if(e.target===$('modal'))dialog('')
 })
 H.addEventListener('change',e=>{
+ if(e.target.hasAttribute('data-start-picture'))return chooseGraphics(e.target.value)
  if(modal==='challengeTune')return tuneChallenge(e)
  if(/^(batch|plan-recipe)-/.test(e.target.id))return showOrders()
  if(e.target.closest('.ryDesk')&&e.target.name){
@@ -4604,6 +4607,7 @@ H.addEventListener('change',e=>{
 })
 let pointTimer,pointRevision=0
 H.addEventListener('input',e=>{
+ if(e.target.hasAttribute('data-start-picture'))return
  if(modal==='challenge')return tuneChallenge(e)
  if(e.target.id==='to-x'||e.target.id==='to-y'){
   clearTimeout(pointTimer)

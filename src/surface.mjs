@@ -139,13 +139,18 @@ function paintMaterial(glow,enable,sets,key,clip,finish,tune,close){
  material.customProgramCacheKey=()=>key
  material.onBeforeCompile=sh=>{
   sh.uniforms.uGlow=glow;sh.uniforms.uEnable=enable
-  let attributes='attribute vec3 surf,finish;attribute vec2 visibility,stowed;attribute float dust;uniform vec3 uEnable;'
+  // Repeated fittings have a single visibility bake. The extra pose
+  // belongs to the articulated lander. Keep the spare input for the
+  // instance colours of the survey lamps and lenses (16 slots on ANGLE).
+  const singlePose=sh.instancing&&!sets.length
+  const access=singlePose?'visibility':'mix(stowed,visibility,uEnable.z)'
+  let attributes='attribute vec3 surf,finish;attribute vec2 visibility'+(singlePose?'':',stowed')+';attribute float dust;uniform vec3 uEnable;'
   let vary='varying vec3 vSurf,vFinish;varying vec3 vExposure;',samplers=''
   // Constant vertex attributes are context state, not saved in the VAO.
   // After switching presets an unbaked mesh can see the previous edgeDist
   // default (100 m) in the visibility slot. Bound both light fractions
   // before interpolation, preserving the full range of the distance.
-  let bind='vSurf=surf;vFinish=vec3(finish.x,finish.yz/255.);vExposure=vec3(clamp(mix(stowed,visibility,uEnable.z),0.,1.),dust);'
+  let bind=`vSurf=surf;vFinish=vec3(finish.x,finish.yz/255.);vExposure=vec3(clamp(${access},0.,1.),dust);`
   let paint='vec4 basePaint=vec4(diffuseColor.rgb,vSurf.y);'
   const stage=finish?.stage()
   if(stage||finish&&material.defines.WEATHERED)paint+='float printed=0.;vec2 relief=vec2(0.);'

@@ -310,7 +310,7 @@ function marks(put,t,h,cam){
 
 export function mappingView({scene,metal,support,origin,drawn}){
  let pool,feeds
- return (w,cam,density)=>{
+ return (w,cam,density,optics=0)=>{
   if(!w?.mapping){
    if(pool){pool.begin();pool.end()}
    return
@@ -326,8 +326,13 @@ export function mappingView({scene,metal,support,origin,drawn}){
   all.sort((a,b)=>a.d-b.d)
   pool??=batches(scene,metal)
   pool.begin()
+  // Unlike the large machines, cut zero is the finest. Keep the
+  // nearest chain and its service car together at inspection range.
+  // Draw slots remain pooled even when the distance ordering changes.
+  const film=optics&&density>=2,near=film?(16/optics)**2:8**2
+  const far=film?49**2/optics:35**2,limit=film?24:12
   for(let i=0;i<all.length;i++){
-   const p=all[i],level=p.d>35**2?2:p.d>8**2||i>=12?1:0
+   const p=all[i],level=p.d>far?2:p.d>near||i>=limit?1:0
    if(p.arm)tender(pool.put,p,level)
    else if(p.spikes){
     car(pool.put,p,level)

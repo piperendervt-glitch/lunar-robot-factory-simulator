@@ -3,6 +3,8 @@ import {xrPicture} from './xr-frames.mjs'
 import {quarter,buildingBlocked} from './building-space.mjs'
 import {stick,yaw} from './xr-controls.mjs'
 import {ports} from './habitat-hardware.mjs'
+import {photoFinish} from './photo-finish.mjs'
+import {machineOptics} from './cinematic-machines.mjs'
 import {townView} from './town-view.mjs'
 import {shaft,outerFace,rise} from './underground-view.mjs'
 
@@ -167,7 +169,10 @@ export function townTour(renderer){
   // Use head orientation in local seated mode. Remove displacement of
   // the pose origin so leaning never places the rig beyond a bulkhead.
   if(pose)rig.position.sub(new T.Vector3().copy(pose.position).applyQuaternion(rig.quaternion))
-  draw(w,null,rig.position)
+  // Only local tours have the full building state. Respect downlinked geometry in remote views.
+  const local=film&&!u.remote&&u.graphics.density>=2
+  photoFinish(lining,local?u.graphics:null)
+  draw(w,null,rig.position,undefined,false,null,local?u.graphics:null,undefined,local?machineOptics(camera.fov):0)
   renderer.render(scene,camera)
   if(viewer)xrPicture(renderer,viewer)
  }

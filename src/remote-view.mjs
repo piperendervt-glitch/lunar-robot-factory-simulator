@@ -7,6 +7,8 @@ import {cameraPose,defaultCamera,probe} from './predict.mjs'
 import {controllerInput} from './xr-controls.mjs'
 import {watchFrames,xrPicture} from './xr-frames.mjs'
 import {model,pack,scoopAt} from './assemblies.mjs'
+import {withDetail} from './mesh.mjs'
+import {cinematicHardware} from './cinematic-hardware.mjs'
 import {specimenPaint} from './surface.mjs'
 import {photoFinish} from './photo-finish.mjs'
 import {roverRig,trayWalls,trayGate,bedDepth} from './rover-view.mjs'
@@ -98,11 +100,11 @@ function rangeImage(scene,old){
  }
 }
 
-function vehicle(scene,articulate,ghost){
- const normal=new T.MeshLambertMaterial({vertexColors:true})
+function vehicle(scene,articulate,ghost,film=false){
+ const normal=film?new T.MeshStandardMaterial({vertexColors:true}):new T.MeshLambertMaterial({vertexColors:true})
  const paint=ghost?flat(cyan,.27):normal
  const robot={rover:model('rover',paint),builder:model('builder',paint)}
- const equip=roverRig(robot.rover,(o,draw)=>mesh(o,pack(draw),paint))
+ const equip=roverRig(robot.rover,(o,draw)=>mesh(o,film?withDetail(()=>pack(draw)):pack(draw),paint))
  const tray=add(robot.rover,new T.Group())
  tray.position.set(-.53,0,.6)
  for(const draw of [trayWalls,trayGate])mesh(tray,pack(draw),paint)
@@ -114,6 +116,7 @@ function vehicle(scene,articulate,ghost){
   for(const [type,item] of Object.entries(robot))item.visible=type===s?.kind
   const item=robot[s?.kind]
   if(!item)return
+  if(film)photoFinish(normal,graphics)
   item.position.copy(pos(s));turn(item,s)
   const {body,tool,arm:boom,wheels=[],cross,jack}=item.parts
   let moving=boom
@@ -129,7 +132,7 @@ function vehicle(scene,articulate,ghost){
   if(!moving.visible)return
   // The instrument reconstructs a range image. Only the observed tool
   // is shaded as hardware. Keep the map, estimates and XR unchanged.
-  moving.material=ghost?paint:forecast?estimate:graphics?.photoFinish?
+  moving.material=ghost?paint:forecast?estimate:film?normal:graphics?.photoFinish?
    photoFinish(closeup??=specimenPaint(),graphics,'paint'):normal
   const extension=s.arm||0,yaw=s.wrist||0
   const key=extension+':'+yaw+':'+s.phase+':'+moving.userData.width
@@ -139,6 +142,24 @@ function vehicle(scene,articulate,ghost){
   else{
    const target=s.phase==='parked'?[-.014+extension*Math.cos(yaw),extension*Math.sin(yaw),.59]:[.86,0,.74-extension]
    articulate(boom,()=>arm([0,0,.37],target,'de511b',1.2,.413,yaw))
+  }
+ }
+}
+
+// Forecast, stereo and XR keep their original topology. An independent
+// articulated rig keeps the observed tool's vertex layout and pose cache
+// consistent even on the frame in which the user switches presets.
+export function observedVehicle(scene,articulate){
+ const ordinary=vehicle(scene,articulate,false)
+ let close
+ return (target,external,forecast,report,graphics)=>{
+  if(!forecast&&cinematicHardware(graphics)){
+   close??=withDetail(()=>vehicle(scene,articulate,false,true))
+   ordinary(null)
+   close(target,external,false,report,graphics)
+  }else{
+   close?.(null)
+   ordinary(target,external,forecast,report,external?null:graphics)
   }
  }
 }
@@ -552,7 +573,7 @@ function instrumentScene(renderer,articulate){
  const sky=backdrop(scene),mask=comfortMask(scene),hud=panel(rig),spread=spreadPanel(rig)
  const current=rangeImage(scene,false),memory=rangeImage(scene,true)
  const objects=landmarks(scene),envelope=bands(scene)
- const observed=vehicle(scene,articulate,false),phantom=vehicle(scene,articulate,true)
+ const observed=observedVehicle(scene,articulate),phantom=vehicle(scene,articulate,true)
  const hemi=add(scene,new T.HemisphereLight(0xe8f4ff,0x8ea9de,1.55))
  hemi.position.set(0,0,1)
  const key=add(scene,new T.DirectionalLight(0xfff2d8,2.2))
@@ -579,7 +600,7 @@ function instrumentScene(renderer,articulate){
   const recent=prior.at(-1)
   memory(keep?prior:[],[prior.length,recent?.x,recent?.y,recent?.a].join('/'),0)
   objects(o?(external?r.objects||s.objects||[]:s.objects||[]):[],external&&o?r:null)
-  observed(target,external,forecast&&!overlay,r.report,xr||side||external?null:graphics)
+  observed(target,external,forecast&&!overlay,r.report,xr||side||external&&!cinematicHardware(graphics)?null:graphics)
   phantom(overlay?future:null,external,false,r.report)
   envelope(forecast&&r.mode==='C'?p.samples:null,p?.contact)
   hud(r,xr||side,now,fps)

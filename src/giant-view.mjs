@@ -51,8 +51,10 @@ function toppled(frame,t,angle,half){
 }
 const rimOf=(a,b)=>d=>Math.min(a/Math.max(1e-6,Math.abs(Math.cos(d))),b/Math.max(1e-6,Math.abs(Math.sin(d))))
 // Full tread on the wheels within arm's reach of the camera only.
-function tyre({piece,l,metal,cam},m,hub,shape=rig.wheel){
- const far=l===2&&cam.distanceTo(V().setFromMatrixPosition(hub))>7.5
+function tyre({piece,l,metal,cam,optics},m,hub,shape=rig.wheel){
+ // At normal zoom a 2 m drum is still over 120 pixels across at 25 m.
+ const reach=optics?12.5*m.D/optics:7.5
+ const far=l===2&&cam.distanceTo(V().setFromMatrixPosition(hub))>reach
  if(far)piece('wheelFar',hub,()=>stock(m.D/2.2,m.b/.8,()=>shape(1)),metal,m.n)
  else piece('wheel',hub,()=>stock(m.D/2.2,m.b/.8,()=>shape(l,l===2)),metal,m.n)
 }
