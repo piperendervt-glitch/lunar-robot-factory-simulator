@@ -12,7 +12,7 @@ import {ensureMapping,coverage} from './mapping-record.mjs'
 import {lanePlan} from './mapping-route.mjs'
 import {stripPlan} from './mapping-strip.mjs'
 import {feedOrder,feedLoads,feedInterval,feedStep} from './mapping-feed.mjs'
-import {newWorm,startLanes,wormHome,carPoses,wormPack,wormMass,hanging,wormInterval,wormEnd,recruit,requestJoin} from './worm.mjs'
+import {newWorm,startLanes,wormHome,carPoses,wormPack,wormMass,hanging,wormInterval,wormEnd,recruit,requestJoin,avoidShadow} from './worm.mjs'
 import {newPillar,pillarCommand,pillarInterval,pillarEnd,pillarAwake,pillarSleep,pillarRadius,pillarSpec} from './pillar.mjs'
 import {newTender,tenderCommand,tenderInterval,tenderEnd,tenderOffer,tenderStop,tenderMass} from './tender.mjs'
 import {mend,mendReason,mendStep,wearInterval,wearStep,failUnit} from './mapping-fault.mjs'
@@ -236,6 +236,7 @@ function order(w,a){
  }
  if(t.phase==='couple')return 'busy'
  if(t.mend||t.phase==='work'||tenderStop(m.tenders||[],t))return 'busy'
+ if(a.do==='bypass')return t.cars?avoidShadow(w,t,obstacles(w,t.id)):'invalid'
  if(a.do==='length'){
   if(!t.cars||!Number.isInteger(a.n)||a.n<W.min||a.n>W.max)return 'invalid'
   t.target=a.n

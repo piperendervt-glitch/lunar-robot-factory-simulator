@@ -251,4 +251,4 @@ Choose **Visits and VR → Survey the ground with worm robots**. The trial uses 
 5. Once connected, **Simulate a break**. Watch the power drop and the service robot respond. Repairs need communication, access, energy, 2 kg of parts and 10 minutes on site. **Pause service** cancels the request.
 6. Under **Laser backup**, select a receiver. Wired power takes priority. Terrain or crossing traffic interrupts the beam. Choose **Stop laser** to disarm it.
 
-**Survey from base to ice** starts a longer survey. Close gaps in coverage and revise steep routes before approving work. Automatic construction of the entire transport corridor is still pending.
+**Survey from base to ice** starts a longer survey. If the train loses contact again after relay placement, choose **Back up and try a detour**. It avoids the last failed contact and stops again on losing the link. Close gaps in coverage and revise steep routes before approving work. Automatic construction of the entire transport corridor is still pending.

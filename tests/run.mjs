@@ -1587,7 +1587,9 @@ function coating(kind,owner,points,options){
  const live=world(),classic=init(),standard=world('standard')
  for(const key in features){
   assert.equal(classic.realism[key],false)
-  assert.equal(live.realism[key],true)
+  // Rough terrain is explicitly opt-in even on the realistic preset.
+  assert.equal(live.realism[key],key!=='rough')
+  if(key==='rough')assert.ok(world('realistic',{rough:true}).terrain.rough)
   assert.equal(standard.realism[key],features[key].standard)
   const custom=world('realistic',{[key]:false})
   assert.deepEqual(JSON.parse(JSON.stringify(custom)).realism,{...live.realism,[key]:false})
