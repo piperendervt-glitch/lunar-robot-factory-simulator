@@ -22,7 +22,7 @@ const exclude=r=>r.power[1]>r.power[0]
 const direct=r=>r.angle>=5||r.rough>=.30
 const correct=item=>item.cls!==0
 
-export async function mountLab(root,ja,close){
+export async function mountLab(root,ja,close,graphics){
  const {Sim,DB}=await loadLab()
  if(!root.isConnected)return
  const t=(jp,en)=>ja?jp:en
@@ -81,7 +81,7 @@ export async function mountLab(root,ja,close){
  $('button[data-lu=prev]').ariaLabel=t('前の例','Previous example')
  $('button[data-lu=next]').ariaLabel=t('次の例','Next example')
  const dlg=$('dialog'),pane=$('#lu-pane'),live=$('#lu-live')
- const view=createView($('#lu-view'),Sim,t,(l,i)=>{layer=l;cell=i;open('edit')})
+ const view=createView($('#lu-view'),Sim,t,(l,i)=>{layer=l;cell=i;open('edit')},graphics)
  if(!view.is3D)$('.lu-tools').hidden=true
 
  function refresh(conditions=false){

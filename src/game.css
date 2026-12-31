@@ -113,7 +113,10 @@ input:invalid{border-color:#ff9278}
 .gfx input{accent-color:#63e5d7}.gfx input[type=range]{width:clamp(78px,21vw,170px);touch-action:none}
 .gfx input[type=checkbox]{width:21px;height:21px;flex:none}
 .gPresets{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
-.gPresets button{flex:1;padding:6px 9px}
+.gPresets button{flex:1 0 auto;padding:7px 10px}
+.gfx .filmPreview{gap:12px;margin-top:12px;border-top:1px solid #789aab42;padding-top:10px}
+.gfx .filmPreview small{flex:1}
+@media(max-width:620px){#intro:has(.filmQuality) .brand{display:none}#intro .buttons .filmQuality{display:inline-flex}}
 .gPresets button.sel{background:#17434a;border-color:#52c1ba}
 #frameStats,#graphicsAlert{position:fixed;z-index:22;pointer-events:none;right:12px;padding:5px 9px;font:12px monospace;border-radius:4px;background:#080f19e8;color:#9af5df}
 #frameStats{top:2px}#graphicsAlert{bottom:1px;color:#ffd896;max-width:95vw}

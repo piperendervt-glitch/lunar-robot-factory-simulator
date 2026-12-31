@@ -99,7 +99,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   movers=trialMovers(()=>trial.frame)
   inside=pass=null;greeted.clear()
   const floor=()=>inside?.scene.ground||(landing?paved:ground)
-  const support=(x,y,z)=>cinematic&&!inside?ground.support(x,y,z,cinematicHeight):floor().support(x,y,z)
+  const support=(x,y,z)=>u?.graphics.cinematic&&!inside?floor().support(x,y,z,cinematicHeight):floor().support(x,y,z)
   walk=moonWalk({support,solid:(x,y,z,r)=>!inside&&liftWall(x,y,r)||floor().solid(x,y,z,r),movers:()=>inside?[]:movers()})
   trial=(landing?arrivalState:trialState)({lookout:cinematic,free:(x,y,z)=>walk.free(x,y,z)})
   leaving=time=0;first=choosing=opened=false;change=null
@@ -172,7 +172,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   const preload=view.preload(u.graphics)
   stockReady=false;scansWhileWorn(true)
   const ticket=stock={}
-  const materials=()=>cinematic?preload:scanSet(view.host.renderer).prepare()
+  const materials=()=>u.graphics.cinematic?preload:scanSet(view.host.renderer).prepare()
   // The card and the chosen entrance share this attempt. The loader
   // itself handles missing optional scans. A failed job must be retried.
   const job=__QA__&&globalThis.__xrPrepare?globalThis.__xrPrepare(materials,pending):materials()
@@ -183,7 +183,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(landing&&!u.cabinPreview)return
   if(u.cabinPreview&&view.prepareLighting)yield* view.prepareLighting()
   if(landing)yield* embark()
-  yield* view.prepare(u,cinematic?u.graphics:settings(),()=>{first=true})
+  yield* view.prepare(u,u.cabinPreview?u.graphics:settings(),()=>{first=true})
   first=true
  }
  function* embark(){
@@ -240,7 +240,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    else{
     // Its own programs for the settings of this screen.
     const g=cinematic?preset('cinematic'):settings()
-    u.graphics=g.density>=2?{...g,filmTone:true}:{...smooth(),scale:g.scale,filmTone:true}
+    u.graphics={...g,filmTone:g.cinematic?g.filmTone:true,lookout:cinematic}
     u.renderScale=u.graphics.scale
     u.cabinPreview=true
     warm?.return();warm=prepare()
@@ -248,7 +248,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    const status=document.getElementById('trialPreparing'),begun=performance.now()
    // The monitor may start after twenty seconds. In a headset finish
    // the surface transfers before taking the waiting sign down.
-   const stocked=()=>stockReady||!vr&&!cinematic&&performance.now()-begun>20000
+   const stocked=()=>stockReady||!vr&&!u.graphics.cinematic&&performance.now()-begun>20000
    // Decode the rooms alongside the outdoor links. Keep the waiting
    // sign up through the last batch and the first tracked picture.
    if(vr&&stage.session){
@@ -727,6 +727,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(trial.stage!=='foot'||pass)return
   const s=u.helmet.tracking
   if(vr){if(vrOptions.mode==='feet'?s?.feet?.landing:walk.e.move.x||walk.e.move.y?s?.lastPose?.landings.length:0)footstep()}
+  else if(u.graphics.cinematic){if(u.helmet.touchdown)footstep()}
   else{
    const n=Math.floor(walk.e.distance/.62)
    if(n!==paced){paced=n;footstep()}
@@ -818,7 +819,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(!entered||vr)return
   if(/^(Key[WASD]|Arrow|Shift)/.test(e.code))keys[e.code]=true
   else if((e.code==='KeyE'||e.code==='Space'||e.code==='Enter')&&!e.repeat)use()
-  else if(e.code==='KeyF'&&cinematic&&!e.repeat){
+  else if(e.code==='KeyF'&&u.graphics.cinematic&&!e.repeat){
    if(meter){meter.remove();meter=null}
    else{
     meter=document.createElement('output')

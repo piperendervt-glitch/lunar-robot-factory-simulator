@@ -45,7 +45,7 @@ function cuts(Sim,field,x,d,frequency,spread){
  })
 }
 
-export function createView(host,Sim,t,onCell){
+export function createView(host,Sim,t,onCell,graphics){
  function element(parent,tag,css,text=''){
   const el=document.createElement(tag)
   el.style.cssText=css
@@ -79,8 +79,8 @@ export function createView(host,Sim,t,onCell){
  note.hidden=true
  let renderer,sheets=[],waves=[],showPhase=false,disposed=false
  try{
-  const gl=canvas.getContext('webgl2',{antialias:true,alpha:true})
-  if(gl)renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true,alpha:true})
+  const gl=canvas.getContext('webgl2',{antialias:graphics?.aa!==0,alpha:true})
+  if(gl)renderer=new T.WebGLRenderer({canvas,context:gl,antialias:graphics?.aa!==0,alpha:true})
  }catch{renderer=null}
  const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.1,5000)
  const lamp=new T.DirectionalLight(0xfff5d7,1.85)
@@ -149,7 +149,7 @@ export function createView(host,Sim,t,onCell){
   const dirty=w!==width||h!==height
   w=width;h=height
   if(renderer&&w&&h){
-   if(dirty)renderer.setDrawingBufferSize(w,h,Math.min(devicePixelRatio,2))
+   if(dirty)renderer.setDrawingBufferSize(w,h,Math.min(devicePixelRatio*(graphics?.scale??100)/100,2))
    draw()
   }
  }

@@ -65,7 +65,13 @@ try{
  assert.equal(room.out.material,old.out.material)
  world.userData.room=null
  world.userData.lensHood=false
- assert.equal(shot(profile).down,undefined)
+ assert.equal(shot(profile).down.material.uniforms.floor.value,glintThreshold)
+ world.userData.lunarGround=false
+ const flight=shot(profile)
+ assert.equal(flight.out.material,film.out.material)
+ assert.equal(flight.u.emulsion.value,false)
+ assert.ok(flight.down)
+ world.userData.lunarGround=true
  world.userData.lensHood=true
  renderer.xr.isPresenting=true
  const eye=shot({...profile,aa:0},{eye:0,x:0,y:0,width:1152,height:1080,target:new WebGLRenderTarget(2304,1080)})

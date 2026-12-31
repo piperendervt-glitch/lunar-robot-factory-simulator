@@ -280,6 +280,7 @@ export function helmetView(scene,renderer){
   const v=u.helmet
   if(xr.isPresenting&&v?.gait&&v.tracking?.frame===xr.getFrame())face(u,v.tracking.right)
   body=motion(w,u,dt,xr.isPresenting)
+  if(v?.visit&&u.graphics?.cinematic&&!xr.isPresenting)v.touchdown=!!body?.pose.landings.length
   if(body)body.bare=!!v?.off
   if(typeof __QA__!=='undefined'&&__QA__)globalThis.walkBody=body
   return body
@@ -293,7 +294,15 @@ export function helmetView(scene,renderer){
    return eye
   }
   const p=body?.pose??e
-  const point=new T.Vector3(p.x,p.y,p.z+(e.fallen?.65:1.57)+(v.stable||v.step?0:q.bob))
+  const point=new T.Vector3(p.x,p.y,p.z+(e.fallen?.65:1.57)+(v.stable||v.step||p.carry?0:q.bob))
+  // No rotation or FOV change. On the visit the reduced motion option
+  // is fixed on. Keep only millimetres of the walking suit's motion.
+  if(p.carry&&!v.step&&(v.visit||!v.stable)){
+   const side=.005*p.carry.support
+   point.x+=side*Math.cos(p.yaw)
+   point.y+=side*Math.sin(p.yaw)
+   point.z+=T.MathUtils.clamp(p.carry.height,-.01,.01)
+  }
   if(!v.step||!stepped||stepped.distanceTo(point)>.65||!v.moving&&!e.auto)stepped=point
   if(body)body.eye=stepped
   return stepped.clone()
@@ -301,9 +310,10 @@ export function helmetView(scene,renderer){
  function update(w,u,cam,dt=0,light){
   // The flat view owns both raised arms. Hide an existing pair on entry to
   // XR and skip the entire instrument update, including its canvas.
-  if(u.helmet&&!xr.isPresenting&&!u.graphics?.cinematic)hud??=wrist(scene)
+  const instruments=u.helmet&&!xr.isPresenting&&!(u.graphics?.cinematic&&u.helmet.visit)
+  if(instruments)hud??=wrist(scene)
   const seated=w.crew.eva?.phase==='seat',state=u.helmet?w.status?.()??evaStatus(w):null
-  hud?.(w,cam.position,u,seated||xr.isPresenting||u.graphics?.cinematic?null:state,body,dt)
+  hud?.(w,cam.position,u,seated||!instruments?null:state,body,dt)
   if(u.helmet?.guide&&u.helmet.debug)board??=guideBoard(scene)
   board?.(cam.position,u,xr.isPresenting)
   if(!u.helmet){stepped=null;air?.hide();return}

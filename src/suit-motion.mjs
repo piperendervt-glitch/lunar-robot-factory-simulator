@@ -51,6 +51,8 @@ export function suitMotion(){
   if(e?.phase!=='outside'){prev=null;return null}
   const v=u.helmet,s=headset&&v?.tracking,g=s&&v.gait
   const {x,y,z,person,distance,fallen}=e
+  const cinematic=!!u.graphics?.cinematic&&!headset&&!v?.tracking&&!v?.stereo&&!v?.replayView&&
+   !v?.debug&&!u.shot&&!u.filmSample&&!u.camera&&!u.snapshot&&!fallen&&e.drop==null
   const tick=Math.round(w.t*30),ticks=prev?tick-prev.tick:0
   const fresh=!prev||prev.person!==person||source!==w.terrain.pressure||ticks<0||prev.distance>distance
   if(fresh){
@@ -58,7 +60,7 @@ export function suitMotion(){
    source=w.terrain.pressure
    yaw=Math.atan2(-e.move.x,e.move.y)
   }
-  const reset=fresh||prev.hidden||g?.reset||ticks>8||dt>.25||prev.fallen!==fallen||
+  const reset=fresh||prev.hidden||g?.reset||ticks>8||dt>.25||prev.fallen!==fallen||prev.cinematic!==cinematic||
    Math.hypot(x-prev.x,y-prev.y,z-prev.z)>.3||prev.replay!==v?.debug?.replay
   if(reset){
    state={}
@@ -74,14 +76,17 @@ export function suitMotion(){
   if(ladder&&ladder!==true)yaw=ladder.yaw
   const head=v?u.az+(s?v.yaw||0:0):yaw
   const gaze=s&&new T.Vector3(0,0,-1).applyQuaternion(s.viewer.transform.orientation)
-  const ground=(x,y)=>supportBelow(w,{x,y,z:p.z})
+  // Beyond a room wall a proposed landing can miss the floor map.
+  // The visitor has no mission terrain there to fall back to.
+  const ground=cinematic&&w.support?(x,y)=>w.support({x,y,z:p.z})??p.z:(x,y)=>supportBelow(w,{x,y,z:p.z})
   time+=dt
   const pose=suitGait(state,{...p,time,yaw,fallen,ladder,ground,reset,triple:e.speed===3,
+   cinematic,indoor:!!w.room,
    manual:g&&s.feet,parallel:s?.input?.mode==='feet',
    gait:g?.armSpeed&&e.move.kind==='pace'?g:null},suitFit)
   // Without a jump between boots led by the hands and the automatic gait.
   const swing=pose.swing*T.MathUtils.smoothstep(pose.weight,0,1)
-  pose.arms=state.arms=reset?swing:T.MathUtils.lerp(state.arms??swing,swing,1-Math.exp(-dt/.12))
+  pose.arms=state.arms=pose.carry?.drive??(reset?swing:T.MathUtils.lerp(state.arms??swing,swing,1-Math.exp(-dt/.12)))
   if(s){
    s.lastPose=pose;s.stepping=!!(state.moving||state.stopping)
    // Follow the displayed boots, including partial ticks. A speed change
@@ -90,8 +95,9 @@ export function suitMotion(){
    s.stickLift=reset?0:prior+T.MathUtils.clamp(lift-prior,-.5*dt,.5*dt)
   }
   remember(e,ladder||fallen||e.drop!=null?[]:pose.landings)
-  prev={x,y,z,person,tick,distance,fallen,replay:v?.debug?.replay}
+  prev={x,y,z,person,tick,distance,fallen,cinematic,replay:v?.debug?.replay}
   return {pose,firstPerson:!!v,headset,hidden:!!v?.debug?.replay,tool:!headset&&usingTool(e),
+   wrist:cinematic&&v&&!v.visit,
    headYaw:wrap(head-pose.yaw),headPitch:gaze?Math.asin(T.MathUtils.clamp(gaze.y,-1,1)):v?-u.alt:0}
  }
 }

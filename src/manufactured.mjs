@@ -3,6 +3,7 @@
 import {pitch} from './panel-layout.mjs'
 import {tooling,sheetWork,returns} from './sheet-work.mjs'
 import {deposits} from './weathering.mjs'
+import {hullHelpers,hullFinish} from './cinematic-hardware.mjs'
 export {panelCount} from './panel-layout.mjs'
 export const seamDistance=(u,w)=>Math.abs(u/w-Math.floor(u/w+.5))*w
 
@@ -331,7 +332,7 @@ const result=`
  normal=normalize(normal+exposed*(axisU*localSlope.x+axisV*localSlope.y+worldSlope*(1.-.9*(cell+glass))));
 `
 
-export function manufactured(sh,stage,formed=false,topcoat='',weather=false){
+export function manufactured(sh,stage,formed=false,topcoat='',weather=false,cinematic=false){
  sh.vertexShader=varying+'attribute vec4 chart,chartInfo;attribute vec3 edgeDist;\n'+sh.vertexShader
   .replace('#include <begin_vertex>',`$&
    vSheet=chart;vSheetInfo=chartInfo;vEdge=edgeDist;
@@ -402,9 +403,9 @@ export function manufactured(sh,stage,formed=false,topcoat='',weather=false){
  const useLayout=weather?layout.replace('seed=vSheetInfo.x','seed=vStock.z').replace('wh=vSheet.zw','wh=vStock.xy'):layout
  const body=useLayout+(formed||!stage?'':panels)+(stage>=2?edges:weather?'vec3 outward=vec3(0.);':'')+(stage>=3?materials(formed):'')+
   (formed?sheetWork(stage):'')+topcoat+(stage>=4?photograph:'')+(stage?result:'')+
-  (weather?deposits(formed,!(typeof __QA__!=='undefined'&&__QA__&&stage===10)):'')
+  (cinematic?hullFinish:'')+(weather?deposits(formed,!(typeof __QA__!=='undefined'&&__QA__&&stage===10)):'')
  sh.fragmentShader=varying+sh.fragmentShader
-  .replace('void main() {',helpers+(formed?tooling:'')+'\n$&')
+  .replace('void main() {',helpers+(cinematic?hullHelpers:'')+(formed?tooling:'')+'\n$&')
   .replace('vec3 across=cross(normal,tbn[0]);',body+'\n$&')
  if(stage>=2)sh.fragmentShader=sh.fragmentShader
   .replace(/getDirectionalLightInfo\( directionalLight,[\s\S]*?RE_Direct\( directLight,[^;]+;/,'$&\n'+edgeLight+(formed?`

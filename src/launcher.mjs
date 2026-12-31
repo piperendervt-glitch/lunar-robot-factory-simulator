@@ -14,11 +14,22 @@ const seat=55.5,exit=29.2
 // Dimensions shared with the installed payload and the clearance tests.
 export const mount={seat,shoulder:-7.6,throat:1.44,deck:53}
 export const shellRadius=z=>2.6*(1-(Math.max(0,z-63)/7.5)**2)
-const ring=(profile,color)=>lathe(profile,color,64)
+const ring=(profile,color,n=64)=>lathe(profile,color,n)
 const repeat=(n,fn,phase=0)=>{for(let i=0;i<n;i++)group([0,0,0],phase+2*pi*i/n,()=>fn(i))}
-function bands(radius,z,sections){
+// On the close shot the perimeter is continuous under the stencil.
+// Turn the existing collar margins inward by 18 mm. This is a rendering
+// profile only. It cannot enlarge the envelope or touch the payload.
+function bands(radius,z,sections,cinematic){
+ const bottom=z,top=sections.at(-1)[0]
  for(const [end,color] of sections){
-  ring([[z,radius],[end,radius]],color)
+  if(!cinematic)ring([[z,radius],[end,radius]],color)
+  else{
+   const collar=color===light||color===steel||color===gold
+   const span=Math.min(.046,.29*(end-z)),rim=radius-.018
+   const start=[z,z===bottom?radius:rim],last=[end,end===top?radius:rim]
+   lathe(collar?[start,[z+span,radius],[end-span,radius],last]:
+    [start,[z+.012,radius-.006],[end-.012,radius-.006],last],color,160)
+  }
   z=end
  }
 }
@@ -46,21 +57,21 @@ function separationMotors(z){
 }
 
 const engines=[[0,0],...Array.from({length:6},(_,i)=>[1.55*Math.cos(pi*i/3),1.55*Math.sin(pi*i/3)])]
-function booster(){
+function booster(cinematic=false){
  for(const [x,y] of engines)group([x,y,0],0,()=>{
   bell(0,.69,1.44)
   C(0,0,1.57,.36,.135,copper)
   for(const s of both)R([0,s*.31,1.4],[0,s*.56,1.77],.075,steel,8)
  })
- ring([[1.74,0],[1.74,2.41],[1.97,2.5]],dark)
+ ring([[1.74,0],[1.74,2.41],[1.97,2.5]],dark,cinematic?160:64)
  bands(2.5,1.97,[
   [2.22,steel],[3.67,dark],[3.76,light],[4.3,orange],[4.42,white],[4.59,gold],
   [8.8,white],[8.85,light],[12.8,white],[12.84,light],[20.8,white],[20.84,light],
   [25.64,white],[25.8,steel],[26.55,blue],[28.18,dark],[28.28,orange],[28.4,light],
   [31.77,white],[31.9,steel],[32,dark]
- ])
+ ],cinematic)
  // The empty interstage stays with the booster and clears the second bell.
- ring([[32,2.5],[32,2.36],[28.31,2.36],[28.31,2],[28.65,1.37],[28.8,0]],steel)
+ ring([[32,2.5],[32,2.36],[28.31,2.36],[28.31,2],[28.65,1.37],[28.8,0]],steel,cinematic?160:64)
  repeat(8,i=>{
   if(i%2){
    B(2.63,0,2.4,.74,.73,.8,steel,.12,.055)
@@ -84,10 +95,10 @@ function booster(){
  separationMotors(30.06)
 }
 
-function second(){
+function second(cinematic=false){
  bell(exit,1.5,2.34)
  C(0,0,31.83,.63,.34,copper)
- ring([[32,0],[32,2.5]],dark)
+ ring([[32,0],[32,2.5]],dark,cinematic?160:64)
  repeat(8,i=>{
   R([.43,0,31.56],[1.62,0,32.04],.111,steel,10)
   if(i%2){
@@ -100,8 +111,11 @@ function second(){
   [34.5,white],[39.6,copper],[39.73,gold],[39.88,dark],[40.58,steel],
   [44.85,white],[44.89,light],[49.39,white],[49.44,light],[50.24,white],
   [50.53,orange],[51.54,blue],[52.57,dark]
- ])
- for(const z of [35.5,36.5,37.5,38.5,39.5])ring([[z-.02,2.504],[z+.02,2.504]],'9e5639')
+ ],cinematic)
+ for(const z of [35.5,36.5,37.5,38.5,39.5]){
+  if(cinematic)lathe([[z-.02,2.487],[z-.012,2.504],[z+.012,2.504],[z+.02,2.487]],'9e5639',160)
+  else ring([[z-.02,2.504],[z+.02,2.504]],'9e5639')
+ }
  separationMotors(51.49)
  repeat(16,i=>{
   B(2.49,0,40.23,.11,.11,.7,light)
@@ -128,15 +142,39 @@ function adapter(scale){
  lathe([[55.23,1.61],[seat,1.61],[seat,1.48],[seat-.026,mount.throat],[55.23,mount.throat]],gold,40)
 }
 
-function fairing(sign){
+// The underlying exporter averages normals on full rings only. Use
+// the derivative of shellRadius on each half of the outer fairing
+// without welding it across the split rail or its inner lining.
+function noseNormals(g){
+ const {position:p,normal:n}=g.attributes
+ for(const {start,n:segments,profile,sweep} of g.userData.turns){
+  if(sweep!==pi||segments!==80||profile.length>3)continue
+  let i=start
+  for(const [z,r] of profile.slice(1)){
+   const stop=i+segments*(r?6:3)
+   for(;i<stop;i++){
+    const x=p.getX(i),y=p.getY(i),length=Math.hypot(x,y)
+    if(length<.0001)continue
+    const slope=2*2.6*Math.max(p.getZ(i)-63,0)/7.5**2
+    const scale=1/Math.hypot(1,slope)
+    n.setXYZ(i,scale*x/length,scale*y/length,slope*scale)
+   }
+  }
+ }
+}
+function fairing(sign,cinematic=false){
  const start=-sign*pi/2
- const half=(p,c)=>lathe(p,c,32,start,pi)
+ const half=(p,c)=>lathe(p,c,cinematic?80:32,start,pi)
  const profile=[[53,2.6],[53.29,2.6],[54.12,2.6],[54.28,2.6],[58.73,2.6],[58.78,2.6],[63,2.6]]
  for(let i=1;i<=15;i++)profile.push([63+.5*i,shellRadius(63+.5*i)])
  const colors=[dark,orange,gold,white,light]
  for(let i=1;i<profile.length;i++){
   const a=profile[i-1],b=profile[i]
-  half([a,b],colors[i-1]||(i>20?orange:white))
+  const pigment=colors[i-1]||(i>20?orange:white)
+  if(cinematic&&a[0]>=63){
+   const z=.5*(a[0]+b[0])
+   half([a,[z,shellRadius(z)],b],pigment)
+  }else half([a,b],pigment)
   // Boxed split rail closes the cut edge, clear of the opposite half.
   for(const s of both){
    const edge=([z,r])=>[sign*.035,s*(r-.033),z]
@@ -572,6 +610,22 @@ export function launcher(){
   size=scale
  }
  const halves=both.map(s=>piece(()=>fairing(s)))
+ // Swap geometry only. Retain the lights, decals, separators, joint
+ // transforms and user-selected first-stage scale on both versions.
+ const cuts=[first,barrel,...halves],standard=cuts.map(o=>o.geometry)
+ let film
+ function finish(cinematic){
+  if(cinematic&&!film){
+   film=[booster,second,...both.map(s=>on=>fairing(s,on))]
+    .map(draw=>withDetail(()=>pack(()=>draw(true))))
+   for(const g of film.slice(2))noseNormals(g)
+  }
+  const geometry=cinematic?film:standard
+  if(first.geometry!==geometry[0])for(let i=0;i<cuts.length;i++)cuts[i].geometry=geometry[i]
+ }
+ paint.addEventListener('dispose',()=>{
+  if(film)for(const g of first.geometry===standard[0]?film:standard)g.dispose()
+ })
  root.add(first,upper,...halves)
  stencil(first,0,17.03,2.5,2.48,10.72,false)
  stencil(barrel,0,47.16,2.5,2.73,4.18,true)
@@ -589,5 +643,5 @@ export function launcher(){
  }
  // Leave jets and steam in the precompile set. pose() calls fire()
  // before every draw, including the initial frame on the pad.
- return {root,pad,first,upper,halves,fire,resize,lights}
+ return {root,pad,first,upper,halves,fire,resize,lights,finish}
 }

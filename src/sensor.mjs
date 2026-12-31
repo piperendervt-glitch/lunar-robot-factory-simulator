@@ -667,6 +667,8 @@ void main(){
   float level=max(1.e-8,luminance(exposed));
   float lift=pow(max(1.,.13/level),.56);
   colour=develop(exposed*mix(1.,lift,ground))+toe*(1.-.84*ground);
+  // Flight cameras retain bracketed exposure instead of metering the black sky as soil.
+  ${cinematic?highlightGlow+'\n  colour+=scatterLight;':''}
  }
  if(indoor>0.)colour=indoors((c+.2*textureLod(glow,uvFrame,0.).rgb/${unit})*indoor);
  `}
@@ -924,7 +926,7 @@ export function sensor(renderer){
   uniforms.bracketed.value=!!camera.userData.bracketed
   uniforms.surfaceView.value=world.userData.lunarGround===true
   const exterior=!room&&uniforms.surfaceView.value&&!renderer.xr.isPresenting
-  const cinematic=!!(exterior&&world.userData.lensHood&&graphics?.cinematic&&!graphics.tourVR&&!viewport?.headset)
+  const cinematic=!!(graphics?.cinematic&&!room&&!graphics.tourVR&&!renderer.xr.isPresenting&&!viewport?.headset)
   uniforms.film.value=cinematic||graphics?.level==='photoreal'&&!renderer.xr.isPresenting
   const print=uniforms.emulsion.value=exterior&&(cinematic||['high','ultra','photoreal'].includes(graphics?.level))
   uniforms.photo.value=!!optics.photo
@@ -1141,7 +1143,7 @@ export function sensor(renderer){
   uniforms.bloom.value=optics.bloom*(graphics?.bloom===false?0:.76)
   uniforms.dof.value=optics.photo&&graphics?.dof?1:0
   uniforms.grain.value=!xr&&optics.photo&&graphics?.grain?1:0
-  // Share the meter, colour history and HDR buffer. Only a walk that
+  // Share the meter, colour history and HDR buffer. Only a scene that
   // requests this lens needs its shader. XR keeps its own eye pass.
   const desktop=cinematic?(cinematicOutput??=quad(uniforms,display(false,true),meterVertex)):output
   const finalTarget=viewport?.target||null

@@ -1,4 +1,4 @@
-// Desktop excursion only. These are the optical choices of the overlook
+// Desktop film profile. These are the optical choices of the overlook
 // film. They act on the measured image, never on illumination or metering.
 import {SENSOR} from './exposure.mjs'
 

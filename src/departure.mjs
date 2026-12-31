@@ -7,7 +7,7 @@ export const terrainNote=D=>D(
 
 // The title has three pages: where to begin, what can be looked at without a
 // mission, and everything for those who want to choose more themselves.
-export function departure(resume,{D,button,ico},starts=[],trials=[],page='',saves=false){
+export function departure(resume,{D,button,ico,quality},starts=[],trials=[],page='',saves=false){
  const badge='<svg viewBox="0 0 98 72" aria-hidden="true"><path d="M6 57 Q46 -30 92 57 M3 61 H95 M20 69 H76" stroke-width="5"/><path d="M30 56 L47 22 L58 44 L63 34 L76 56 Z" fill="currentColor" stroke="none"/><circle cx="69" cy="10" r="6" fill="currentColor" stroke="none"/></svg>'
  const item=(key,name,note,icon='go',style='')=>button(key,'<span>'+name+(note?'<small>'+note+'</small>':'')+'</span>'+ico(icon),style)
  const has=id=>trials.some(a=>a.id===id)
@@ -37,9 +37,10 @@ export function departure(resume,{D,button,ico},starts=[],trials=[],page='',save
     item('debug',D('Developer mode','開発者モード'),'','settings'))+
    (starts.length?'<p class="homeNote">'+D('The bases above use the Intro setting and were reached by automated play from the first flight.','途中の基地は入門設定です。どれも、初便から自動操作で到達した世界です。')+'</p>':''):
   badge+'<h1>'+D('Lunar Robot<br>Factory <span>Simulator</span>','月面ロボット<br>工場<span>シミュレーター</span>')+'</h1>'+
-  '<p>'+D('From Earth, 380,000 km away, drive robots and turn lunar soil into a base. Build a factory that can keep running without deliveries from Earth.','地球から38万km。ロボットを遠隔で動かし、月の砂から基地を育てよう。目指すのは、地球からの補給なしで動き続ける工場。')+'</p>'+
+  '<p>'+D('Guide a rover from Earth. Dig lunar soil, turn it into parts and build a self-sustaining factory.','地球からローバーを動かし、月の砂を部材に変えて、自給できる工場を築こう。')+'</p>'+
   (resume?button('resume',D('Continue','続きから')+ico('play'),'hot'):'')+
-  button('liftoff',D('From the first landing','最初の着陸から')+ico('go'),resume?'':'hot')+
+  item('liftoff',D('New game','はじめから'),D('Launch from Earth and learn to dig on the Moon','地球を出発し、月面で最初の採掘を学ぶ'),'go',resume?'':'hot')+
+  button('graphics','<span>'+D('Graphics','画質')+'</span><b id="homeQuality">'+(quality||D('Auto','自動'))+'</b>'+ico('settings'),'homeQuality')+
   item('challenges',D('Challenges','課題に挑む'),D('Solve one problem at a time','1つずつ解いて、仕事をおぼえる'),'goal')+
   item('homePage:visit',D('Visits and VR','見学・VR体験'),D('Walk on the Moon, tour a base','月面を歩く、未来の基地を見る'),'sky')+
   button('homePage:more',D('Detailed start and test sites','詳しい始め方・実験場')+ico('settings'),'homeMore')
@@ -99,6 +100,6 @@ export function briefing({D,button,ico},free){
  return '<article id="briefing"><div class="spread"><div class="cap">LR–01　/　'+D('LUNAR SOUTH POLE','月・南極域')+'</div>'+
   button('menu','⚙','',false,D('Pause menu','一時停止メニュー')+' · Esc')+'</div>'+
   '<h1>'+D('Your mission','あなたの目的')+'</h1><p>'+D('Build a robot factory that can keep running without supplies from Earth.','地球からの補給がなくても動き続けるロボット工場を、月に築こう。')+'</p>'+
-  '<p>'+D('Explore the terrain, select a machine or open the map. The field guide is always available.','地形を見渡し、機械や地図を自由に調べられます。操作と設備の案内はいつでも開けます。')+'</p>'+
+  '<p>'+D('Select a rover in First steps, then right-click bare ground to dig. When it has soil, send it to the hopper.','「はじめの一歩」でローバーの位置を確認し、ローバーを選んで地面を右クリックすると採掘できます。砂を積んだら、ホッパーへ運びましょう。')+'</p>'+
   button('begin',D('Take control','操作を始める')+ico('go'),'hot')+'</article>'
 }

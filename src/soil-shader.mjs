@@ -1,3 +1,5 @@
+import {grainSlopes} from './cinematic-soil-shader.mjs'
+
 // The same samples control direct light, the colour of the dust, and
 // the slope seen in bounced light. The scene's actual mesh stays put.
 export const reliefFunctions=`
@@ -58,10 +60,43 @@ export const reliefFunctions=`
  }
 `
 
-export const reliefSurface=`
+// Art direction for the desktop landing survey. Use the lookout film's
+// two layers of chipped basalt and powder without transferring its road,
+// permanent spoil banks or fixed sun. Do not cross the wheel impressions.
+const missionGrains=`
+  float looseBed=loose*(1.-max(tr,max(fresh,moved)));
+  vec2 regions=mat2(.041,.024,-.026,.071)*p;
+  const mat2 bedRotation=mat2(.5,.8660254,-.8660254,.5);
+  vec2 sunDir=uSunSoil.xy*inversesqrt(max(.00001,dot(uSunSoil.xy,uSunSoil.xy)));
+  float bankRise=incidence;
+  float lunarPitch=max(.84*width,.29*length(longStep));
+  float lunarBand=looseBed*(1.-smoothstep(.048,.24,lunarPitch));
+  float patchiness=.5+.25*sin(regions.x*4.1+.72*sin(regions.y))+.25*cos(regions.y*3.8);
+  float coarseCover=coarseBed;
+  float talusAbrasion=.55*looseBed;
+  ${grainSlopes('longStep')}
+  // Transition from eroded crater rims to broad folds, retaining the
+  // surveyed slope. Blend the two banks through the centre of the site.
+  vec2 banks=p+2.38*sin(regions.yx*1.71)+1.56*cos(regions*3.19);
+  vec3 phase=mat2x3(.123,.516,-1.063,.211,-.296,.604)*banks;
+  vec3 crests=cos(phase+vec3(.74,.46,.38)*sin(phase.zxy*.44));
+  vec2 rolling=mat3x2(.021,.036,.031,-.018,-.016,.009)*crests;
+  float envelope=looseBed*(1.-smoothstep(.43,1.8,lunarPitch));
+  grit.xy+=rolling*(envelope/.34);
+  // Keep the lee side dark as the light rotates. Never increase direct
+  // light when a rim, a vehicle, or another shadow has covered a point.
+  float lee=smoothstep(.004,.067,-dot(rolling,uSunSoil.xy));
+  soilSun*=1.-.49*lee*envelope*(1.-smoothstep(.12,.48,bankRise));
+  diffuseColor.rgb*=mix(vec3(1.),vec3(1.106,1.078,1.048),envelope*patchiness);
+`
+
+function relief(mission){
+ return `
  float soilSun=1.,soilReturn=1.;
  vec3 grit=vec3(0.);
- float width=sqrt(max(1.e-12,abs(dFdx(vWorld.x)*dFdy(vWorld.y)-dFdy(vWorld.x)*dFdx(vWorld.y))));
+ float width=sqrt(max(1.e-12,abs(dFdx(vWorld.x)*dFdy(vWorld.y)-dFdy(vWorld.x)*dFdx(vWorld.y))));${mission?`
+ vec2 stepX=dFdx(vWorld.xy),stepY=dFdy(vWorld.xy);
+ vec2 longStep=dot(stepX,stepX)>dot(stepY,stepY)?stepX:stepY;`:''}
  if(!paved){
   vec2 p=vWorld.xy;
   vec3 plane=inverseTransformDirection(normalize(vNormal),viewMatrix);
@@ -104,7 +139,11 @@ export const reliefSurface=`
   // Progressively overlap mirrored patches of the same material.
   // Slumps displace material along the local gradient of the bed.
   // Vary the lip on the centimetre scale at fixed world coordinates.
-  vec2 q=turn*(p+.24*loose*coarse)/25.6+.21;
+  vec2 q=turn*(p+.24*loose*coarse)/25.6+.21;${mission?`
+  // Break the regular spacing of broad scars without sliding the
+  // registered micro-relief, pressure map or footprint history.
+  vec2 warp=mat2(.779,1.607,-1.453,.569)*q;
+  q+=.181*sin(warp)+.082*cos(1.962*warp.yx+.45*warp);`:''}
   vec4 a=tapSoil(vec2(-q.x,q.y),0.,max(0.,lod-1.))-.5;
   vec4 b=tapSoil(turn*q*.5+.47,0.,max(0.,lod-2.))-.5;
   vec4 c=tapSoil(turn*turn*vec2(q.x,-q.y)*.25+.71,0.,max(0.,lod-3.))-.5;
@@ -157,7 +196,10 @@ export const reliefSurface=`
    tone=clamp(tone,-.32,.32);
    crumb*=.39*(1.-.84*wear);
   #else
-   tone+=bank*(6.25*sand.a+2.57*reg.a+2.52*dust.a);
+   ${mission?`// Explicit fractures already have their own bright and shaded faces.
+   tone+=bank*(.60*sand.a+.21*reg.a+.14*dust.a);
+   tone=clamp(tone,-.36,.36);
+   crumb*=.45;`:'tone+=bank*(6.25*sand.a+2.57*reg.a+2.52*dust.a);'}
   #endif
   // Rough patches shed distinct crumbs. At grazing angles their
   // silhouettes are clearer than the small surface facets below.
@@ -183,6 +225,9 @@ export const reliefSurface=`
   grit.xy=(loose*(1.-.41*shallow)*slope+printRelief.xy)/.34;
   float face=dot(slope+.014*tg,uSunSoil.xy);
   soilReturn=clamp(1.+9.*face+.52*reg.r,.39,1.94);
-  diffuseColor.rgb*=max(.2,1.+tone*(.5+.55*loose)*(1.-.26*shallow)+printRelief.z);
+  diffuseColor.rgb*=max(.2,1.+tone*(.5+.55*loose)*(1.-.26*shallow)+printRelief.z);${mission?missionGrains:''}
  }
 `
+}
+export const reliefSurface=relief(false)
+export const missionRelief=relief(true)

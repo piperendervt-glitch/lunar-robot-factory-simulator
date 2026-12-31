@@ -20,13 +20,13 @@ function sheet(x0,x1,y0,y1,nx,ny,z=height,drop=()=>0){
 }
 // The boards of ramps and deck are timber, so the soil under them is level.
 const soil=(x,y)=>x>-11.4&&x<-2.7&&y>-6.4&&y<.2?0:height(x,y)
-export async function yardView(canvas,{name,pause=()=>Promise.resolve(),quality=1}={}){
- const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
- renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
+export async function yardView(canvas,{name,pause=()=>Promise.resolve(),graphics,quality=graphics?([.55,.75,1,graphics.cinematic?1.3:1.1][graphics.density]??1):1}={}){
+ const renderer=new T.WebGLRenderer({canvas,antialias:graphics?.aa!==0,powerPreference:'high-performance'})
+ renderer.shadowMap.enabled=graphics?.shadow!==0;renderer.shadowMap.type=T.PCFSoftShadowMap
  renderer.toneMapping=T.ACESFilmicToneMapping
  const scene=new T.Scene,cam=new T.PerspectiveCamera(42,1,.02,4000);cam.up.set(0,0,1)
  const fog=scene.fog=new T.FogExp2(0xffffff,.001)
- const sun=new T.DirectionalLight(0xffffff,1);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-.0002;sun.shadow.normalBias=.012;sun.shadow.radius=2.2;scene.add(sun,sun.target)
+ const sun=new T.DirectionalLight(0xffffff,1);sun.castShadow=true;sun.shadow.mapSize.setScalar(graphics?[512,1024,2048,4096][graphics.shadow]||4096:4096);sun.shadow.bias=-.0002;sun.shadow.normalBias=.012;sun.shadow.radius=2.2;scene.add(sun,sun.target)
  const paints=paintGround(renderer)
  for(let i=0;i<paints.passes;i++){paints.draw(i);if(i%4===3)await pause(.05+.25*i/paints.passes)}
  const print=tracks(renderer);air.rut.value=print.texture
