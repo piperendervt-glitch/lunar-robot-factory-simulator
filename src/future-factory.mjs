@@ -1255,5 +1255,5 @@ export function factories(plan,kit){
   cabinets.visible=full||range<204
   lane.visible=full||range<250
  }
- return {root,update,moving:handling.moving}
+ return {root,update,moving:[...handling.moving,dispatch]}
 }

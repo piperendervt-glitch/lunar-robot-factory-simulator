@@ -59,13 +59,13 @@ function half(line,marks,previous){
  }
  cues.sort((a,b)=>a.t-b.t)
  const crew=riderMotion(t=>time.at(t).s,time.duration,0,false,line,body.chassis)
- return {line,cues,chassis:body.chassis,duration:time.duration,end:line.at(-1),
+ return {line,cues,chassis:body.chassis,duration:time.duration,end:line.at(-1),crew,
   passing(x,y){return time.when(near(line,x,y))},
   // The place alone, for looking ahead along the timetable.
   sample(t){return rideAt(time.at(t).s,line)},
-  car(t){
+  car(t,riderTime=t){
    const {s,v}=time.at(t),p=body.suspension(s)
-   p.crew=crew(t);p.v=v;p.line=line;p.at=body.suspension
+   p.crew=crew(riderTime);p.v=v;p.line=line;p.at=body.suspension
    return p
   }}
 }

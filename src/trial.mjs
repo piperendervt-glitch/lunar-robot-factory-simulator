@@ -64,8 +64,24 @@ export function trialState({free=()=>true}={}){
  const duration=()=>leg?drives[leg-1].duration:rideDuration()
  function car(){
   const t=run??0
-  if(!leg){const p=rideCar(t);p.crew=occupants(t||Math.min(0,-.5));return p}
-  const p=drives[leg-1].car(t)
+  // Clamp only the vehicle. A visitor can stand beside the tender long
+  // before departure or linger at the lookout after the wheels stop.
+  const rest=t>=duration()?Math.max(0,base-stopTime):0
+  if(!leg){
+   const p=rideCar(Math.max(0,t))
+   p.crew=run===null?occupants(-6,base):occupants(t+rest)
+   return p
+  }
+  const p=drives[leg-1].car(t,t+rest)
+  // No fade hides an automatic through stop. During the last seconds
+  // of the dwell the occupants prepare for the upcoming belt check.
+  if(stage==='seat'&&leg<3&&rest>dwell-3){
+   const next=drives[leg].crew(rest-dwell-settle)
+   const w=ease((rest-dwell+3)/3)
+   p.crew.forEach((pose,i)=>{
+    for(const key in pose)pose[key]+=(next[i][key]-pose[key])*w
+   })
+  }
   p.lap=lap
   // The survey starts over on each circuit. Wheel angles carry on.
   if(lap>1)for(const w of p.wheels){
@@ -110,13 +126,11 @@ export function trialState({free=()=>true}={}){
   return frame
  }
  function compose(){
-  const t=base,shown=run===null?0:Math.max(0,run)
-  const p=leg?car():rideCar(shown),at=localFrame(p)
-  if(!leg)p.crew=occupants(shown||-.5)
+  const t=base,p=car(),at=localFrame(p)
   Object.assign(frame,traffic(t),{time:clock,elapsed:t,door:ease((clock-2)/5),car:p,
    seated:stage==='seat',stopped:t>=rideDuration()&&!p.v,
    driver:Object.values(at(...seatedEye(plan.car,p,0))),rear:Object.values(at(...seatedEye(plan.car,p,2)))})
-  frame.lead.crew=outriders(Math.min(t,rideDuration()))
+  frame.lead.crew=outriders(t)
   frame.dust=emitters(frame,plan.car)
   frame.handles=handles.map(q=>Object.values(at(...q)))
   frame.leg=leg;frame.run=run;frame.stage=stage

@@ -144,9 +144,13 @@ export function rideState(spec,mark=1){
   if(approach&&clock>=approach.end)approach=null
   frame.boarding=approach?boarding(clock-approach.begin,spec.seats[2],approach.fade):null
   frame.eye=frame.boarding?Object.values(at(...frame.boarding.eye)):null
-  const motionTime=t||Math.min(0,clock-7.5)
-  p.crew=occupants(motionTime)
-  frame.lead.crew=outriders(motionTime)
+  // A slow approach can extend well past the first departure slot.
+  // Keep the driver's belt check relative to the actual departure,
+  // while the waiting crew continue breathing and checking the step.
+  const motionTime=start===null?-6:clock-start
+  const personal=mark===1?clock-7.5:motionTime
+  p.crew=occupants(motionTime,personal)
+  frame.lead.crew=outriders(motionTime,personal)
   frame.dust=emitters(frame,spec)
   return frame
  }

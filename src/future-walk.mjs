@@ -203,6 +203,11 @@ function schedule(from,to,side,seed,facing,turn=0){
  }
  function fitted(t){
   const p=sample(t)
+  // Look a little over one footfall ahead, including the first small
+  // step of a turn on the spot. Use the same survey tangents as the
+  // planted boots. This also works on the return trip and at a seek.
+  const next=clamp(p.phase+1.2,0,n),i=min(n-1,floor(next))
+  p.lead=clamp(mix(points[i].pose.yaw,points[i+1].pose.yaw,next-i)-p.yaw,-.36,.36)
   const u=clamp(t/dt+pad,1,end-2),j=floor(u),f=u-j,g=1-f
   p.belt=(heights[j-1]*g**3+heights[j]*(4-6*f*f+3*f**3)+
    heights[j+1]*(4-6*g*g+3*g**3)+heights[j+2]*f**3)/6-p.z
@@ -242,18 +247,23 @@ export const delivery=roster[0]
 // At the endpoints the workers lower and recover the cases. The longer
 // inspection is a sequence of different glances, reaches and checks.
 function job(t,side){
- const edge=min(t,work-t),local=t-.32*(side+1)
+ // One carrier is already watching the place for their case while
+ // the other settles after the last step. Reverse for the lift.
+ const delay=.36*(side+1),edge=min(t,work-t)-delay,local=t-delay
+ const glance=smooth((edge-.12)/1.22)
  const down=smooth((edge-1)/2.2)
  const free=smooth((edge-3.6)/2.3)
- let inspect=0,reach=0
+ let inspect=0,reach=0,turn=0
  for(const [start,duration,depth] of [[5,12,.8],[24,7,.55],[42,17,1],[68,10,.6],
   [83,22,.84],[116,14,.62],[138,9,.93],[159,18,.7],[186,11,.87]]){
   const u=(local-start-.15*side*duration)/duration
   if(u<=0||u>=1)continue
   inspect=depth*smooth(u*4)*smooth((1-u)*3)
   reach=inspect*smooth((u-.23)*5)*smooth((.89-u)*6)
+  // Inspect the far edge, then turn the wrist to check the near side.
+  turn=reach*sin(2*PI*(u-.27))
  }
- return {down,free,inspect:inspect*free,reach:reach*free,t}
+ return {down,free,glance:glance*(1-free),inspect:inspect*free,reach:reach*free,turn:turn*free,t}
 }
 function carrier(t,side,i){
  const base=delivery.start
@@ -301,8 +311,8 @@ const pitchDown=47*rad
 // Bring the grip just outside the loaded thigh. The glove turns around
 // the handle while rounding the last bend, without abducting the shoulder.
 export const gloveAngle=(s,place=0,free=0)=>-s*(60+18*place)*(1-free)*rad
-const loadedArm=(s,f,weight=0,place=0)=>armFrame(s,(-5+f+8*place)*rad,
- (19.1+.7*weight)*rad,13*rad,-10*rad)
+const loadedArm=(s,f,weight=0,place=0,flex=0)=>armFrame(s,(-5+f+8*place)*rad,
+ (19.1+.7*weight)*rad,(13+flex)*rad,-10*rad)
 function grip(s,upper,arm,fore){
  // Port, socket, two sleeves and glove, in the frame of the belt.
  return new T.Vector3(0,0,-suitFit.forearmLength).applyQuaternion(fore)
@@ -343,9 +353,12 @@ export function balance(p){
  const {load,side,phase,gesture:g,job}=p,k=PI*phase
  const free=job?.free||0,inspect=job?.inspect||0,down=job?job.down-free:0
  const bench=job&&setDown(p)
- const sway=g?.sway??(.040*side*cos(k)*load+.025*free*sin(.47*(job?.t||0)))
+ const rest=free?free*sin((.47+.05*side)*job.t+side):0
+ const sway=g?.sway??(.040*side*cos(k)*load+.030*rest)
  const turn=g?g.turn/3:-.106*side*sin(k)*load
- const bank=g?0:-4*rad*side*cos(k)*load
+ // At rest the high hip follows the supporting foot. Keep the original
+ // double-support frame at the instant the steel runners meet the ground.
+ const bank=g?-.9*g.sway:-4*rad*side*cos(k)*load-.034*rest
  const pelvis=new T.Quaternion().setFromEuler(new T.Euler(0,bank,turn,'ZXY'))
  const y=hipY-.107*down-.048*inspect+load*(.019-.70*(p.slope||0))
  const c=cos(p.yaw),d=sin(p.yaw)
@@ -363,42 +376,76 @@ export function balance(p){
  })
  const neutral=.866-load*(.005+.033*sin(k)**2)
  let hip=p.belt??neutral
- if(job)hip=mix(hip,bench.hip,down)-.12*inspect
+ if(job)hip=mix(hip,bench.hip,down)-.12*inspect+.006*rest*rest
+ if(g)hip+=5*g.sway*g.sway-.009*g.wave
  return {hip,low,high,legs,pelvis,sway,y,turn,bank,down,free,inspect,bench}
 }
 export const hipOffset=p=>balance(p).hip-hipHeight
 
+// Angles of a relaxed wrist in the forearm frame. The palm of a
+// carrier still supporting the case is solved at the handle instead.
+function sleeve(s,lift,out,bend,inward,wrist,roll){
+ const a=armFrame(s,lift*rad,out*rad,bend*rad,inward*rad)
+ a.wrist=wrist*rad
+ a.roll=s*roll*rad
+ return a
+}
+
 export function bearing(p,b,t){
- const {side,load,phase,gesture:g,ready=0}=p,k=PI*phase
+ const {side,load,phase,gesture:g,ready=0,lead=0,job}=p,k=PI*phase
  const {down,free,inspect}=b
+ const check=job?.turn||0,reach=job?.reach||0
+ // Independent breaths and shifts of attention for the two partners.
+ // Unload the shoulders before raising the hands to inspect the work.
+ const breath=sin((1.31+.11*side)*t+side+.24*sin(.48*t))
+ const settle=sin((.62+.06*side)*t+1.1*side)
  // The upper shell follows the hips with a lag of about 80 ms.
- const turn=g?.turn??(.047*side*sin(k-.45)*load+free*(-.29+.08*sin(.49*t)))
- const lean=g?8*rad:mix((9+3.5*ready+.89*cos(2*k-.25)*load)*rad,pitchDown,down)+.33*inspect
- const roll=g?-.45*g.sway:-side*(3.45+.61*sin(k-.27)*load)*rad*(1-down-free)
+ const turn=g?.turn??(.047*side*sin(k-.45)*load+.16*lead+
+  free*(-.21*side+.105*settle)-.092*side*check)
+ const lean=g?(8+.72*breath+2*g.wave)*rad:
+  mix((9+3.5*ready+.89*cos(2*k-.25)*load+.43*breath)*rad,pitchDown,down)+.33*inspect
+ const roll=g?-.45*g.sway:-side*(3.45+.61*sin(k-.27)*load)*rad*(1-down-free)-.55*free*b.sway
  const upper=new T.Quaternion().setFromEuler(new T.Euler(-lean,roll,turn,'ZXY'))
  // Cancel the shell's nod and twist. Normally fixate the ground about
  // six metres ahead. Look up at the lane and the job, or across to a mate.
  const glance=(start,duration)=>smooth((t-start)/.68)*smooth((start+duration-t)/.73)
  const mate=glance(-39+side,2.53)+glance(9.8+side,2.14)+glance(37+side,2.62)
  const road=glance(42+side,2.9),goal=glance(53+.53*side,4.8)
- const look=g?.look??(-turn-.135*side*mate-.14*road-.098*goal+.035*sin(.57*t))
- const nod=g?.nod??(lean-atan2(1.54,6+.61*cos(.38*t+side))+.065*(road+goal+mate)+.057*free)
+ const look=g?.look??(-turn*(1-free)+.57*lead-.135*side*mate-.14*road-.098*goal+
+  .035*sin(.57*t+side)-side*(.126*(job?.glance||0)+.09*check))
+ const nod=g?.nod??(mix(lean-atan2(1.54,6+.61*cos(.38*t+side))+.065*(road+goal+mate),
+  -.13,job?.glance||0)*(1-free)+free*(-.024-.094*reach+.048*settle))
  const level=g?0:-roll
  const scale=min(1,.196/Math.hypot(look,nod,level))
  const head=new T.Quaternion().setFromEuler(new T.Euler(scale*nod,scale*level,scale*look,'ZXY'))
- const swing=side*sin(k-.31)*load
+ // The forearm and then the glove trail the retreating shoulder.
+ // Avoid a marching arm swing during the short shuffles at a turn.
+ const stride=p.turning?.31*load:load
+ const swing=side*sin(k-.31)*stride,follow=side*sin(k-.82)*stride
+ const trail=side*sin(k-1.19)*stride
  const arms=sides.map(s=>{
   if(g){
-   const wave=s===side?g.wave:0
-   return armFrame(s,(8+82*wave)*rad,(19+14*wave)*rad,(26+37*wave)*rad,22*rad+(s===side?g.sweep:0))
+   const active=s===side,wave=active?g.wave:0
+   const elbow=active?g.elbow:0,palm=active?g.palm:0
+   // Rest one arm at a time. Do not invent any signal when there is
+   // no approaching traffic; guard the other arm against the rising one.
+   const ease=smooth((s*settle-.32)/.66)*(1-g.wave)
+   const brace=active?0:g.wave
+   return sleeve(s,6+1.8*s*breath+84*wave+4*ease-6*brace,
+    19+14*wave+3*ease+2*brace,24+36*elbow+16*ease+6*brace,
+    22+(active?g.sweep/rad:0),-11+7*palm+4*ease,22+8*ease-21*palm)
   }
-  const reach=p.job?.reach||0
   if(s===side){
-   if(!free)return loadedArm(s,2*s*swing,(.55+.45*load)*(1-down),p.place)
-   return armFrame(s,(-5+20*free+32*reach)*rad,(19.1-.1*free)*rad,(13+37*free+13*reach)*rad,(-10+24*free)*rad)
+   if(!free)return loadedArm(s,2*s*swing,(.55+.45*load)*(1-down),p.place,.95*s*follow)
+   return sleeve(s,-5+(16+5*settle)*free+32*reach,19.1-.1*free+3*check,
+    13+(28+5*breath)*free+16*reach-6*check,-10+24*free+6*check,
+    -12+9*reach,18+24*check)
   }
-  return armFrame(s,(1+11*s*swing+19*down+28*reach)*rad,(19+6*down)*rad,
-   (61+7*s*swing+6*inspect)*rad,17*rad)
+  // The other arm counterbalances a lowering case and then steadies
+  // the inspection. Drop it between actions rather than holding a pose.
+  return sleeve(s,2+(14+side)*s*swing+18*down+15*reach+3*settle,
+   19+6*down+2*inspect,37+23*load+8*s*follow+18*down+15*inspect+3*breath,
+   17+2*check,-11+6*s*trail+4*breath,24+8*s*trail+8*settle)
  })
  const pendulum=.071*load*sin(2*PI*t/casePeriod+side)
  return {upper,head,arms,pendulum}

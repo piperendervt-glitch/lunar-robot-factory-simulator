@@ -30,12 +30,16 @@ const ramp=[
 const stations=new Map()
 export function spotter({x,y,yaw,side},t){
  const i=side>0?1:0
- let wave=0,sweep=0
+ let wave=0,sweep=0,elbow=0,palm=0
  function acknowledge(events,remaining,speed){
   for(const [start,height,up,hold,down] of events){
    const u=(start-remaining)/speed,end=up+hold+down
    if(u<=0||u>=end)continue
    wave=height*ease(u/up)*ease((end-u)/down)
+   // Give the glove time to follow the sleeve at either reversal.
+   // Keep the whole signal inside the same approach interval.
+   elbow=height*ease((u-.09)/up)*ease((end-u)/(down-.09))
+   palm=height*ease((u-.18)/up)*ease((end-u)/(down-.18))
    // One outward sweep of the wrist, delayed behind the shoulder.
    sweep=.28*wave*sin(Math.PI*(u-up)/(.5*up+hold+.5*down))
   }
@@ -72,5 +76,5 @@ export function spotter({x,y,yaw,side},t){
  const look=.17*tanh((aim-turn)/.17)+.016*sin(.71*t+side)
  const nod=.043+.019*sin(.47*t+1.9*side)-.029*attention
  const sway=.034*tanh(1.9*sin(.31*t+side)+.8*sin(.51*t-.7*side)-side*wave)
- return {wave,sweep,sway,turn,look,nod}
+ return {wave,sweep,elbow,palm,sway,turn,look,nod}
 }

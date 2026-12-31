@@ -111,7 +111,8 @@ function armSolver(joints,rest,s){
   const length=axis.length()
   axis.divideScalar(length)
   // The shoulder bearing slides slightly forward at full reach.
-  const slide=Math.max(0,length-(a+b-.008))
+  const tension=length-(a+b-.008)
+  const slide=tension<-.012?0:tension>.012?tension:(tension+.012)**2/.048
   shoulder.addScaledVector(axis,slide)
   const port=joints['shoulder'+s]
   port.position.addScaledVector(axis,slide);port.updateMatrixWorld()
@@ -208,7 +209,7 @@ export function seatedRig(rider,stick){
  knob.setPosition(touch).premultiply(rest.console)
  const wave=M().makeRotationX(2.93).setPosition(-.33,.24,1.222)
  return ({yaw=0,pitch=0,twist=0,roll=0,lean=0,lift=0,breath=0,
-  stickSide=0,stickForward=0,signal=0,reach=0,regrip=0}={})=>{
+  stickSide=0,stickForward=0,signal=0,reach=0,regrip=0,leftGrip=regrip,rightGrip=regrip}={})=>{
   rider.updateMatrix()
   const inverse=rider.matrix.clone().invert()
   const body=M().makeRotationFromEuler(new T.Euler(-lean,roll,twist,'ZYX'))
@@ -247,10 +248,12 @@ export function seatedRig(rider,stick){
     open(target,release-.30*reach**4)
    }else{
     if(!stick&&regrip){
-     // Roll on the actual rail axis with a few mm of axial slip.
+     // Keep one glove carrying the load. The other rolls around the
+     // actual rail axis, sliding along it within the handhold.
      const x=-s*.044
-     target.multiply(M().makeTranslation(x,.006*regrip,-.084))
-      .multiply(M().makeRotationY(.13*s*regrip)).multiply(M().makeTranslation(-x,0,.084))
+     const roll=s<0?leftGrip:rightGrip
+     target.multiply(M().makeTranslation(x,.003*(roll+regrip),-.084))
+      .multiply(M().makeRotationY(.13*s*roll)).multiply(M().makeTranslation(-x,0,.084))
     }
     solve(body,target)
    }

@@ -50,6 +50,23 @@ function gaze(events,t){
   bow:pulse(t,q.start-q.prepare,q.rise+q.prepare,q.hold)}:{yaw:0,pitch:0,w:0,bow:0}
 }
 
+// At the curb, the driver checks the right-hand step and the gauges. The
+// rear rider can turn toward the neighbouring (right rear) saddle. Distinct
+// periods and dwell times prevent a coordinated turn by the two occupants.
+// Negative times are normal when walking up to the tender in the airlock.
+function waiting(t,rear,lead){
+ const period=rear?17.4:20.6
+ const local=t+(lead?5.36:0)+(rear?2.26:0)
+ const phase=local-period*floor(local/period)
+ const step=pulse(phase,1.1,1.04,rear?2.3:1.7)
+ const check=pulse(phase,8.4,.82,rear?1.4:.9)
+ const glance=pulse(phase,rear?13.3:15.7,.76,1.1)
+ return {yaw:-(rear?1.17:1.04)*step+(rear?.74:.31)*check+.51*glance,
+  pitch:(rear?.04:-.13)*step-(rear?.08:.19)*check-.043*glance,
+  twist:-(rear?.19:.135)*pulse(phase,1.27,1.15,rear?2:1.4)+.054*check,
+  lean:.028*step+.039*check,roll:.025*step-.012*check}
+}
+
 // 'distance' includes the lead vehicle's delayed departure and braking.
 // On another surveyed line, pass that line and its own chassis.
 export function riderMotion(distance,end,departure=0,lead=false,line=plan.route,body=chassis){
@@ -96,7 +113,7 @@ export function riderMotion(distance,end,departure=0,lead=false,line=plan.route,
   })
   return knots[id]=[.265*tanh(turn/.27),.106*tanh(drive/.77),look,...bank.flat()]
  }
- return t=>{
+ return (t,personalClock=t)=>{
   // Cubic B-splines keep steering velocity and acceleration continuous.
   const u=t*Hz,k=floor(u),a=u-k,b=1-a
   const weights=[b**3,4-6*a*a+3*a**3,4-6*b*b+3*b**3,a**3]
@@ -107,29 +124,39 @@ export function riderMotion(distance,end,departure=0,lead=false,line=plan.route,
   }
   const local=t-departure
   const confirm=pulse(local,-3.34,.99,1.06)
+  const follow=pulse(local,-3.18,1.01,.86)
   const signal=pulse(local,-2.66,.74,.57)
-  const reach=[57,133,217].reduce((s,t0)=>s+pulse(local,t0,.88,.64),0)
+  const reach=[57,133,217].reduce((s,t0)=>s+(t0+2.4+departure<end?pulse(local,t0,.88,.64):0),0)
+  const parked=smooth((-local-3.34)/1.9)+smooth((t-end)/2.2)
   return checks.map((events,i)=>{
-   const phase=t+(lead?4.23:0)+i*2.51
-   const cue=gaze(events,t),turn=v[2]
+   const phase=personalClock+(lead?4.23:0)+i*2.51
+   const cue=gaze(events,local),turn=v[2]
    // Keep attention on the line through a tight turn. Centre the
    // helmet on the chest controls during a deliberate adjustment.
-   const attention=i?1:(1-smooth(abs(turn)/.48))*(1-reach)
+   const idle=parked?waiting(personalClock,i,lead):null
+   const attention=(1-parked)*(i?1:(1-smooth(abs(turn)/.48))*(1-reach))
    const w=cue.w*attention
-   const glance=cue.yaw*w,behind=i?0:confirm
-   const yaw=clamp((i?.35:.89)*turn+glance+behind*1.28,-1.31,1.31)
+   // The visitor sits to the right of both seats. Look across and back,
+   // then follow with the shoulder girdle while the visitor fastens the belt.
+   const glance=cue.yaw*w,behind=i?pulse(local,-3.05,1.03,1.22):confirm
+   const yaw=clamp((i?.35:.89)*turn+glance-behind*(i?1.13:1.28)+
+    parked*(idle?.yaw||0),-1.31,1.31)
    // Transfer the part below the neck stop to the remaining belt
    // travel. At -0.20 rad the nape retains 13.28 mm of overlap.
-   const sway=v[4+3*i],adjust=i?0:reach
+   const sway=v[4+3*i]+parked*(idle?.lean||0),adjust=i?0:reach
    const bow=clamp((-cue.pitch-nod)/belt[i])*cue.bow*attention+adjust
    const lean=sway+bow*(belt[i]-sway)
-   const target=cue.pitch*w-.41*adjust-.073*behind+.027*sin(phase*1.71)+lean-sway
+   const target=cue.pitch*w-.41*adjust+(i?.092:-.073)*behind+.027*sin(phase*1.71)+lean-sway+
+    parked*(idle?.pitch||0)
    const pitch=target<0?nod*tanh(target/nod):target
-   const twist=.29*behind+.14*glance+.14*turn
-   const regrip=i?pulse((phase+4)%13.8,6.4,.62,.45):0
-   return {yaw,pitch,twist,roll:v[3+3*i],lean,lift:v[5+3*i],
+   const shoulder=cue.yaw?cue.yaw*pulse(local,cue.start+.14,cue.rise,cue.hold)*attention:0
+   const twist=-(i?.16:.26)*follow+.14*shoulder+.14*turn+parked*(idle?.twist||0)
+   const cycle=phase+4-13.8*floor((phase+4)/13.8)
+   const left=i?pulse(cycle,6.4,.62,.45):0,right=i?pulse(cycle,9.1,.76,.62):0
+   return {yaw,pitch,twist,roll:v[3+3*i]+parked*(idle?.roll||0),lean,lift:v[5+3*i],
     breath:.0017*sin(2*PI*phase/4.82+.11*sin(.41*phase)),
-    stickSide:i?0:v[0],stickForward:i?0:v[1],signal:i?0:signal,reach:i?0:reach,regrip}
+    stickSide:i?0:v[0],stickForward:i?0:v[1],signal:i?0:signal,reach:i?0:reach,
+    regrip:Math.max(left,right),leftGrip:left,rightGrip:right}
   })
  }
 }

@@ -94,6 +94,8 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
  }
  mesh.bind(new T.Skeleton(Object.values(joints)))
  const ports=sides.map(s=>joints['shoulder'+s].quaternion.clone().invert())
+ const glove=new T.Quaternion(),bendWrist=new T.Euler(),azimuth=new T.Quaternion()
+ const up=new T.Vector3(0,0,1)
  mesh.boundingSphere=new T.Sphere(new T.Vector3(0,0,1),1.55)
  mesh.receiveShadow=true
  const bag=carrying?caseTemplate.clone():null
@@ -140,7 +142,7 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
   mesh.position.set(x,y,z)
   mesh.rotation.z=yaw-PI/2
   const b=balance(person),{upper,head,arms,pendulum}=bearing(person,b,time)
-  const root=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),PI/2-yaw)
+  const root=azimuth.setFromAxisAngle(up,PI/2-yaw)
   const pelvis=b.pelvis.clone().invert(),torso=upper.clone().invert()
   joints.pelvis.position.set(b.sway,b.y,b.hip)
   joints.pelvis.quaternion.copy(b.pelvis)
@@ -159,27 +161,30 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
    joints['shin'+s].quaternion.copy(pitch(-bend))
    joints['boot'+s].quaternion.copy(leg.multiply(pitch(-bend)).invert()).multiply(root).multiply(person.feet[i].q)
 
-   const {arm,fore}=arms[i]
-   if(!carrying)arm.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),person.gesture.turn))
+   const {arm,fore,wrist,roll}=arms[i],palm=joints['hand'+s]
+   if(!carrying)arm.premultiply(glove.setFromAxisAngle(up,person.gesture.turn))
    joints['arm'+s].quaternion.copy(ports[i]).multiply(torso).multiply(arm)
    joints['elbow'+s].quaternion.identity().slerp(fore,.5)
    joints['forearm'+s].quaternion.copy(fore)
+   if(wrist!==undefined)glove.setFromEuler(bendWrist.set(wrist,0,roll))
    if(carrying&&s===hand){
     // The case is independent of the hand after release. The same
     // contact pose is reached from either direction when seeking.
-    const wrist=joints['hand'+s]
-    wrist.quaternion.copy(arm).multiply(fore).invert().multiply(spread(gloveAngle(s,person.place,b.free)))
+    palm.quaternion.copy(arm).multiply(fore).invert().multiply(spread(gloveAngle(s,person.place)))
     if(b.free){
+     // Let the hand follow the sleeve as it withdraws. Never make it
+     // stay parallel to the ground while the forearm is raised.
+     palm.quaternion.slerp(glove,b.free)
      bag.position.copy(b.bench.centre)
      bag.quaternion.copy(b.bench.q)
     }else{
      bag.position.set(-hand*.049,0,-.104)
-     for(let bone=wrist;bone!==mesh;bone=bone.parent)
+     for(let bone=palm;bone!==mesh;bone=bone.parent)
       bag.position.applyQuaternion(bone.quaternion).add(bone.position)
      bag.quaternion.copy(pitch(pendulum))
      if(b.down)bag.quaternion.slerp(b.bench.q,b.down)
     }
-   }
+   }else palm.quaternion.copy(glove)
   }
  }
  return {mesh,pose,fittings}

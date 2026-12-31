@@ -450,6 +450,11 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  models.signs=signs.root
  camera.userData.sunbreak=plan.factory
  camera.userData.moving=[drive.lead,traffic.dig,models.crew,models.train,models.haul,equipment.root,...works.moving]
+ // The port and greenhouse posts animate inside otherwise fixed
+ // buildings. Reproject just the suits alongside the factory pair.
+ for(const site of [domes,docks.root])site.traverse(o=>{
+  if(o.userData.inspect)camera.userData.moving.push(o)
+ })
  camera.userData.sunBeam=direction
  for(const name of ['stage1','stage2','stage3','stage4','stage5','stage6','factory']){
   models[name]=works.root.getObjectByName(name)

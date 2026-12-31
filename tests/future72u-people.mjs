@@ -103,7 +103,7 @@ const first=station[0],g=first.geometry
 assert.ok(g.attributes.position.count<corners/2)
 assert.equal(g.index.count,corners)
 assert.equal(new Set(station.map(o=>o.skeleton)).size,7)
-let neck=0,velocity=0
+let neck=0,velocity=0,ankleError=0,smallestMove=Infinity
 const origin=new T.Quaternion(),v=new T.Vector3()
 for(const actor of station){
  assert.ok(actor.castShadow&&actor.receiveShadow&&actor.geometry===g)
@@ -111,6 +111,16 @@ for(const actor of station){
  const boots=[-1,1].map(s=>g.index.getX(link('boot'+s)))
  const gloves=[-1,1].map(s=>g.index.getX(link('hand'+s)))
  const rest=boots.map(i=>new T.Vector3().fromBufferAttribute(g.attributes.position,i))
+ const legs=[-1,1].map(s=>{
+  const i=bones.findIndex(b=>b.name==='shin'+s)
+  const fixed=new T.Vector3().setFromMatrixPosition(suit.userData.links.find(l=>l.name==='boot'+s).matrix)
+  return {fixed,shin:bones[i],local:fixed.clone().applyMatrix4(actor.skeleton.boneInverses[i])}
+ })
+ // Both arms must take part. Check every two-second interval for
+ // movement, not just the highest gesture in a five-minute take.
+ const start=[new T.Vector3(),new T.Vector3()],sweep=[new T.Box3(),new T.Box3()]
+ let moved=0
+ assert.ok(bones.length<=16)
  const range=new T.Box3(),previous=bones.map(b=>b.quaternion.clone())
  for(let k=0;k<=322*fps;k++){
   actor.userData.inspect(k/fps)
@@ -122,9 +132,20 @@ for(const actor of station){
   }
   for(let j=0;j<2;j++){
    assert.ok(actor.getVertexPosition(boots[j],v).distanceTo(rest[j])<1e-7)
-   range.expandByPoint(actor.getVertexPosition(gloves[j],v))
+   const {fixed,shin,local}=legs[j]
+   ankleError=max(ankleError,v.copy(local).applyMatrix4(shin.matrixWorld).distanceTo(fixed))
+   actor.getVertexPosition(gloves[j],v)
+   range.expandByPoint(v)
+   sweep[j].expandByPoint(v)
+   if(k%(2*fps)===0)start[j].copy(v)
+   moved=max(moved,v.distanceTo(start[j]))
+  }
+  if(k%(2*fps)===2*fps-1){
+   smallestMove=Math.min(smallestMove,moved)
+   moved=0
   }
  }
+ for(const box of sweep)assert.ok(box.max.z-box.min.z>.12)
  assert.ok(range.max.z-range.min.z>.12)
  assert.ok(range.max.y<.455&&range.min.y>-.455)
  actor.userData.inspect(237)
@@ -134,4 +155,20 @@ for(const actor of station){
  assert.deepEqual(bones.map(b=>b.matrixWorld),pose)
 }
 assert.ok(neck<=.20&&velocity<1.4)
-console.log('PASS seven inspection stations',{neck,velocity,corners,vertices:g.attributes.position.count})
+assert.ok(ankleError<1e-7&&smallestMove>.025)
+console.log('PASS seven inspection stations',{neck,velocity,ankleError,smallestMove,corners,vertices:g.attributes.position.count})
+
+// First entrant on the HOME grate. Check all vertices against the
+// inner edge of the 39 mm radius handrail during two outward gestures.
+const entrant=station[4],rail=-.86+.039
+let clearance=Infinity
+for(const t of [79.375,235.25]){
+ entrant.userData.inspect(t)
+ for(let i=0;i<g.attributes.position.count;i++){
+  entrant.getVertexPosition(i,v)
+  const x=-.34+cos(-.29)*v.x-sin(-.29)*v.y
+  clearance=Math.min(clearance,x-rail)
+ }
+}
+assert.ok(clearance>.015)
+console.log('PASS HOME handrail',{clearance})
