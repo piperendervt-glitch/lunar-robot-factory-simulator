@@ -107,7 +107,7 @@ def scan(path):
         sha.update(header)
         h = json.loads(header)
         if h.get('v') != 1 or h.get('visit') != 'tour' or h.get('vlog') is not True or h.get('voice') is not None:
-            raise ValueError('Use the motion-only visit recorded with start-vr-trial.cmd --vlog.')
+            raise ValueError('Use the motion-only visit recorded with start-vr-trial.cmd.')
         for row in stream:
             sha.update(row)
             if not row.endswith(b'\n'):

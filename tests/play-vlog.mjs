@@ -24,8 +24,10 @@ globalThis.fetch=async(path,options)=>{
 const finished=new Promise(resolve=>{saved=resolve})
 const log=playLog({D:t=>t,button:(_,s)=>s},()=>{},saved)
 assert.match(log.card(),/data-vlog/)
+assert.match(log.card(),/B twice/)
 assert.doesNotMatch(log.card(),/recordLevel|recordHeard|record-mic/)
 await log.press('record')
+assert.match(log.card(),/will not be saved/)
 assert.equal(log.begin({}),false)
 await log.press('record')
 await log.press('record-mic:0')
@@ -42,6 +44,7 @@ const frame={session:{inputSources},getViewerPose:()=>({views:[],transform:pose(
 const space={},world=[9,8,7,0,0,4,-8,2.4,0,0]
 for(clock of [0,1000,2000]){
  log.picture({now:clock,dt:.02,frame,space,world,choice:{mode:'stick'},recenter:!clock?'start':null,resumed:clock===2000})
+ if(!clock)assert.equal(typeof send,'function','First tracked image must be sent immediately')
  log.tick()
 }
 log.end()

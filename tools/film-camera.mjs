@@ -3,6 +3,7 @@ import '../src/game.mjs'
 import {clockOf,readLog} from '../src/play-lines.mjs'
 import {preset} from '../src/graphics.mjs'
 import {vertical,filtered,snapshot,sample,offsets} from './film-sample.mjs'
+import {filmMotion,filmStance} from './film-motion.mjs'
 import {reader,onScreen} from './film-rig.mjs'
 import {hud} from './film-visor.mjs'
 import {soundtrack} from './film-sound.mjs'
@@ -159,6 +160,7 @@ async function start(opt){
 
 async function run(opt){
  const T=lab.trial,{frames}=log,first=frames[0].now
+ const motion=opt.vlog?filmMotion():null
  const paint=take(T,opt),stills=[],begin=performance.now()
  let quality
  let last,next=opt.resume,offset=[0,0,0],rendering=0,total=0,checked=0
@@ -177,9 +179,11 @@ async function run(opt){
    offset=e.data[0].at.map((x,k)=>(x+e.data[1].at[k])/2)
   }
   const live=snapshot(T.u,globalThis.walkBody,f,filtered(frames,i,opt),offset)
+  motion?.(live)
   const seconds=(f.now-first)/1000
   async function draw(k,name,t){
    const shot=sample(last||live,live,k)
+   if(motion)filmStance(shot)
    if(opt.fog&&!T.u.helmet.off)shot.breath=f.world[9]||0
    const before=performance.now(),original=opt.verify&&checkpoint(T)
    await paint(shot,t,name)

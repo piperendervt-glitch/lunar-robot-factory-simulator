@@ -67,7 +67,11 @@ export async function recordRequest(req,res,vlog=false){
   const m=route.exec(req.url)
   if(!m)fail(404,'Unknown route')
   if(method!=='POST')fail(405,'Unsupported method')
-  send(200,{size:append(m[1],m[2],Number(m[3]),await body(req))})
+  const at=Number(m[3]),data=await body(req)
+  const size=append(m[1],m[2],at,data)
+  // The display must confirm a successful write, not just a launch.
+  if(vlog&&at===0&&size>0)console.log('Vlog · 動きを保存中 / writing motion to',join(folder,m[1],m[2]))
+  send(200,{size})
  }catch(error){
   if(!error.status)console.error('Recording · '+error.message)
   if(!req.complete){res.setHeader('Connection','close');req.resume()}

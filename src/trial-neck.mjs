@@ -33,7 +33,10 @@ export function wearerPose(root,rig){
   const extra=Math.max(0,(body.eye?.z??0)-pose.z-pose.hip-suitFit.waist-rise)
   const lower=-75*rad+Math.atan2(extra,rise)
   const upper=75*rad-suitFit.lean*rad-pose.lean
-  const pitch=headPitch-T.MathUtils.clamp(headPitch,lower,upper)
+  const beyond=headPitch-T.MathUtils.clamp(headPitch,lower,upper)
+  // A single film lens needs less visor clearance than the XR pair.
+  // Keep the yoke attached to the waist when looking at the boots.
+  const pitch=body.film?T.MathUtils.clamp(beyond,-.105,.105):beyond
   if(!yaw&&!pitch)return rig.pose(pose,body)
 
   // Solve the legs in the gait frame. The second pass skips the legs and

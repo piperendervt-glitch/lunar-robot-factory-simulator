@@ -70,6 +70,24 @@ const all=[];for(let i=0;i<200;i++){const x=Uint8Array.from({length:i%90*7},(_,k
 while(p.waiting)await p.flush()
 assert.ok(disk.equals(Buffer.concat(all)))
 
+// The tab can close while the very first packet is still on its way.
+// The keepalive covers both packets even if it arrives before the first.
+let release,stored=Buffer.alloc(0)
+const closing=pieces(async(at,data,last)=>{
+ if(!last)await new Promise(resolve=>{release=resolve})
+ if(at+data.length>stored.length)stored=Buffer.concat([stored,data.subarray(stored.length-at)])
+ return stored.length
+})
+closing.add(Buffer.from('first'))
+const sending=closing.flush()
+closing.add(Buffer.from('tail'))
+assert.ok(await closing.flush(true))
+assert.equal(stored.toString(),'firsttail')
+release()
+assert.ok(await sending)
+assert.equal(closing.waiting,0)
+assert.equal(closing.kept,9)
+
 const temp=mkdtempSync(join(tmpdir(),'lrfs-record-')),dir=join(temp,'r'),cwd=fileURLToPath(new URL('../',import.meta.url))
 async function serve(args,run){
  const child=spawn(process.execPath,['serve-vr.mjs','0','--no-open',...args],{cwd,windowsHide:true,env:{...process.env,LUNAR_RECORD_DIR:dir}})

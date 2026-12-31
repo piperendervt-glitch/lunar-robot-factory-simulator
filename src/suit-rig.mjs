@@ -41,7 +41,7 @@ const dock=vector(0,-.537,.19)
 // Assign the same blend to both copies of every cloth edge. Use the
 // bisector bone at the joint to keep volume under the facing. Continue
 // into both adjacent panels, including their overcast and turn-backs.
-function weights(g,links,firstPerson){
+function weights(g,links,firstPerson,filmCut=false){
  const p=g.attributes.position,n=p.count
  const index=new T.Uint8BufferAttribute(new Uint8Array(4*n),4)
  const weight=new T.Uint8BufferAttribute(new Uint8Array(4*n),4,true)
@@ -72,6 +72,13 @@ function weights(g,links,firstPerson){
      const z=at.copy(v).applyMatrix4(back[name]).z
      b=ids[leg?'pelvis':'shoulder'+s]
      t=leg?smoothstep(z,-.213,-.021):smoothstep(z,-.155,.003)
+     if(filmCut&&leg&&t===1){
+      // The turned-in crown is already carried by the pelvis. Its
+      // upper edge must follow the same waist blend as the cloth over
+      // it. In a crouch the two cuts otherwise part like an open tube.
+      a=ids.pelvis;b=ids.hut
+      t=smoothstep(at.copy(v).applyMatrix4(back.hut).z,-.082,-.012)
+     }
     }else if(leg){
      b=ids['boot'+s]
      t=1-smoothstep(at.copy(v).applyMatrix4(back[name]).z+shinLength,.069,.22)
@@ -122,7 +129,7 @@ function weights(g,links,firstPerson){
 // jacket and legs sit between the independently tracked arms.
 export function insideSkin(root){
  const {links,distant}=root.userData,g=root.children[0].geometry,batches=[[],[],[],[]]
- weights(g,links,true)
+ weights(g,links,true,root.userData.filmCut)
  for(const {first,end,name} of links){
   const batch=/^(shoulder|helmet|head|hatch|plss)/.test(name)?3:
    /^(arm|elbow|forearm|hand)/.test(name)?(name.endsWith('-1')?0:2):1
@@ -144,6 +151,8 @@ function inside(mesh){
  mesh.onBeforeShadow=()=>mesh.geometry.setDrawRange(mesh.geometry.userData.shadowStart||0,Infinity)
  mesh.onAfterShadow=()=>mesh.geometry.setDrawRange(start,count)
  const offset=mesh.material.userData.liningOffset={value:vector()}
+ const cowl=mesh.material.userData.liningCowl={value:vector(0,-.186,.048)}
+ const jacket=vector()
  const palmShift=mesh.userData.palmShift=vector()
  function draw(left,right){
   const g=mesh.geometry,[a,b,c]=g.userData.ranges
@@ -151,7 +160,7 @@ function inside(mesh){
   count=b+(left?a:0)+(right?c:0)
   g.setDrawRange(start,count)
  }
- function place(eye,consoleAt,headYaw,headPitch){
+ function place(eye,consoleAt,headYaw,headPitch,film){
   // The camera is above the walking origin, whereas the model's eye
   // is 218 mm ahead. Keep the console below the binocular aperture
   // even when looking down or crouching. Shadows stay at real scale.
@@ -160,9 +169,18 @@ function inside(mesh){
   // eyes together. The cuff, glove and sole keep their tracked pose.
   const side=smoothstep(Math.abs(headYaw),.67,1.14)*smoothstep(headPitch,-.87,-.12)
   offset.value.set(eye.x,eye.y-consoleAt.y-.118,Math.min(0,eye.z-consoleAt.z-.305)-.34*side)
+  // The film camera fits the waist and crouch before solving the
+  // limbs. Recess the chest plate before computing the sleeves. Only
+  // the collar lining itself needs the remaining vertical clearance.
+  cowl.value.set(0,-.186,.048)
+  if(film){
+   cowl.value.z+=offset.value.z
+   jacket.set(offset.value.x,offset.value.y,0)
+   offset.value.set(0,0,0)
+  }
   return palmShift.copy(offset.value).multiplyScalar(sleeveShift)
  }
- return {draw,place}
+ return {draw,place,jacket}
 }
 
 // Intersect spheres about the two ends in the plane chosen by the pole.
@@ -427,7 +445,7 @@ export function suitRig(root,{firstPerson=false}={}){
   const near=Math.min(centre.distanceTo(elbow),centre.distanceTo(wrist),grip?eye.distanceTo(local(grip)):Infinity)
   return near<.196?null:{elbow,wrist}
  }
- function pose(gait,{headYaw=0,headPitch=0,eye,left,right,tool=false,bare=false,headset=false}={}){
+ function pose(gait,{headYaw=0,headPitch=0,eye,left,right,tool=false,bare=false,headset=false,film=false}={}){
   const {x,y,z,yaw,hip,roll,lean,feet,weight,swing,standing}=gait
   root.position.set(x,y,z);root.rotation.z=yaw
   root.updateMatrix()
@@ -446,7 +464,15 @@ export function suitRig(root,{firstPerson=false}={}){
   const sway=gait.sway??0
   set('pelvis',vector(sway,hipY,hip),bank(roll))
   set('hut',rest.hut.point.clone().addScaledVector(X,sway).addScaledVector(Z,hip-hipHeight),pitch(-suitFit.lean*rad-lean))
-  for(const k of ['console','hatch'])follow(k,hut)
+  follow('console',hut)
+  const centreEye=eye?local(eye):vector(0,0,1.57)
+  const offset=lining&&lining.place(centreEye,joints.console.position,headYaw,headPitch,film)
+  if(film&&lining){
+   hut.position.add(lining.jacket)
+   hut.updateMatrixWorld()
+   follow('console',hut)
+  }
+  follow('hatch',hut)
   follow('plss',joints.hatch)
   const look=turn(clamp(headYaw,-.54,.54)).multiply(pitch(clamp(headPitch+lean*.68,-.36,.39)))
   const centre=vector().setFromMatrixPosition(relative.helmet).sub(collar).add(collar.clone().applyQuaternion(look))
@@ -462,8 +488,6 @@ export function suitRig(root,{firstPerson=false}={}){
    delta.decompose(glass.position,glass.quaternion,glass.scale)
   }
   for(const foot of feet)leg(foot.side,foot,weight)
-  const centreEye=eye?local(eye):vector(0,0,1.57)
-  const offset=lining&&lining.place(centreEye,joints.console.position,headYaw,headPitch)
   const shift=headset&&offset,drive=headset?gait.arms??swing:swing
   const l=arm(-1,left,weight,drive,centreEye,shift),r=arm(1,tool?null:right,weight,drive,centreEye,shift)
   const panel=headset?null:l&&display(l.elbow,l.wrist,centreEye,root.matrix)

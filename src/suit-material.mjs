@@ -106,8 +106,9 @@ function material(clear,raised,optical,film){
    .replace('#include <color_vertex>','$&\nvColor.rgb*=clothLight;')
   if(m.userData.liningOffset){
    sh.uniforms.liningOffset=m.userData.liningOffset
-   sh.vertexShader='attribute vec2 lining; uniform vec3 liningOffset;\n'+sh.vertexShader
-    .replace('#include <skinning_vertex>','$&\ntransformed+=liningOffset*lining.x+vec3(0.,-.186,.048)*lining.y;')
+   sh.uniforms.liningCowl=m.userData.liningCowl
+   sh.vertexShader='attribute vec2 lining; uniform vec3 liningOffset,liningCowl;\n'+sh.vertexShader
+    .replace('#include <skinning_vertex>','$&\ntransformed+=liningOffset*lining.x+liningCowl*lining.y;')
   }
   const laminate=clear&&film
   sh.fragmentShader=vary+sediment+optics+(optical.enclosure?.declarations||'')+'uniform mat3 normalMatrix;\n'+(laminate?'float coverage;\n'+sh.fragmentShader:lunar(sh.fragmentShader,true,'coverage'))
@@ -708,6 +709,7 @@ function material(clear,raised,optical,film){
 export function walkingMaterial(screen){
  const m=material(false,true,screen.userData.optical,false)
  m.userData.liningOffset=screen.userData.liningOffset
+ m.userData.liningCowl=screen.userData.liningCowl
  m.userData.room='rider'
  // Both eyes see the same yoke and chin. The two discs integrate the
  // existing triangles in suit axes (logs/p6/body-return.mjs). Their flux

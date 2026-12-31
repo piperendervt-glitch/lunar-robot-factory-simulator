@@ -10,6 +10,7 @@ import sys
 from vlog_story import scan, script
 from vlog_mix import mix, video
 from vlog_review import review
+from vlog_recovery import recover
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEECH = ROOT/'tools/audiogen/vlog.mjs'
@@ -35,7 +36,7 @@ def choose(take, base):
         if json.loads(first).get('vlog') is True:
             # Never pick an older recording if the latest one is incomplete.
             return path.parent
-    raise ValueError('No Vlog recording. Run .\\start-vr-trial.cmd --vlog, then leave with B twice.')
+    raise ValueError('No Vlog recording. Run .\\start-vr-trial.cmd, then leave with B twice.')
 
 
 def verified(folder, take):
@@ -102,6 +103,9 @@ def main():
     target=(args.output or ROOT/'logs'/'vlog'/source.name).resolve()
     if source==target or source in target.parents or not re.fullmatch('[A-Za-z0-9_.-]+',source.name):
         raise ValueError('Use a separate output directory. Keep the original visit unmodified.')
+    source=recover(source, ROOT/'logs'/'vlog-recovered')
+    if source==target or source in target.parents:
+        raise ValueError('Keep the recovery copy separate from the movie.')
     take=scan(source/'moves.jsonl')
     print('Take',source.name,round(take['seconds'],2),'seconds,',take['frames'],'frames, hands L/R',
           take['left'],take['right'],flush=True)

@@ -10,7 +10,11 @@ export {litGrips} from '../src/trial-suit.mjs'
 
 // The same first-person pattern at its full cut. The wearer keeps the
 // tracked material (including light in the shadow of the torso).
-export const suitModel=options=>model({...options,far:false})
+export function suitModel(options){
+ const root=model({...options,far:false})
+ root.userData.filmCut=true
+ return root
+}
 export function ownSuit(...args){
  const s=suit(...args)
  return {...s,light:(xr,install)=>s.light(xr||!!filming,install)}

@@ -9,6 +9,7 @@ import {skyline} from './future-skyline.mjs'
 import {SENSOR} from './exposure.mjs'
 import {terracePower,solarJoists} from './future-solar.mjs'
 import {facades} from './future-facade.mjs'
+import {returnSpans,returnStock} from './future-returns.mjs'
 import {hangars,loadingBay} from './future-hangars.mjs'
 import {solarShader} from './shadows.mjs'
 import {serviceCourt,shelfLevels,envelope,serviceRows,inspection,inspectionRows,compressorLights} from './future-terraces.mjs'
@@ -488,6 +489,7 @@ function structure(plan,cells){
  }
  joinHall()
  tankFarm(plan)
+ returnStock(returnSpans(plan.terraces),futureGround)
 }
 // Fabrication jigs are shared between the pressure bays. Batching by
 // pattern keeps ladders and roof rails out of the per-frame model walk.

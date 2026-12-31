@@ -20,7 +20,10 @@ export function pieces(send,most=4<<20){
   get waiting(){return waiting},get kept(){return kept},
   add(bytes){if(bytes.length){list.push(bytes);waiting+=bytes.length}},
   async flush(last=false){
-   if(busy||!waiting)return true
+   // A final keepalive may overtake an unfinished request. Both writes
+   // start at the same byte, so the server appends only the missing suffix.
+   if(!waiting||busy&&!last)return true
+   const backup=busy
    busy=true
    try{
     let n=0,k=0
@@ -28,6 +31,7 @@ export function pieces(send,most=4<<20){
     const piece=new Uint8Array(n)
     let at=0
     for(const b of list.slice(0,k)){piece.set(b,at);at+=b.length}
+    if(backup){await send(kept,piece,true);return true}
     let done=await send(kept,piece,last)-kept
     if(!(done>=0))throw Error('The file on the disk is shorter than before')
     kept+=done;waiting-=done
@@ -37,7 +41,7 @@ export function pieces(send,most=4<<20){
     }
     return true
    }catch{return false}
-   finally{busy=false}
+   finally{if(!backup)busy=false}
   }
  }
 }
@@ -62,7 +66,7 @@ export function playLog({D,button},changed=()=>{},tell=()=>{}){
   keep()
  }})
  const post=(name,folder)=>async(at,piece,last)=>{
-  const r=await fetch((vlogOnly?'/record/vlog/':'/record/')+folder+'/'+name+'/'+at,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:piece,keepalive:last&&piece.length<6e4})
+  const r=await fetch((vlogOnly?'/record/vlog/':'/record/')+folder+'/'+name+'/'+at,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:piece,keepalive:(last||vlogOnly)&&piece.length<6e4})
   if(!r.ok)throw Error(r.status)
   return (await r.json()).size
  }
@@ -74,7 +78,7 @@ export function playLog({D,button},changed=()=>{},tell=()=>{}){
   return ok
  }
  function keep(){
-  if(!files||now()-sent<1000)return
+  if(!files||now()-sent<(vlogOnly?250:1000))return
   sent=now()
   if(mic?.state.heard)files.heard=true
   flush(files)
@@ -95,10 +99,13 @@ export function playLog({D,button},changed=()=>{},tell=()=>{}){
   changed();tell(keptText())
  }
  let leaving=null
- const launcher=vlogOnly?'start-vr-trial.cmd --vlog':'start-vr-trial-record.cmd'
+ const launcher=vlogOnly?'start-vr-trial.cmd':'start-vr-trial-record.cmd'
  const unsaved=()=>D('Saving the recording. If this stays, restart '+launcher+' and leave this page open.','記録を保存しています。終わらない時は、この画面を開いたまま '+launcher+' をもう一度実行してください。')
  const keptText=()=>D('Recording saved: ','記録を保存しました：')+place()+'（'+Math.floor(saved.seconds/60)+D(' min ',' 分 ')+Math.floor(saved.seconds%60)+D(' s',' 秒')+(vlogOnly?D(', motion only','、動きのみ'):saved.heard?'':D(', the microphone heard nothing','、マイクには何も聞こえませんでした'))+'）'
  globalThis.addEventListener?.('pagehide',()=>{flush(files||leaving,true)})
+ if(vlogOnly)globalThis.document?.addEventListener?.('visibilitychange',()=>{
+  if(document.hidden)flush(files||leaving,true)
+ })
  globalThis.addEventListener?.('beforeunload',e=>{if(files||leaving)e.preventDefault()})
  const soundState=()=>{
   if(vlogOnly)return 'motion'
@@ -106,7 +113,7 @@ export function playLog({D,button},changed=()=>{},tell=()=>{}){
   return s.error?'failed':s.mic!=='open'?'asking':s.asleep?'asleep':s.heard?'heard':s.muted?'muted':'quiet'
  }
  const words={
-  motion:()=>D('Vlog · recording motion only. Microphone disabled.','Vlog 撮影用　動きのみ記録中　マイク不使用'),
+  motion:()=>D('Vlog · recording motion only. B twice to finish.','Vlog 撮影用　動きのみ記録中　右手の B を 2 回で終了'),
   heard:()=>D('Recording. The microphone hears you.','記録中　マイクに音が届いています'),
   quiet:()=>D('Recording. Breathe out to test the microphone.','記録中　息を吐いてマイクを確かめてください'),
   muted:()=>D('Recording, but the microphone gives no sound.','記録中　マイクの音が届いていません'),
@@ -183,9 +190,11 @@ export function playLog({D,button},changed=()=>{},tell=()=>{}){
    }
    if(resumed)write(['e',t,'tracking-resumed'])
    if(recenter)write(['e',t,'recenter',recenter])
+   const first=files.first==null
    files.first??=t
    files.seconds=Math.max(0,t-files.first)/1000
    write(['f',t,dt,poseOf(viewer.transform),hand(hands.left),hand(hands.right),world])
+   if(vlogOnly&&first){sent=now();flush(files)}
   },
   // Every picture, before, during and after.
   tick(){mic?.tick();keep()},
@@ -235,6 +244,8 @@ export function playLog({D,button},changed=()=>{},tell=()=>{}){
    if(vlogOnly)return '<div class="playRecord" data-vlog><div class="flex wrap">'+
     button('trial:record',D('Vlog · record motion','Vlog 用に動きを記録する')+' · '+(on?D('On','入'):D('Off','切')),on?'sel':'')+
     '<small>'+D('VR only. Head, hands and buttons stay on this PC. The microphone is disabled.','VR での頭と両手の動き、ボタン操作をこの PC に保存します。マイクは使用しません。')+'</small></div>'+
+    (on?'<strong>'+D('Press B twice on the right controller to finish.','終了は右手の B ボタンを 2 回。')+'</strong>':
+     '<p class="refused">'+D('Recording is off. This visit will not be saved.','記録が切れています。この見学は保存されません。')+'</p>')+
     (on&&server.free<3e9?'<p class="refused">'+D('Little room is left on the disk.','ディスクの空きが少なくなっています。')+'</p>':'')+result+'</div>'
    const s=mic.state
    const errors={denied:D('The microphone was not allowed. Allow it with the icon beside the address, then switch the recording off and on.','マイクが許可されませんでした。アドレス欄の横の印から許可して、記録を切って入れ直してください。'),
