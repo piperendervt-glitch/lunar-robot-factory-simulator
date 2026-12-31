@@ -467,6 +467,37 @@ function destination(w,t){
 function road(t,avoid){
  return {...W,unknown:t.phase!=='home',avoid,grade:t.climb?W.limit:W.grade}
 }
+
+// On request, retrace one recorded step to make room for a turn. Keep a
+// two-metre buffer beyond the last failed contact for this search only.
+// A new radio shadow still triggers the normal reverse and wait.
+export function avoidShadow(w,t,avoid){
+ if(t.phase!=='wait'||t.why!=='radio'||!t.signal||t.task!=='survey'||!areaOf(w,t)?.strip||
+  !t.kwh||t.cars.some(c=>c.fault)||t.leg)return 'busy'
+ const prev=t.trail.at(-2),prior=t.trail.at(-3)
+ if(!prev||!prior)return 'route'
+ const back=point(prev),d=distance(t,t.signal),travel=distance(t,back)
+ if(!d||travel<1e-6||travel>W.step||!mappedClear(w,t,back,{...W,avoid,unknown:false,grade:W.limit}))return 'route'
+ const a=Math.atan2(prev[1]-prior[1],prev[0]-prior[0])
+ const r=2,signal={x:t.signal.x+r*(t.signal.x-t.x)/d,y:t.signal.y+r*(t.signal.y-t.y)/d,r}
+ const lead={...t,...back,phase:'survey',a,trail:t.trail.slice(0,-1)}
+ const goal=destination(w,lead)
+ if(!goal)return 'route'
+ for(const grade of hanging(t.cars.length)?[W.grade,W.limit]:[W.grade]){
+  for(const turn of [0,1,-1]){
+   const path=mappedRoute(w,{...lead,a:a+turn*Math.PI/4},goal,{...W,grade,avoid:[...avoid,signal]})
+   if(!path?.length)continue
+   const climb=grade===W.limit
+   if(profile(w,{...lead,path,climb}).steps.length)continue
+   t.leg={...motion(w,t,back,true),reverse:true,a,detour:true}
+   Object.assign(t,{phase:'survey',why:'',path,climb,trail:lead.trail})
+   delete t.task
+   delete t.signal
+   return ''
+  }
+ }
+ return 'route'
+}
 function ahead(w,t,avoid){
  const opt=road(t,avoid)
  if(mappedAhead(w,t,t.path,opt))return true
@@ -688,6 +719,7 @@ export function wormEnd(w,t,leg,event=()=>{},avoid=[]){
  if(leg.reverse){
   scan(w,t,leg)
   t.a=leg.a
+  if(leg.detour)return
   t.phase='wait'
   t.why='radio'
   return

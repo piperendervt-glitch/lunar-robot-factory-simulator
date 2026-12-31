@@ -74,6 +74,7 @@ export function worksPanel(w,D,trial,button){
    const stopped=m.worms.find(t=>t.area===a.id&&t.why==='radio')
    html+='<small>'+(stopped?D('Radio shadow. Place a tower on surveyed ground to resume.','電波が途切れました。測った場所に中継塔を置くと再開できます。'):
     D('Both passes must finish before construction.','往復の測量後に敷き方を選べます。'))+'</small>'
+   if(stopped&&stopped.task==='survey')html+=action('bypass:'+stopped.id,D('Back up and try a detour','少し下がって電波の陰を迂回'))
   }else if(q.unknown)html+='<small>'+D('There are gaps. Survey the missing section or change the route.','測り残しがあります。足りない区間を測るか、道筋を修正してください。')+'</small>'
   else if(q.obstructed)html+='<small>'+D('A rock blocks the cable cart. Revise the route.','電線の車が岩を越えられません。道筋を修正してください。')+'</small>'
   else html+=(q.grade<=q.limit?bill(w,a.strip,D,(key,s,off)=>action('feed:'+a.id+':'+key,s,off)):
