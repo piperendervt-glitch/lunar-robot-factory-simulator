@@ -169,7 +169,8 @@ async function run(opt){
  // Warm the meter and previous pose on either side of a resume. No
  // rendered frame already on disk is overwritten.
  let preroll=Math.max(0,opt.start+next/opt.fps-2)
- const result=await globalThis.replayVisit(log,{count:count<0?Infinity:count+1,before(f){
+ const filmEnd=opt.vlog?opt.start+opt.count/opt.fps:undefined
+ const result=await globalThis.replayVisit(log,{count:count<0?Infinity:count+1,filmEnd,before(f){
   install(T.view)
   if(T.inside?.scene.draw)install(T.inside.scene)
   sound?.tick((f.now-first)/1000)

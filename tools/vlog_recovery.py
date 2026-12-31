@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import time
 
-from vlog_story import scan
+from vlog_story import event_fields, scan
 
 # Allow the closing browser and outstanding disk writes time to finish.
 QUIET = 10
@@ -56,10 +56,12 @@ def prefix(src, header):
             raise ValueError(f'記録の途中に読み取れない行があります（{line} 行目）。') from None
         if not isinstance(row, list) or len(row) < 2 or not number(row[1]):
             raise ValueError(f'不正な記録です（{line} 行目）。')
-        if row[0] == 'e' and len(row) == 4 and isinstance(row[2], str) and row[2] != 'end':
-            continue
-        if row[0] == 'e' and len(row) == 4 and row[2] == 'end' and not raw.endswith(b'\n'):
-            break
+        if row[0] == 'e':
+            _, key, _ = event_fields(row)
+            if key != 'end':
+                continue
+            if not raw.endswith(b'\n'):
+                break
         if (row[0] != 'f' or len(row) != 7 or not number(row[2]) or not vector(row[3], 7)
                 or not hand(row[4]) or not hand(row[5]) or not vector(row[6], 10)
                 or last is not None and row[1] < last):

@@ -95,6 +95,15 @@ SCENES = {
 ROOMS = {'home', 'dome', 'crop', 'control', 'works', 'office'}
 
 
+def event_fields(item):
+    # play-log.mjs deliberately writes the tracking marker without a payload.
+    if len(item) == 3 and item[2] == 'tracking-resumed':
+        return item[1], item[2], None
+    if len(item) != 4 or not isinstance(item[2], str):
+        raise ValueError('Invalid event in motion recording.')
+    return item[1], item[2], item[3]
+
+
 def scan(path):
     """Read one frame at a time. Never use a historic mic take by accident."""
     sha = hashlib.sha256()
@@ -130,7 +139,7 @@ def scan(path):
                 left += int(bool(lhand and lhand[0]))
                 right += int(bool(rhand and rhand[0]))
             elif item[0] == 'e':
-                _, now, key, data = item
+                now, key, data = event_fields(item)
                 if key in ('trial', 'room', 'door-in', 'door-out', 'day', 'room-failed'):
                     pending.append((key, data))
             else:

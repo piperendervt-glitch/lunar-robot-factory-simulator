@@ -56,10 +56,17 @@ with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()) as tex
 
     path.write_bytes(original + end)
     assert recover() == source and not store.exists()
+    # The real headset writes tracking-resumed without a fourth field.
+    resumed = line(header) + frame(50) + line(['e', 240, 'tracking-resumed']) + frame(250)
+    write(resumed + end)
+    assert scan(path)['frames'] == 2 and recover() == source
+    missing = line(header) + frame(50) + line(['e', 240, 'press']) + frame(250)
+    write(missing + end)
+    reject(lambda: scan(path))
     path.write_bytes(original)
     reject(recover)
     assert not store.exists()
-    for bad in [original+line(['a', 10, 11]), line(dict(header, voice={'rate': 48000}))+frame(50)+frame(250),
+    for bad in [missing, original+line(['a', 10, 11]), line(dict(header, voice={'rate': 48000}))+frame(50)+frame(250),
                 line(header)+frame(1), original+b'broken\n'+frame(260), original+end+frame(300),
                 original+frame(240), original+line(['f', 260, .01, pose, hand, 0, [0]])]:
         write(bad)
@@ -89,6 +96,9 @@ with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()) as tex
         assert scan(snapshot)['frames'] == 2 and scan(snapshot)['seconds'] == .2
         assert path.read_bytes() == data and path.stat().st_mtime_ns == before
     assert len(list(store.rglob('moves.jsonl'))) == 1
+    write(resumed)
+    assert (recover()/'moves.jsonl').read_bytes() == resumed + end
+    write(original)
     with patch.object(vlog, 'ROOT', root):
         with patch.object(sys, 'argv', ['vlog.py', 'info']):
             vlog.main()

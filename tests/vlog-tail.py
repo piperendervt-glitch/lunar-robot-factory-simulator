@@ -45,7 +45,7 @@ assert suggestion(read(rows, 2.2)) is None  # Burst starts exactly on the left b
 assert suggestion(read(start + end)) is None
 assert suggestion(read(start + keys + end[:-2] + [event('end')])) is None
 for stop in [frame(7.4, x=1.5), event('door-in', 'home'), event('trial', {'type': 'grab'}),
-             event('day'), event('tracking-resumed')]:
+             event('day'), event('tracking-resumed'), ['e', 105, 'tracking-resumed']]:
     assert suggestion(read(start + keys + [stop] + end)) is None
 # No synthetic button transition for a touch, a reconnect, or a held button.
 frames = read([header, frame(0), frame(1, right=None), frame(2, right=32),

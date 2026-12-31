@@ -3,9 +3,10 @@
 // had to load is waited for until the picture in which it was there. Needs the
 // page built with --qa, fake-headset.js before it, and the visit entered in VR.
 // each(i,frame) runs after a picture and may be asynchronous, e.g. to film it.
-window.replayVisit=async(text,{from=0,count=Infinity,before,each}={})=>{
+window.replayVisit=async(text,{from=0,count=Infinity,before,each,filmEnd}={})=>{
  const H=fakeHeadset,T=lab.trial,log=typeof text==='string'?T.readLog(text):text
  const now={off:0,last:0,at:-1,frames:0,parted:-1,events:[],eventMismatch:null}
+ const peak=now.peak={metres:0,radians:0,seconds:0,combined:0}
  if((log.head?.visit==='arrival')!==T.landing)throw Error('Wrong visit. Open '+(log.head?.visit==='arrival'?'#arrival':'#visit'))
  const pause=()=>new Promise(r=>setTimeout(r,0))
  const spot=(p,guessed)=>({x:Math.fround(p[0]),y:Math.fround(p[1]),z:Math.fround(p[2]),q:p.slice(3).map(Math.fround),guessed:!!guessed})
@@ -70,8 +71,17 @@ window.replayVisit=async(text,{from=0,count=Infinity,before,each}={})=>{
   while(!H.step)await pause()
   // Check the world *after* the reader returns, including the last frame.
   if(i>=from)await each?.(i,f)
-  const e=T.u.frame.eye||T.u.frame.rear,d=Math.hypot(e[0]-f.world[0],e[1]-f.world[1],e[2]-f.world[2])+
-   Math.abs(Math.sin((T.u.az-f.world[3])/2))+Math.abs(T.trial.frame.elapsed-f.world[8])
+  // The recorder rounds metres and seconds to four places and heading
+  // to five. Check each independently, without adding unlike units.
+  const e=T.u.frame.eye||T.u.frame.rear
+  const metres=Math.hypot(e[0]-f.world[0],e[1]-f.world[1],e[2]-f.world[2])
+  const half=Math.abs(Math.sin((T.u.az-f.world[3])/2)),radians=2*Math.asin(half)
+  const seconds=Math.abs(T.trial.frame.elapsed-f.world[8]),combined=metres+half+seconds
+  peak.metres=Math.max(peak.metres,metres)
+  peak.radians=Math.max(peak.radians,radians)
+  peak.seconds=Math.max(peak.seconds,seconds)
+  peak.combined=Math.max(peak.combined,combined)
+  const d=log.head?.vlog?Math.max(metres,radians,seconds):combined
   if(!Number.isFinite(d))throw Error('Invalid replay position at '+i)
   if(d>now.off){now.off=d;now.at=i}
   now.last=d
@@ -80,7 +90,20 @@ window.replayVisit=async(text,{from=0,count=Infinity,before,each}={})=>{
   if(!now.eventMismatch){
    const expected=f.events.filter(e=>watched.has(e.name)).map(e=>[i,e.name,e.data??null])
    const got=now.events.slice(start)
-   if(JSON.stringify(got)!==JSON.stringify(expected))now.eventMismatch={i,expected,got}
+   if(JSON.stringify(got)!==JSON.stringify(expected)){
+    // On session shutdown WebXR can remove both sources between action()
+    // and log.picture(). Keep this final exit as metadata only if BOTH B
+    // presses are outside the edit and the first was actually replayed.
+    const prior=now.events.findLast(a=>a[1]==='press')
+    const first=prior&&log.frames[prior[0]],stop=log.events.at(-1)
+    if(log.head?.vlog&&Number.isFinite(filmEnd)&&i===log.frames.length-1&&
+     !f.left&&!f.right&&stop?.name==='end'&&log.events.at(-2)===f.events.at(-1)&&
+     expected.length===1&&expected[0][1]==='press'&&expected[0][2]==='return'&&!got.length&&
+     prior?.[2]==='return'&&first.right?.[2]&32&&first.now>=log.frames[0].now+1000*filmEnd&&
+     f.now>first.now&&f.now-first.now<=3000){
+     now.terminalExit={first:prior[0],last:i,detached:true}
+    }else now.eventMismatch={i,expected,got}
+   }
   }
   if(i%30===0)await pause()
  }}finally{T.log.mark=mark;T.follow(null)}

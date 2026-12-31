@@ -8,6 +8,7 @@ import sys
 
 from vlog import ROOT, choose
 from vlog_recovery import recover
+from vlog_story import event_fields
 
 # src/vr-buttons.mjs. A touch alone is not a press. The grip uses its analog value.
 BUTTONS = (('左トリガー', '左グリップ', '左パッド', '左スティック', 'X', 'Y'),
@@ -41,7 +42,7 @@ def tail(path, seconds=60):
                 raise ValueError('記録末尾が不完全です。')
             item = json.loads(row)
             if item[0] == 'e':
-                _, _, name, data = item
+                _, name, data = event_fields(item)
                 if name == 'end':
                     ended = True
                 elif name in ('press', 'door-in', 'door-out', 'room', 'room-failed', 'day', 'trial',
