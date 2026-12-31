@@ -45,7 +45,7 @@ for(const k of Object.keys(pages))if(!pages[k].hub)assert.ok(placeOf(k),k)
 const starts=['advanced','ready','arrival','direct'].map(id=>({id,day:1})),trials=[{id:'moonwalk',day:1},{id:'workshop',day:1}]
 for(const ja of [true,false]){
  const [first,visit,more]=['','visit','more'].map(p=>keysOf(departure(true,ui(ja),starts,trials,p)))
- assert.deepEqual(first,['resume','liftoff','challenges','homePage:visit','homePage:more','startSettings'])
+ assert.deepEqual(first,['resume','liftoff','graphics','challenges','homePage:visit','homePage:more','startSettings'])
  for(const k of ['future','trial','startBase:moonwalk','startBase:workshop'])assert.ok(visit.includes(k)&&!more.includes(k),k)
  for(const k of ['planFlight','startBase:advanced','startBase:direct','testyard','luna','debug'])assert.ok(more.includes(k)&&!visit.includes(k),k)
  for(const page of [visit,more])assert.equal(page[0],'homePage')

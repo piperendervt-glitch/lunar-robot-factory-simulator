@@ -189,17 +189,18 @@ export function limitTourDepth(terrain,origin,sun){
 
 export function* futureView({renderer,hardware,landscape,stars,detector,expose,viewport,detail,preview,prime,onCancel}){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(58,1,.055,13000)
- const cinematic=!!preview?.cinematic
+ const cinematic=!!preview?.cinematic,lookout=!!preview?.lookout
  let channel,helmet,gravel
  onCancel?.(dispose)
  scene.userData.cinematic=camera.userData.cinematic=cinematic
  scene.userData.lensHood=true
  scene.background=new T.Color(0)
  camera.up.set(0,0,1)
- const entry=cinematic?lookoutStart:{x:plan.airlock.x-5,y:plan.airlock.y+1.65}
+ const entry=lookout?lookoutStart:{x:plan.airlock.x-5,y:plan.airlock.y+1.65}
  if(!prime)yield
- const utc=cinematic?rideDay:seenUtc(),own=cinematic||utc!==plan.utc
- const day=cinematic?cinematicDay():daylightAt(utc),s=day.sky
+ const utc=lookout?rideDay:seenUtc(),own=cinematic||utc!==plan.utc
+ // Only the default day uses the film Sun. A date chosen with T keeps its real sky.
+ const day=cinematic&&utc===rideDay?cinematicDay():daylightAt(utc),s=day.sky
  const direction=V(...day.direction),sky=surfaceSky(stars.sky)
  const rotation=new T.Matrix3()
  if(own){
@@ -553,7 +554,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   drive.speed=motion?p.v:0
   drive.leadSpeed=motion?frame.lead.v:0
   drive.onboard=!flat&&frame.seated&&!frame.boarding
-  camera.fov=flat?.fov||(cinematic&&!scene.userData.room?cinematicFov(u.snapshot?.aspect||innerWidth/innerHeight):60)
+  camera.fov=flat?.fov||(cinematic&&!scene.userData.room&&!frame.arrival?.inside?cinematicFov(u.snapshot?.aspect||innerWidth/innerHeight):60)
   const lod=detailScale(camera.fov,g.tourVR)
   camera.position.set(...(flat?.eye||frame.eye||(frame.seated?frame.rear:[entry.x,entry.y,start.z+1.64])))
   const eye=camera.position
@@ -1060,7 +1061,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    xr.enabled=enabled
   }
  }
- return {prepare,draw,capture,collectVisit(job,u){for(const _ of collectHeadset(job,u)){}},screenPrograms,dispose,utc,cinematic,scene,host:{renderer,expose,viewport,detector},prepareLighting:fieldLight.prepare,
+ return {prepare,draw,capture,collectVisit(job,u){for(const _ of collectHeadset(job,u)){}},screenPrograms,dispose,utc,cinematic,lookout,scene,host:{renderer,expose,viewport,detector},prepareLighting:fieldLight.prepare,
   display:tourDisplay(renderer.getContext()),
   preload:g=>{if(scanLevel(g))return Promise.all([scans.prepare(true),prepareRocks(renderer)])},
   ...(__QA__?{fieldLight,scene,camera,models,ground,faces,renderer,frameCount:()=>frames}:{})}

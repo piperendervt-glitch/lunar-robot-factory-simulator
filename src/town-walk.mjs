@@ -123,7 +123,8 @@ export function townTour(renderer){
  const key=new T.DirectionalLight(0xfff2df,.88),fill=new T.HemisphereLight(0xe2f3ff,0xe1d7c1,.81)
  const lamp=new T.PointLight(0xfff6ec,1.18,3.6,2)
  const overhead=new T.PointLight(0xbee1ff,1.25,4.75,2)
- const draw=townView(scene,new T.MeshStandardMaterial({vertexColors:true,roughness:.57,metalness:.11,side:T.DoubleSide}))
+ const lining=new T.MeshStandardMaterial({vertexColors:true,roughness:.57,metalness:.11,side:T.DoubleSide})
+ const draw=townView(scene,lining)
  scene.background=new T.Color(0x0c1420)
  rig.add(camera)
  scene.add(rig,key,fill,lamp,overhead)
@@ -141,9 +142,14 @@ export function townTour(renderer){
   }
   const walk=walkStep(w,u.walk,az,dt,x,y)
   if(!walk){renderer.clear();return}
+  const film=!xr&&u.graphics?.cinematic
+  lining.roughness=film?.39:.57
+  lining.metalness=film?.27:.11
   if(!xr){
+   const scale=(u.renderScale??u.graphics?.scale??100)/100
+   const width=Math.round(innerWidth*scale),height=Math.round(innerHeight*scale)
    if(renderer.getPixelRatio()!==1)renderer.setPixelRatio(1)
-   if(canvas.width!==innerWidth||canvas.height!==innerHeight)renderer.setSize(innerWidth,innerHeight,false)
+   if(canvas.width!==width||canvas.height!==height)renderer.setSize(width,height,false)
    camera.position.set(0,0,0)
    camera.rotation.set(0,0,0)
    camera.aspect=innerWidth/innerHeight

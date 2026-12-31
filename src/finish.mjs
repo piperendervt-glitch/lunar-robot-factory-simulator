@@ -7,6 +7,7 @@ import {microMap,ceramicPaint,ceramicNormal} from './microstructure.mjs'
 import {finishMode,photoFinish} from './photo-finish.mjs'
 import {surfaceMap} from './surface-map.mjs'
 import {manufactured} from './manufactured.mjs'
+import {cinematicHardware,firedStock} from './cinematic-hardware.mjs'
 import {buildFolds} from './fold-field.mjs'
 import {shellFinish} from './fold-optics.mjs'
 import {stoneDeposit} from './weathering.mjs'
@@ -220,7 +221,9 @@ export function hardwareFinish(renderer,photos=[]){
   scanned=next;closeUp=near
   const weatherChange=weather(g)!==weather(graphics)
   const switchSurface=shells(g)!==shells(graphics)
-  const switchMode=scanChange||switchSurface||finishMode(g)!==finishMode(graphics)||formed(g)!==formed(graphics)||weatherChange
+  const cinematic=cinematicHardware(g)&&!renderer?.xr?.isPresenting
+  const newStock=cinematic!==!!graphics?.cinematic
+  const switchMode=scanChange||switchSurface||newStock||(finishMode(g)&3)!==(finishMode(graphics)&3)||formed(g)!==formed(graphics)||weatherChange
   const n=[0,128,256,512][quality]
   const changed=!!size!==!!n
   // Presets can share a texture size. Keep both base maps and their
@@ -228,8 +231,8 @@ export function hardwareFinish(renderer,photos=[]){
   const resize=n!==size
   size=n
   if(changed||switchMode){
-   graphics={level:g?.level,photoFinish:g?.photoFinish,specularAA:g?.specularAA,weathering:g?.weathering}
-   if(weatherChange||changed||scanChange)for(const m of stones){mark(m);m.needsUpdate=true}
+   graphics={cinematic,level:g?.level,photoFinish:g?.photoFinish,specularAA:g?.specularAA,weathering:g?.weathering}
+   if(weatherChange||changed||scanChange||newStock)for(const m of stones){mark(m);m.needsUpdate=true}
    for(const m of materials)mark(m)
   }
   if(switchMode){
@@ -271,7 +274,7 @@ export function hardwareFinish(renderer,photos=[]){
  function stone(m){
   stones.push(m)
   mark(m)
-  m.customProgramCacheKey=()=>size?'ceramic':'ceramic-low'
+  m.customProgramCacheKey=()=>size?graphics?.cinematic?'ceramic-cinematic':'ceramic':'ceramic-low'
   const prepare=m.onBeforeCompile
   m.onBeforeCompile=sh=>{
    prepare(sh)
@@ -286,12 +289,13 @@ export function hardwareFinish(renderer,photos=[]){
    sh.fragmentShader='varying vec3 vStone,vAxis;uniform sampler2D uMicro;\n'+sh.fragmentShader
     .replace('diffuseColor.rgb=mix(basePaint',ceramicPaint+'\n$&')
     .replace('#include <normal_fragment_maps>',ceramicNormal+(scanned?'\n$&':''))
+   if(graphics?.cinematic)firedStock(sh)
    if(scanned)scanCeramic(sh,scans,false)
    if(weather(graphics))stoneDeposit(sh)
   }
   return m
  }
- function compile(sh,slot,tour=false){
+ function compile(sh,slot,tour=false,visit=false){
   if(slot!=null){
    sh.uniforms.uPhotoLOD=minLOD
    sh.fragmentShader=photograph+sh.fragmentShader
@@ -353,7 +357,7 @@ export function hardwareFinish(renderer,photos=[]){
      topcoat=useTint.split('\n')[0]
     }else topcoat=useTint+'\n'+dust.replace('basePaint.rgb','diffuseColor.rgb')+'\n'
    }
-   manufactured(sh,stage(),pressed,topcoat,weather(graphics))
+   manufactured(sh,stage(),pressed,topcoat,weather(graphics),graphics?.cinematic&&!visit)
   }
   if(shells(graphics))shellFinish(sh,stage()>=3)
  }

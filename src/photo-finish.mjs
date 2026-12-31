@@ -1,4 +1,5 @@
 import {ShaderChunk} from 'three'
+import {cinematicHardware,launchStock,compactStock,compactHelpers} from './cinematic-hardware.mjs'
 
 // A second, shorter scale than the 32 cm finish map. Work in a part's
 // undeployed coordinates where available. The gradient is analytic, and
@@ -33,7 +34,7 @@ const grain=`
  }
 `
 
-function addGrain(sh,kind){
+function addGrain(sh,kind,cinematic){
  const packed=kind==='pack',launcher=kind==='launcher'
  const mapped=sh.fragmentShader.includes('vec3 across=cross(normal,tbn[0]);')
  const marker=mapped?'vec3 across=cross(normal,tbn[0]);':'#include <clearcoat_normal_fragment_begin>'
@@ -49,6 +50,8 @@ function addGrain(sh,kind){
    vPartUV=axis.z>=max(axis.x,axis.y)?position.xy:axis.y>=axis.x?position.xz:position.yz;`)
   sh.fragmentShader='varying vec2 vPartUV;\n'+sh.fragmentShader
  }
+ const compact=cinematic&&!launcher&&!mapped
+ if(compact)sh.fragmentShader=compactHelpers+sh.fragmentShader
  const material=launcher?`
   float code=blanket>.5?4.:alloy>.5?1.:6.;
   float exposed=1.;
@@ -64,7 +67,7 @@ function addGrain(sh,kind){
  sh.fragmentShader=sh.fragmentShader.replace(marker,`{
   ${material}
   float baseMetal=${kind==='paint'?'vSurf.x':'metalnessFactor'};
-  ${grain}
+  ${grain}${compact?compactStock:''}
  }
  ${marker}`)
 }
@@ -87,12 +90,12 @@ function filterHighlights(sh){
 }
 
 const active=new WeakMap()
-export const finishMode=g=>(g?.photoFinish?1:0)+(g?.specularAA?2:0)
+export const finishMode=g=>(g?.photoFinish?1:0)+(g?.specularAA?2:0)+(cinematicHardware(g)?4:0)
 
 // Install only on the selected hardware material. No scene traversal,
 // extra textures, shader branches or changes to ordinary shader keys.
 export function photoFinish(material,g,kind='pack'){
- const mode=finishMode(g),old=active.get(material)
+ const mode=finishMode(g)&(material.userData?.tourHardware?3:7),old=active.get(material)
  if(mode===(old?.mode??0))return material
  if(old){
   material.onBeforeCompile=old.compile
@@ -108,7 +111,8 @@ export function photoFinish(material,g,kind='pack'){
    compile.call(material,sh,renderer)
    // Physical lunar panels install their own finish while compiling.
    // Detached samples, the launcher and the Ryugu pack keep the short waves.
-   if(mode&1&&!sh.fragmentShader.includes('vSheetInfo'))addGrain(sh,kind)
+   if(mode&1&&!sh.fragmentShader.includes('vSheetInfo'))addGrain(sh,kind,mode&4)
+   if(mode&4&&kind==='launcher')launchStock(sh)
    if(mode&2)filterHighlights(sh)
   }
  }

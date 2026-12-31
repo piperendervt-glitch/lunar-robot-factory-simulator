@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {preset,manualLevels,preferences} from '../src/graphics.mjs'
+import {preset,manualLevels,profiles,preferences,chooseProfile,graphicsPanel} from '../src/graphics.mjs'
 import {departure} from '../src/departure.mjs'
 import {cinematicDay,cinematicFov,lookoutStart} from '../src/cinematic.mjs'
 import {cinematicHeight} from '../src/cinematic-soil.mjs'
@@ -17,9 +17,24 @@ const visit=preset('cinematic')
 assert.ok(visit.cinematic&&visit.filmTone&&visit.bloom&&!visit.rayTracing)
 assert.equal(visit.scale,100)
 for(const level of manualLevels)assert.ok(!preset(level).cinematic)
-assert.ok(!preferences(visit).cinematic)
+assert.ok(profiles.includes('cinematic'))
+assert.deepEqual(preferences(JSON.parse(JSON.stringify(visit))),visit)
+for(const filmTone of [true,false]){
+ const g=chooseProfile({...preset('medium'),filmTone},visit)
+ assert.equal(g.filmTone,true)
+ const edited=preferences({...g,preset:'custom',scale:89,filmTone:false,bloom:false})
+ assert.ok(edited.cinematic&&!edited.filmTone&&!edited.bloom&&edited.scale===89)
+ assert.equal(chooseProfile(edited,preset('medium')).filmTone,filmTone)
+}
+assert.equal(preferences({...visit,preset:'auto'}).cinematic,undefined)
+assert.equal(preferences({...visit,preset:'photoreal'}).cinematic,undefined)
 assert.ok(!preset('cinematic',true).cinematic)
 for(const jp of [false,true]){
+ const kit={D:(a,b)=>jp?b:a,button:(k,v)=>k+' '+v,ico:()=>''}
+ const title=departure(false,kit)
+ assert.ok(title.includes('liftoff')&&title.includes('homeQuality')&&title.includes(jp?'はじめから':'New game'))
+ const menu=graphicsPanel(visit,kit)
+ assert.ok(menu.includes('gPreset:cinematic')&&menu.includes(jp?'シネマティック':'Cinematic'))
  const html=departure(false,{D:(a,b)=>jp?b:a,button:(k,v)=>k+' '+v,ico:()=>''},[],[],'visit')
  assert.ok(html.includes(jp?'シネマティック':'Cinematic')&&html.includes('WASD'))
  for(const key of ['cinematic','trial','arrival','future'])assert.ok(html.includes(key+' '))

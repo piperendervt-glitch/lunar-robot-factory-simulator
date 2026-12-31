@@ -19,13 +19,15 @@ const palm=Math.hypot(.044,.096)
 // on the tracking target (the attribute stores a normalised byte).
 const sleeveShift=128/255
 // An arm that hangs from the shoulder and swings with the walk.
-function hanging(s,swing){
+function hanging(s,swing,brace=0){
  const drive=s*swing
  // The passing glove must clear the raised knee, including the
  // outward edge of the canvas pad at the longest stride.
- const angle=(6+24*drive)*rad,spread=(22+5*Math.max(-drive,0))*rad
+ // Carry the forearms bent for balance on the lope. Keep the passing
+ // elbows outboard of the pressure garment and the rising knees.
+ const angle=(6+24*drive+8*brace)*rad,spread=(22+5*Math.max(-drive,0)+4*brace)*rad
  return {raise:pitch(angle).multiply(bank(-s*spread)),
-  flex:pitch((27+6*drive)*rad).multiply(bank(s*18*rad))}
+  flex:pitch((27+6*drive+17*brace)*rad).multiply(bank(s*18*rad))}
 }
 // Where its palm is, in world metres. The torso carries the shoulder.
 export function hangingPalm(s,{x,y,z,yaw,hip,sway=0,lean=0,arms,swing}){
@@ -105,7 +107,7 @@ function weights(g,links,firstPerson,filmCut=false){
    weight.array[4*i+1]=k
    if(lining){
     // A common value across each chart boundary. Never displace boots
-    // or the ankle overlap. Only the XR wearer draws these sleeves.
+    // or the ankle overlap. Both eyes share the same sleeves.
     const jacket=name==='hut'||name==='console'
     const drape=leg||name==='pelvis'||jacket
     const amount=drape?.62*smoothstep(v.z,.245,.657)+.38*smoothstep(v.z,.53,1.16):
@@ -379,7 +381,7 @@ export function suitRig(root,{firstPerson=false}={}){
   bisect('elbow'+s,b.position,arm,radius,tracked)
  }
  // `grip.hang` is how far a tracked hand has gone over to a hanging one.
- function arm(s,grip,weight,swing,eye,shift){
+ function arm(s,grip,weight,swing,eye,shift,brace){
   const port='shoulder'+s,arm='arm'+s,fore='forearm'+s,hand='hand'+s
   follow(port,hut)
   const shoulder=vector().setFromMatrixPosition(relative[arm]).applyMatrix4(joints[port].matrixWorld)
@@ -428,7 +430,7 @@ export function suitRig(root,{firstPerson=false}={}){
    fist=lower.clone().multiply(bank(-s*Math.atan2(.044,.096)))
    if(grip.hang)fist.slerp(relaxed(s,lower),grip.hang)
   }else{
-   const {raise,flex}=hanging(s,swing)
+   const {raise,flex}=hanging(s,swing,brace)
    upper=rest[arm].q.clone().slerp(raise,weight)
    const initial=rest[arm].q.clone().invert().multiply(rest[fore].q)
    lower=upper.clone().multiply(initial.slerp(flex,weight))
@@ -445,8 +447,8 @@ export function suitRig(root,{firstPerson=false}={}){
   const near=Math.min(centre.distanceTo(elbow),centre.distanceTo(wrist),grip?eye.distanceTo(local(grip)):Infinity)
   return near<.196?null:{elbow,wrist}
  }
- function pose(gait,{headYaw=0,headPitch=0,eye,left,right,tool=false,bare=false,headset=false,film=false}={}){
-  const {x,y,z,yaw,hip,roll,lean,feet,weight,swing,standing}=gait
+ function pose(gait,{headYaw=0,headPitch=0,eye,left,right,tool=false,wrist=false,bare=false,headset=false,film=false}={}){
+  const {x,y,z,yaw,hip,roll,lean,feet,weight,swing,standing,carry}=gait
   root.position.set(x,y,z);root.rotation.z=yaw
   root.updateMatrix()
   const still=standing&&!firstPerson&&!left&&!right&&!headPitch&&!headYaw
@@ -463,7 +465,12 @@ export function suitRig(root,{firstPerson=false}={}){
   }
   const sway=gait.sway??0
   set('pelvis',vector(sway,hipY,hip),bank(roll))
-  set('hut',rest.hut.point.clone().addScaledVector(X,sway).addScaledVector(Z,hip-hipHeight),pitch(-suitFit.lean*rad-lean))
+  const jacket=pitch(-suitFit.lean*rad-lean)
+  if(carry){
+   jacket.premultiply(bank(carry.bank)).premultiply(turn(carry.twist))
+   headYaw-=carry.twist
+  }
+  set('hut',rest.hut.point.clone().addScaledVector(X,sway).addScaledVector(Z,hip-hipHeight),jacket)
   follow('console',hut)
   const centreEye=eye?local(eye):vector(0,0,1.57)
   const offset=lining&&lining.place(centreEye,joints.console.position,headYaw,headPitch,film)
@@ -488,10 +495,13 @@ export function suitRig(root,{firstPerson=false}={}){
    delta.decompose(glass.position,glass.quaternion,glass.scale)
   }
   for(const foot of feet)leg(foot.side,foot,weight)
-  const shift=headset&&offset,drive=headset?gait.arms??swing:swing
-  const l=arm(-1,left,weight,drive,centreEye,shift),r=arm(1,tool?null:right,weight,drive,centreEye,shift)
+  const shift=headset&&offset,drive=headset?gait.arms??swing:carry?.drive??swing
+  const brace=carry?weight:0
+  const l=arm(-1,left,weight,drive,centreEye,shift,brace),r=arm(1,tool?null:right,weight,drive,centreEye,shift,brace)
   const panel=headset?null:l&&display(l.elbow,l.wrist,centreEye,root.matrix)
-  if(lining)lining.draw(l,r)
+  // The mission's raised instrument and power tool supply their own
+  // gloves. The visitor can see the two swinging sleeves instead.
+  if(lining)lining.draw(l||carry&&!wrist,r||carry&&!tool)
   return {display:panel}
  }
  return {pose,joints,sleeve,dispose:()=>skeleton.dispose()}

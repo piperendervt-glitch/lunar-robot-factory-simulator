@@ -3,7 +3,7 @@
 import {layers} from './scan-assets.mjs'
 import {bindScans} from './scan-finish.mjs'
 import {BufferAttribute} from 'three'
-import {selectJackets,coating,packedStock,facadeStock} from './cinematic-metal.mjs'
+import {selectJackets,coating,packedStock,facadeStock,stockBasis} from './cinematic-metal.mjs'
 
 const tap=(name,i=1)=>String(layers.indexOf(name)*2+i)+'.'
 const finish=`
@@ -12,17 +12,7 @@ const finish=`
  vec3 readStock(float layer,vec2 uv,vec2 dx,vec2 dy){
   return textureGrad(stockMaps,vec3(uv,layer),dx,dy).rgb;
  }
- // Coverage of a strip beginning at a physical edge. A shrinking
- // subpixel strip retains its integrated area.
- vec2 lip(vec2 d,vec2 px,float w){
-  return clamp((w-d)/px+.5,0.,1.)-clamp(.5-d/px,0.,1.);
- }
- vec3 batch(vec2 tile){
-  vec3 h=fract(tile.xyx*vec3(.1031,.1030,.0973));
-  h+=dot(h,h.yzx+33.33);
-  return fract((h.xxy+h.yzz)*h.zyx);
- }
- float facingSurface(vec2 uv,vec2 dx,vec2 dy,vec3 u,vec3 v,vec3 N,
+${stockBasis} float facingSurface(vec2 uv,vec2 dx,vec2 dy,vec3 u,vec3 v,vec3 N,
                     vec4 edge,vec3 rack,float height,float lot,float kind,inout vec3 paint,
                     inout float rough,inout float metal,inout vec3 norm){
   vec2 px=max(vec2(.0001),abs(dx)+abs(dy));

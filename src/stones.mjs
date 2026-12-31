@@ -15,6 +15,7 @@ import {reliefFunctions} from './soil-shader.mjs'
 import {rockBatches,fractureLight} from './scan-rocks.mjs'
 import {reserveStones,releaseStones,streamStones} from './future-stone-buffer.mjs'
 import {fragmentField} from './cinematic-soil-fragments.mjs'
+import {missionFacet} from './mission-soil.mjs'
 
 // Loose stones that stand on the ground and throw their own shadows.
 // Surveyor 1 counted N = 3e5 y^-1.77 fragments of at least y mm on 100 m²
@@ -500,7 +501,7 @@ function material(relief,sunlight,layers){
     // Upward faces collect fines. The less dusty sides have a weaker
     // opposition surge and retain their shape even with the Sun behind us.
     stoneDust=.26+.63*smoothstep(.04,.9,dot(normal,viewMatrix[2].xyz));
-    #ifdef TRAIL_STONES
+    #if defined(TRAIL_STONES) || defined(PHOTO_MISSION)
      // The first millimetre at the foot sees fines on the adjoining
      // side of the contact. Half of the hemisphere is occluded there.
      diffuseColor.rgb*=.5+.5*smoothstep(0.,.0016,vBed.z);
@@ -523,7 +524,7 @@ function material(relief,sunlight,layers){
     #endif
     diffuseColor.rgb*=1.+chips*(.6*(lump.w-.5*(1.-smoothstep(.006,.02,stoneStep)))
      +.49*(coarse.w-.5*(1.-smoothstep(.002,.007,stoneStep)))+.42*(grain.w-.5*(1.-smoothstep(.0007,.0025,stoneStep))));`)
-  if(m.defines.TRAIL_STONES)sh.fragmentShader=fractureLight(sh.fragmentShader)
+  if(m.defines.TRAIL_STONES||m.defines.PHOTO_MISSION)sh.fragmentShader=fractureLight(sh.fragmentShader)
   solarShader(sh,true);wearerReceiver(sh);localLight(sh,m)
  }
  m.customProgramCacheKey=()=>'loose stones'
@@ -562,11 +563,11 @@ export function stoneField(scene,relief,sunlight,layers,cinematic=false){
   free=reserveStones(tiles,makeTile,xrStoneSlots)
   session?.addEventListener('end',()=>{releaseStones(tiles,free);free=undefined},{once:true})
  }
- let key='',queue=[],seen,checked=0,eye
+ let key='',queue=[],seen,checked=0,eye,mission=false
  const pending=[]
  let batch=0,age=0,layout,groundId,deferred=false,continuous=false,partial,offscreen=false
  function build(tile,w,density,height,split){
-  const {list,rocks}=selectStones(tile,w,density,height,{lens,projection,axis,cone,eye,cinematic},scans.place,mat.defines.PHOTO_TILES)
+  const {list,rocks}=selectStones(tile,w,density,height,{lens,projection,axis,cone,eye,cinematic,mission},scans.place,mat.defines.PHOTO_TILES)
   // In the headset an unusually dense rim can contain many thousands
   // of facets. Keep its previous visible mesh until the draft is whole.
   if(split&&list.length>27){
@@ -612,6 +613,20 @@ export function stoneField(scene,relief,sunlight,layers,cinematic=false){
  }
  // height: of the surface as it is drawn.
  function update(w,ox,oy,density,height,show=true,camera={x:ox,y:oy,z:height(ox,oy)},optic,postpone=false,field){
+  const broken=!w.cleared&&!!mat.defines.PHOTO_MISSION
+  if(mission!==broken){
+   // A new finish changes both the fractures and the scan transforms.
+   // Keep deterministic candidate cells, discard even offscreen batches
+   // left over from the previous finish before the next colour/depth pass.
+   mission=broken
+   key='';layout=null
+   queue.length=pending.length=age=0
+   partial=null
+   for(const t of tiles.values()){
+    t.mesh.visible=false;t.rocks=null;t.parts=[]
+   }
+   scans.publish([])
+  }
   group.visible=show&&(density>1||!!w.cleared)
   if(!group.visible)return
   lens=scans.select(optic,!queue.length,!!w.cleared)
@@ -641,7 +656,7 @@ export function stoneField(scene,relief,sunlight,layers,cinematic=false){
     axis.set(0,0,-1).applyQuaternion(optic.quaternion)
     cone=Math.cos(Math.atan(540*Math.hypot(1,optic.aspect)/projection)+.25)
    }
-   const reach=w.cleared?(density<2?xrReach+xrGuard:40):density>2?REACH:.6*REACH
+   const reach=w.cleared?(density<2?xrReach+xrGuard:40):density>2?(mission?48:REACH):.6*REACH
    const wanted=new Set()
    for(let i=Math.floor((eye.x-reach)/TILE);i<=Math.floor((eye.x+reach)/TILE);i++)for(let j=Math.floor((eye.y-reach)/TILE);j<=Math.floor((eye.y+reach)/TILE);j++){
     const x=Math.max(i*TILE,Math.min(eye.x,(i+1)*TILE)),y=Math.max(j*TILE,Math.min(eye.y,(j+1)*TILE))
@@ -738,7 +753,7 @@ function candidates(tile,sample,band){
  return list
 }
 let fragments
-export function selectStones(tile,w,density,height,{lens,projection,axis,cone,eye,cinematic},place,embedded){
+export function selectStones(tile,w,density,height,{lens,projection,axis,cone,eye,cinematic,mission},place,embedded){
  const list=[],rocks=lens?[]:null
  const chips=embedded&&!w.cleared&&density>2&&Math.hypot((tile.i+.5)*TILE-eye.x,(tile.j+.5)*TILE-eye.y)<chipReach
  const fine=chips||w.cleared&&density>=2
@@ -801,6 +816,9 @@ export function selectStones(tile,w,density,height,{lens,projection,axis,cone,ey
    else scale*=T.MathUtils.smoothstep(28-d,0,13)
   }
   if(s.trail&&d>32)scale*=T.MathUtils.smoothstep(40-d,0,8)
+  // By the end of the 48 m local mesh only the brightest few pixels of
+  // the largest fragments remain. Let the optical layer take over.
+  if(mission&&d>34)scale*=T.MathUtils.smoothstep(48-d,0,14)
   if(scale<.04)continue
   if(w.buried?w.buried(s):gone(w,s.x,s.y)||w.underBoot?.(s))continue
   if(s.windrow){
@@ -841,7 +859,7 @@ export function selectStones(tile,w,density,height,{lens,projection,axis,cone,ey
   // A chip lying nearly flush with the bed has little room to lean.
   const flat=embedded&&!w.cleared?Math.min(s.flat*(.22+.25*s.long),.15*s.long/(1.85-2*sunk)):s.flat
   const lean=embedded&&!s.trail?s.lean*.24*s.long:s.lean
-  const stone={...s,z,near:d,d:s.d*scale,sunk,flat,lean}
+  const stone=mission?missionFacet(s,z,d,s.d*scale):{...s,z,near:d,d:s.d*scale,sunk,flat,lean}
   if(s.trail&&!s.clod&&s.d>=.1)stone.sunk=Math.min(.60,sunk)
   if(projection&&!s.clod&&s.d<.10){
    stone.d=Math.min(stone.d,.05)

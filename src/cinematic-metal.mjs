@@ -171,14 +171,28 @@ const panels=`
       roughnessFactor=.55+.17*(roughnessFactor-.5);
      }`
 
-const treatment=`
+// Both the hangar and the moving hardware use the same metric edge
+// coverage and the same deterministic stock variation per sheet.
+export const stockBasis=` // Coverage of a strip beginning at a physical edge. A shrinking
+ // subpixel strip retains its integrated area.
+ vec2 lip(vec2 d,vec2 px,float w){
+  return clamp((w-d)/px+.5,0.,1.)-clamp(.5-d/px,0.,1.);
+ }
+ vec3 batch(vec2 tile){
+  vec3 h=fract(tile.xyx*vec3(.1031,.1030,.0973));
+  h+=dot(h,h.yzx+33.33);
+  return fract((h.xxy+h.yzz)*h.zyx);
+ }
+`
+export const rolledGrain=`
  vec3 lunarMottle(vec2 st){
   vec2 q=floor(st),w=fract(st);
   w=w*w*(3.-2.*w);
   return mix(mix(batch(q),batch(q+vec2(1.,0.)),w.x),
              mix(batch(q+vec2(0.,1.)),batch(q+vec2(1.)),w.x),w.y);
  }
- void lunarStockFinish(vec2 st,vec2 dx,vec2 dy,vec3 u,vec3 v,vec3 N,vec4 panel,
+`
+export const treatment=rolledGrain+` void lunarStockFinish(vec2 st,vec2 dx,vec2 dy,vec3 u,vec3 v,vec3 N,vec4 panel,
                        bool structural,float enamel,float alloy,float ceramic,
                        inout vec3 paint,inout float rough,inout float metal,inout vec3 norm){
   vec2 px=max(vec2(.0002),abs(dx)+abs(dy));

@@ -123,7 +123,7 @@ import {groundTemperature} from './physics.mjs'
 import {trackingLight} from './solar.mjs'
 import {view} from './view.mjs'
 import {mapView} from './map-view.mjs'
-import {preset,preferences,graphicsPanel,framePacer,reduceScale,manualLevels as graphicsLevels,photoOptions} from './graphics.mjs'
+import {preset,preferences,graphicsPanel,framePacer,reduceScale,profiles as graphicsLevels,profileName as pictureName,chooseProfile,photoOptions} from './graphics.mjs'
 import {defaultOptics} from './exposure.mjs'
 import {skyPanel} from './sky-panel.mjs'
 import {skyMatrix} from './stars.mjs'
@@ -358,7 +358,7 @@ async function prepareSpacewalk(live){
  }
 }
 function startVRDemo(){
- vrDemo={picture:read('vrPicture','smooth')}
+ vrDemo={picture:read('vrPicture','smooth'),desktop:u.graphics}
  if(!Object.hasOwn(headsetPictures,vrDemo.picture))vrDemo.picture='smooth'
  residentAction('helmet')
  u.az=VR_VIEW;u.helmet.guide={}
@@ -369,7 +369,7 @@ function startVRDemo(){
 async function vrDemoAction(k){
  if(!vrDemo||!u.helmet)return
  if(k==='more'){vrDemo.more=!vrDemo.more;return dialog('vrDemo')}
- if(k==='flat'){vrDemo.begun=true;if(preparingGraphics)waitFor=D('Outside in the spacesuit','宇宙服で外へ');return dialog('')}
+ if(k==='flat'){vrDemo.begun=true;applyGraphics(vrDemo.desktop,false);if(preparingGraphics)waitFor=D('Outside in the spacesuit','宇宙服で外へ');return dialog('')}
  if(k!=='enter'){
   vrPicture(k);dialog('vrDemo')
   return
@@ -791,7 +791,7 @@ const usesPhoto=g=>g&&photoOptions.some(key=>g[key])
 let preparingGraphics,homeSamples=0
 // The wait that covers the display: the name of the place that is entered.
 let entering='',waitFor=''
-const picturing=()=>usesPhoto(u.graphics)?D('Preparing the photoreal view','写実の表示を準備しています'):D('Preparing the base view','基地の表示を準備しています')
+const picturing=()=>u.graphics.cinematic?D('Preparing the cinematic view','シネマティックの表示を準備しています'):usesPhoto(u.graphics)?D('Preparing the photoreal view','写実の表示を準備しています'):D('Preparing the base view','基地の表示を準備しています')
 function preparationMessage(title=waitFor){
  waitFor=preparingGraphics?title:''
  const label=$('gPreparing')
@@ -842,9 +842,11 @@ const looks=({stats,scale,cap,adaptive,...g})=>JSON.stringify(g)
 function applyGraphics(g,persist=true){
  pacer.reset()
  if(stage.fallback)g={...preset('low'),stats:g.stats}
- const anew=preparingGraphics||usesPhoto(g)||usesPhoto(u.graphics)||w&&u.graphics&&looks(g)!==looks(u.graphics)
+ const anew=preparingGraphics||usesPhoto(g)||usesPhoto(u.graphics)||u.graphics&&looks(g)!==looks(u.graphics)
  u.graphics=g;u.renderScale=g.scale;u.lite=g.shadow===0
  if(anew)queueGraphics()
+ if($('homeQuality'))$('homeQuality').textContent=pictureName(g.preset,D)
+ if(!w&&$('home')&&!preparingGraphics)homeSamples=1
  productImages?.quality(g)
  $('frameStats').hidden=!g.stats
  $('graphicsAlert').textContent=graphicsReason()
@@ -852,7 +854,7 @@ function applyGraphics(g,persist=true){
  if(persist&&!stage.fallback)write('graphics',g)
 }
 function selectProfile(g,persist){
- applyGraphics({...g,filmTone:u.graphics.filmTone},persist)
+ applyGraphics(chooseProfile(u.graphics,g),persist)
 }
 applyGraphics(preferences(savedGraphics),false)
 // A saved profile starts with the previous lighting. Prepare the switch in
@@ -1290,7 +1292,7 @@ function telemetry(){
  }
  const {phase,time,altitude,speed,body,rate,groundSpeed,q}=u.flight
  const field=(label,id)=>'<div><div class="cap">'+label+'</div><b id="'+id+'"></b></div>'
- html('intro',brand+'<div class="buttons">'+button('clean',ico('sky'),'',false,D('Hide HUD','表示を消す')+' · '+key('clean'))+button('menu','⚙','',false,D('Pause menu','一時停止メニュー'))+button('skip',D('Skip','スキップ')+ico('go'))+'</div>'+
+ html('intro',brand+'<div class="buttons">'+button('clean',ico('sky'),'',false,D('Hide HUD','表示を消す')+' · '+key('clean'))+button('graphics',D('Graphics','画質'),'filmQuality')+button('menu','⚙','',false,D('Pause menu','一時停止メニュー'))+button('skip',D('Skip','スキップ')+ico('go'))+'</div>'+
   chartHTML+'<div class="film"><div id="subtitles" role="status"></div><div class="spread"><div><div class="cap">LR–01　/　<span id="primary"></span></div><h1 id="phase"></h1></div>'+
   '<div id="telemetry">'+field(D('ELAPSED','経過時間')+' <em id="warp"></em>','met')+
   field(D('ALTITUDE','高度'),'altitude')+field('<span id="speedFrame"></span>','velocity')+'</div></div><div class="meter"><div id="flight"></div></div></div>')
@@ -2077,7 +2079,7 @@ function dialog(k,returning=false){
   html('modal','<section id="luna" class="modal" role="dialog" aria-modal="true" aria-label="'+
    D('Wave plate lab','波で判定する板の実験室')+'">'+D('Loading examples…','例を読み込み中…')+'</section>')
   const host=$('luna')
-  import('./luna.mjs').then(({mountLab})=>mountLab(host,ja,()=>dialog(''))).then(dispose=>{
+  import('./luna.mjs').then(({mountLab})=>mountLab(host,ja,()=>dialog(''),u.graphics)).then(dispose=>{
    if(host.isConnected)disposeLab=dispose
    else dispose?.()
   }).catch(error=>{
@@ -2659,9 +2661,9 @@ function home(cold=false){
  // The title shows the ship of a new mission. What is prepared for it here
  // also serves the landing, which follows without a pause.
  if(!preparing&&u.graphics.rayTracing)queueGraphics()
- setTimeout(()=>{if($('home')&&!openDesk())stage.primeFlight?.()},1250)
+ setTimeout(()=>{if($('home')&&!openDesk())stage.primeFlight?.(u.graphics)},1250)
 }
-const titlePage=()=>departure(!!loaded.world,widget(),[...starts,...arrivals],trials,homePage,!!checks)
+const titlePage=()=>departure(!!loaded.world,{...widget(),quality:pictureName(u.graphics.preset,D)},[...starts,...arrivals],trials,homePage,!!checks)
 // Another page of the title. The picture behind it stays.
 function turnTitle(page=''){
  const from=homePage
@@ -3331,7 +3333,7 @@ async function openYard(){
  try{
   await painted()
   const {mountYard}=await import('./earth-lab.mjs')
-  const lab=await mountYard({ja,close:back,progress:part=>{made('yard',part,1);loading.tick()}})
+  const lab=await mountYard({ja,graphics:u.graphics,close:back,progress:part=>{made('yard',part,1);loading.tick()}})
   if(__QA__)globalThis.yardLab=lab
  }catch(error){
   console.error(error);back()
@@ -5275,7 +5277,7 @@ function loop(now,frame){
  }
  // The opening may still be linking when the landing is selected.
  // Keep its controls responsive. Skipping cancels this wait immediately.
- if(preparingFlight&&!modal&&!document.hidden&&stage.primeFlight?.()===false){
+ if(preparingFlight&&!modal&&!document.hidden&&stage.primeFlight?.(u.graphics)===false){
   if(!stage.setAnimationLoop)requestAnimationFrame(loop)
   return
  }
@@ -5349,7 +5351,7 @@ if(__QA__){
   },film(t){showFilm(t);render()},
   quality(level,changes){
    slow=false
-   const g={...preset(level),filmTone:u.graphics.filmTone}
+   const g=chooseProfile(u.graphics,preset(level))
    applyGraphics(Object.keys(changes).length?preferences({...g,preset:'custom',...changes}):g,false)
   },
   async prepareView(){

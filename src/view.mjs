@@ -210,7 +210,7 @@ import {lunar} from './regolith.mjs'
 import {solarShader,solarMaps,contactField,rimBounce,basinShadows,spread as solarSpread} from './shadows.mjs'
 import {xrGround} from './vr-ground.mjs'
 import {gravelShader,surfaceDetail,surveyDetail,soilTexture,strata,soilReady} from './gravel.mjs'
-import {reliefFunctions,reliefSurface} from './soil-shader.mjs'
+import {reliefFunctions,reliefSurface,missionRelief} from './soil-shader.mjs'
 import {terrainMesh,N,putHeight,drawnHeight,ringHeight,faceNormals,centreChanges} from './ground-grid.mjs'
 import {stoneField} from './stones.mjs'
 import {roughView} from './rough-view.mjs'
@@ -234,6 +234,7 @@ import {inHand} from './yard-build.mjs'
 import {printing,trackShader,pressureMap,trackRange} from './track-surface.mjs'
 import {earthShader,earthLighting} from './earth-shader.mjs'
 import {workingSurface} from './earth-surface.mjs'
+import {missionSoil} from './mission-soil.mjs'
 import {cinematicSurvey} from './cinematic-soil.mjs'
 function landscape(s,grade,start,channel,renderer,cinematic=false){
  s.userData.lunarGround=true
@@ -366,7 +367,7 @@ function landscape(s,grade,start,channel,renderer,cinematic=false){
       (1.-smoothstep(.3,1.,trail.x))*(1.-smoothstep(.012,.052,length(fwidth(vWorld.xy))))*(1.-fresh);
     // At 10 kPa peak pressure, use 18 mm nominal loaded sinkage for relief.
     float reliefFade=1.-.62*smoothstep(.03,.5,length(fwidth(vWorld.xy)));
-    ${grains?reliefSurface:surfaceDetail+surveyDetail}
+    ${grains?(groundMat.defines.PHOTO_MISSION?missionRelief:reliefSurface):surfaceDetail+surveyDetail}
     ${earthLighting}
     mapN=normalize(vec3(reliefFade*(.05*mapN.xy+mapD.xy*.039)+.34*grit.xy+tg*.018,1.));`))
    // Unresolved grains have a spread of inclinations. Integrate the
@@ -545,6 +546,7 @@ export function view(canvas){
  const suitView=helmetView(scene,renderer)
  const withWearer=wearerMap(renderer)
  const {terrain,earth,reshape,contact,nearDetail,basin,support,stoneMaterial,origin,drawn}=landscape(scene)
+ const siteDetail=missionSoil(terrain.material,stoneMaterial)
  let prepare,lighting,warm,goggles=false
  // Drawing for a headset, or getting its programs ready beforehand.
  const headed=()=>goggles||renderer.xr.isPresenting
@@ -1379,7 +1381,7 @@ export function view(canvas){
  // On a parallel driver, submit the flight shaders while the player
  // reads the title screen. The regular draw path can take over as soon
  // as it needs them. No clock, world, exposure or audio is advanced.
- function primeFlight(){
+ function primeFlight(graphics){
   if(launchLinks){
    if(launchLinks.some(p=>p.program&&!p.isReady()))return false
    launchLinks=null
@@ -1387,6 +1389,7 @@ export function view(canvas){
   if(flight||!fleet[0]||!renderer.extensions.has('KHR_parallel_shader_compile'))return
   const first=renderer.info.programs.length
   flight=flightView(scene.environment,stars.sky)
+  flight.finish?.(graphics)
   const rover=fleet[0].o
   flight.payload.add(base,rover)
   try{detector.prime(flight.scene,flight.camera)}
@@ -1460,6 +1463,7 @@ export function view(canvas){
   const graphics=headed()?null:u.graphics
   weather=graphics?.level==='photoreal'&&!!graphics.weathering
   soilSettings(graphics)
+  siteDetail(!!graphics?.cinematic)
   if(detail(density,texture,graphics))rebuildHardware()
   nearDetail.value.set([0,.55,1,1.45][density],reach,[2,1,0,0][texture])
   enable.value.set(u.graphics?.ao===false||__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))
@@ -2512,25 +2516,26 @@ export function view(canvas){
    do{yield}while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)
   }finally{gl.deleteSync(fence)}
  }
- let future,pendingView,retired,pendingCinema,cancelBuild
+ let future,pendingView,retired,pendingStyle,cancelBuild
  // Preparation can yield between model batches. An early entry drains
  // the same iterator, so the first rendered frame has the whole site.
  function excursion(incremental=false,preview,prime=false){
   // Another date for the visitor. The view before it is drawn, in the dark,
   // until the new one stands, and is then taken down.
-  const cinematic=!!preview?.cinematic
-  if(pendingView&&pendingCinema!==cinematic){
+  const cinematic=!!preview?.cinematic,lookout=!!preview?.lookout
+  const style=(lookout?'lookout':cinematic?'film':'standard')+(lookout?'':seenUtc())
+  if(pendingView&&pendingStyle!==style){
    pendingView.return();pendingView=null;cancelBuild?.();cancelBuild=null
   }
-  if(future&&future.cinematic!==cinematic){
+  if(future&&(future.cinematic!==cinematic||future.lookout!==lookout)){
    retire();future.dispose();future=null
   }
-  if(future&&!cinematic&&future.utc!==seenUtc()){
+  if(future&&!lookout&&future.utc!==seenUtc()){
    retired?.dispose();retired=future
    future=pendingView=null
   }
   if(future)return future
-  pendingCinema=cinematic
+  pendingStyle=style
   pendingView??=futureView({renderer,hardware,preview,prime,landscape,stars,detector,expose,viewport,
    onCancel(f){cancelBuild=f},
    detail(g){

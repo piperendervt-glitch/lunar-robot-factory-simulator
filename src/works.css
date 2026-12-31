@@ -67,6 +67,17 @@ body:has(#hud:not([hidden]) #home) #surface{transform:translateX(15vw)}
 #home p{color:#f6f4e7;font-weight:600;line-height:1.82;font-size:clamp(15px,1.34vw,23px);margin:.45em 0 1em;text-shadow:0 2px 5px black}
 #hud #home article button{min-height:clamp(54px,8vh,86px);justify-content:space-between;font-size:clamp(17px,1.46vw,25px);padding-inline:1.4em;border-bottom-width:4px;clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
 #home .ico{width:1.4em;height:1.4em}
+#hud #home[data-page=""] article .homeQuality{min-height:41px;padding:7px 1.4em;border:1px solid #84aca859;background:#0e2029d4;clip-path:none;font-size:15px;gap:10px}
+#hud #home[data-page=""] article .homeQuality:hover{background:#16373d}
+#homeQuality{color:#8fe5df;margin-left:auto}
+#home .homeQuality .ico{height:1.18em;width:1.18em}
+#home article [data-key=liftoff].hot span small{color:inherit;opacity:.88}
+@media(max-height:780px){
+ #home[data-page=""] article>svg{width:clamp(36px,7vh,58px)}
+ #home[data-page=""] article h1{font-size:clamp(30px,6vh,52px)}
+ #home[data-page=""] article:has(small){gap:6px}
+ #home[data-page=""] article:has(small)>p{line-height:1.5}
+}
 #home article{grid-template-columns:minmax(0,1fr)}
 #hud #home article button{white-space:normal;text-align:left}
 @media(min-width:701px){#home article:has([data-key=resume])>svg{width:clamp(48px,4.4vw,96px)}#home article:has([data-key=resume])>p{line-height:1.6}}

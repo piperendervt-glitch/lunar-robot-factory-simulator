@@ -18,7 +18,7 @@ export const trusted=t=>t&&['measured','standin'].includes(t.kind)&&t.on&&ratios
 export const fitted=saved=>({...standard,...Object.fromEntries(Object.entries(limits).filter(([k])=>Number.isFinite(saved?.[k])).map(([k,[a,b]])=>[k,Math.min(b,Math.max(a,saved[k]))]))})
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
 
-export async function mountYard({ja,close,progress=()=>{},pause=()=>new Promise(r=>setTimeout(r))}){
+export async function mountYard({ja,close,graphics,progress=()=>{},pause=()=>new Promise(r=>setTimeout(r))}){
  const D=(en,jp)=>ja?jp:en
  const names={concrete:D('Concrete','コンクリート'),gravel:D('Gravel','砂利'),sand:D('Dry sand','乾いた砂'),loam:D('Sandy loam','砂まじりの土'),clay:D('Clay','粘土'),grass:D('Grass','芝'),
   bumps:D('Bumps','段差'),dune:D('Sand heap','砂山'),timber:D('Boards','板'),snow:D('Snow','雪'),regolith:D('Moon soil','月の砂'),start:D('Middle of the slab','広場の中央'),...Object.fromEntries(ramps.map(r=>['ramp'+r.angle,D(r.angle+'° ramp',r.angle+'° の坂')]))}
@@ -82,7 +82,7 @@ export async function mountYard({ja,close,progress=()=>{},pause=()=>new Promise(
  const $=q=>root.querySelector(q),$$=q=>[...root.querySelectorAll(q)],canvas=$('canvas')
  document.body.append(root)
  let view
- try{view=await yardView(canvas,{name:k=>names[k],pause:part=>{progress(part);return pause()}})}
+ try{view=await yardView(canvas,{graphics,name:k=>names[k],pause:part=>{progress(part);return pause()}})}
  catch(error){root.remove();throw error}
  const saved=kept()
  let env=environment('clear'),p=fitted(saved.rover),spot='start',tuned=trusted(saved.tuned)
@@ -191,7 +191,7 @@ export async function mountYard({ja,close,progress=()=>{},pause=()=>new Promise(
  }
  let ease=0,slow=0
  const size=()=>{const w=root.clientWidth,h=root.clientHeight,n=$('.eySide'),r=n.getBoundingClientRect(),low=r.top>h*.35
-  view.resize(w,h,Math.min(devicePixelRatio||1,2)*[1,.75,.6][ease],n.hidden||low?0:w-r.left,n.hidden||!low?0:h-r.top)}
+  view.resize(w,h,Math.min((devicePixelRatio||1)*(graphics?.scale??100)/100,2)*[1,.75,.6][ease],n.hidden||low?0:w-r.left,n.hidden||!low?0:h-r.top)}
  // Two seconds below 30 pictures a second: draw less finely, twice at most.
  function pace(dt){
   if(dt>.25)return

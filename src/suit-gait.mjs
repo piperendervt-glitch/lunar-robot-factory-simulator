@@ -1,6 +1,7 @@
 // Display-time metres (+Z up, forward = -sin(yaw), cos(yaw)). The clock
 // and the fit are supplied by the caller. No scene or simulation state.
 import {lope} from './vr-arms.mjs'
+import {carrySuit} from './cinematic-gait.mjs'
 
 const {abs,sin,cos,atan,atan2,hypot,sqrt,max,min,floor,PI}=Math
 const rad=PI/180,sides=[-1,1],tread=3/16,loadTime=.21
@@ -191,7 +192,10 @@ function arc(p,a,b,t,h,delay){
  // Let the rear overshoe follow the receding shin. Ease off before
  // passing the other ankle and arrive parallel to the next foothold.
  const rear=smooth((.045+dx*s-dy*c)/.27)
- const pitch=mix(a.pitch,b.pitch,q)-h*(1.8+2.5*rear)*up
+ // Release the heel behind the hips, then extend the toes on the
+ // forward reach. This also reverses correctly when backing away.
+ const toe=p.cinematic?smooth((dy*c-dx*s)/.22):0
+ const pitch=mix(a.pitch,b.pitch,q)-h*(1.8+2.5*rear-3.4*toe)*up
  const progress=rise>.14?smooth(t/.38):rise<-.14?smooth((t-.62)/.38):q
  let z=mix(a.z,b.z,progress)
  if(p.ground&&!p.ladder)z=max(z,p.ground(x,y))
@@ -217,7 +221,8 @@ function stepClock(s,p,gait){
  const {speed,dt}=p
  const normal=speed<.9?mix(.714,.556,clip((speed-.42)/.48)):
   speed<1.25?mix(.556,.5,(speed-.9)/.35):mix(.5,.417,clip((speed-1.25)/.55))
- const period=gait?.period||normal,lock=gait?.foot&&Number.isFinite(gait.phase)&&!p.ladder
+ // Shorter, lower steps in a room. Keep the same lunar acceleration.
+ const period=gait?.period||(p.indoor?.86*normal:normal),lock=gait?.foot&&Number.isFinite(gait.phase)&&!p.ladder
  const limit=.76/max(speed,.001)
  // Crossing the reach limit on a vigorous swing must not triple the
  // clock. Shorten the lead instead, and keep the hand's own period.
@@ -301,7 +306,7 @@ function walk(s,p,gait){
   const a=s.air[j]
   if(a){
    const t=clip((s.step-a.start)/(a.end-a.start))
-   const h=p.ladder?.086:.027+min(.099,.087*speed)
+   const h=p.ladder?.086:(.027+min(.099,.087*speed))*(p.indoor?.74:1)
    const delay=max(0,.40-max(0,speed*period-.76))*clip((a.end-a.start-1)/.7)
    s.feet[j]=arc(p,a.from,target(p,side,a.end-s.step,a),t,h,delay)
   }
@@ -470,6 +475,8 @@ export function suitGait(s,input,fit){
  }
  p.base=s.base;p.up=s.up
  p.parallel=input.parallel
+ p.cinematic=input.cinematic&&!hidden&&!ladder
+ p.indoor=p.cinematic&&input.indoor
  if(input.manual&&!hidden&&!ladder){
   // The turn supplies the swing, but keep the same pelvis fit and
   // knee flexion throughout a change of stance, including on stairs.
@@ -483,6 +490,9 @@ export function suitGait(s,input,fit){
  else if(speed>.01)walk(s,p,gait)
  else settle(s,p)
  if(s.transfer)handoff(s,p)
+ const carry=p.cinematic?carrySuit(s,p):null
  const {swing,lean,weight,phase,period,lift,landings}=p
- return s.pose={x,y,z,yaw:p.yaw,...pelvis(s,p),swing,lean,weight,phase,period,lift,landings,reset}
+ const pose=s.pose={x,y,z,yaw:p.yaw,...pelvis(s,p),swing,lean,weight,phase,period,lift,landings,reset}
+ if(carry)pose.carry=carry
+ return pose
 }

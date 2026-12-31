@@ -40,25 +40,11 @@ export const shoulder=`
     }
 `
 
-// Filter the two sets of slopes along the longer pixel axis. Preserve
-// the wheel marks and footprints already cut into the surface.
-export const grains=`
-     #ifdef PHOTO_TILES
-      {
-       float lunarTraffic=max(footTraffic,max(channel,max(tr,wear)));
-       float lunarLoose=mix(mix(.72,1.,looseBank)*(1.-.39*fade),.86,lunarSummit*fade)*(1.-.83*lunarTraffic);
-       float lunarBand=lunarLoose*(1.-smoothstep(.048,.24,areaPixel));
-       float lunarPitch=max(.84*areaPixel,.29*longAxis);
-       vec2 talusPoint=lunarHill;
-       float talusZone=(1.-smoothstep(19.,44.,abs(talusPoint.x)))*(1.-smoothstep(21.,44.,abs(talusPoint.y)));
-       float talusScatter=0.;
-       if(talusZone>0.)talusScatter=overlookDrift(talusPoint/3.26+.7)+.48*overlookDrift(bedRotation*talusPoint*1.17);
-       float coarseCover=clamp(.82+1.12*talusScatter,.29,1.4);
-       float talusAbrasion=talusZone*(1.-.55*lunarTraffic);
-       diffuseColor.rgb*=mix(vec3(1.),vec3(1.038,1.,.986),talusZone);
-       if(talusAbrasion>0.)diffuseColor.rgb*=1.+talusAbrasion*(.29+.30*talusScatter+.16*overlookDrift(bedRotation*talusPoint/7.16));
-       if(lunarBand>.001){
-        vec2 lunarAlong=-bedAxes*rakeAxis;
+// Filter the two sets of slopes along the longer pixel axis. This part
+// also applies to the mission's ungraded bed, with its own traffic mask.
+export function grainSlopes(along){
+ return `if(lunarBand>.001){
+        vec2 lunarAlong=${along};
         vec2 lunarGround=vWorld.xy+vec2(.18,.22)*sin(regions.yx*3.8);
         vec2 lunarChipUV=bedRotation*lunarGround/8.4+vec2(.45,.26);
         vec2 lunarFinesUV=lunarGround/2.85+vec2(.12,.74);
@@ -82,7 +68,24 @@ export const grains=`
         // anti-solar face of a resolved fragment under a grazing sun.
         float lunarShade=smoothstep(.002,.091,-lunarCrest)*(.65+.35*lunarFleck);
         soilSun*=1.-min(.94,lunarWeight*lunarShade*.79)*(1.-smoothstep(.20,.62,bankRise));
-       }
+       }`
+}
+export const grains=`
+     #ifdef PHOTO_TILES
+      {
+       float lunarTraffic=max(footTraffic,max(channel,max(tr,wear)));
+       float lunarLoose=mix(mix(.72,1.,looseBank)*(1.-.39*fade),.86,lunarSummit*fade)*(1.-.83*lunarTraffic);
+       float lunarBand=lunarLoose*(1.-smoothstep(.048,.24,areaPixel));
+       float lunarPitch=max(.84*areaPixel,.29*longAxis);
+       vec2 talusPoint=lunarHill;
+       float talusZone=(1.-smoothstep(19.,44.,abs(talusPoint.x)))*(1.-smoothstep(21.,44.,abs(talusPoint.y)));
+       float talusScatter=0.;
+       if(talusZone>0.)talusScatter=overlookDrift(talusPoint/3.26+.7)+.48*overlookDrift(bedRotation*talusPoint*1.17);
+       float coarseCover=clamp(.82+1.12*talusScatter,.29,1.4);
+       float talusAbrasion=talusZone*(1.-.55*lunarTraffic);
+       diffuseColor.rgb*=mix(vec3(1.),vec3(1.038,1.,.986),talusZone);
+       if(talusAbrasion>0.)diffuseColor.rgb*=1.+talusAbrasion*(.29+.30*talusScatter+.16*overlookDrift(bedRotation*talusPoint/7.16));
+       ${grainSlopes('-bedAxes*rakeAxis')}
        // Sun-facing grains, a chipped edge and its matching contact shadow.
        // Ellipse radii and distribution are art direction for powder on the
        // overlook. No changes to the survey, collision or path geometry.

@@ -586,7 +586,9 @@ function instrumentScene(renderer,articulate){
   spread(r,xr||side,now)
   mask.visible=!!r.vignette&&(xr||side)
   if(!xr){
-   const width=side||external?innerWidth:c.width,height=side||external?innerHeight:c.height
+   // Preserve the reported resolution of cameras and stereo pairs.
+   const scale=external?(graphics?.scale??100)/100:1
+   const width=side||external?Math.round(innerWidth*scale):c.width,height=side||external?Math.round(innerHeight*scale):c.height
    if(!prepare){
     if(renderer.getPixelRatio()!==1)renderer.setPixelRatio(1)
     if(canvas.width!==width||canvas.height!==height)renderer.setSize(width,height,false)

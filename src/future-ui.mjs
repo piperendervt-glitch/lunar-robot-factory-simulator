@@ -109,7 +109,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading,
   // A saved photoreal preset already identifies the metal and suit
   // variants. Start those links while building the site. No change to
   // the headset preset or to the graphics used for the actual frames.
-  const initial=(flat||!vr&&desktop.level==='photoreal')?desktop:u.graphics
+  const initial=(flat||!vr&&!desktop.cinematic&&desktop.level==='photoreal')?desktop:u.graphics
   let turns=0
   while(!(view=stage.excursion(true,initial,true))){made('build',++turns,10);yield}
   view.preload(vr?u.graphics:desktop)
@@ -177,7 +177,8 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading,
    // Keep the instructions and exit control alive throughout a cold
    // start. The iterator can resume where the card left it, including
    // partially submitted programs. Never advance the ride while loading.
-   else if(!first&&warm){
+   else if(!first&&warm||settings().cinematic){
+    if(settings().cinematic)first=false
     if(loading)await painted()
     if(!valid()||u!==request)return
     // A second set of exterior programs for the smooth preview can
@@ -186,7 +187,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading,
     const desktop=picture(settings())
     if(desktop.density>=2){
      flat=desktop
-     warm.return()
+     warm?.return()
      warm=prepare(flat)
     }
     const status=document.getElementById('futurePreparing')
@@ -213,7 +214,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading,
    }
    if(!valid())return
    if(!u.cabinPreview){warm?.return();warm=null}
-   view=stage.excursion()
+   view=stage.excursion(false,vr?u.graphics:flat||settings())
    if(!vr){
     preview=flat?null:picture(smoothRide())
     u.blur=blur

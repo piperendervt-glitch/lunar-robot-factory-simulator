@@ -131,6 +131,7 @@ function paintMaterial(glow,enable,sets,key,clip,finish,tune,close){
  const workLight=key==='metal'||key==='tour-metal'?heavyLight(key==='tour-metal'):null
  if(workLight)material.heavyLight=workLight
  material.userData.hardware=true
+ if(key==='tour-metal')material.userData.tourHardware=true
  material.defaultAttributeValues={visibility:[1,1],stowed:[1,1],dust:[0],finish:[0,0,0],
   chart:[0,0,0,0],chartInfo:[0,0,0,0],edgeDist:[100,100,100],weather:[0,0,0,0]}
  material.clippingPlanes=clip
@@ -188,7 +189,7 @@ function paintMaterial(glow,enable,sets,key,clip,finish,tune,close){
    .replace('#include <emissivemap_fragment>','$&\ntotalEmissiveRadiance+=vColor.rgb*vSurf.z*uGlow*(1.-coating);')
   const tour=key==='tour-metal'&&!stage&&stockMetal(material.defines)
   if(tour)tourShell(sh)
-  finish?.compile(sh,sets[0]?.slot,tour)
+  finish?.compile(sh,sets[0]?.slot,tour,key==='tour-metal')
   solarShader(sh)
   if(key!=='tour-metal'&&key!=='specimen')wearerReceiver(sh)
   localLight(sh,material)
