@@ -4,7 +4,10 @@
 import {breathing} from './helmet-air.mjs'
 import {helmetVoice} from './helmet-voice.mjs'
 
-export const breathModes=['mic','auto','off']
+// Set by the motion-only launcher before any settings or XR code runs.
+// A saved preference must not open the mic, even in a different activity.
+export const vlogOnly=globalThis.document?.querySelector?.('meta[name="lunar-vlog"]')?.content==='on'
+export const breathModes=vlogOnly?['auto','off']:['mic','auto','off']
 const worklet=()=>`const make=${helmetVoice};registerProcessor('helmet',class extends AudioWorkletProcessor{
  constructor(){super();this.v=make(sampleRate);this.c={};this.n=0;this.port.onmessage=e=>{if(e.data==='end')this.over=true;else Object.assign(this.c,e.data)}}
  process([x],[y]){
@@ -121,7 +124,7 @@ export function suitBreath(changed=()=>{}){
   return {flow:state.flow,active}
  }
  // The headset's microphone appears once Link has started.
- globalThis.navigator?.mediaDevices?.addEventListener?.('devicechange',async()=>{
+ if(!vlogOnly)globalThis.navigator?.mediaDevices?.addEventListener?.('devicechange',async()=>{
   if(mode!=='mic'||state.mic!=='open'||lent)return
   const found=pickMicrophone(await navigator.mediaDevices.enumerateDevices().catch(()=>[]),state.name)
   if(found&&mode==='mic'&&state.mic==='open')set('mic')
@@ -147,7 +150,7 @@ export function breathControls({D,button},s){
  return '<div class="vrPictures"><small>'+D('Breath in the helmet','ヘルメットの中の息')+'</small>'+breathModes.map(k=>button('breath:'+k,names[k],k===s.mode?'sel':'')).join('')+'</div>'+
   (s.error?'<p class="refused">'+errors[s.error]+'</p>':'')+
   (s.mode==='mic'?'<div class="breathMeter"><meter id="breathLevel" min="0" max="1" value="0"></meter><span id="breathHeard">'+breathHint(D,s)+'</span></div>':'')+
-  '<small>'+(s.mode==='mic'?D('Earphones are best. Your breath is only played back here: it is not recorded or sent.','イヤホンがおすすめです。息はこの PC で鳴らすだけで、録音も送信もしません。'):
+  '<small>'+(vlogOnly?D('Vlog · microphone disabled','Vlog 撮影用　マイク不使用'):s.mode==='mic'?D('Earphones are best. Your breath is only played back here: it is not recorded or sent.','イヤホンがおすすめです。息はこの PC で鳴らすだけで、録音も送信もしません。'):
    D('With the microphone you hear your own breath.','マイクを使うと、自分の息が聞こえます。'))+'</small>'
 }
 export const breathHint=(D,s)=>s.mic!=='open'?D('Waiting for the microphone…','マイクの許可を待っています…'):

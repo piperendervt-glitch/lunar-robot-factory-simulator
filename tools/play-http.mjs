@@ -1,6 +1,6 @@
 // Keeps a recorded visit on this computer. Mounted only by serve-vr.mjs
-// --record. Two files in a folder named after the time, and nothing else can
-// be written. Every piece says where it belongs, so one that is sent twice, or
+// --record or --vlog. The latter accepts only the motion log and uses a
+// separate route. Every piece says where it belongs, so one sent twice, or
 // after this server was started again, does no harm.
 import {closeSync,existsSync,mkdirSync,openSync,fstatSync,statfsSync,writeSync} from 'node:fs'
 import {join,resolve} from 'node:path'
@@ -43,7 +43,7 @@ function body(req){
   req.on('end',()=>done(Buffer.concat(chunks)))
  })
 }
-export async function recordRequest(req,res){
+export async function recordRequest(req,res,vlog=false){
  const send=(status,value)=>{
   const bytes=Buffer.from(JSON.stringify(value))
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Content-Length':bytes.length,
@@ -58,9 +58,13 @@ export async function recordRequest(req,res){
    if(method!=='GET')fail(405,'Read only')
    mkdirSync(folder,{recursive:true})
    const {bavail,bsize}=statfsSync(folder)
-   return send(200,{folder,free:bavail*bsize})
+   return send(200,{folder,free:bavail*bsize,vlog})
   }
-  const m=/^\/record\/(\d{8}-\d{6})\/(voice\.wav|moves\.jsonl)\/(0|[1-9]\d{0,9})$/.exec(req.url)
+  // If the server was restarted in a different mode, queued writes from
+  // an older tab must never turn a Vlog into a microphone recording.
+  const route=vlog?/^\/record\/vlog\/(\d{8}-\d{6})\/(moves\.jsonl)\/(0|[1-9]\d{0,9})$/:
+   /^\/record\/(\d{8}-\d{6})\/(voice\.wav|moves\.jsonl)\/(0|[1-9]\d{0,9})$/
+  const m=route.exec(req.url)
   if(!m)fail(404,'Unknown route')
   if(method!=='POST')fail(405,'Unsupported method')
   send(200,{size:append(m[1],m[2],Number(m[3]),await body(req))})

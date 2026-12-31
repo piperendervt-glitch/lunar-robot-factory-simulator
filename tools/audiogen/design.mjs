@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
-function readKey() {
+export function readKey() {
   const store = path.join(process.env.USERPROFILE, 'AppData', 'Local', 'Partwise3DStudio', 'N7', 'kinako.dpapi');
   const cmd = "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; $v=[Console]::In.ReadToEnd(); " +
     "$scope=[System.Security.Cryptography.DataProtectionScope]::CurrentUser; $context=[Text.Encoding]::UTF8.GetBytes('Partwise3DStudio/N7/Kinako'); " +
@@ -27,6 +27,7 @@ async function post(url, body) {
   }
   return j;
 }
+if (import.meta.main) {
 const [mode, ...rest] = process.argv.slice(2);
 if (mode === 'design') {
   const spec = JSON.parse(fs.readFileSync(rest[0], 'utf8'));
@@ -46,3 +47,4 @@ if (mode === 'design') {
   const j = await post('https://api.elevenlabs.io/v1/text-to-voice', {voice_name: rest[1], voice_description: rest[2], generated_voice_id: rest[0]});
   console.log('voice_id ' + j.voice_id);
 } else { console.error('usage: design <spec.json> | save <generated_voice_id> <name> <description>'); process.exit(2); }
+}

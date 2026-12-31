@@ -56,7 +56,8 @@ function install(view){
  if(paths.has(view))return paths.get(view)
  const path=reader(view)
  if(view.capture){
-  // Room windows take their three plates when the lock is entered.
+  // Remote monitors use stills. The tower also needs its live view
+  // through the glazing for the actual camera and each subsample.
   const capture=view.capture
   view.capture=(u,options)=>{
    const xr=view.renderer.xr,old=xr.isPresenting
@@ -64,6 +65,7 @@ function install(view){
    try{return capture({...u,frame:{...u.frame},graphics},options)}
    finally{xr.isPresenting=old}
   }
+  view.capture.window=capture.window
  }
  paths.set(view,path)
  return path
@@ -84,6 +86,12 @@ function take(T,opt){
   const path=install(view),camera=scene.camera,renderer=view.renderer
   const dt=scene!==where||last===undefined||time-last>.5?0:Math.max(0,time-last)
   const helmet={...T.u.helmet,off:!opt.helmet||T.u.helmet.off,stable:false}
+  if(opt.vlog){
+   // Only mask the film copy. Button presses on these displays must
+   // still advance the live replay, even when the displays are hidden.
+   helmet.guide=helmet.panel=helmet.debug=null
+   shot.frame.blackNotice=''
+  }
   shot.fov=vertical(opt.fov)
   // The flat renderer normally hides the lap until looking down. Always
   // fit it for this tracked eye. The actual lens is set by film-rig.
@@ -139,7 +147,12 @@ async function start(opt){
  const {head,frames,events}=log,T=lab.trial
  Object.assign(T.vrOptions,events.find(e=>e.name==='options')?.data)
  fakeHeadset.manual=true
- if(opt.game)sound=await soundtrack(T,head,opt.start,opt.count,opt.fps)
+ if(opt.game)sound=await soundtrack(T,head,opt.start,opt.count,opt.fps,opt.vlog)
+ else if(opt.vlog){
+  const mute=()=>{}
+  Object.assign(T.sound,{start:mute,stop:mute,say:mute,event:mute,update:mute})
+ }
+ if(opt.vlog)return {frames:frames.length,torn:log.torn,clock:null,cleanPlate:true}
  const c=clockOf(log.anchors)
  return {frames:frames.length,torn:log.torn,clock:c&&log.anchors.map(a=>[a.sample,c.at(a.sample)-frames[0].now])}
 }

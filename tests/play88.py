@@ -4,6 +4,7 @@ server, and checks what is on the disk. After node build.mjs --qa:
 python tests/play88.py moves   walks in all four ways, enters a building, changes
                                the day, then plays the record again: every
                                picture must stand where it stood
+python tests/play88.py vlog    same route, no microphone access, no sound file
 python tests/play88.py replay FILE   only the second half of that, with the
                                moves.jsonl of an earlier visit
 python tests/play88.py voice   clicks sounded at known moments must be found in
@@ -18,7 +19,8 @@ from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parent.parent
 mode = sys.argv[1]
-out = root / 'logs/play88'
+motion = mode in ('vlog', 'replay')
+out = root / ('logs/play88-vlog' if mode == 'vlog' else 'logs/play88')
 out.mkdir(parents=True, exist_ok=True)
 temp = Path(tempfile.mkdtemp())
 with socket.socket() as s:
@@ -26,7 +28,8 @@ with socket.socket() as s:
     port = s.getsockname()[1]
 
 def serve():
-    p = subprocess.Popen(['node', 'serve-vr.mjs', str(port), '--no-open', '--record', '--qa'], cwd=root,
+    p = subprocess.Popen(['node', 'serve-vr.mjs', str(port), '--no-open', '--visit',
+                          '--vlog' if motion else '--record', '--qa'], cwd=root,
                          env={**os.environ, 'LUNAR_RECORD_DIR': str(temp / 'r')}, stdout=subprocess.PIPE)
     p.stdout.readline()
     return p
@@ -105,12 +108,19 @@ with sync_playwright() as sw:
         p.on('console', lambda m: errors.append(m.text[:400]) if m.type == 'error' and 'ERR_CONNECTION_REFUSED' not in m.text or m.text.startswith('Microphone') else None)
         p.add_init_script((root / 'tests/fake-headset.js').read_text(encoding='utf8') +
                           '\nlocalStorage.clear();fakeHeadset.width=320;fakeHeadset.height=340')
+        if motion:
+            p.add_init_script("""window.micAccess=[];
+                for(const k of ['getUserMedia','enumerateDevices'])
+                 navigator.mediaDevices[k]=async()=>{micAccess.push(k);throw Error('Vlog opened microphone')};
+                """)
         for s in scripts:
             p.add_init_script(s)
         if head:
             p.add_init_script('window.filmDay=' + json.dumps(head.get('utc')))
         route = 'arrival' if head and head.get('visit') == 'arrival' else 'visit'
-        p.goto(f'http://127.0.0.1:{port}/#{route}')
+        response = p.goto(f'http://127.0.0.1:{port}/#{route}')
+        if motion:
+            assert response.headers.get('permissions-policy') == 'microphone=()'
         p.locator('.playRecord').wait_for()
         return p
     try:
@@ -119,7 +129,12 @@ with sync_playwright() as sw:
             replay(page(head=json.loads(text.splitlines()[0])), text)
             raise SystemExit
         p = page(*([BEEPS] if mode == 'voice' else []))
-        p.wait_for_function("()=>document.getElementById('recordHeard')?.textContent==='マイクに音が届いています。'")
+        if motion:
+            p.locator('.playRecord[data-vlog]').wait_for()
+            assert p.locator('#recordHeard,#recordLevel,[data-key^="trial:record-mic:"]').count() == 0
+            assert p.evaluate('()=>micAccess') == []
+        else:
+            p.wait_for_function("()=>document.getElementById('recordHeard')?.textContent==='マイクに音が届いています。'")
         p.screenshot(path=str(out / f'card-{mode}.png'))
         if mode == 'voice':
             audio = p.evaluate('()=>asked[0].audio')
@@ -133,7 +148,7 @@ with sync_playwright() as sw:
                 p.evaluate('()=>{lab.trial.log.mic.state.heard=%s}' % heard)
         p.wait_for_function(READY)
         print('entered', round(time.time() - began, 1), flush=True)
-        if mode == 'moves':
+        if mode in ('moves', 'vlog'):
             p.evaluate(HAND)
             walked = p.evaluate(WALK)
             print('walked', walked, round(time.time() - began, 1), flush=True)
@@ -153,15 +168,26 @@ with sync_playwright() as sw:
         d, text = files()
         lines = [json.loads(x) for x in text.splitlines()]
         assert lines[0]['v'] == 1 and lines[-1][2] == 'end', lines[-1]
-        with wave.open(str(d / 'voice.wav')) as w:
-            assert (w.getframerate(), w.getsampwidth(), w.getnchannels()) == (48000, 3, 1)
-            sound, seconds = w.readframes(w.getnframes()), w.getnframes() / 48000
-        if mode == 'moves':
+        if motion:
+            assert p.evaluate('()=>micAccess') == []
+            assert lines[0]['vlog'] and lines[0]['voice'] is None
+            assert [f.name for f in d.iterdir()] == ['moves.jsonl']
+            assert all(x[0] != 'a' and not (x[0] == 'e' and x[2].startswith('mic')) for x in lines[1:])
+            frames = [x for x in lines[1:] if x[0] == 'f']
+            assert any(len(x[3]) == 7 and x[4] and x[5] and x[4][0] and x[5][0] for x in frames)
+            assert any(x[i] and x[i][2] for x in frames for i in (4, 5))
+        else:
+            with wave.open(str(d / 'voice.wav')) as w:
+                assert (w.getframerate(), w.getsampwidth(), w.getnchannels()) == (48000, 3, 1)
+                sound, seconds = w.readframes(w.getnframes()), w.getnframes() / 48000
+        if mode in ('moves', 'vlog'):
             # Alone in the browser, so that its share of the GPU is its own.
             (out / 'moves.jsonl').write_text(text, encoding='utf8')
             p.reload()
             p.locator('.playRecord').wait_for()
             replay(p, text)
+            if motion:
+                assert p.evaluate('()=>micAccess') == []
             assert len(list((temp / 'r').iterdir())) == 1, 'a visit with recording off leaves nothing'
         else:
             v = [int.from_bytes(sound[i:i + 3], 'little', signed=True) for i in range(0, len(sound), 3 * 11)]  # 11: never in step with the beep

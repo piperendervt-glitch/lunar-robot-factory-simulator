@@ -15,8 +15,11 @@ if(frames.length){
  console.log('動き　'+clock(b-a)+'　'+frames.length+' コマ（毎秒 '+(1000*(frames.length-1)/(b-a)).toFixed(0)+'）　0.25 秒を超える途切れ '+gaps+
   '\n　　　手の位置が分かるコマ　左 '+Math.round(100*frames.filter(f=>f.left?.[0]).length/frames.length)+' %　右 '+Math.round(100*frames.filter(f=>f.right?.[0]).length/frames.length)+' %')
 }
-const path=join(dir,'voice.wav'),t=clockOf(log.anchors)
-if(existsSync(path)&&statSync(path).size>44&&t){
+const path=join(dir,'voice.wav'),t=log.head?.vlog?null:clockOf(log.anchors)
+if(log.head?.vlog){
+ const closed=log.events.at(-1)?.name==='end'&&!log.torn
+ console.log('Vlog　動きのみ。マイク不使用。'+(closed?'記録終了':'記録中または途中で中断'))
+}else if(t&&existsSync(path)&&statSync(path).size>44){
  // Loudness of each second, and how much of the file is exactly silent.
  const b=readFileSync(path),n=(b.length-44)/voice.bytes|0,db=[]
  let zero=0

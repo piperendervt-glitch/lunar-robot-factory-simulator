@@ -47,9 +47,13 @@ function tween(a,b,k,key=''){
  if(typeof a==='number'&&Number.isFinite(a)&&Number.isFinite(b))
   return key==='yaw'||key==='heading'?angle(a,b,k):mix(a,b,k)
  if(!a||!b||typeof a!=='object'||typeof b!=='object'||a.constructor!==b.constructor)return k<1?a:b
+ // Seated controls have a separate quaternion, while walking controls
+ // keep their wrist and five digit values on the grip vector itself.
+ if(a.isQuaternion)return a.clone().slerp(b,k)
  if(a.isVector3){
   const p=a.clone().lerp(b,k)
-  if(a.orientation&&b.orientation)p.orientation=a.orientation.clone().slerp(b.orientation,k)
+  if(a.orientation||b.orientation)p.orientation=tween(a.orientation,b.orientation,k)
+  if(a.fingers||b.fingers)p.fingers=tween(a.fingers,b.fingers,k)
   if(a.hang||b.hang)p.hang=mix(a.hang||0,b.hang||0,k)
   return p
  }

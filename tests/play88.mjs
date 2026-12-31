@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
+import {Worker} from 'node:worker_threads'
 import {existsSync,mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs'
 import {request} from 'node:http'
 import {tmpdir} from 'node:os'
@@ -11,6 +12,11 @@ import {fileURLToPath} from 'node:url'
 import {poseOf,handOf,padOf,eyesOf,readLog,clockOf} from '../src/play-lines.mjs'
 import {voiceBlocks} from '../src/play-mic.mjs'
 import {pieces} from '../src/play-log.mjs'
+
+// The Vlog flag is read at module load, before any saved settings apply.
+// Exercise it in a fresh realm without changing the normal suite's page.
+const motion=new Worker(new URL('./play-vlog.mjs',import.meta.url))
+assert.deepEqual(await once(motion,'exit'),[0])
 
 // Poses come back as the very 32-bit floats that went in.
 const r=n=>Math.fround(Math.sin(n*12.9898)*(n%7))
@@ -75,7 +81,7 @@ async function serve(args,run){
   assert.ok(origin,'server did not start')
   const send=(method,path,value,headers={})=>new Promise((done,reject)=>{
    const q=request({host:'127.0.0.1',port:new URL(origin).port,method,path,headers:{'Content-Type':'application/octet-stream',Origin:origin,...headers}},res=>{
-    const c=[];res.on('data',x=>c.push(x));res.on('end',()=>done({status:res.statusCode,json:()=>JSON.parse(Buffer.concat(c))}))
+    const c=[];res.on('data',x=>c.push(x));res.on('end',()=>done({status:res.statusCode,headers:res.headers,json:()=>JSON.parse(Buffer.concat(c))}))
    })
    q.setTimeout(8000,()=>q.destroy(Error('timed out')));q.on('error',reject);q.end(value)
   })
@@ -85,12 +91,16 @@ async function serve(args,run){
 const id='20361228-190500',voiceAt=n=>'/record/'+id+'/voice.wav/'+n
 try{
  await serve([],async send=>{
+  assert.equal((await send('HEAD','/')).headers['x-lunar-recording'],'off')
   assert.equal((await send('GET','/record/')).status,404,'nothing is offered without --record')
   assert.equal((await send('POST',voiceAt(0),'abc')).status,404)
  })
  assert.ok(!existsSync(dir))
  await serve(['--record'],async send=>{
   const about=(await send('GET','/record/')).json()
+  assert.equal(about.vlog,false)
+  assert.equal((await send('HEAD','/')).headers['x-lunar-recording'],'voice')
+  assert.equal((await send('POST','/record/vlog/'+id+'/moves.jsonl/0','{}')).status,404)
   assert.ok(about.free>0&&about.folder===dir)
   for(const path of ['/record/../x/voice.wav/0','/record/20361228-1905/voice.wav/0','/record/'+id+'/other.exe/0','/record/'+id+'/voice.wav/-1','/record/'+id+'/voice.wav','/record/'+id+'/..%2fvoice.wav/0'])
    assert.equal((await send('POST',path,'abc')).status,404,path)
@@ -110,5 +120,20 @@ try{
  assert.equal(w.subarray(44).toString(),'abcdefghijkl');assert.equal(w.readUInt32LE(40),12);assert.equal(w.readUInt32LE(4),w.length-8)
  assert.equal(w.readUInt32LE(24),48000);assert.equal(w.readUInt16LE(34),24)
  assert.equal(readFileSync(join(dir,id,'moves.jsonl'),'utf8'),'{}\n')
+ await serve(['--visit','--vlog'],async send=>{
+  const headers=(await send('HEAD','/')).headers
+  assert.equal(headers['x-lunar-recording'],'vlog')
+  assert.equal(headers['permissions-policy'],'microphone=()')
+  assert.equal((await send('GET','/record/')).json().vlog,true)
+  const second='20361228-190501',root='/record/vlog/'+second+'/'
+  for(const path of [voiceAt(0),root+'voice.wav/0',root.replace('/vlog/','/')+'moves.jsonl/0'])
+   assert.equal((await send('POST',path,'abc')).status,404)
+  const data='{"vlog":true}\n',path=root+'moves.jsonl/0'
+  assert.equal((await send('POST',path,data,{Origin:'https://elsewhere.invalid'})).status,403)
+  assert.ok(!existsSync(join(dir,second)))
+  for(let i=0;i<2;i++)assert.equal((await send('POST',path,data)).json().size,data.length)
+  assert.deepEqual(readdirSync(join(dir,second)),['moves.jsonl'])
+  assert.equal(readFileSync(join(dir,second,'moves.jsonl'),'utf8'),data)
+ })
 }finally{rmSync(temp,{recursive:true,force:true})}
 console.log('record of a visit ok')

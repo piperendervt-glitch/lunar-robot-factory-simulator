@@ -205,7 +205,7 @@ import {debugMode} from './debug-mode.mjs'
 import {loadingScreen,made,painted} from './loading.mjs'
 import {headsetEntry} from './headset-entry.mjs'
 import {yieldToSign} from './xr-frames.mjs'
-import {suitBreath,breathModes,breathHint} from './breath.mjs'
+import {suitBreath,breathModes,breathHint,vlogOnly} from './breath.mjs'
 import {clearAzimuth} from './clear-view.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
 const read=(k,d)=>{try{for(let v=SAVE_VERSION;v>=29;v--){const data=localStorage.getItem('lrfs'+v+'.'+k);if(data!==null)return JSON.parse(data)??d}}catch{}return d}
@@ -425,6 +425,7 @@ const breath=suitBreath(()=>{
 function chooseBreath(k){
  if(!u.helmet)return
  if(k==='next')k=breathModes[(breathModes.indexOf(breath.state.mode)+1)%breathModes.length]
+ if(vlogOnly&&!breathModes.includes(k))return
  write('breath',k);breath.set(k)
 }
 function breathe(dt){
@@ -3102,7 +3103,8 @@ function residentAction(cmd,k,index){
   Object.assign(u,{observe:'eva',az:Math.atan2(-x,y),alt:.055,fov:70,snap:true,
    helmet:{ja,stable:read('stable',true),step:read('step',false),stereo:false,
     action:key=>dispatch('suit:'+(key==='part'?(world.crew.eva?.part?'replace':'pickup'):key))}})
-  breath.set(read('breath','auto'))
+  const savedBreath=read('breath','auto')
+  breath.set(vlogOnly&&savedBreath==='mic'?'auto':savedBreath)
   refreshDisplay()
   if(!stage.xr)queueGraphics(D('Outside in the spacesuit','宇宙服で外へ'))
   // With a headset connected, get its picture ready before it is put on.
