@@ -6,6 +6,7 @@ import {finishes} from './assemblies.mjs'
 import {wrap,pipe} from './plant-detail.mjs'
 import {RADIUS,NOSE_BASE,NOSE_LENGTH,noseRadius} from './hatch.mjs'
 import {LEGS} from './sim.mjs'
+import {barrelBands,radiatorFrame} from './cinematic-lander.mjs'
 
 const ti='989491',al='bdc4c8',steel='c3c5c1',dark='242d38',wire='292622'
 const gold='e8aa42',silver='d9d7cf',cloth='dcdcd8',grey='c2c4c2',paint='dcdddb'
@@ -116,7 +117,7 @@ function stage(){
 // Follow the twelve existing stations of the ogive. Each cut piece spans
 // several of its chords. The edge folds back down onto the original shell,
 // so that both faces stay closed when the two halves separate.
-function gores(s){
+function gores(s,cinematic=false){
  const cuts=[0,3,7,10,14,17,20,22],rings=[2,5,8,10,11]
  for(let u=1;u<cuts.length;u++)for(let v=1;v<rings.length;v++){
   const start=cuts[u-1],end=cuts[u],a=rings[v-1],b=rings[v]
@@ -124,7 +125,7 @@ function gores(s){
   const grade=(key%2?1:-1)*(.2+.025*key)*pi/180
   // A formed tip ring and fabric panels. These are not separate pieces
   // of machinery with an individual serial number on every gore.
-  const color=b===11?al:key%4===1?grey:cloth
+  const color=b===11?al:cinematic?paint:key%4===1?grey:cloth
   const row=(k,edge)=>{
    const dx=k===a?.004:k===b?-.004:0
    const x=k*NOSE_LENGTH/12,r=noseRadius(x)
@@ -154,9 +155,9 @@ function gores(s){
 
 // Keep the camber of a cloth panel between its cut edges. At a grazing
 // incidence the change from one chord to another must not show as a stair.
-function camber({attributes:{position:p,normal,finish}}){
+function camber({attributes:{position:p,normal,finish}},cinematic=false){
  const radius=(NOSE_LENGTH**2+RADIUS**2)/(2*RADIUS)
- for(let i=0;i<p.count;i++)if(finish.getX(i)===10){
+ for(let i=0;i<p.count;i++)if(finish.getX(i)===10||cinematic&&finish.getX(i)===6){
   const x=(p.getX(i)-NOSE_BASE)/radius,y=p.getY(i),z=p.getZ(i)
   const tilt=Math.sqrt(1-x*x)/Math.hypot(y,z)
   const a=.82*x+.18*normal.getX(i),b=.82*tilt*y+.18*normal.getY(i),c=.82*tilt*z+.18*normal.getZ(i)
@@ -291,18 +292,19 @@ function matchRings(g,enabled){
  color.needsUpdate=surf.needsUpdate=finish.needsUpdate=true
 }
 
-export function landerDetail(base,radiators,make,stain,soil){
+export function landerDetail(base,radiators,make,stain,soil,landerMetal){
  const {hull,legs}=base.parts
- let level=0,motor,lines
- const parts=[],feet=[],centre=base.position.clone()
+ let level=0,motor,lines,metal,bands
+ const parts=[],feet=[],covers=[],frames=[],centre=base.position.clone()
  function prepare(){
   motor=make(base,stage)
+  metal=motor.material
   motor.userData.selection=hull.userData.selection
   temperBell(motor.geometry)
   for(const [k,o] of radiators.entries()){
    const cover=make(o,()=>gores(k?-1:1))
    camber(cover.geometry)
-   parts.push(cover)
+   covers.push(cover)
   }
   for(const {root,shoe,s,front} of legs){
    const sleeve=make(root,()=>sleeves(s,front)),bank=make(shoe,()=>berm(front,s))
@@ -311,9 +313,21 @@ export function landerDetail(base,radiators,make,stain,soil){
    feet.push({sleeve,bank,root,shoe})
   }
  }
- return (eye,density,w,t,road)=>{
+ function fitShells(){
+  bands=make(motor,barrelBands)
+  bands.material=landerMetal?.()??metal
+  for(const [k,o] of radiators.entries()){
+   const s=k?-1:1
+   const frame=make(o,()=>{gores(s,true);radiatorFrame(s)})
+   frame.material=bands.material
+   camber(frame.geometry,true)
+   frames.push(frame)
+  }
+ }
+ return (eye,density,w,t,road,cinematic=false,projectedScale=1)=>{
   centre.set(-4.4,0,1.61).applyQuaternion(base.quaternion).add(base.position)
-  const next=landerLOD(level,eye.distanceTo(centre),density)
+  const distance=eye.distanceTo(centre)*projectedScale
+  const next=landerLOD(level,distance,density)||(cinematic&&density>=2&&distance<(level?59:55)?1:0)
   matchRings(hull.geometry,density>=2)
   for(const o of radiators)matchRings(o.geometry,density>=2)
   if(next!==level){
@@ -325,11 +339,19 @@ export function landerDetail(base,radiators,make,stain,soil){
    if(lines)lines.visible=next===2
    level=next
   }
+  if(cinematic&&level&&!bands)fitShells()
+  for(const o of covers)o.visible=!!level&&!cinematic
+  for(const o of frames)o.visible=!!level&&cinematic
+  if(bands){
+   bands.visible=!!level&&cinematic
+   motor.material=bands.visible?bands.material:metal
+  }
   if(!level){
    stain(hull.geometry,'ship',w,{intro:t})
    return
   }
   stain(motor.geometry,'ship',w,{intro:t})
+  if(bands?.visible)stain(bands.geometry,'ship',w,{intro:t})
   if(lines?.visible)stain(lines.geometry,'ship',w,{intro:t})
   for(const {sleeve,root,shoe,bank} of feet){
    stain(sleeve.geometry,'leg',w,{...root.position,intro:t})

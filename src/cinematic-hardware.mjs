@@ -75,14 +75,17 @@ export function launchStock(sh){
    V*=inversesqrt(max(1.e-12,dot(V,V)));
    vec3 dx=dFdx(vTank),dy=dFdy(vTank);
    float barrel=float(abs(radius-2.5)<.018&&vTank.z>1.965&&vTank.z<52.59);
-   float hood=float(abs(radius-2.6)<.018&&vTank.z>53.&&vTank.z<63.01);
+   float ogive=max(0.,vTank.z-63.)/7.5;
+   float hood=float(abs(radius-2.6*(1.-ogive*ogive))<.018&&vTank.z>53.);
    // 16 strips meet the 16 attachment stations. Coordinates are in
    // metres along the laid sheet, independent of the stage's attitude.
    vec2 tube=vec2(radius*atan(p.y,p.x+.000001),vTank.z);
    vec2 footprint=max(vec2(.0001),abs(vec2(dot(around,dx.xy),dx.z))+abs(vec2(dot(around,dy.xy),dy.z)));
-   vec2 pitch=vec2(radius*.392699082,2.0);
-   vec2 seam=(fract(tube/pitch+.5)-.5)*pitch;
-   vec2 fold=lip(abs(seam),footprint,.013);
+   vec2 pitch=vec2(radius*.392699082,hood>.5?2.18:2.);
+   vec2 cell=(tube-vec2(0.,hood*54.28))/pitch;
+   vec2 seam=(fract(cell+.5)-.5)*pitch;
+   vec2 visible=1.-smoothstep(.2*pitch,.78*pitch,footprint);
+   vec2 fold=lip(abs(seam),footprint,.018)*visible;
    float joint=max(fold.x,fold.y);
    vec3 sheet=lunarMottle(vec2(p.x+.59*p.y,vTank.z)*vec2(.73,.51))-.5;
    float fine=1.-smoothstep(.035,.23,max(footprint.x,footprint.y));
@@ -90,11 +93,35 @@ export function launchStock(sh){
    if(barrel+hood>.5){
     float slopeX=dot(normal,V);
     vec3 up=V-slopeX*normal;
-    vec2 rolled=lip(abs(seam)-.012,footprint,.032);
-    vec2 offset=sign(seam)*(.22*rolled-.15*fold);
-    slope=offset.x*U+offset.y*up;
-    diffuseColor.rgb*=1.+.11*sheet.r-.39*joint;
-    roughnessFactor=clamp(roughnessFactor-.15*max(rolled.x,rolled.y)+.06*sheet.g,.16,.7);
+    vec2 rolled=lip(abs(seam),footprint,.068)*visible;
+    vec2 offset=sign(seam)*(.18*rolled-.25*fold);
+    // Wrap the lot index at the back seam. Physical panel joins
+    // survive minification, the rolled lips broaden into the paint.
+    vec3 lot=(batch(vec2(mod(floor(cell.x),16.),floor(cell.y)))-.5)*visible.x*visible.y;
+    float rim=max(rolled.x,rolled.y);
+    slope=(offset.x+.034*lot.x)*U+(offset.y+.026*lot.y)*up;
+    diffuseColor.rgb*=1.+.066*sheet.r+.106*lot.r-.65*joint-.078*rim;
+    roughnessFactor=clamp(roughnessFactor-.20*rim+.10*lot.g+.06*sheet.g,.16,.7);
+    metalnessFactor=mix(metalnessFactor,.8,.51*rim);
+   }
+   // Ground, paved apron and access road use site coordinates. Keep
+   // the white markings and the quay's exposed vertical edges clean.
+   if(vTank.z>=-8.01&&vTank.z< -7.755&&vColor.r<.38&&abs(dot(normal,V))>.9){
+    vec2 px=max(vec2(.001),abs(dx.xy)+abs(dy.xy));
+    vec2 block=p/vec2(6.,4.);
+    vec2 gap=abs(fract(block+.5)-.5)*vec2(6.,4.);
+    vec2 grout=lip(gap,px,.042)*(1.-smoothstep(vec2(1.),vec2(3.),px));
+    float field=float(vTank.z< -7.98);
+    float stone=1.-smoothstep(.10,1.8,length(px));
+    vec3 grit=lunarMottle(p*.18)+stone*(lunarMottle(p*1.43)-.5)-.5;
+    float lot=batch(floor(block)).r-.5;
+    float soot=exp(-.02*dot(p,p));
+    float slab=.19*lot-.84*max(grout.x,grout.y)-.63*soot;
+    float turf=.62*(lunarMottle(p*.057).x-.5)-.18;
+    diffuseColor.rgb*=max(.07,1.+mix(slab,turf,field)+mix(.25,.48,field)*grit.r);
+    slope=normalMatrix*vec3(grit.gb*.23,0.);
+    metalnessFactor=0.;
+    roughnessFactor=.84+.12*grit.b;
    }
    if(blanket>.5){
     // Copper-coloured insulation between the second-stage clamp rings.

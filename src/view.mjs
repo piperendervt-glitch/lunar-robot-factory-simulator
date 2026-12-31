@@ -60,6 +60,8 @@ import {driverSlot,driverView,loadHatch,HATCH,capsule,cargoScale} from './driver
 import {packing} from './driver-load.mjs'
 import {receiverView,landerSites} from './receiver-view.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
+import {cinematicHardware} from './cinematic-hardware.mjs'
+import {lensScale} from './cinematic-flight.mjs'
 import {ryuguView,landedPods,samplePod} from './ryugu-view.mjs'
 import {podOnGround} from './town-space.mjs'
 import {findPod} from './ryugu-pickup.mjs'
@@ -591,10 +593,10 @@ export function view(canvas){
  }
  // Do this before Three uploads geometry. A newly installed machine may
  // first appear outside a quality switch. Ignore stone, icons and low LODs.
- function* prepareSurfaces(){
+ function* prepareSurfaces(subject=scene){
   yield* prepareMaps()
   const pending=new Set()
-  scene.traverseVisible(o=>{
+  subject.traverseVisible(o=>{
    const g=o.geometry
    if(g?.userData.detailed&&(!g.attributes.chart||weather&&!g.userData.packedRecess)&&o.material?.isMeshPhysicalMaterial&&o.material.userData.hardware)
     pending.add(g)
@@ -617,7 +619,7 @@ export function view(canvas){
  const base=tagBase(add(scene,assembly('lander-open')))
  const {legs,garage,shutter,noseDeck,hopper,bed}=base.parts
  const radiators=['port','starboard'].map(k=>base.getObjectByName('hatch-'+k))
- const drawLander=landerDetail(base,radiators,make,stain,soil)
+ const drawLander=landerDetail(base,radiators,make,stain,soil,hardware.landerMetal)
  let decal=add(base,label('01',103),-4.83,-1.492,1.642)
  decal.rotation.x=pi/2;decal.scale.set(.57,.86,1)
  // 30% radiant efficiency, a circular cone per beam and inverse-square falloff.
@@ -1369,6 +1371,7 @@ export function view(canvas){
   for(;n<streams.length;n++)streams[n].visible=false
  }
  let soilReady=false,titleQueued=false
+ const flightEye=V()
  let flight,expedition,launchLinks,tileLinks
  // The soil worker can finish just after the first landing image. Link
  // the two fine relief variants against the title's actual surface lights
@@ -1467,6 +1470,7 @@ export function view(canvas){
   particleShare=(u.graphics?.particles??100)/100
   dust.visible=particleShare>0
   const graphics=headed()?null:u.graphics
+  const film=cinematicHardware(graphics)
   weather=graphics?.level==='photoreal'&&!!graphics.weathering
   soilSettings(graphics)
   siteDetail(!!graphics?.cinematic)
@@ -1536,7 +1540,7 @@ export function view(canvas){
    base.position.sub(pivot).applyQuaternion(q).add(pivot)
    base.quaternion.premultiply(q)
   }
-  bellyJets(space?f.engine==='belly':t<3.85,0,f?.time??t,f?.altitude??height)
+  bellyJets(space?f.engine==='belly':t<3.85,0,f?.time??t,f?.altitude??height,film)
   // Clear the moving arm and cargo before the transfer. The rails stay open
   // along the whole centre line, including above the tallest printed frame.
   const ready=q=>q?smooth((q.p-.61)/.17):0
@@ -2134,10 +2138,14 @@ export function view(canvas){
   const payload=(space||approaching)&&(w.rovers.length?[base,fleet[0].o]:[base])
   if(space){
    // A replay can jump from the grounded ship back to the launch stack.
-   drawLander(cam.position,0,w,t,road)
    flight??=flightView(scene.environment,stars.sky)
    flight.pose(f,aspect,Q,graphics)
+   // The camera orbits the payload, while the factory's own LOD tests
+   // work in site coordinates. Resolve the eye before moving the parts.
+   const eye=film?flight.payload.worldToLocal(flightEye.copy(flight.camera.position)):cam.position
+   drawLander(eye,film?density:0,w,t,road,film,film?lensScale(flight.camera.fov):1)
    flight.payload.add(...payload)
+   if(film&&!prepare)for(const _ of prepareSurfaces(flight.payload)){}
    const ray=V(...f.sunlight)
    surround.withMap(flight.scene,graphics,{f},()=>expose(flight.scene,flight.camera,ray,flightMatrix(ray,V(...f.lunarAxis)),dt,u))
    scene.add(...payload)
@@ -2258,7 +2266,7 @@ export function view(canvas){
   cam.position.copy(cameraPos)
   if(land)cam.position.z=Math.max(cam.position.z,road(cam.position.x,cam.position.y)+.5)
   const detailedSurface=['high','ultra','photoreal'].includes(graphics?.level)
-  drawLander(cam.position,detailedSurface?density:0,w,t,road)
+  drawLander(cam.position,detailedSurface?density:0,w,t,road,film)
   cam.up.set(0,0,1)
   if(land&&b<0)cam.up.set(-Math.sin(a)*Math.sin(b),Math.cos(a)*Math.sin(b),Math.cos(b))
   if(cabFrame)cam.up.transformDirection(cabFrame)
@@ -2301,9 +2309,10 @@ export function view(canvas){
   // The descent is traced too once the ship and the ground are prepared, but
   // it never starts a change of lighting itself.
   const traced=!!u.graphics?.rayTracing&&(land||detector.rays.state.admitted)&&!Q&&detector.rays.begin()
+  const grounded=land||film&&t>=3.85
   maps(direction,high>0&&!Q,headed()?{...u.graphics,solarDisc:false,traced}:{...u.graphics,traced:traced&&!!(detector.rays.state.features&2)},land&&w.park?.units,land&&!headed()?w:null)
-  if(land&&!Q)basin.update(w,goal,u.graphics.soft)
-  contact.update(w,goal,fleet,land&&(!__QA__||u.contact!==false),density>=2&&!headed())
+  if(grounded&&!Q)basin.update(w,goal,u.graphics.soft)
+  contact.update(w,goal,fleet,grounded&&(!__QA__||u.contact!==false),density>=2&&!headed())
   const indirect=u.graphics?.bounce!==false
   // Sample the visible ground around the subject as well as the centre.
   // A camera aimed into one small shadow must not extinguish all bounce.
@@ -2318,7 +2327,9 @@ export function view(canvas){
   // Divide the available ground return between a lower hemisphere and
   // diffuse light from neighbouring slopes. Do not add an independent
   // fraction of the unoccluded Sun on top of the ground budget.
-  const lit=land||traced
+  // During the film the unfolded factory already occupies this site.
+  // Resolve the same local reflections and occlusion before handing over.
+  const lit=land||traced||film
   const measured=lit&&graphics?.screenBounce&&indirect
   const slopes=measured?.055*SOIL.albedo*fill:0
   bounce.intensity=SENSOR*(reflected-slopes)
@@ -2333,7 +2344,7 @@ export function view(canvas){
   moment.normalize()
   stellar.intensity=SENSOR*flux*hemisphereGain(moment.z)
   earthScatter.intensity=.055*shine.intensity
-  scatter.intensity=SENSOR*((measured?slopes:.055*fill)+(indirect&&land?rimBounce(w,goal):0))
+  scatter.intensity=SENSOR*((measured?slopes:.055*fill)+(indirect&&grounded?rimBounce(w,goal):0))
   scene.environmentIntensity=SENSOR*(reflected/pi+.17*earthshine)
   scene.userData.groundFlux=lit?bounce.intensity:null
   scene.userData.rays=traced?{sun:direction,disc:u.graphics.soft===false?0:solarSpread,

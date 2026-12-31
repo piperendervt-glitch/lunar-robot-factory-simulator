@@ -1,6 +1,7 @@
 // Launcher coordinates in metres. +Z runs from the first-stage exit plane
 // towards the payload. Each rigid piece has one mesh and its own joint.
 import * as T from 'three'
+import {launchStock} from './launcher-stock.mjs'
 import {SENSOR} from './exposure.mjs'
 import {box as B,cyl as C,rod as R,group,along,lathe,withDetail} from './mesh.mjs'
 import {pack} from './assemblies.mjs'
@@ -16,6 +17,7 @@ export const mount={seat,shoulder:-7.6,throat:1.44,deck:53}
 export const shellRadius=z=>2.6*(1-(Math.max(0,z-63)/7.5)**2)
 const ring=(profile,color,n=64)=>lathe(profile,color,n)
 const repeat=(n,fn,phase=0)=>{for(let i=0;i<n;i++)group([0,0,0],phase+2*pi*i/n,()=>fn(i))}
+const stock=launchStock({white,light,steel,dark,black,orange,gold,copper,blue,repeat,shellRadius})
 // On the close shot the perimeter is continuous under the stencil.
 // Turn the existing collar margins inward by 18 mm. This is a rendering
 // profile only. It cannot enlarge the envelope or touch the payload.
@@ -93,6 +95,7 @@ function booster(cinematic=false){
   for(let i=0;i<18;i++)B(2.462,.42,5.24+i*1.12,.028,.125,.143,steel)
  },pi/4)
  separationMotors(30.06)
+ if(cinematic)stock.lower()
 }
 
 function second(cinematic=false){
@@ -116,6 +119,7 @@ function second(cinematic=false){
   if(cinematic)lathe([[z-.02,2.487],[z-.012,2.504],[z+.012,2.504],[z+.02,2.487]],'9e5639',160)
   else ring([[z-.02,2.504],[z+.02,2.504]],'9e5639')
  }
+ if(cinematic)stock.upper()
  separationMotors(51.49)
  repeat(16,i=>{
   B(2.49,0,40.23,.11,.11,.7,light)
@@ -163,6 +167,7 @@ function noseNormals(g){
  }
 }
 function fairing(sign,cinematic=false){
+ if(cinematic)stock.shell(sign)
  const start=-sign*pi/2
  const half=(p,c)=>lathe(p,c,cinematic?80:32,start,pi)
  const profile=[[53,2.6],[53.29,2.6],[54.12,2.6],[54.28,2.6],[58.73,2.6],[58.78,2.6],[63,2.6]]
@@ -289,7 +294,7 @@ function tower(){
 // The range grid feeds two mast-mounted floodlights. Reuse the geometry
 // coordinates for the light sources, their targets and the camera glare.
 const floods=[[-31,-29,11,0xc5ddff,3200],[37,-20,6,0xffc899,2100]]
-function range(){
+function range(cinematic=false){
  // A reclaimed coastal range, with a rock revetment and delivery quay.
  C(0,0,-9,180,2,'536357',64)
  ring([[-10.5,186],[-8,180],[-7.44,180],[-7.44,177],[-8,177]],'85847e')
@@ -342,6 +347,7 @@ function range(){
   })
  }
  tower()
+ if(cinematic)stock.pad()
 }
 
 // Keep the light count stable as parts leave the shot. Three.js
@@ -446,7 +452,7 @@ function stencil(parent,angle,z,r,w,h,serial){
 // own hot core. Shock bands fade as the exhaust becomes underexpanded.
 export const plumeSpread=air=>9.7+(1.13-9.7)*Math.sqrt(clamp(air))
 export function jets(parent,nozzles,z,r,length,cool,cutoff=z+5.48){
- const uniforms={radius:{value:r},span:{value:length},air:{value:0},spread:{value:0},clock:{value:0},floorZ:{value:0},
+ const uniforms={film:{value:false},radius:{value:r},span:{value:length},air:{value:0},spread:{value:0},clock:{value:0},floorZ:{value:0},
   core:{value:new T.Vector3(...(cool?[2,4,8]:[6,4.6,2.8]))},
   edge:{value:new T.Vector3(...(cool?[.13,.32,1.25]:[2.8,.33,.021]))}}
  const material=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
@@ -465,6 +471,7 @@ export function jets(parent,nozzles,z,r,length,cool,cutoff=z+5.48){
    gl_Position=projectionMatrix*eye;
   }`,
   fragmentShader:`uniform float air,clock,floorZ;
+  uniform bool film;
   uniform vec3 core,edge;
   varying float d,depth,front;
   varying vec2 radial;
@@ -477,6 +484,16 @@ export function jets(parent,nozzles,z,r,length,cool,cutoff=z+5.48){
    float shock=air*.36*pow(abs(cos(26.*d+.08*clock)),6.);
    vec3 c=mix(edge,core,min(1.,hot+shock));
    float a=pow(center,2.2)*pow(max(0.,1.-d),mix(4.95,2.18,air))*mix(.29,1.,air)*shear;
+   // Soften the silhouette of the expanding gas, retaining the
+   // original nozzle plane, spread, cutoff and firing instants.
+   if(film){
+    float rim=smoothstep(.04,.88,center);
+    float streak=sin(39.*radial.x+24.*radial.y+17.*d+1.45*wake);
+    float sheet=sin(75.*radial.y-13.*d-.5*clock+2.*streak);
+    float luminous=exp(-d*mix(6.,3.,air))*rim;
+    c=mix(edge,core,clamp(hot*.65+luminous*.26+shock,0.,1.));
+    a*=rim*(.75+.16*streak+.075*sheet)*mix(1.-.78*smoothstep(.025,.67,d),.64,air);
+   }
    gl_FragColor=vec4(${SENSOR/6}.*c,a);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
@@ -489,7 +506,8 @@ export function jets(parent,nozzles,z,r,length,cool,cutoff=z+5.48){
  })
  mesh.frustumCulled=false
  parent.add(mesh)
- return (lit,air,time,height)=>{
+ return (lit,air,time,height,film=false)=>{
+  uniforms.film.value=film
   mesh.visible=lit
   uniforms.clock.value=19*time%(200*pi)
   uniforms.air.value=Math.sqrt(clamp(air))
@@ -555,7 +573,16 @@ function deluge(pad){
 
 function launcherSkin(){
  const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.64,metalness:.12})
- const foil={value:finishMap(128)},detail={value:true}
+ const standard=finishMap(128),foil={value:standard},detail={value:true}
+ let close
+ function stockMap(film){
+  if(film&&!close){
+   close=finishMap(512)
+   close.anisotropy=8
+  }
+  foil.value=film?close:standard
+ }
+ paint.addEventListener('dispose',()=>{standard.dispose();close?.dispose()})
  paint.onBeforeCompile=shader=>{
   shader.uniforms.uFinish=foil
   shader.uniforms.uDetail=detail
@@ -580,12 +607,12 @@ function launcherSkin(){
     }
    `)
  }
- return {paint,detail}
+ return {paint,detail,stockMap}
 }
 
 export function launcher(){
  const root=new T.Group()
- const {paint,detail}=launcherSkin()
+ const {paint,detail,stockMap}=launcherSkin()
  const piece=fn=>{
   const body=new T.Mesh(withDetail(()=>pack(fn)),paint)
   body.castShadow=body.receiveShadow=true
@@ -612,13 +639,14 @@ export function launcher(){
  const halves=both.map(s=>piece(()=>fairing(s)))
  // Swap geometry only. Retain the lights, decals, separators, joint
  // transforms and user-selected first-stage scale on both versions.
- const cuts=[first,barrel,...halves],standard=cuts.map(o=>o.geometry)
+ const cuts=[first,barrel,...halves,pad],standard=cuts.map(o=>o.geometry)
  let film
  function finish(cinematic){
+  stockMap(cinematic)
   if(cinematic&&!film){
-   film=[booster,second,...both.map(s=>on=>fairing(s,on))]
+   film=[booster,second,...both.map(s=>on=>fairing(s,on)),range]
     .map(draw=>withDetail(()=>pack(()=>draw(true))))
-   for(const g of film.slice(2))noseNormals(g)
+   for(const g of film.slice(2,4))noseNormals(g)
   }
   const geometry=cinematic?film:standard
   if(first.geometry!==geometry[0])for(let i=0;i<cuts.length;i++)cuts[i].geometry=geometry[i]
@@ -633,11 +661,11 @@ export function launcher(){
  const upperFire=jets(barrel,[[0,0]],exit,1.5,30,true)
  const splitLower=separationFire(first,30.06),splitUpper=separationFire(barrel,51.49)
  const steam=deluge(pad)
- function fire(stage,air,time,height,firstGap=0,upperGap=0){
-  lowerFire(stage===1,air,time,(height+5.48)/size-5.48)
-  upperFire(stage===2,air,time,height)
-  splitLower(splitPulse(firstGap,2),air,time,height)
-  splitUpper(splitPulse(upperGap,1.2),air,time,height)
+ function fire(stage,air,time,height,firstGap=0,upperGap=0,cinematic=false){
+  lowerFire(stage===1,air,time,(height+5.48)/size-5.48,cinematic)
+  upperFire(stage===2,air,time,height,cinematic)
+  splitLower(splitPulse(firstGap,2),air,time,height,cinematic)
+  splitUpper(splitPulse(upperGap,1.2),air,time,height,cinematic)
   update(stage,time)
   steam(time)
  }

@@ -5,6 +5,7 @@ import {launcher,jets,mount} from './launcher.mjs'
 import {photoFinish} from './photo-finish.mjs'
 import {cinematicHardware} from './cinematic-hardware.mjs'
 import {spaceSky} from './planets.mjs'
+import {flightLight} from './cinematic-flight.mjs'
 import {SENSOR} from './exposure.mjs'
 import {EARTH,MOON,density,clamp} from './physics.mjs'
 import {galactic} from './galaxy.mjs'
@@ -29,11 +30,14 @@ export function litField(radius,angle,halfView,cosPhase){
  const inFrame=clamp((radius+halfView-angle)/(2*halfView))
  return diameter*diameter*inFrame*clamp((1+cosPhase)/2)
 }
-export function skyBracket(lit,sunAngle,halfDiagonal,air){
+export function skyBracket(lit,sunAngle,halfDiagonal,air,deep=0){
  const shield=clamp((sunAngle-halfDiagonal)/(.2*halfDiagonal))
- return 2**((15-8*clamp(air))*shield/(1+5*lit))
+ // The incident-light limit prevents a sunlit hull from clipping in
+ // a mostly black frame. Retain the original long star integration
+ // in the wide transit field, fading it out as either planet grows.
+ return 2**((15-8*clamp(air)+6.4*deep)*shield/(1+5*lit))
 }
-function fieldGain(camera,earth,moon,light,air){
+function fieldGain(camera,earth,moon,light,air,film){
  const sight=camera.getWorldDirection(V()),half=camera.fov*radians*.5
  const diagonal=Math.atan(Math.tan(half)*Math.hypot(1,camera.aspect))
  const disk=(position,radius)=>{
@@ -42,7 +46,9 @@ function fieldGain(camera,earth,moon,light,air){
   return litField(angle,sight.angleTo(centre),half,-centre.dot(light))
  }
  const lit=disk(earth,EARTH.radius)+disk(moon,MOON.radius)
- return skyBracket(lit,sight.angleTo(light),diagonal,air)
+ const nearby=film?Math.max(EARTH.radius/earth.length(),MOON.radius/moon.length()):1
+ const deep=1-T.MathUtils.smoothstep(nearby,.04,.16)
+ return skyBracket(lit,sight.angleTo(light),diagonal,air,deep)
 }
 
 export function flightView(environment,stars){
@@ -61,16 +67,20 @@ export function flightView(environment,stars){
  sun.shadow.mapSize.set(2048,2048)
  Object.assign(sun.shadow.camera,{left:-64,right:64,top:64,bottom:-64,near:1,far:320})
  sun.shadow.bias=-.00016;sun.shadow.normalBias=.032
+ const lightRig=flightLight(sun,fill,ambient,camera)
  scene.add(root,pad,vehicle.lights,payload,sun,sun.target,fill,ambient,sky.mesh)
  scene.environment=environment
  function finish(graphics){
   // The stages, fairing and tower share this one material.
-  vehicle.finish(cinematicHardware(graphics))
+  const film=cinematicHardware(graphics)
+  sky.finish(film)
+  vehicle.finish(film)
   photoFinish(first.material,graphics,'launcher')
+  return film
  }
  function pose(f,aspect,lite,graphics){
   const {seconds:s,altitude:h,part:p,time:t,engine,scale}=f
-  finish(graphics)
+  const cinematic=finish(graphics)
   vehicle.resize(scale,lite)
   const shift=(scale-1)*mount.deck,origin=mount.seat-mount.shoulder-3.5+shift
   const up=V(...f.up),east=V(...f.along),north=V(...f.pole)
@@ -93,8 +103,8 @@ export function flightView(environment,stars){
    half.position.set((2*i-1)*f.fairingGap,0,shift-f.fairingLag)
    half.visible=f.fairingLag<300
   })
-  vehicle.fire(engine,density(h)/EARTH.rho,t,h,f.firstGap,f.upperGap)
-  exhaust(engine==='main',0,t,h)
+  vehicle.fire(engine,density(h)/EARTH.rho,t,h,f.firstGap,f.upperGap,cinematic)
+  exhaust(engine==='main',0,t,h,cinematic)
   const atmosphere=f.body==='earth'?Math.exp(-h/18000):0
   const shadow=[f.earth,f.moon].some((xyz,i)=>{
    const q=V(...xyz),d=q.dot(light),b=q.cross(light).length()
@@ -110,6 +120,7 @@ export function flightView(environment,stars){
   fill.intensity=shadow?.17+.07*atmosphere:.37-.19*close
   ambient.intensity=shadow?.023:.097-.048*close
   scene.environmentIntensity=shadow?.09:.23-.165*close
+  lightRig(cinematic,f,up,light,atmosphere,close)
   for(const source of [sun,fill,ambient])source.intensity*=SENSOR/6
   scene.environmentIntensity*=SENSOR/6
   // Rotate the same ground reflection map into the local orbital frame.
@@ -207,7 +218,7 @@ export function flightView(environment,stars){
   const earth=at(f.earth)
   if(pad.visible)earth.addScaledVector(up,-origin-8)
   const moon=at(f.moon)
-  sky.update(camera,earth,moon,light,earthRotation(t),lite,V(...f.lunarAxis),fieldGain(camera,earth,moon,light,atmosphere))
+  sky.update(camera,earth,moon,light,earthRotation(t),lite,V(...f.lunarAxis),fieldGain(camera,earth,moon,light,atmosphere,cinematic),cinematic,t)
  }
  return {scene,camera,payload,pose,finish}
 }

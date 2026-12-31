@@ -6,6 +6,7 @@ import {solarShader} from './shadows.mjs'
 import {wearerReceiver} from './wearer-shadow.mjs'
 import {model} from './assemblies.mjs'
 import {withDetail} from './mesh.mjs'
+import {landerFinish} from './cinematic-lander.mjs'
 import {cameras} from './projection.mjs'
 import {decodeDepth,photoSize as size,farCode} from './depth.mjs'
 import {applyVisibility,bakeVisibility} from './visibility.mjs'
@@ -243,7 +244,10 @@ export function surfaces(glow,layer,renderer){
   if(sets.length){
    const key=names.join('/')+(clip?'/clip':'')
    const shader=sets.map(s=>s.slot+':'+s.layout).join('/')
-   if(!materials.has(key))materials.set(key,paintMaterial(glow,enable,sets,shader,clip?[layer]:null,finish))
+   if(!materials.has(key)){
+    const lander=name==='lander-open'||name==='lander-closed'
+    materials.set(key,paintMaterial(glow,enable,sets,shader,clip?[layer]:null,finish,lander?landerFinish:null))
+   }
    mat=materials.get(key)
   }
   meshes.forEach((o,j)=>{
@@ -281,6 +285,9 @@ export function surfaces(glow,layer,renderer){
  // panel in the common finish registry across quality changes.
  // A close one keeps the photographs of its stock in the headset too.
  const tourMetal=(tune,close)=>paintMaterial(glow,enable,[],'tour-metal',null,finish,tune,close)
- return {enable,metal,bind,assembly,detail,build,wirePrint,tourMetal,prepareMaps:finish.prepareMaps,
+ // Unlike the baked hull, close-up shells have no projection attributes.
+ let ship
+ const landerMetal=()=>ship??=paintMaterial(glow,enable,[],'lander-metal',null,finish,landerFinish)
+ return {enable,metal,bind,assembly,detail,build,wirePrint,tourMetal,landerMetal,prepareMaps:finish.prepareMaps,
   ...(__QA__?{manufacture:finish.manufacture}:{})}
 }

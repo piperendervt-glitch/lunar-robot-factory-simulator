@@ -594,7 +594,7 @@ void main(){
   vec3 pigment=exposed;
   if(!lensHood){
    float dark=smoothstep(112.,300.,scale);
-   float lift=pow(max(1.,mix(.105,.18,dark)/level),mix(film?.58:.68,.80,dark));
+   float lift=pow(max(1.,mix(${cinematic?'.134':'.105'},.18,dark)/level),mix(film?${cinematic?'.64':'.58'}:.68,.80,dark));
    exposed*=mix(1.,lift,smoothstep(1.e-7,1.e-6,y*(1.+19.*dark)));
    float shade=1.-smoothstep(.012,.06,level);
    float relief=(y-local)/max(.0000001,y+local);
@@ -664,6 +664,7 @@ void main(){
   // Keep the response increasing through the dark ground. Previously
   // a decreasing visual threshold cancelled the film's rising toe.
   float ground=surfaceView?smoothstep(1.e-6,1.e-5,y):0.;
+  ${cinematic?'if(bracketed)ground=.5*smoothstep(1.e-5,2.e-4,y);':''}
   float level=max(1.e-8,luminance(exposed));
   float lift=pow(max(1.,.13/level),.56);
   colour=develop(exposed*mix(1.,lift,ground))+toe*(1.-.84*ground);
@@ -1138,7 +1139,10 @@ export function sensor(renderer){
   if(room)uniforms.glow.value=(halo??=roomGlow(renderer)).draw(frame.value,x,y,1.5/uniforms.indoor.value*SENSOR)
   else if(cinematic&&graphics.bloom!==false&&optics.bloom>0)
    uniforms.glow.value=(halo??=roomGlow(renderer)).draw(frame.value,x,y,glintThreshold)
-  const result=response(ev,optics,peak)
+  // In the orbital camera, a black sky can occupy almost the whole
+  // meter. Bound the exposure of the entire frame by the incident light.
+  const measured=cinematic&&camera.userData.bracketed?Math.min(ev,camera.userData.flightLimit??Infinity):ev
+  const result=response(measured,optics,peak)
   if(sinceReading.value>=0)baseKnee.value=response(0,optics,peak).knee
   for(const k in result)uniforms[k].value=result[k]
   uniforms.bloom.value=optics.bloom*(graphics?.bloom===false?0:.76)

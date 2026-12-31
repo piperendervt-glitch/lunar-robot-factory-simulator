@@ -5,6 +5,7 @@ import {galaxyShader} from './galaxy.mjs'
 import {SENSOR} from './exposure.mjs'
 import {EARTH,MOON,SUN_RADIUS} from './physics.mjs'
 import {globeAtlas,mapHeight,mapWidth,rangeLongitude} from './globes.mjs'
+import {cinematicOcean} from './cinematic-ocean.mjs'
 const longitude=rangeLongitude*Math.PI/180
 
 function generator(seed){
@@ -266,11 +267,12 @@ export function surfaceSky(stars){
  return {mesh,update}
 }
 
-const sky=heavens+`
+const sky=cinematic=>heavens+`
 uniform vec3 uEarth,uMoon;
 uniform mat3 uSpin,uLunar;
 uniform sampler2D uCraters;
 uniform float uFieldGain;
+${cinematic?cinematicOcean:''}
 
 // Dot products of a ray with the planet centre, and closest approach
 // measured perpendicular to that ray. Units are radii of the body.
@@ -280,8 +282,27 @@ vec3 earthSky(vec3 d,float along,float b,vec3 beyond){
  float height=max(0.,(length(uEarth)-1.)*R),mu=dot(d,zenith);
  bool hit=along>0.&&b<1.;
  float range=hit?along-sqrt(max(0.,1.-b*b)):0.;
+ #ifdef RANGE_WAVES
+ // Subtracting nearly equal radii loses the waterline and makes the
+ // ripples crawl. Rationalise the near root using the CPU altitude.
+ float overcast=0.;
+ height=max(0.,uAltitude);
+ if(height<12000.){
+  float delta=height/R*(2.+height/R);
+  float disc=along*along-delta;
+  hit=along>0.&&disc>=0.;
+  range=hit?delta/(along+sqrt(max(0.,disc))):0.;
+ }
+ #endif
  vec3 n=hit?normalize(range*d-uEarth):zenith;
  vec3 c=hit?ground(uSpin*n,n,d):beyond;
+ #ifdef RANGE_WAVES
+ if(hit&&height<12000.&&range*R<18000.){
+  float offshore=length(uSpin*n-launch)*R;
+  float detail=(1.-smoothstep(4500.,13500.,range*R))*(1.-smoothstep(4000.,15000.,offshore));
+  c=mix(c,rangeSea(d,range*R),detail);
+ }
+ #endif
 
  // A thin weather layer at 4 km. Select the forward crossing from below
  // or above, so the clouds have parallax against the land and ocean.
@@ -296,7 +317,11 @@ vec3 earthSky(vec3 d,float along,float b,vec3 beyond){
    float rise=sqrt(incidence*incidence+layer*layer-1.)-incidence;
    shade=weather(uSpin*normalize(n+rise*uSun));
   }
+  #ifdef RANGE_WAVES
+  c=cloudBanks(c,uSpin*cn,cn,smoothstep(0.,1200.,t*R),shade,overcast);
+  #else
   c=cloud(c,uSpin*cn,cn,smoothstep(0.,1200.,t*R),shade);
+  #endif
  }
  // Thin high cloud with a different parallax and wind shear. The low
  // quality setting omits this crossing and the displaced shadow lookup.
@@ -308,6 +333,11 @@ vec3 earthSky(vec3 d,float along,float b,vec3 beyond){
   float wind=texture2D(uWisps,uv*3.1).r;
   float feathers=texture2D(uWisps,uv*vec2(12.,38.)+.21*wind).r;
   float thin=.29*smoothstep(.49,.83,.64*wind+.36*feathers)*smoothstep(0.,4300.,t*R);
+  #ifdef RANGE_WAVES
+  vec2 streak=uv*vec2(45.,187.)+vec2(1.1,.32)*wind+feathers*.06;
+  thin*=.32+1.52*texture2D(uWisps,streak).r;
+  overcast=mix(overcast,1.,thin);
+  #endif
   c=mix(c,vec3(.87,.93,1.)*light(cn)+vec3(.002,.005,.012),thin);
  }
 
@@ -317,7 +347,7 @@ vec3 earthSky(vec3 d,float along,float b,vec3 beyond){
  float column;
  if(hit){
   float slab=1.-exp(-height/H);
-  column=slab/sqrt(1.-b*b+.00086*slab);
+  column=slab/sqrt(max(0.,1.-b*b)+.00086*slab);
  }else if(mu>=0.){
   column=exp(-height/H)/sqrt(mu*mu+.0009);
  }else{
@@ -335,8 +365,21 @@ vec3 earthSky(vec3 d,float along,float b,vec3 beyond){
  float limb=hit?0.:smoothstep(0.,.09,-mu)*exp(-max(0.,b-1.)*R/14200.);
  limb*=1.-smoothstep(1.016,1.024,b);
  scatter+=(1.-daylight)*(vec3(.003,.016,.051)*(.084+.052*low+.69*haze));
+ #ifdef RANGE_WAVES
+ // The ray to a cloud top traverses less air than the ray to the
+ // ground. Preserve its relief at grazing incidence in orbital shots.
+ column*=mix(1.,.49,overcast*smoothstep(4000.,18000.,height));
+ vec3 marine=vec3(.018,.030,.050)*(.095+.14*low+.68*haze);
+ scatter=mix(marine,vec3(.38,.62,.94)*tint*aerial,daylight);
+ #endif
  vec3 extinction=exp(-vec3(.046,.113,.245)*column);
  vec3 rim=vec3(.019,.16,.39)*limb*(.025+daylight*.61);
+ #ifdef RANGE_WAVES
+ // Marine aerosol layer. At arm's length the path is clear, while
+ // distant waves share the air colour at the geometric horizon.
+ if(hit)extinction*=exp(-min(1.,column)*low*2.15);
+ rim*=vec3(1.65,1.02,.72);
+ #endif
  return c*extinction+scatter*(1.-extinction)+rim;
 }
 
@@ -391,7 +434,19 @@ vec3 moonSky(vec3 d,float along,float b){
  // Bright ejecta around approximately located Tycho and Copernicus.
  if(!uLite)albedo+=.115*rays(p,vec3(.723,-.141,-.676))+.082*rays(p,vec3(.942,-.325,.168));
  float view=max(0.,dot(n,-d));
- return vec3(1.,.96,.90)*albedo*(.003+direct*(.67+1.26/(incidence+view+.025)));
+ float shadow=.003;
+ #ifdef RANGE_WAVES
+  // The relief texture carries both slopes and ejecta. Resolve the
+  // slopes in the disc seen from orbit even on its unlit side.
+  vec3 earthDir=normalize(uEarth-uMoon*${(MOON.radius/EARTH.radius).toFixed(8)});
+  vec3 localEarth=uLunar*earthDir;
+  float phase=.5-.5*dot(earthDir,uSun);
+  float facing=max(0.,dot(localEarth,bumped));
+  shadow*=clamp(1.04+.62*r.w+.75*(1.-dot(p,bumped)),.54,1.45);
+  shadow+=.004*phase*facing;
+  albedo*=clamp(1.+.24*r.w,.78,1.3);
+ #endif
+ return vec3(1.,.96,.90)*albedo*(shadow+direct*(.67+1.26/(incidence+view+.025)));
 }
 void main(){
  vec3 d=normalize(vRay);
@@ -414,11 +469,21 @@ export function spaceSky(stars){
  const uniforms={
   uNoise:{value:noise()},uWisps:{value:billows()},uMap:{value:geography()},uCraters:{value:craters()},uLite:{value:false},
   uFieldGain:{value:1},
+  uRangeEye:{value:new T.Vector2()},uAltitude:{value:0},uWaveTime:{value:0},
   uVisible:{value:1},uEarth:{value:new T.Vector3()},uMoon:{value:new T.Vector3()},uSun:{value:new T.Vector3()},
   uSpin:{value:new T.Matrix3()},uLunar:{value:new T.Matrix3()},uInverse:{value:new T.Matrix4()}
  }
- const mesh=background({...uniforms,...stars},sky)
- function update(camera,earth,moon,sun,rotation,lite,axis,fieldGain=1){
+ const mesh=background({...uniforms,...stars},sky(false))
+ let film=false
+ function finish(cinematic){
+  if(film===cinematic)return
+  film=cinematic
+  mesh.material.fragmentShader=sky(film)
+  mesh.material.needsUpdate=true
+ }
+ const rotatingEye=new T.Vector3()
+ function update(camera,earth,moon,sun,rotation,lite,axis,fieldGain=1,cinematic=false,time=0){
+  finish(cinematic)
   camera.updateMatrixWorld()
   uniforms.uInverse.value.extractRotation(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
   uniforms.uSun.value.copy(sun)
@@ -427,10 +492,17 @@ export function spaceSky(stars){
   uniforms.uLite.value=lite
   uniforms.uFieldGain.value=fieldGain
   uniforms.uSpin.value.makeRotation(-rotation)
+  if(cinematic){
+   // Resolve the range's east and north offsets in double precision.
+   const v=rotatingEye.copy(earth).negate().applyMatrix3(uniforms.uSpin.value)
+   uniforms.uRangeEye.value.set(v.y*Math.cos(longitude)-v.x*Math.sin(longitude),v.z)
+   uniforms.uAltitude.value=earth.length()-EARTH.radius
+   uniforms.uWaveTime.value=time
+  }
   // The Moon presents +X to Earth. Its north pole is independent of
   // the polar spacecraft's orbital normal.
   const x=earth.clone().sub(moon).normalize(),y=axis.clone().cross(x).normalize()
   uniforms.uLunar.value.set(x.x,x.y,x.z,y.x,y.y,y.z,axis.x,axis.y,axis.z)
  }
- return {mesh,update}
+ return {mesh,update,finish}
 }

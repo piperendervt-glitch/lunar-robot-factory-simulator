@@ -2,6 +2,7 @@ import * as T from 'three'
 import {ground} from './terrain.mjs'
 import {EARTH,MOON,SOIL} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
+import {cinematicHardware} from './cinematic-hardware.mjs'
 
 // Linear reflected radiance only. The directional lights already represent
 // direct sunlight and Earthshine. Baking either disc here would count it twice.
@@ -14,6 +15,7 @@ const fragment=`
  uniform vec2 nadir;
  uniform vec4 firstDisk,secondDisk;
  uniform vec2 albedo;
+ uniform float airglow;
 
  // Orthographic area of the illuminated sphere is insufficient at launch.
  // Intersect the reflection ray with the near side of each actual sphere.
@@ -51,6 +53,15 @@ const fragment=`
   else{
    vec2 nearBody=planet(d,firstDisk),farBody=planet(d,secondDisk);
    light=albedo.x*nearBody.x+(1.-nearBody.y)*albedo.y*farBody.x;
+   if(airglow>0.){
+    // The visible Earth in the flight sky has a blue atmospheric limb
+    // even on the night side. Include that same rim on reflective parts.
+    float a=acos(clamp(dot(d,firstDisk.xyz),-1.,1.))-firstDisk.w;
+    float limb=exp(-abs(a)*24.);
+    vec3 air=vec3(.37,.58,1.)*(.003*nearBody.y+.028*limb);
+    gl_FragColor=vec4(vec3(light)+airglow*air,1.);
+    return;
+   }
   }
   gl_FragColor=vec4(vec3(light),1.);
  }
@@ -93,7 +104,7 @@ export function photoSky(renderer,preparing=()=>false){
  function init(){
   generator=new T.PMREMGenerator(renderer)
   dome=new T.Scene()
-  u={kind:{value:0},upOrSun:{value:new T.Vector3()},nadir:{value:new T.Vector2()},
+  u={kind:{value:0},airglow:{value:0},upOrSun:{value:new T.Vector3()},nadir:{value:new T.Vector2()},
    rings:{value:Array.from({length:sectors},()=>new T.Vector4())},
    firstDisk:{value:new T.Vector4()},secondDisk:{value:new T.Vector4()},albedo:{value:new T.Vector2()}}
   dome.add(new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({
@@ -102,9 +113,9 @@ export function photoSky(renderer,preparing=()=>false){
    fragmentShader:fragment
   })))
  }
- function update(source,kind){
+ function update(source,kind,film){
   const now=performance.now()
-  if(last?.kind===kind&&(++frames<4||now-updated<250))return
+  if(last?.kind===kind&&last.film===film&&(++frames<4||now-updated<250))return
   const {w,goal,fill,earthshine,site,f}=source
   const direction=u.upOrSun.value
   let next={kind}
@@ -123,15 +134,17 @@ export function photoSky(renderer,preparing=()=>false){
    const sun=new T.Vector3(...f.sunlight)
    const nearest=Math.hypot(...f.earth)<Math.hypot(...f.moon)
    const first=nearest?earth:moon,second=nearest?moon:earth
-   if(last?.kind===kind&&last.nearest===nearest&&direction.distanceToSquared(sun)<1e-4&&
+   if(last?.kind===kind&&last.film===film&&last.nearest===nearest&&direction.distanceToSquared(sun)<1e-4&&
       first.clone().sub(u.firstDisk.value).lengthSq()<1e-4&&second.clone().sub(u.secondDisk.value).lengthSq()<1e-4)return
    next.nearest=nearest
+   u.airglow.value=film&&nearest?Math.min(1,first.w*3):0
    direction.copy(sun)
    u.firstDisk.value.copy(first)
    u.secondDisk.value.copy(second)
    u.albedo.value.set(.3,SOIL.albedo)
    if(!nearest)u.albedo.value.set(SOIL.albedo,.3)
   }
+  next.film=film
   u.kind.value=kind
   const previous=target
   target=generator.fromScene(dome,0,.1,4,{size})
@@ -145,7 +158,7 @@ export function photoSky(renderer,preparing=()=>false){
    const kind=source.f?2:source.site?1:0
    // An offscreen warm-up needs the real cube layout, but must not
    // advance the four-frame refresh cadence of the displayed scene.
-   if(!target||!preparing())update(source,kind)
+   if(!target||!preparing())update(source,kind,kind===2&&cinematicHardware(g))
    const {environment,environmentIntensity,environmentRotation}=scene
    const rotation=environmentRotation.clone()
    const irradiance=kind===2?SENSOR:kind===1?
