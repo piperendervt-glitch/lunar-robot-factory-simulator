@@ -4,7 +4,7 @@
 
 Land one factory. Build the machines that build the next one.
 
-[日本語](README.ja.md) · **0.10.0-beta.2** · [Player guide](docs/manual.md) · [World model and assumptions](MODEL.md) · [Contributing](CONTRIBUTING.md)
+[日本語](README.ja.md) · **0.10.0-beta.3** · [Player guide](docs/manual.md) · [World model and assumptions](MODEL.md) · [Contributing](CONTRIBUTING.md)
 
 ![A developed base: lander, rovers, production line and the build bar](docs/images/base-en.jpg)
 
@@ -18,9 +18,9 @@ A factory-automation game for the browser, built on a simulation of the lunar su
 
 ## Play
 
-1. [Download the game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases/download/v0.10.0-beta.2/LunarRobotFactorySimulator.html), one HTML file of about 90 MB.
+1. [Download the game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases/download/v0.10.0-beta.3/LunarRobotFactorySimulator.html), one HTML file of about 104 MB.
 2. Open the file in Chrome on a computer. There is nothing to install, no account, and the game makes no network requests.
-3. Choose **From the first landing**.
+3. Choose **New game**. To use Cinematic from liftoff, choose **Launch settings → Cinematic → Start game**.
 
 The 3D view needs WebGL 2 with HDR. Without them the game explains why and shows a 2D map. Ray tracing in the **Photoreal** setting also needs WebGPU. The game measures your computer on the first launch and picks a graphics setting. It speaks and reads in English or Japanese.
 

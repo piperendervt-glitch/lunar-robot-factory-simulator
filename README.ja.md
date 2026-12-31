@@ -4,7 +4,7 @@
 
 月面に工場を着陸させ、次の工場をつくるロボットを生み出そう。
 
-[English](README.md) · **0.10.0-beta.2** · [遊び方の手引き](docs/manual.ja.md) · [初回プレイとシネマティック画質](docs/cinematic.ja.md) · [世界モデルと仮定](MODEL.md) · [開発に参加する](CONTRIBUTING.md)
+[English](README.md) · **0.10.0-beta.3** · [遊び方の手引き](docs/manual.ja.md) · [初回プレイとシネマティック画質](docs/cinematic.ja.md) · [世界モデルと仮定](MODEL.md) · [開発に参加する](CONTRIBUTING.md)
 
 ![発展した基地。着陸船、ローバー、生産設備と建設の操作欄](docs/images/base-ja.jpg)
 
@@ -18,9 +18,9 @@
 
 ## 遊び方
 
-1. [ゲーム本体](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases/download/v0.10.0-beta.2/LunarRobotFactorySimulator.html)（約 90 MB の HTML 1 個）を保存します。
+1. [ゲーム本体](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases/download/v0.10.0-beta.3/LunarRobotFactorySimulator.html)（約 104 MB の HTML 1 個）を保存します。
 2. パソコンの Chrome でファイルを開きます。インストールも登録も不要で、ゲームは通信をしません。
-3. **最初の着陸から** を選びます。
+3. **はじめから** を選びます。打ち上げからシネマティック画質で遊ぶ場合は **詳細設定 → シネマティック → ゲーム開始** の順に選びます。
 
 3D 表示には WebGL 2 と HDR が必要です。使えない場合は理由を表示し、平面の地図に切り替えます。画質「写実」のレイトレーシングには WebGPU も必要です。初回に描画の速さを測り、画質を自動で選びます。言語は日本語と英語です。
 

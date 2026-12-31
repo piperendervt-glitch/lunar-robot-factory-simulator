@@ -2,7 +2,7 @@
   "name": "lunar-robot-factory-simulator",
   "type": "module",
   "private": true,
-  "version": "0.10.0-beta.2",
+  "version": "0.10.0-beta.3",
   "dependencies": {
     "esbuild": "^0.25.12",
     "three": "^0.180.0"
