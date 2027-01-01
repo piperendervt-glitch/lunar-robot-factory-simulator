@@ -604,7 +604,37 @@ const headsetFilters=pairedFilters
  .replace('sunDisk.w<2.5','true')
  .replace('bool pairedRows=false;', 'const bool pairedRows=false;')
  .replaceAll('   pairedRows=false;', '')
+// At low sun the 6 mm periodic relief of the landing survey can
+// repeatedly flip whole rows of grains across the terminator. Keep
+// those heights for contact, silhouettes and depth, but let the soil
+// material supply the small-scale slopes used to shade this surface.
+const landingSlope=`
+ uniform vec2 uOrigin;
+ float landingRipple(vec2 p){
+  float edge=max(abs(p.y)-1.9,max(p.x-1.4,-p.x-8.));
+  float bed=clamp((edge-.2)*.48,0.,1.)*(1.-smoothstep(14.,22.,length(p+vec2(2.,0.))));
+  return bed*.006*sin(6.*p.x+2.*p.y)*cos(5.*p.y);
+ }
+ vec2 landingGradient(vec2 p){
+  // Area-weighted slope on the same six triangles as faceNormals.
+  // Beyond the 10 cm grid the stretched rows have a coarser pitch.
+  vec2 d=mix(vec2(.1),vec2(.52),step(vec2(13.),abs(p-uOrigin)));
+  vec2 x=vec2(d.x,0.),y=vec2(0.,d.y);
+  float a=landingRipple(p+x)-landingRipple(p-x);
+  float b=landingRipple(p+y)-landingRipple(p-y);
+  float c=landingRipple(p+d)-landingRipple(p-d);
+  return (vec2(2.*a-b,2.*b-a)+c)/(6.*d);
+ }
+`
 export function solarShader(sh,soil=false){
+ // Loose stones share the mission flag but have no survey grid.
+ if(soil&&sh.defines?.PHOTO_LANDING_SLOPE&&sh.uniforms.uOrigin){
+  sh.vertexShader=landingSlope+sh.vertexShader.replace('#include <normal_vertex>',`$&
+   if(length(position.xy+vec2(2.,0.))<22.&&disturbed==0.){
+    vec3 correction=vec3(landingGradient(position.xy)*normal.z,0.);
+    vNormal=normalize(transformedNormal+normalMatrix*correction);
+   }`)
+ }
  const windows=sh.defines?.TOUR_PAIRED_SUN?pairedFilters:sh.defines?.TOUR_SOFT_SUN?headsetFilters:filters
  sh.uniforms.sunDisk=params
  Object.assign(sh.uniforms,{discWeight,sunRanges:ranges})

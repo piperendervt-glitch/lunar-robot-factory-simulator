@@ -1500,7 +1500,7 @@ export function view(canvas){
   const film=cinematicHardware(graphics)
   weather=graphics?.level==='photoreal'&&!!graphics.weathering
   soilSettings(graphics)
-  siteDetail(!!graphics?.cinematic)
+  siteDetail(!!graphics?.cinematic,!headed())
   if(detail(density,texture,graphics))rebuildHardware()
   nearDetail.value.set([0,.55,1,1.45][density],reach,[2,1,0,0][texture])
   enable.value.set(u.graphics?.ao===false||__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))

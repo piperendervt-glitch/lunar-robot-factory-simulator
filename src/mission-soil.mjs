@@ -4,7 +4,9 @@ import {photoFlag} from './photo-light.mjs'
 // permanent road do not exist here. Keep the program keys in step with
 // the visible stone field, including when a headset takes over the view.
 export function missionSoil(ground,stones){
- return active=>{
+ return (active,desktop=active)=>{
+  // The periodic survey slope is common to all desktop qualities.
+  photoFlag(ground,'PHOTO_LANDING_SLOPE',!!desktop)
   photoFlag(ground,'PHOTO_MISSION',!!active)
   photoFlag(stones,'PHOTO_MISSION',!!active)
  }

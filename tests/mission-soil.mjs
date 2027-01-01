@@ -2,6 +2,8 @@
 // pressure and excavation ledger while the rendering style changes.
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import {solarShader} from '../src/shadows.mjs'
+import {faceNormals} from '../src/ground-grid.mjs'
 import {missionSoil} from '../src/mission-soil.mjs'
 import {terrainState,STRIDE} from '../src/terrain.mjs'
 import {stoneField,selectStones,stoneMesh} from '../src/stones.mjs'
@@ -86,6 +88,43 @@ for(const [bed,value] of [['pressure',8000],['dz',-.03]]){
  w.terrain[bed]={}
 }
 assert.deepEqual(choose(true),detailed)
+
+// Stones use the same solar shader and PHOTO_MISSION flag but do not
+// provide the survey origin or a vertex attribute for excavated soil.
+for(const [active,desktop] of [[false,true],[true,true],[false,false],[false,true],[false,false]]){
+ toggle(active,desktop)
+ for(const [m,grid] of [[terrain,true],[stones.material,false]]){
+  const sh={...T.ShaderLib.standard,defines:m.defines,uniforms:grid?{uOrigin:{}}:{}}
+  solarShader(sh,true)
+  assert.equal(!!m.defines.PHOTO_MISSION,active)
+  assert.equal(!!m.defines.PHOTO_LANDING_SLOPE,desktop&&grid)
+  if(desktop&&grid){
+   assert.match(sh.vertexShader,/landingGradient\(position.xy\)\*normal.z/)
+   assert.match(sh.vertexShader,/disturbed==0\./)
+   assert.match(sh.vertexShader,/vNormal=normalize\(transformedNormal\+normalMatrix\*correction\)/)
+  }else assert.equal(sh.vertexShader,T.ShaderLib.standard.vertexShader)
+ }
+}
+assert.deepEqual(programs(),legacy)
+
+// Compare the six-neighbour gradient against Three's actual triangle
+// winding. Removing the 6 mm ripple must retain the supporting incline.
+const patch=new T.PlaneGeometry(4,4,40,40)
+const {position,normal}=patch.attributes
+const ripple=(x,y)=>.006*Math.sin(6*x+2*y)*Math.cos(5*y)
+for(let i=0;i<position.count;i++){
+ const x=position.getX(i),y=position.getY(i)
+ position.setZ(i,plane(x,y)+ripple(x,y))
+}
+faceNormals(patch)
+for(let j=1;j<40;j++)for(let i=1;i<40;i++){
+ const k=i+j*41,x=position.getX(k),y=position.getY(k)
+ const a=ripple(x+.1,y)-ripple(x-.1,y),b=ripple(x,y+.1)-ripple(x,y-.1)
+ const c=ripple(x+.1,y+.1)-ripple(x-.1,y-.1)
+ assert.ok(Math.abs(normal.getX(k)/normal.getZ(k)+(2*a-b+c)/.6+.10)<1e-6)
+ assert.ok(Math.abs(normal.getY(k)/normal.getZ(k)+(2*b-a+c)/.6-.05)<1e-6)
+}
+patch.dispose()
 
 // The same grain filters are used in the tour and on the landing site.
 // Neither the lookout's permanent road nor its bends are part of the game.
