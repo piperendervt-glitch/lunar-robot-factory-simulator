@@ -218,6 +218,16 @@ Versions before 22 remain in their original slots and cannot be loaded. Keep the
 
 The Moon-made share is the lunar material in commissioned frames, machines, mining rovers and paving divided by that material plus all dry mass imported for the base. Propellant, loose soil, unused lunar stock and visitors are excluded. The credit balance is separate. [MODEL.md](../MODEL.md) explains the assumptions about prices, process efficiencies, joint strength and the limits of the physical model.
 
+## Building the first lifting rig
+
+These steps apply to the development build after 0.10.0-beta.3. For automatic construction, choose **Launch settings → Intro → Automatic progress** for a new mission. Approve each shipment when asked, or enable **Allow automatic supply orders** to spend mission credits on workshop equipment, habitats and later expansions. Revert to individual approvals in the menu. Orders already placed remain active.
+
+To build by hand, open **Building → Construction machinery**. Reserve level ground with a clear approach for the workbench and jig (56 kg of sintered feed). Make metal beams with the electrolysis furnace, extruder and lathe. Import the winch kit. Install the guide rails and winch, then raise the crosshead from below by inserting three pairs of 1 m posts. Fit the trolley and test the brake. Lift, hold and lower 30 kg before using the 24 kg hook.
+
+The first 2 m bay takes 688 kg of feed. Deliver the parts in batches, including 0.5 m square roof and wall panels. Keep the bench and door approaches clear. Once a hangar is in service, return to the machinery menu for the 2 m feed bed. The automatic crew first drives a rover in, checks its tools and exits.
+
+**View site** shows the original landing area. The first 23 jobs include 12 hangars, 6 shielded stores, a paved pad and 4 road sections. Five habitat sections and covers follow, then more solar film, vehicles and buildings as space and credits allow. Check the menu for an obstruction or a pending shipment if progress stops.
+
 ## From hangar to habitat
 
 [Building walkthrough](build36.md) · [Screen comparisons](screens36.md) · [Excavation and tracks](surface36.md) · [Rover range and power](range36.md) (reports in Japanese)
