@@ -62,6 +62,7 @@ export const heavyCargo={
  nukeFrame:[120,.40,40,'Reactor · frame, legs and radiator lift','原子炉の台枠・脚・放熱板の昇降機',2]
 }
 export const townCargo={
+ jackKit:[48,.12,36,'Twin screw drives, winch, clamps and gauge','昇降ねじ・巻上機・保持爪・測長器セット'],
  ...heavyCargo,
  ...mappingCargo,
  earthFeet:[20,.2,30,'Solar park · outrigger and bin','発電所の張り出し脚と箱'],

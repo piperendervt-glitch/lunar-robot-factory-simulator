@@ -28,7 +28,10 @@ export const materials={
 }
 const sides=[0,1,2,3]
 const unit=(kind,rot=0,level=0,extra={})=>({kind,rot,level,...extra})
-const shed=[unit('base'),unit('floor'),...sides.map(i=>unit(i?'wall':'door',i)),unit('roof')]
+// The roof rests on a braced, self-supporting frame before the exterior
+// is closed. Order matters: each member is accepted by the solver separately.
+const shed=[unit('base'),unit('floor'),...sides.map(i=>unit('post',i)),
+ unit('beam',1),unit('beam',3),unit('roof'),unit('wall',1),unit('wall',2),unit('wall',3),unit('door')]
 export const blueprints={
  hangar:{...named('格納庫','Hangar'),pieces:shed},
  store:{...named('遮蔽つき倉庫','Shielded store'),pieces:shed.map(p=>p.kind==='roof'?{...p,sand:.08}:p)},
@@ -41,7 +44,9 @@ export const blueprints={
 
 // Bay dimensions in m. Sand is drawn from sieved rejects. Feed and all
 // manufactured products use the same names and units as the foundry.
-const ceramic={base:32,pile:24,floor:20,wall:19,post:14,beam:10,brace:8,roof:35,stairs:32,ramp:28,door:12}
+// 500 mm panels, 10 mm thick. The corner posts are hollow and keyed.
+export const skinKg=.5*.5*.01*REGOLITH.density
+const ceramic={base:32,pile:24,floor:20,wall:24*skinKg,post:30,beam:10,brace:8,roof:16*skinKg,stairs:32,ramp:28,door:12}
 const iron={base:{plate:24},pile:{column:4},floor:{plate:32},wall:{plate:24},post:{column:3},beam:{beam:2},brace:{tie:4},
  roof:{plate:48},stairs:{plate:32},ramp:{plate:32},door:{column:6,beam:2}}
 const crane={column:12,beam:4,motor:1,driver:1,gears:1,hardware:1,feed:80}
@@ -120,6 +125,7 @@ export function architectureQuote(w,options){
   if(!Object.hasOwn(materials,p.material)||![p.x,p.y,p.rot,p.level].every(Number.isSafeInteger)||p.rot<0||
    p.level<0||p.level>3||['base','pile','crane'].includes(k)&&p.level||!Number.isFinite(p.sand)||p.sand<0||p.sand>3||
    !surveyed(p.x,p.y))return fail('range')
+  if(w.workshop&&overlaps(w.workshop,p))return fail('taken')
   if(p.material==='glass'&&source.length>1&&k!=='wall'&&k!=='roof'&&!custom)p.material='ceramic'
   if(p.material==='glass'&&!['wall','roof','floor','door'].includes(k))return fail('invalid')
   const key=bayKey(p)
@@ -167,6 +173,7 @@ export function architectureQuote(w,options){
   }
   p.kg=0
   p.parts=partsFor(k,p.material,p.sand)
+  if(p.parts.feed&&p.material!=='glass'&&(k==='wall'||k==='roof'))p.panels=k==='wall'?24:16
   for(const [key,n] of Object.entries(p.parts)){
    q.parts[key]=(q.parts[key]||0)+n
    p.kg+=n*(metalMass[key]||vitaminMass[key]||1)
@@ -177,6 +184,7 @@ export function architectureQuote(w,options){
    q.sandWeight=Math.max(q.sandWeight||0,sandLoad(p.sand))
   }
   p.seconds=(k==='crane'?80:k==='base'?10:k==='pile'?14:span(k)?5:6)+2*p.level+Math.ceil((p.parts.tailings||0)/20)
+  if(p.panels)p.seconds+=p.panels*4
   if(p.crane!=null){
    const c=cranes.find(a=>a.id===p.crane)
    p.lift=lift(p.kg,p.z+3-c.z,motor('earth',1,c.core))

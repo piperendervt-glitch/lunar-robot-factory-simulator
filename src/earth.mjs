@@ -16,7 +16,7 @@ const channels=(`t lead roverSpec equipment plan lights camera unpacked sites im
  policy tracking credits cores order landers made free delivered finish aiAuto progress roll pitch sink debris teaching fieldControl
  lost broken stress rev assembly history gen draw cap grid rejection health maintenance arrays reactor
  fission dose coreDose rackDose opticsDose aprons freightRoute flights exposure failure haulDay lineWork bores
- buildings habitats blueprints chipStore habNitrogen habCans habWater habJugs habSource habLink crew challenge`).split(/\s+/)
+ workshop buildings habitats blueprints chipStore habNitrogen habCans habWater habJugs habSource habLink crew challenge`).split(/\s+/)
 function stationPacket(w,previous){
  const body={}
  for(const key of channels)if(w[key]!=null)body[key]=w[key]

@@ -55,6 +55,7 @@ const choices=(name,label,list,value)=>'<label>'+label+' <select name="'+name+'"
 const check=(name,label,p)=>'<label><input type="checkbox" name="'+name+'" '+(p[name]?'checked':'')+'>'+label+'</label>'
 const field=(p,name,label,min,max)=>'<label>'+label+' <input name="'+name+'" type="number" value="'+p[name]+'" min="'+min+'" max="'+max+'"></label>'
 const errors={
+ rig:['Build and proof-test a gantry at the workbench.','作業台で門型クレーンを組み、荷重試験を終えてください。'],
  ebm:['Fit an idle beam printer','電子ビーム造形機の空きが必要'],lining:['Select iron or glass lining','地下には鉄かガラス質の内張りが必要'],
  slope:['Use an uphill face with ≥3% grade','3%以上の斜面で上り側へ施工'],vent:['Depressurise the heading below 1 kPa','切羽に接する室を1 kPa以下に減圧'],
  portal:['Start at a sloping lock, extend uphill','横穴は斜面のエアロックから上り側へ'],outlet:['Provide a hopper within 4 m','4 m以内の輸送線ホッパーが必要'],

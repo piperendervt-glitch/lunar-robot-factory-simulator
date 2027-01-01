@@ -40,7 +40,7 @@ export const modelAliases={
  'cargo:relayPost':'cargo:mast','cargo:ditchRig':'cargo:extractor','cargo:beamKit':'cargo:science','cargo:carDrive':'cargo:rover',
  ...Object.fromEntries([...aliases('metal','kit',copied),...aliases('metal','member',members),...aliases('cargo','kit',shipped)]),
  'cargo:earthPod':'town:pod','cargo:earthTunnel':'town:tunnel','cargo:earthLock':'town:lock',
- 'town:probe':'cargo:earthBorer'
+ 'town:probe':'cargo:earthBorer','town:rig':'town:crane','cargo:jackKit':'cargo:rails'
 }
 export const modelKeys=[
  ...keys('shape','frame block column lintel arch corbel slab buttress'),

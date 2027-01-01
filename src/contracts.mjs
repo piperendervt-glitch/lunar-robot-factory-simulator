@@ -19,6 +19,7 @@ export function origin(w){
  let local=w.port?.paved?w.port.localKg||0:0
  local+=(w.port?.installedLocal||0)+(w.driver?.local||0)
  for(const pad of w.aprons||[])if(pad.paved&&!pad.damage)local+=pad.localKg
+ local+=w.workshop?.local||0
  local+=w.fission?.shield||0
  local+=w.winter?.bathKg||0
  for(const p of w.buildings||[])if(!p.broken)local+=p.local||0

@@ -152,6 +152,9 @@ export function townQuote(w,p,delivery){
   if(!transfer&&(w.order&&dist(w.order,b)<footprint(w.order.tier)+1.42||
      others(w).some(r=>Math.abs(r.x-b.x)<1.58&&Math.abs(r.y-b.y)<1.58)))q.err||='site'
  }
+ // Check the actual members, including copied plans and individual orders.
+ if(q.pieces?.some(piece=>!['base','pile','floor','ramp'].includes(piece.kind)&&piece.crane==null)
+  &&!w.workshop?.proof)q.err||='rig'
  const missing=Object.entries(q.parts).filter(([k,n])=>!(townStock(w,k)+1e-9>=n)).map(([k])=>k)
  if(kind==='retrieve')missing.length=0
  const joules=(q.parts.feed||0)*E_SINTER

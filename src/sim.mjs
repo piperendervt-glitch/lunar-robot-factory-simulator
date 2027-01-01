@@ -221,7 +221,7 @@ export function restorePower(w){
  for(const b of [w,w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b?.economy){
   if(b.metal?.stock)b.metal.stock.sailPV??=0
   for(const f of b.factories||[])if(f.metal?.stock)f.metal.stock.sailPV??=0
-  for(const key of ['earthFeet','earthHub','earthMast','earthWing','earthArray',...Object.keys(heavyCargo)]){
+  for(const key of ['jackKit','earthFeet','earthHub','earthMast','earthWing','earthArray',...Object.keys(heavyCargo)]){
    b.economy.prices[key]??=economy(b.realism||w.realism).prices[key]
    if(b.equipment)b.equipment[key]??=0
    if(b.plan?.items)b.plan.items[key]??=0
