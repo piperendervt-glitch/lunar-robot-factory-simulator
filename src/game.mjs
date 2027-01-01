@@ -14,7 +14,7 @@ import {fold,actions,overview,expanded,restoreSections} from './panel.mjs'
 import {switchPower} from './energy-ui.mjs'
 import {departure,displaySettings,detailSettings,modeSwitch,vrSettings,terrainSettings,pauseMenu,confirmExit,briefing} from './departure.mjs'
 import {canAutoBase,markAutoStart} from './auto-access.mjs'
-import {applyLandingSpeed,autoControl,autoSiteView} from './auto-ui.mjs'
+import {applyLandingSpeed,autoControl,autoSiteView,supplyOffer,supplyCard,approveSupply} from './auto-ui.mjs'
 import {mixer,reportCue} from './sound.mjs'
 import {lines,radioDesk,batteryMessage} from './control-voice.mjs'
 import {slideLabel} from './slide-warning.mjs'
@@ -796,6 +796,7 @@ const visitDesk=trialDesk(widget(),stage,H,dialog,home,()=>u.graphics,{breath,vo
 // The Earth test yard draws and drives itself. The base rests meanwhile.
 let yard=null
 let supplyPlan='standard'
+let menuOffer=null
 const canPlan=()=>world&&!inFlight()&&!stage.xr&&!world.challenge&&!world.teleop.active&&!u.helmet&&stage.excursion
 const canViewSite=()=>world&&!inFlight()&&!stage.xr&&!world.teleop.active&&!u.helmet&&!u.observe&&!atlas.open&&!u.gradePick&&!u.lineDraft&&!u.town
 const constructionDesk=projectDesk(widget(),stage,H,loading,{
@@ -2181,6 +2182,8 @@ function contents(k){
   title=D('Mission paused','一時停止')
   s=w?.challenge?pauseChallenge(widget())+storageWarning():pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)+storageWarning()
   s+=autoControl(w,widget(),inFlight()?'landing':'menu',canViewSite())
+  menuOffer=inFlight()?null:supplyOffer(w)
+  if(menuOffer)s+=supplyCard(w,menuOffer,ui())
   if(canPlan())s+=projectLink(w,widget())
  }else if(k==='confirm-project'){
   ;[title,s]=projectCard(w,widget(),supplyPlan,trialRun)
@@ -3477,6 +3480,21 @@ function carryOut(key){
   $('modal').hidden=$('game').hidden=$('call').hidden=$('transmission').hidden=$('toast').hidden=true
   sound.update('',null,false,true)
   return constructionDesk.open(world,u.graphics,supplyPlan)
+ }
+ if(cmd==='autoSupply'&&canAutoBase(world)&&!inFlight()){
+  dialog('menu')
+  $('autoFreight')?.scrollIntoView({block:'center'})
+  return
+ }
+ if(cmd==='autoOrder'&&modal==='menu'&&menuOffer&&!inFlight()){
+  const offer=menuOffer
+  menuOffer=null
+  const err=approveSupply(w,offer,command)
+  if(!err)save()
+  refreshDisplay()
+  dialog('')
+  note(err?txt(err):D('One habitat supply order sent.','居住区の補給便を1便、発注しました。'),4000)
+  return finish()
  }
  if(cmd==='autoSite'){
   if(!canViewSite()||!canAutoBase(world))return

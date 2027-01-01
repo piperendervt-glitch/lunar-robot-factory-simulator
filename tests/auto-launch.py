@@ -1,6 +1,7 @@
 """Offline Chrome test, using a fresh profile. QA supports --standard and --realistic.
 Use --release to test Intro in the public build. --save=<file> seeds a local
 mission, including saves made by the former automatic project handoff.
+--housing continues through one confirmed supply order and the five-room habitat.
 """
 import json
 import os
@@ -18,8 +19,11 @@ out = Path('logs/auto-launch')
 out.mkdir(parents=True, exist_ok=True)
 label = 'release' if release else preset
 save_path = next((a[7:] for a in sys.argv if a.startswith('--save=')), None)
+housing = '--housing' in sys.argv
 if save_path:
     label += '-resume'
+if housing:
+    label += '-housing'
 
 
 def check(page):
@@ -35,7 +39,9 @@ def check(page):
           const w=JSON.parse(localStorage.getItem('lrfs40.world'))
           const roofs=w.buildings.filter(b=>b.kind==='roof'&&!b.broken&&!b.level)
           return [w.t,w.rovers.length,w.cells.length,w.feed,w.autoBase,w.project,w.realism.preset,
-            roofs.length,w.port.paved,w.lines.filter(l=>l.kind==='road'&&l.ready).length,roofs.filter(b=>b.sand>=.08).length]
+            roofs.length,w.port.paved,w.lines.filter(l=>l.kind==='road'&&l.ready).length,roofs.filter(b=>b.sand>=.08).length,
+            w.credits,w.order?.tier,w.habitats.length,w.habitats.filter(h=>h.tested&&!h.broken).length,
+            !!w.aprons?.some(p=>p.paved)]
         }""")
 
     def ready():
@@ -111,6 +117,7 @@ def check(page):
         log('10000x')
         end = time.monotonic()+480
         seen = set()
+        approved = False
         while True:
             assert time.monotonic()<end and not errors, errors
             page.wait_for_timeout(900)
@@ -132,16 +139,37 @@ def check(page):
                 return
             hud = state[1] or ''
             progress = re.search(r'完成\s*(\d+)/(\d+)', hud)
-            if hud.split('停止')[0] not in seen:
+            marker = hud.split('停止')[0].split('自動 · ')[-1]
+            if marker not in seen:
                 log('base', state)
-                seen.add(hud.split('停止')[0])
-            if progress and int(progress[1]) >= 4:
+                seen.add(marker)
+            if not housing:
+                if progress and int(progress[1]) >= 4:
+                    break
+                continue
+            if key('autoSupply').is_visible() and not approved:
+                shot('wait')
+                key('autoSupply').click()
+                order = key('autoOrder')
+                assert '698.75' in order.inner_text()
+                shot('quote')
+                key('store').click()
+                before = saved()
+                assert before[11] >= 698.75 and not before[12] and before[15], before
+                assert before[7:11]==[18, True, 4, 6]
+                order.click()
+                approved = True
+                if key('store').is_visible():
+                    page.keyboard.press('Escape')
+                key('speed:10000').click()
+                continue
+            if approved and '居住区完成' in hud:
                 break
         key('pause').click()
         page.wait_for_timeout(400)
         assert '一時停止' in page.locator('#elapsed').inner_text()
         timing = page.evaluate('window.missionTiming')
-        assert not timing['leftBase'] and timing['max'] < 3000, timing
+        assert not timing['leftBase'], timing
         shot('built')
         page.get_by_role('button', name='建設地を見る').first.click()
         page.wait_for_timeout(800)
@@ -155,6 +183,9 @@ def check(page):
         assert finish[1]>=2 and finish[6]==preset and finish[4]['enabled']
         assert finish[5] == (original.get('project') if save_path else None)
         assert finish[7]>=2 and finish[8] and finish[9]>=1 and finish[10]>=1, finish
+        if housing:
+            assert approved and finish[13:15]==[5,5] and not finish[12], finish
+            assert finish[0]>before[0] and finish[15]
         assert not page.evaluate('window.missionTiming.leftBase')
         assert page.locator('#game').is_visible()
         shot('menu')
@@ -165,12 +196,14 @@ def check(page):
         key('autoBase:stop').wait_for()
         assert page.locator('#game').is_visible()
         assert not page.locator('#buildProject').count()
-        assert saved()[5:]==finish[5:]
+        assert saved()[5:11]==finish[5:11]
+        assert saved()[13:]==finish[13:]
         key('autoBase:stop').click()
         key('autoBase:start').wait_for()
         key('autoBase:start').click()
         key('autoBase:stop').wait_for()
         shot('resume')
+        assert timing['max'] < 3000, timing
         log('PASS', name, preset, '10000x, local buildings and road, no handoff, reload, stop and resume')
     except Exception:
         log('ERROR',errors, page.evaluate("document.body.innerText.slice(-600)"))

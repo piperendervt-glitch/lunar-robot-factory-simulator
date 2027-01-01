@@ -64,7 +64,10 @@ export function setAutoBase(w,on){
  }
  if(w.autoBase?.enabled)return ''
  w.span=null
- w.autoBase={enabled:true,reason:'wait',built:w.autoBase?.built||0,expanding:!!w.autoBase?.expanding,frames:earthDisplay(w).cells.length,at:0}
+ const prior=w.autoBase
+ w.autoBase={enabled:true,reason:'wait',built:prior?.built||0,expanding:!!prior?.expanding,
+  frames:earthDisplay(w).cells.length,at:0}
+ if(prior?.colony)w.autoBase.colony=prior.colony
  return ''
 }
 

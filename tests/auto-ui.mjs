@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import {canAutoBase,canChooseAutoBase,markAutoStart} from '../src/auto-access.mjs'
-import {applyLandingSpeed,autoControl,autoSiteView} from '../src/auto-ui.mjs'
+import {applyLandingSpeed,autoControl,autoSiteView,supplyOffer,supplyCard,approveSupply} from '../src/auto-ui.mjs'
 import {autoPlan} from '../src/auto-plan.mjs'
 import {briefing} from '../src/departure.mjs'
+import {command,init} from '../src/sim.mjs'
+import {fieldLaunch} from '../src/field.mjs'
 
 const base=preset=>({realism:{preset}})
 const running={enabled:true,reason:'soil',built:4}
@@ -108,6 +110,44 @@ for(const ja of [true,false]){
  assert.ok(status.includes('2/'+autoPlan(site).goal))
  assert.ok(status.includes(ui.D('Building a road','道路を建設中')))
  assert.ok(autoSiteView(site).dist>firstView.dist)
+
+ // A player can open, inspect and close a quote without issuing an order.
+ const mission=markAutoStart(fieldLaunch(init()))
+ mission.autoBase={enabled:true,expanding:true,reason:'supply'}
+ mission.free=true
+ mission.credits=766
+ mission.aprons=[{x:-2,y:-13.5,paved:true}]
+ const quoteUI={...ui,credits:n=>n.toFixed(2)+' Cr',duration:t=>String(t),txt:key=>key,
+  cargoList:items=>Object.keys(items).join(','),button:(k,s,cls,off)=>'['+k+(off?' disabled':'')+']'+s}
+ const original=JSON.stringify(mission)
+ const hud=autoControl(mission,ui,'hud')
+ assert.match(hud,/\[autoSupply\]/)
+ assert.doesNotMatch(hud,/\[autoOrder\]/)
+ const q=supplyOffer(mission)
+ assert.equal(q.err,'')
+ const card=supplyCard(mission,q,quoteUI)
+ assert.ok(card.includes('[autoOrder]'+ui.D('Order one large flight','大型補給便を1便発注')))
+ assert.ok(card.includes(quoteUI.credits(q.cost))&&card.includes(quoteUI.credits(mission.credits-q.cost)))
+ assert.ok(card.includes('earthPod')&&card.includes('extractor'))
+ assert.equal(JSON.stringify(mission),original)
+ const poor={...mission,credits:0}
+ assert.match(supplyCard(poor,supplyOffer(poor),quoteUI),/\[autoOrder disabled\]/)
+ for(const changed of [poor,{...mission,autoBase:{enabled:false,reason:'supply'}},
+  {...mission,autoBase:running},{...mission,radio:{queue:[{cmd:'order'}]}},
+  {...mission,equipment:{...mission.equipment,earthPod:1}}]){
+  assert.equal(approveSupply(changed,q,()=>assert.fail('Stale order accepted')),'stalePlan')
+ }
+ assert.equal(approveSupply(mission,{...q,cost:q.cost-1},command),'stalePlan')
+ assert.equal(approveSupply(mission,q,command),'')
+ assert.equal(mission.credits,766-q.cost)
+ assert.equal(mission.order.tier,q.tier)
+ assert.deepEqual(mission.order.items,q.items)
+ assert.equal(supplyOffer(mission),null)
+ assert.equal(approveSupply(mission,q,command),'stalePlan')
+ assert.equal(mission.credits,766-q.cost)
+ mission.autoBase.reason='haul'
+ assert.ok(autoControl(mission,ui,'hud').includes(ui.D('Waiting for delivery','補給便を待機中')))
+ assert.ok(!mission.project)
 }
 // Project the lander and the near row through the 37° desktop camera.
 // At 16:9 the southern buildings should clear the bottom action bar

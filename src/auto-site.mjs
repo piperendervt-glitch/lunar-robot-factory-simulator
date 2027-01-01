@@ -6,6 +6,7 @@ import {vehicle} from './rover.mjs'
 import {PLANT} from './power.mjs'
 import {location} from './apron.mjs'
 import {road} from './auto-road.mjs'
+import {colony} from './auto-colony.mjs'
 
 // Keep the landing pad and hopper clear. Each row faces the factory,
 // leaving a through lane between successive rows for the delivery rover.
@@ -40,13 +41,15 @@ export function expand(w,a,ctx,plan){
  // The player may choose a carrier without a scoop. It is reserved
  // from mining, but it must still be eligible for site deliveries.
  ctx.held?.delete(i)
+ // Installation counts update before the last carrier is back. Wait for
+ // that return trip once, then leave all colony jobs to their own planner.
+ if(!plan.next&&(a.colony||!w.lineWork&&!w.port.work))return colony(w,a,ctx)
  if(w.lineWork||w.port.work){
   a.reason=w.port.work?'pad':w.lines?.some(l=>l.kind==='road'&&l.id===w.lineWork.id)?'road':
    w.lineWork.plan?.kind==='store'?'store':w.lineWork.plan?.kind==='hangar'?'hangar':'wait'
   if(w.rovers[i]?.stalled)return unstick(w,i,a)||need('The delivery rover is stuck. Check its route.','建設資材の輸送経路を確認してください。')
   return
  }
- if(!plan.next){a.reason='complete';return}
  if(!vehicle(w.rovers[i]).arm)return need('Choose a construction rover with an arm.',
   'アーム付きのローバーを建設用に指定してください。')
  if(leadOnAuto(w))return need('Stop automatic digging on rover 01 or select a different construction rover.',

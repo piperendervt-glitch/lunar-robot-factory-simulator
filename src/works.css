@@ -80,6 +80,10 @@ body{background:#10120f;font-family:Arial,"Meiryo","Yu Gothic UI",sans-serif}
 .autoProgress{margin-top:14px;justify-content:space-between;font-size:14px}
 .autoProgress small{display:block;margin-top:4px}
 .autoButtons{flex-shrink:0;display:grid;gap:6px}
+#autoFreight{display:grid;gap:8px;margin-top:10px;padding:12px 14px;background:var(--ink);border-left:3px solid var(--gold)}
+#autoFreight summary{cursor:pointer;color:var(--ice)}
+#autoFreight small{line-height:1.5}
+#autoFreight .spread{flex-wrap:wrap}
 @media(max-width:520px){.autoProgress{flex-wrap:wrap}.autoButtons{width:100%;grid-auto-flow:column}}
 .planLink{width:100%;margin-top:12px}
 #hud #modal button.planLink{color:var(--ice);background:#23332e;border-color:#719283}
