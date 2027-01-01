@@ -5,6 +5,7 @@ import {defaultDesign,componentMass,sharedIds} from './machines.mjs'
 import {vitaminNames,vitaminMass} from './vitamins.mjs'
 import {driveRecipes,driveQuote,acceptDrive,testStand} from './drive-shop.mjs'
 import {reserveSteel,acceptSteel} from './steel.mjs'
+import {cutOrder,proofProfile,storeRod} from './stock-cuts.mjs'
 import {reserveElements} from './elements.mjs'
 import {GLASS,glassPlan,glassDemand,glassLoss,glassSetpoint,clarify,transmission,annealing} from './glassworks.mjs'
 
@@ -76,6 +77,15 @@ const weave=kg=>step('weave',.5,kg*.45e6)
 const mount=step('mount',.5,.9e6)
 function part(id,en,ja,stock,size){
  const print=stock==='wire',kg=metalMass[id]*(print?1.25:1.1)
+ if(stock==='rod'){
+  const profile=id!=='tie'
+  const steps=[]
+  if(profile)steps.push(draw(kg/2),draw(kg/2))
+  for(let i=0;i<2;i++)steps.push(step('cut',1.5,kg/2*.45e6))
+  if(profile)steps.push(step('mount',.5,90000),step('proof',.5,60000))
+  return process(en,ja,profile?['extruder','lathe']:['lathe'],{rod:kg},steps,
+   {size,paired:true,profile,output:{[id]:1,chips:kg-metalMass[id]}})
+ }
  const steps=print?[step('print',3,kg*5.4e6,.5)]:[]
  steps.push(step('cut',1.5,kg*.45e6))
  return process(en,ja,print?['ebm','lathe']:['lathe'],{[stock]:kg},steps,
@@ -181,7 +191,7 @@ export function metalQuote(w,id){
  const r=recipes[id],m=w.metal,e=w.equipment
  const {err:driveErr,...drive}=Object.hasOwn(driveRecipes,id)?driveQuote(w,id,r):{}
  const {input:material,steps:plan,output:product,...assay}=drive
- const machines=r.machines
+ let machines=r.machines
  let input=material||r.input,steps=plan||r.steps,output=product||r.output||{[id]:1},ironFe=0
  if(r.wear){
   const split=splitCharge(batch,w.tailingsFe??14,w.tailingsOre/2,id==='deep',id==='lowSi')
@@ -197,6 +207,22 @@ export function metalQuote(w,id){
   input={slag:m.slag};output={};steps=[service(10*m.slag)]
  }else if(id==='anode')output={}
  else if(r.input?.ingot)output={[id]:r.input.ingot}
+ if(input.rod&&r.paired){
+  const {blank,direct,recast}=cutOrder(m,input.rod,true)
+  assay.cut={blank,direct,recast}
+  if(recast){
+   // The small skid remelts the unusable stubs and refills a reusable
+   // chill die. Keep the mass captive. No pour into the free iron bin.
+   const prep=[]
+   for(let i=direct;i<2;i++)prep.push(step('melt',2,blank*1.8e6,.8),step('cast',2,blank*.35e6,.5))
+   if(!r.profile){
+    prep.push(draw(recast))
+    machines=[...machines,'extruder']
+   }
+   steps=[...prep,...steps]
+  }
+  if(r.profile)assay.proof={load:id==='rail'?400:1000}
+ }
  const sheet=input.glass?'glass':input.darkGlass?'darkGlass':null
  if(sheet){
   // The label of the next physical sheet travels with it, in FIFO order.
@@ -212,7 +238,7 @@ export function metalQuote(w,id){
  if(steps[0].stage==='coat')assay.toolStart=m.crucible
  if(steps[0].J&&needsBath(steps[0].stage)){
   const retained=((output.iron||0)-(input.iron||0))*cp*(hot-room)/steps[0].J
-  steps=[{...steps[0],retained}]
+  steps=[{...steps[0],retained},...steps.slice(1)]
  }
  const heat=needsBath(steps[0].stage)&&m.T<hot
  const seconds=steps.reduce((s,a)=>s+a.J/(1000*rated(a)),heat?warmup(m):0)
@@ -245,6 +271,7 @@ export function metalCommand(w,id){
   m.job={id,input,output,steps,ironFe,...assay,index:0,stage:heat?'heat':steps[0].stage,p:0,startT:m.T}
   reserveSteel(m,m.job)
   reserveElements(m,m.job)
+  if(input.rod)m.rodCuts=cutOrder(m,input.rod,recipes[id].paired).remaining
    if(input.chip)consumeChip(w,'chip',input.chip)
   if(input.iron){
    // Only uncast metal of known assay can be refined. With an ingot the
@@ -350,7 +377,13 @@ export function metalInterval(w,s,until){
 }
 const temperature=(T,max)=>T>=max-1e-9?max:T<=room+1e-9?room:T
 function finish(m,j){
+ if(j.proof){
+  const result=proofProfile(metalMass[j.id],recipes[j.id].size,j.proof.load)
+  m.lastProof={id:j.id,...result}
+  if(!result.pass)j.output={chips:j.input.rod}
+ }
  acceptSteel(m,j)
+ if(j.output.rod)storeRod(m,j.output.rod)
  if(j.id==='dump'){m.dumped+=m.slag;m.slag=m.slagFe=m.slagTi=0}
  else if(j.id==='anode'){m.anode=1;m.spentAnodes++}
  else if(j.id==='nozzle'){m.nozzle=1;m.spentNozzles++}

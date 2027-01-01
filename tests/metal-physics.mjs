@@ -111,9 +111,10 @@ for(const [supply,delta,p] of [[0,0,0],[.5,3.75,1/1200],[1,7.5,1/600]]){
 // 80% net EB output or 10% allowance over the finished mass for stock.
 // Tool .25 kg and wheel 2 kg of swarf. 3.3 kg turned at 1.5 kW
 // × 300 s per kg. 0.625, 1.25 and 10 kg wire × 1,800 s/kg.
+// Beam: roll 11 MJ at 3 kW, then machine, engage the keys and proof-load.
 for(const [id,input,chips,seconds] of [
  ['bolt',.625,.125,1125+187.5],['tool',1.25,.25,2250+375],
- ['wheel',10,2,18000+3000],['tie',3.3,.3,990],['beam',11,1,3300]
+ ['wheel',10,2,18000+3000],['tie',3.3,.3,990],['beam',11,1,11000/3+3300+180+120]
 ]){
  const q=metalQuote(factory(),id)
  close(q.input.wire||q.input.rod,input)

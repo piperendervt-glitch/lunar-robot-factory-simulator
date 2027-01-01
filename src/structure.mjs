@@ -2,14 +2,12 @@
 // stresses in Pa. Design values and the limits of this model are in MODEL.md.
 import {MOON,SOIL,equilibrium,insolation} from './physics.mjs'
 import {JOINT,TIE,memberMass,shapes} from './masonry.mjs'
+import {LUNAR_IRON,profileSection} from './stock-cuts.mjs'
+export {LUNAR_IRON}
 
 export const REGOLITH={
  density:2200,compression:30e6,tension:2e6,bending:4e6,shear:3e6,
  modulus:15e9,alpha:8e-6,toughness:.8e6,weibull:8
-}
-export const LUNAR_IRON={
- density:7800,compression:120e6,tension:120e6,bending:120e6,shear:70e6,
- modulus:160e9,alpha:12e-6,toughness:15e6
 }
 // The braid carries opening tension only. The ceramic keys still take shear.
 export const FIBER_TENSION=180e6
@@ -37,7 +35,7 @@ export function eccentricity(c){
 // Equivalent net material, excluding the running surface and sockets.
 // For separated chords Z is the area of one chord times their distance.
 export function section({shape='frame',h,metal},upright=false){
- if(metal)return {area:.00125,Z:.0000375}
+ if(metal)return profileSection()
  const vertical=shapes[shape].perM/REGOLITH.density
  const rectangle=(b,d)=>({area:b*d,Z:b*d*d/6})
  const pair=(area,gap)=>({area,Z:area*gap/2})

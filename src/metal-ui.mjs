@@ -2,6 +2,7 @@
 // use the last received world, never the hidden surface state.
 import {builderLabel} from './builder-berths.mjs'
 import {metalName,metalMass,metalQuote,recipes,METAL,panelKW} from './metallurgy.mjs'
+import {rodInventory,rodKgPerMetre} from './stock-cuts.mjs'
 import {itemName} from './manifest.mjs'
 import {actors,localTargets,maintenanceQuote} from './maintenance.mjs'
 import {incidentLabel} from './station-panel.mjs'
@@ -12,7 +13,7 @@ import {actions,fold,overview} from './panel.mjs'
 import {metalGroups as groups,recipePart,partIcon,partSource,sourceTitle} from './production-items.mjs'
 import {icon} from './icons.mjs'
 
-const stages={heat:['Heat','予熱'],melt:['Smelt','溶融・電解'],cast:['Pour','鋳造'],sinter:['Sinter','焼結'],
+const stages={heat:['Heat','予熱'],melt:['Smelt','溶融・電解'],cast:['Pour','鋳造'],sinter:['Sinter','焼結'],proof:['Bending test','曲げ試験'],
  extrude:['Extrude','押出'],print:['Print','積層'],cut:['Machine','切削'],service:['Transfer','移載'],
  vitrify:['Melt glass','ガラス溶融'],form:['Form','鋳込み・成形'],anneal:['Anneal','徐冷・保温'],cool:['Cool','冷却'],
  draw:['Draw fibre','繊維延伸'],weave:['Weave','製織'],refine:['Refine','精製'],coat:['Deposit','蒸着'],mount:['Mount','組付け'],
@@ -20,7 +21,13 @@ const stages={heat:['Heat','予熱'],melt:['Smelt','溶融・電解'],cast:['Pou
 const num=(n,d=2)=>Number(n.toFixed(d))
 export const amount=(id,n)=>['lowSi','coreStrip','silicon','residue','dose','feed','iron','aluminium','titanium','wire','plate','rod','ingot','chips','tailings','oxygen','slag','spent','fiber','insulators'].includes(id)?
  (n>0&&num(n,4)===0?'&lt;0.0001':num(n,4))+' kg':'× '+num(n,4)
-export const metalStage=(j,D)=>D(...stages[j.stage])
+export const metalStage=(j,D)=>{
+ if(j.cut&&j.stage==='melt')return D('Remelt offcuts','短い棒を再溶解')
+ if(j.proof&&j.stage==='mount')return D('Lock the two profiles','左右の形材をかみ合わせる')
+ if(j.proof&&j.stage==='extrude')return D('Form profile ','形材を圧延 ')+(j.steps[j.index-1]?.stage==='extrude'?2:1)+'/2'
+ if(j.cut&&j.stage==='cut')return D('Machine blank ','素材を切削 ')+(j.steps[j.index-1]?.stage==='cut'?2:1)+'/2'
+ return D(...stages[j.stage])
+}
 export function metalFlow(w,bus,ui){
  const {D,button,ja,duration,metalTab=0}=ui
  const m=w.metal,e=w.equipment,r=bus.metal,j=m.job
@@ -96,6 +103,10 @@ export function metalFlow(w,bus,ui){
    (id==='silicon'?'<small>'+D('Requires 0.45 kg dissolved Si','合金中に Si 0.45 kg が必要')+'</small>':'')+
    (id==='pv'||id==='sailPV'?'<small>'+D('6 m² · nominal 4.5% before losses','6 m²・効率は損失前 4.5% と仮定')+'</small>':'')+
    (size?'<small>'+size+'</small>':'')+
+   (id==='rod'?'<small>'+D('One bar','棒 1 本')+' · '+num(q.output.rod/rodKgPerMetre,3)+' m · '+rodKgPerMetre+' kg/m</small>':'')+
+   (q.cut?'<small>'+D('Two blanks of ','素材 2 本 × ')+num(q.cut.blank)+' kg'+
+    (q.cut.recast?' · '+D('Remelt short lengths ','短尺材を再溶解 ')+num(q.cut.recast)+' kg':'')+
+    (q.proof?' · '+D('Lock and test at ','組立後に曲げ試験 ')+q.proof.load+' N':'')+'</small>':'')+
    (id==='melt'||id==='deep'?'<small>'+(id==='melt'?'1.5':'2.5')+' kWh/kg '+D('+ warmup & hold','＋ 昇温・保温')+'</small>':'')+
    rate+
    (factory&&demoId(id)&&(m.stock[id]||m.job?.id===id||m.interlock?.part===id||m.regulator?.part===id)?button('metalView:'+id,D('View test bench','試験台を見る')):'')+
@@ -103,6 +114,9 @@ export function metalFlow(w,bus,ui){
    button('metal:'+id,issue||D('Start batch','1 回製造'),issue?'':'hot',!!q.err)+preview+'</article>'
  }).join('')
  const stock=Object.entries(m.stock).filter(([,n])=>n>1e-9).map(([id,n])=>item(partIcon(id,name(id))+name(id),amount(id,n))).join('')
+ const {bins,bulk}=rodInventory(m)
+ const bars=bins.map(b=>num(b.kg/rodKgPerMetre,3)+' m × '+b.count)
+ if(bulk>1e-9)bars.push(D('Unknown lengths ','長さ不明 ')+num(bulk)+' kg')
  const heat=r?.body||0
  const winder=j?.stage==='wind'&&!m.paused?bus.loads?.find(l=>l.kind==='coil'&&l.work!=null):null
  const winding=j?.stage==='wind'&&!m.paused?'<div class="prod-tools"><b>'+
@@ -159,6 +173,9 @@ export function metalFlow(w,bus,ui){
   item('Ti',num(w.tailingsOre/2)+'%')+item(partIcon('feed',name('feed'))+D('Moon-made sinter feed','月で作った焼結材'),num(w.feed-w.packedFeed)+' kg')+
   item(partIcon('oxygen',name('oxygen'))+'O₂',num(w.oxygen)+' / '+oxygenCapacity(w)+' kg')+'</div>'+
   (stock?'<div class="prod-stock">'+stock+'</div>':'')+
+  (bars.length?'<small>'+D('Rod lengths','棒の長さ')+'　'+bars.join(' · ')+'</small>':'')+
+  (m.lastProof?'<small>'+D('Last bend test','直近の曲げ試験')+'　'+name(m.lastProof.id)+' · '+m.lastProof.load+' N · '+
+    (m.lastProof.pass?D('Passed','合格'):D('Rejected for remelt','不合格・再溶解へ'))+'</small>':'')+
   (m.ready?'<div class="prod-tools"><strong>'+partIcon(m.ready.id,name(m.ready.id))+name(m.ready.id)+'　'+(m.ready.id==='lRover'?
     D('Ready to roll. Clear the bay.','出庫待ち。搬出口を空けてください。'):
     D('Waiting for a clear rail slot. Finish work and release manual control.','据付待ち。作業の終了後に遠隔操作を解除してください。'))+
