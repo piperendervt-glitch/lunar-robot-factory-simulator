@@ -48,6 +48,7 @@ for(const ja of [true,false]){
  const old={...base('intro'),autoBase:running}
  const w=markAutoStart(base('intro'))
  for(const view of ['landing','menu','hud']){
+  assert.equal(autoControl({...active,project:{}},ui,view),'')
   assert.equal(autoControl(old,ui,view),'')
   assert.equal(autoControl({...old,realism:{preset:'realistic'},autoBaseEligible:true},ui,view),'')
  }
@@ -61,6 +62,15 @@ for(const ja of [true,false]){
  assert.match(button,/\[autoBase:stop\]/)
  assert.ok(button.includes(ui.D('Dig & haul','採掘・運搬')))
  assert.match(autoControl(w,ui,'menu'),/4/)
+ assert.match(autoControl(w,ui,'menu'),/0\/60 kg/)
+ assert.match(autoControl(w,ui,'landing'),/60 kg/)
+ assert.match(autoControl(w,ui,'landing'),/monthly|月単位/)
+ assert.match(button,/0\/3/)
+ w.autoBase.reason='radio'
+ assert.match(autoControl(w,ui,'menu'),/link|通信待ち/)
+ w.autoBase.reason='reserve'
+ Object.assign(w,{cells:['belt','coil','fab'].map(k=>({k})),rovers:[{},{}],feed:40,packedFeed:3})
+ assert.match(autoControl(w,ui,'hud'),/37\/60 kg/)
  const automatic=briefing(ui,true,autoControl(w,ui,'landing'),true)
  assert.match(automatic,/\[autoBase:stop\]/)
  assert.ok(automatic.includes(ui.D('Start automatically','自動進行で始める')))

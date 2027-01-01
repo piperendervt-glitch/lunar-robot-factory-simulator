@@ -468,18 +468,21 @@ function moments(w,body,items,springs){
  return {joint,stress:peak/PLANT.joint}
 }
 const RAFT=5e6
-function contacts(w,body){
- const all=[]
+function contacts(w,body,base){
+ const all=base?base.springs.slice():[]
  function add(p,h,rest,r,c){
   // On a raft the shoe bears on ceramic. The raft's own pads take the soil.
   const k=onRaft(p.x,p.y,w)?RAFT:P.footing(r)*(w.yard?compaction(p.x+w.yard.x,p.y+w.yard.y,w):compaction(p.x,p.y,w))
   all.push({...p,k,c,gap:rest/body.normal-h,clearance:p.z-h,force:k*Math.max(0,h-p.z)})
  }
- if(!w.yard)for(const leg of LEGS)for(const y of [-1.69,1.69]){
+ if(!base&&!w.yard)for(const leg of LEGS)for(const y of [-1.69,1.69]){
   const p=body.point(leg.x,y,0)
   add(p,ground(p.x,p.y,w),0,leg.r,null)
  }
- for(const c of w.cells)for(const p of foundation(c,w,body).points)add(p,p.ground,c.z-c.h,FOOT.r,c)
+ for(let i=base?.count??0;i<w.cells.length;i++){
+  const c=w.cells[i]
+  for(const p of foundation(c,w,body).points)add(p,p.ground,c.z-c.h,FOOT.r,c)
+ }
  return all
 }
 // Only retain the converged contact geometry. Loads, the active contact
@@ -493,16 +496,19 @@ function sameBed(w,b,pitch,roll,sink){
 // Express the plane in world XY. A point at local height h has world elevation
 // h/n_z - sink - a X - b Y. Iterate the horizontal contact and load positions too.
 export function balance(w,extra){
+ return solveBalance(w,extra)
+}
+function solveBalance(w,extra,preview){
  const list=weights(w,extra),mass=list.reduce((n,p)=>n+p.m,0)
  const center=field=>list.reduce((n,p)=>n+p[field]*p.m,0)/mass
  const com=[center('x'),center('y'),center('z')]
  let pitch=w.pitch||0,roll=w.roll||0,sink=w.sink||0
  let body,springs,cg,pivot=null
- const bed=beds.get(w)
+ const bed=preview?null:beds.get(w)
  for(let pass=0;pass<15;pass++){
   body=pose({pitch,roll,sink})
   cg=body.point(...com)
-  springs=!pass&&sameBed(w,bed,pitch,roll,sink)?bed.springs:contacts(w,body)
+  springs=!pass&&sameBed(w,bed,pitch,roll,sink)?bed.springs:contacts(w,body,!pass&&preview)
   // Only a contacting structure can prevent overturning. An airborne foot
   // may enter the active set during settlement, never by a prescribed reach.
   const active=springs.filter(s=>s.clearance<=1e-9)
@@ -528,7 +534,7 @@ export function balance(w,extra){
  if(!body){
   body=pose({pitch,roll,sink});cg=body.point(...com);springs=contacts(w,body)
  }
- if(w.terrain&&!w.yard&&bed?.springs!==springs)beds.set(w,{terrain:w.terrain,rev:w.terrain.rev,pitch,roll,sink,springs,
+ if(!preview&&w.terrain&&!w.yard&&bed?.springs!==springs)beds.set(w,{terrain:w.terrain,rev:w.terrain.rev,pitch,roll,sink,springs,
   cells:w.cells.map(c=>({c,x:c.x,y:c.y,z:c.z,h:c.h})),unchanged:watchPressure(w.terrain,springs)})
  const items=list.map(p=>({...body.point(p.x,p.y,p.z),c:p.c,m:p.m}))
  const L=w.realism?.structure?memberLoads(w,body,items,springs,joined):moments(w,body,items,springs)
@@ -592,12 +598,22 @@ export const rollBlocked=(cells,t,k)=>cells.some(c=>{
  if(k!=='film')return false
  return intersects(t,c)||c.k==='film'&&t.x===c.x&&eq(t.z,c.z)&&abs(t.y+filmOffset(t)-c.y-filmOffset(c))<3
 })
+// All frame candidates in one search start from the same pose. The preview
+// appends one cell and never changes an existing foot. Share only the first
+// pass, before the added load moves the body, and discard it after the search.
+export function frameQuotes(w,discard){
+ const batch={count:w.cells.length,springs:contacts(w,pose(w)),discard}
+ return (id,dir,h)=>inspect(w,id,dir,h,'','frame',false,'',false,batch)
+}
 // Would this part fit here, and what would it do to the base? Changes nothing.
 // w, the anchor cell's id, the face as an index into dirs, height in m, kind of
 // machine ('' for a structural part), then shape, tie rod and metal section.
 // err names what forbids the order. warnings are only told to the player, who
 // may still go ahead: the world does not protect a base from a bad idea.
 export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal='',surveyRail=false){
+ return inspect(w,id,dir,h,k,shape,tie,metal,surveyRail)
+}
+function inspect(w,id,dir,h,k,shape,tie,metal,surveyRail,batch){
  const fiberTie=tie==='fiber',localTie=tie==='local'||fiberTie
  const structural=(w.realism.structure||!!metal||localTie)&&!k
  if(metal&&(k||h!==1||!['column','beam'].includes(metal)))return {err:h!==1?'metalHeight':'blocked',warnings:[]}
@@ -682,13 +698,14 @@ export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal='',surveyR
  if(k&&w.cells.some(c=>c.berth!=null&&!route(next,c.id,true)))return fail('blocked')
  const path=carriageParking(m),park=path.at(-1)??0
  const carriage=carriageMass(w,w.turn)
- const approach=balance(unloaded,new Map([[park,carriage+payload(m)]]))
- const placed=balance(next,new Map([[park,carriage]])),rest=balance(next)
+ const approach=solveBalance(unloaded,new Map([[park,carriage+payload(m)]]),batch)
+ if(batch?.discard?.(approach,t))return null
+ const placed=solveBalance(next,new Map([[park,carriage]]),batch),rest=solveBalance(next,undefined,batch)
  const cases=[approach,placed,rest]
  if(w.realism.structure){
   const reach=new Map([[park,carriage]])
   reach.reach={mass:payload(m),x:t.x,y:t.y,z:t.z+(k?.37:-h/2)}
-  cases.push(balance(unloaded,reach))
+  cases.push(solveBalance(unloaded,reach,batch))
   // Sample the loaded carriage at each transfer, including the route
   // before the last turn. Check the two builders' transport offsets.
   for(const id of path){
@@ -699,7 +716,7 @@ export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal='',surveyR
     const [x,y,z]=carriedCentre(w,{...m,who},c)
     const enRoute=new Map([[id,carriageMass(w,who)]])
     enRoute.reach={x,y,z,mass:payload(m)}
-    cases.push(balance(unloaded,enRoute))
+    cases.push(solveBalance(unloaded,enRoute,batch))
    }
   }
   const peak=cases.reduce((worst,test)=>test.stress>worst.stress?test:worst)

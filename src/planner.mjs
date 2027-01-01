@@ -208,7 +208,7 @@ export function planner(element,ja,handlers){
    <label id="planAutomation" hidden>
     <input type="checkbox" id="planAutoBase">
     <b>${D('Automatic progress','自動進行モード')}${autoDeveloper?D(' (developer build)','（開発者版）'):''}</b>
-    <small>${D('After landing, Earth Control starts mining and expanding the base at 1,000×. Use the clock at the top to change speed, or stop and resume automatic progress below it.','着陸後、管制室が1,000×で採掘と基地の拡張を始めます。画面上部の時計で速度を変更し、その下で自動進行を停止・再開できます。')}</small>
+    <small>${D('After landing, Earth Control mines and builds a factory and second rover at 1,000×. It then uses a rover’s worth of local sinter to start monthly construction of the large lunar base with standard Earth support. Stop or resume below the clock.','着陸後、1,000×で採掘し、工場と2台目のローバーを製造。ローバー1台分の焼結材を備蓄して着工に使い、地球から標準補給を受ける月単位の大基地建設に自動で移ります。時計の下で停止・再開できます。')}</small>
    </label>
    <div id="features" hidden></div>
    <div id="planGrid">

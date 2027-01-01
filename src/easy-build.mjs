@@ -2,7 +2,7 @@
 // Never debit resources or alter the world. The simulation validates every order.
 import {frameMass,specs,PLANT} from './power.mjs'
 import {E_SINTER} from './physics.mjs'
-import {builderIssue,cell,future,passable,quote,route} from './sim.mjs'
+import {builderIssue,cell,future,passable,quote,frameQuotes,route} from './sim.mjs'
 import {reactorQuote,REACTOR} from './reactor.mjs'
 import {lead,leadIndex} from './site-lead.mjs'
 import {send,wait,done,need,feed,unstick,leadReady,lowPower} from './easy-kit.mjs'
@@ -14,22 +14,23 @@ const noBuilder=()=>need('Building needs the starter frame, rails, furnace and a
 // The next frame goes where the base stays most level and least loaded.
 // Faces on the ground come before faces on top of another frame.
 function framePlace(w,ctx){
- const f=future(w),list=[]
+ let best
+ const f=future(w),inspect=frameQuotes(f,(approach,dest)=>ctx.discard?.(approach,dest,best?.score))
  for(const c of f.cells){
   if(!cell(w,c.id)||!passable(c)||!route(f,c.id))continue
   for(const dir of [0,2,3,1]){
    const h=ctx.height?ctx.height(f,c,dir):1
    if(!h)continue
-   const q=quote(f,c.id,dir,h)
-   if(q.err&&q.err!=='stock'||q.waitRail)continue
+   const q=inspect(c.id,dir,h)
+   if(!q||q.err&&q.err!=='stock'||q.waitRail)continue
    // A frame with room beside it can carry more frames later.
    const bad=q.warnings.filter(k=>k!=='loose').length
    const score=ctx.frameScore?ctx.frameScore(q):
     1000*bad+10*q.warnings.length+400*q.tilt+q.load+.02*Math.hypot(q.dest.x+5,q.dest.y)
-   list.push({c,dir,q,score})
+   if(!best||score<best.score)best={c,dir,q,score}
   }
  }
- return list.sort((a,b)=>a.score-b.score)[0]
+ return best
 }
 export function working(w,ctx){
  const j=w.jobs[0]
@@ -65,7 +66,10 @@ export function frame(w,memo,ctx){
  const weak=dark(w,ctx,mass)
  if(weak)return weak
  const p=framePlace(w,ctx)
- if(!p||p.score>=1000)return need('No safe place for another frame was found.','安全に広げられる場所が見つかりません。',['m:build','Choose a place yourself','自分で場所を選ぶ'])
+ if(!p||p.score>=1000){
+  const reason=ctx.noSite?.()||['No safe place for another frame was found.','安全に広げられる場所が見つかりません。']
+  return need(...reason,['m:build','Choose a place yourself','自分で場所を選ぶ'])
+ }
  return send('request',[p.c.id,p.dir,p.q.h,'',builderFree(w),'frame',false,''],null,['Adding a frame.','土台を1マス広げます。'])
 }
 // Put a kit on the free frame that keeps the base most level.
@@ -84,11 +88,15 @@ export function mount(w,memo,ctx,k){
   if(!cell(w,c.id)||c.k&&k!=='film'||!passable(c))continue
   if(ctx.keepRail?.(c))continue
   const q=quote(f,c.id,0,1,k)
+  if(q.err==='space'&&ctx.noSite)ctx.tight=true
   if(q.err)continue
   list.push({c,score:1000*q.warnings.filter(a=>a!=='loose').length+400*q.tilt+q.load})
  }
  const p=list.sort((a,b)=>a.score-b.score)[0]
- if(!p||p.score>=1000)return frame(w,memo,ctx)
+ if(!p||p.score>=1000){
+  if(ctx.noSite)ctx.machine=kitName[k]
+  return frame(w,memo,ctx)
+ }
  const name=kitName[k]
  return send('request',[p.c.id,0,1,k,builderFree(w),'frame',false,''],null,['Fitting '+name[0]+'.',name[1]+'を取り付けます。'])
 }
