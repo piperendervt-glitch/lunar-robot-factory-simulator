@@ -69,9 +69,26 @@ try{
  globalThis.Path2D=class {}
  const vehicle=launcher(),parts=[vehicle.first,vehicle.upper.children[0],...vehicle.halves]
  const stock=parts.map(o=>o.geometry),paint=vehicle.first.material
+ const lamps=vehicle.pad.children.find(o=>o.isPoints)
+ const spots=[]
+ vehicle.lights.traverse(o=>{if(o.isSpotLight)spots.push(o)})
+ const standardAngles=spots.map(o=>o.angle)
+ const standardCount=lamps.geometry.drawRange.count
+ assert.ok(standardCount>0&&Number.isFinite(standardCount))
+ assert.ok(spots.every(o=>!o.castShadow))
  const normal=source(paint)
  vehicle.resize(.77,false)
  vehicle.finish(true)
+ assert.ok(lamps.geometry.drawRange.count>standardCount)
+ assert.equal(spots.filter(o=>o.castShadow).length,1)
+ vehicle.fire(0,1,0,0)
+ const light=spots.find(o=>o.castShadow)
+ assert.ok(light.shadow.needsUpdate)
+ vehicle.pad.visible=false
+ vehicle.fire(1,.9,30,2000)
+ assert.equal(light.shadow.needsUpdate,false)
+ assert.ok(spots.every(o=>o.intensity===0))
+ vehicle.pad.visible=true
  photoFinish(paint,cinema,'launcher')
  const cut=parts.map(o=>o.geometry)
  for(const [i,g] of cut.entries()){
@@ -101,6 +118,9 @@ try{
  assert.doesNotMatch(normal.fragment,/apronScene|uStack/)
  assert.notEqual(film.key,normal.key)
  vehicle.finish(false)
+ assert.equal(lamps.geometry.drawRange.count,standardCount)
+ assert.deepEqual(spots.map(o=>o.angle),standardAngles)
+ assert.ok(spots.every(o=>!o.castShadow))
  photoFinish(paint,vr,'launcher')
  assert.deepEqual(source(paint),normal)
  for(const [i,o] of parts.entries())assert.equal(o.geometry,stock[i])

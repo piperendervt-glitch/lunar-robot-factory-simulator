@@ -5,7 +5,7 @@ import {galaxyShader} from './galaxy.mjs'
 import {SENSOR} from './exposure.mjs'
 import {EARTH,MOON,SUN_RADIUS} from './physics.mjs'
 import {globeAtlas,mapHeight,mapWidth,rangeLongitude} from './globes.mjs'
-import {cinematicOcean} from './cinematic-ocean.mjs'
+import {cinematicOcean,coastalRelief} from './cinematic-ocean.mjs'
 import {cinematicEarth} from './cinematic-earth.mjs'
 import {atmosphere} from './cinematic-air.mjs'
 import {cinematicMoon} from './cinematic-moon.mjs'
@@ -349,7 +349,9 @@ ${cinematic?`
   c=mix(c,rangeSea(d,range*R),detail);
  }
  c=weatherDeck(c,d,along,b,height,hit,n,overcast);
- return shotAir(c,d,along,b,height,hit,n,overcast);
+ c=shotAir(c,d,along,b,height,hit,n,overcast);
+ if(height<10000.)c=rangeCoast(c,d,hit?range*R*.001:320.);
+ return c;
 `:legacyAir}
 }
 ${cinematic?'':legacyMoon}
@@ -490,7 +492,7 @@ export function spaceSky(stars){
   ...orbitUniforms,
   uNoise:{value:noise()},uWisps:{value:billows()},uMap:{value:geography()},uCraters:{value:craters()},uLite:{value:false},
   uFieldGain:{value:1},
-  uRangeEye:{value:new T.Vector2()},uAltitude:{value:0},uWaveTime:{value:0},
+  uRangeEye:{value:new T.Vector2()},uAltitude:{value:0},uWaveTime:{value:0},uCoast:{value:null},
   uVisible:{value:1},uEarth:{value:new T.Vector3()},uMoon:{value:new T.Vector3()},uSun:{value:new T.Vector3()},
   uSpin:{value:new T.Matrix3()},uLunar:{value:new T.Matrix3()},uInverse:{value:new T.Matrix4()}
  }
@@ -500,6 +502,7 @@ export function spaceSky(stars){
   cinematic=cinematic&&orbitAvailable
   if(film===cinematic)return
   film=cinematic
+  if(film)uniforms.uCoast.value=coastalRelief()
   mesh.material.fragmentShader=sky(film)
   mesh.material.needsUpdate=true
  }

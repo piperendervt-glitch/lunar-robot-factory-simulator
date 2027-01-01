@@ -31,14 +31,14 @@ export function apronFinish(shader,stack,floods){
   return step(0.,q.z)*(exp(-miss)+.069*exp(-.21*miss));
  }
  vec3 apronScene(vec3 p,vec3 ray){
-  vec3 sky=mix(vec3(.043,.079,.135),vec3(.0031,.009,.023),smoothstep(.05,.53,ray.z));
+  vec3 sky=mix(vec3(.003,.006,.012),vec3(.0004,.001,.003),smoothstep(.05,.53,ray.z));
   ray/=max(.0001,length(ray.xy));
   vec3 mast=apronBearing(vec2(9.4)-p.xy,ray);
   float level=mast.y+p.z+8.;
   if(mast.z>0.&&level>0.&&level<71.&&mast.x<3.84){
    float plate=1.-smoothstep(.19,.52,abs(mod(level+2.8,5.6)-2.8));
-   sky=mix(vec3(.002,.004,.008),vec3(.07,.044,.019),plate);
-   sky+=vec3(.038,.046,.057)*smoothstep(3.7,4.4,mod(level,5.6));
+   sky=mix(vec3(.0007,.001,.0013),vec3(.036,.021,.009),plate);
+   sky+=vec3(.01,.013,.017)*smoothstep(3.7,4.4,mod(level,5.6));
   }
   vec3 tube=apronBearing(-p.xy,ray);
   float z=(tube.y+p.z-uStack.x)/uStack.y;
@@ -56,6 +56,42 @@ export function apronFinish(shader,stack,floods){
   float deck=clamp(floor((level+2.8)/5.6),1.,12.);
   sky+=vec3(1.84,.87,.23)*apronGlint(vec3(9.4,4.86,5.6*deck-7.92),p,ray);
   return sky;
+ }
+ // Work lamps have compact reflectors. A platform screens the
+ // platform below it, so only the nearest fitting contributes.
+ vec3 taskLamp(vec3 eye,vec3 n,vec3 delta,vec3 flux){
+  float d2=dot(delta,delta);
+  vec3 l=delta*inversesqrt(.001+d2);
+  float lit=max(0.,dot(n,l));
+  float shine=pow(max(0.,dot(reflect(-eye,n),l)),28.);
+  return flux*(lit+.9*shine)/(.63+d2);
+ }
+ vec3 rangeLights(vec3 p,vec3 eye,vec3 n){
+  vec3 power=vec3(0.);
+  const vec3 sodium=vec3(1.,.39,.077),arc=vec3(.79,.91,1.);
+  if(abs(p.x-9.4)<7.&&abs(p.y-9.4)<7.&&p.z<62.){
+   float k=clamp(ceil((p.z+8.)/5.6),1.,12.);
+   vec3 d=vec3(9.4,4.86,5.6*k-7.92)-p;
+   power+=taskLamp(eye,n,d,19.*mix(arc,sodium,step(.5,mod(k,4.))));
+   float deck=clamp(round((p.z-3.4)/16.8),0.,3.);
+   vec3 side=vec3(9.4+sign(p.x-9.4)*3.1,7.87,3.4+16.8*deck)-p;
+   power+=taskLamp(eye,n,side,6.*vec3(1.,.62,.29));
+  }
+  if(length(p.xy-vec2(-52.,24.))<10.){
+   vec3 d=vec3(-52.+5.8*sign(p.x+52.),18.24,30.23)-p;
+   power+=taskLamp(eye,n,d,12.*sodium);
+  }
+  if(abs(abs(p.x)-92.)<27.&&abs(p.y-75.)<14.){
+   float j=clamp(round((p.x-sign(p.x)*92.)/16.),-1.,1.);
+   vec3 d=vec3(sign(p.x)*92.+16.*j-3.2,68.91,j>.5?3.96:8.96)-p;
+   power+=taskLamp(eye,n,d,23.*(j==0.?sodium:arc));
+  }
+  if(p.z<0.&&dot(p.xy,p.xy)<260.){
+   float a=(floor(atan(p.y,p.x+.00001)*1.59155)+.5)*.6283185;
+   vec3 d=vec3(10.23*cos(a),10.23*sin(a),-1.42)-p;
+   power+=taskLamp(eye,n,d,9.*sodium);
+  }
+  return power;
  }
  `+shader.fragmentShader.replace('#include <clearcoat_normal_fragment_begin>',`$&
   vec4 apronReturn=vec4(0.);
@@ -110,6 +146,8 @@ export function apronFinish(shader,stack,floods){
     diffuseColor.rgb*=mix(vec3(.55,.42,.31),turfLight,verge)*(1.-shade)*(.92+.51*rise);
     diffuseColor.rgb*=max(.12,.97+.122*mown+.36*broad.y+.57*growth.x+.81*grit.x+.9*sand.y+1.11*blades.x);
     normal=normalize(normal+normalMatrix*vec3(.55*grit+.68*sand+.73*blades,0.));
+    roughnessFactor=.96;
+    metalnessFactor=0.;
    }else if(vColor.r<.38){
     bool road=abs(vTank.z+7.91)<.003||abs(vTank.z+7.88)<.003;
     // Water darkens the aggregate across a broad area before the
@@ -139,6 +177,39 @@ export function apronFinish(shader,stack,floods){
     diffuseColor.rgb*=.82+.24*grit.y+.42*sand.x;
    }
   }
+   // Narrow, moving reflection of the coastal light along the enamel.
+   bool stackSkin=dot(vTank.xy,vTank.xy)<10.89&&vTank.z>1.9;
+   if(stackSkin&&vColor.r>.68&&vColor.g>.68&&vColor.b>.68){
+    roughnessFactor=max(.205,roughnessFactor-.128);
+    metalnessFactor=min(1.,metalnessFactor+.066);
+   }
+ `).replace('#include <lights_fragment_end>',`
+   $&
+   // The orbital map represents the unobstructed globe. Insulated
+   // flanges and the service deck mask most of its diffuse hemisphere.
+   // Keep the directional glints, especially along polished margins.
+   float freeFlight=smoothstep(80.,7500.,uStack.x);
+   reflectedLight.indirectDiffuse*=.19;
+   reflectedLight.indirectSpecular*=mix(.31,.87,freeFlight);
+   if(turf){
+    reflectedLight.directSpecular*=.025;
+    reflectedLight.indirectSpecular*=.06;
+   }
+   if(stackSkin&&uStack.x<78.){
+    // Warm practicals in the four service cabins rake the stack
+    // until it clears each arm. The fairing retains its full height
+    // on the short launcher and moves with the top of the barrel.
+    float z=vTank.z+(uStack.y-1.)*min(vTank.z,53.)+uStack.x;
+    float arm=z<14.71?3.2:z<37.11?25.6:z<53.91?48.:59.2;
+    vec3 delta=vec3(5.1-vTank.x,3.1-vTank.y,arm+.31-z);
+    vec3 lamp=taskLamp(normalize(vViewPosition*normalMatrix),normalize(normal*normalMatrix),delta,vec3(3.5,1.6,.69));
+    float range=1.-smoothstep(2.6,5.6,abs(delta.z));
+    reflectedLight.directDiffuse+=lamp*range*diffuseColor.rgb*${SENSOR/6/Math.PI};
+   }
+   if(dot(vTank.xy,vTank.xy)>10.89&&vTank.z> -8.1){
+    vec3 lamp=rangeLights(vTank,normalize(vViewPosition*normalMatrix),normalize(normal*normalMatrix));
+    reflectedLight.directDiffuse+=lamp*diffuseColor.rgb*${SENSOR/6/Math.PI};
+   }
  `).replace('#include <opaque_fragment>',`
    outgoingLight=mix(outgoingLight,apronReturn.rgb,apronReturn.a);
    $&`)

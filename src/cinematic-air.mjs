@@ -31,47 +31,78 @@ vec3 shotAir(vec3 c,vec3 d,float along,float b,float height,bool hit,vec3 n,floa
  float h=height/R;
  // For skyward rays the closest point in front is the eye itself.
  float tangent=hit?0.:(along>0.?max(0.,b-1.)*R:height);
+ // Keep the altitude distributions separate: thin aerosol near the
+ // ocean, molecular scattering through the entire air column.
  float column=airPath(H,h,along,b,tangent,hit);
- float marine=airPath(860.,h,along,b,tangent,hit);
+ float marine=airPath(1260.,h,along,b,tangent,hit);
  if(!hit&&along>0.)n=normalize(d*along-uEarth);
-
  float sunCos=dot(n,uSun);
- float twilight=smoothstep(-.104,.082,sunCos);
- float angle=dot(d,uSun);
- float phase=.75*(1.+angle*angle);
- // The source ray reddens near the terminator. Loss of dense air at
- // high tangent altitudes narrows the blue edge against space.
- float sunPath=slantAir(max(0.,sunCos),H)/(1.+.74*tangent/H);
- vec3 transmitted=exp(-vec3(.029,.083,.188)*sunPath);
- float grazing=smoothstep(2.1,24.,column);
- float limb=exp(-.31*tangent/H);
- vec3 day=mix(vec3(.003,.011,.033),vec3(.104,.366,.96),grazing);
- day*=transmitted*phase*limb*(.54+.46*max(0.,sunCos));
- // Marine light dies out with distance above the pad. At orbital
- // altitude a grazing column still catches a faint blue night glow.
- vec3 night=mix(vec3(.00009,.00036,.00127),vec3(.00052,.00198,.0055),grazing);
- night*=limb*(1.+.55*exp(-height/H));
- // Cloud tops replace part of the column below the eye. Fade the
- // correction out at the limb where the low cloud itself is obscured.
+ float twilight=smoothstep(-.105,.048,sunCos);
+ vec3 local=uSpin*n;
+ vec3 east=normalize(vec3(-local.y,local.x,0.)+vec3(.000001,0.,0.));
+ vec3 fill=.2163*east+.9540*cross(local,east)+.2079*local;
+ float silver=clamp(dot(uSpin*d,fill),-1.,1.);
+ float angle=clamp(dot(d,uSun),-1.,1.);
+ // Rayleigh phase and a forward Henyey-Greenstein lobe (g = .76).
+ vec2 cosines=vec2(silver,angle);
+ vec2 rayleigh=.75*(1.+cosines*cosines);
+ vec2 mie=.4224/pow(1.5776-1.52*cosines,vec2(1.5));
+ float low=exp(-height/2600.);
+ float grazing=smoothstep(2.4,21.,column);
  float cloud=overcast*(1.-grazing);
- column*=1.-.58*cloud;
- // Mask the distant cloud crossing on grazing rays. The strongest
- // source on the night side is the Moon. Forward scatter in cloud
- // droplets is nearly neutral there, avoiding yellow cloud edges.
- float cloudAir=overcast*(1.-twilight)*smoothstep(2.,13.,column);
- vec3 depth=mix(vec3(.042,.088,.186),vec3(.172,.168,.16),cloudAir)+grazing*.125;
- vec3 visible=exp(-depth*column);
- vec3 colour=c*visible+mix(night,day,twilight)*(1.-visible);
+ float level=max(0.,tangent);
+ vec3 beta=vec3(.041,.096,.207);
+ float aerosol=.058;
+ float opticalHeight=max(level,hit?0.:min(height,3400.));
+ float sourceAir=slantAir(max(0.,sunCos),H)*exp(-opticalHeight/H);
+ float sourceMist=slantAir(max(0.,sunCos),1260.)*exp(-opticalHeight/1260.);
+ vec3 transmitted=exp(-beta*sourceAir-aerosol*sourceMist);
+ // Once the ray reaches a thick cloud, layers behind it contribute
+ // little. Keep the horizon optically thick along grazing paths.
+ vec3 molecular=mix(beta,vec3(.104,.118,.151),overcast*smoothstep(3.,9.,column))*column*(1.-.63*cloud);
+ vec3 particles=vec3(aerosol*marine*(1.-.92*cloud)*(.087+.913*low));
+ vec3 depth=molecular+particles;
+ vec3 visible=exp(-depth);
+ vec3 noonRay=rayleigh.y*transmitted*mix(vec3(.005,.012,.026),vec3(.072,.261,.53),grazing);
+ vec3 noonMist=transmitted*(.031+.028*mie.y)*vec3(1.,.94,.86);
+ float approach=smoothstep(0.,.45,silver);
 
- // The marine layer hides the distant sea, but a ray to a cloud
- // above the island traverses less of it than the ray to the water.
- float coastal=exp(-height/2400.);
- float thickness=marine*.14*coastal*(1.-.76*cloud*smoothstep(250.,1600.,height));
- float silver=1.-exp(-.029*max(0.,marine-1.8));
- float moon=max(0.,dot(d,normalize(uMoon)));
- vec3 mist=mix(vec3(.00015,.00062,.0022),vec3(.008,.014,.026),silver);
- mist*=.86+.82*moon*moon;
- vec3 haze=mix(mist,transmitted*vec3(.41,.56,.74),twilight);
- return mix(haze,colour,exp(-thickness));
+ vec3 darkAir=mix(vec3(.00016,.00061,.00164),vec3(.00038,.00172,.0048),grazing);
+ darkAir*=rayleigh.x*(1.+.52*low);
+ vec3 nightMist=mix(vec3(.00026,.00064,.00154),vec3(.003,.007,.016),grazing);
+ nightMist+=vec3(.0017,.0025,.0035)*mie.x*(.18+.47*grazing)*low;
+ vec3 scattered=(molecular*mix(darkAir,noonRay,twilight)+particles*mix(nightMist,noonMist,twilight))/max(vec3(.000001),depth);
+ vec3 colour=c*visible+scattered*(1.-visible);
+ // Warm coastal haze under the blue pre-dawn sky. The bright lobe
+ // follows the same direction as the illuminated faces of the clouds.
+ float horizon=exp(-abs(dot(d,n))*19.);
+ colour+=low*(1.-twilight)*horizon*vec3(.004,.0023,.00072)*(.39+.61*approach);
+ float separation=length(uSpin*d-fill);
+ float glint=.0026/(.003+separation*separation*11.)+.49*exp(-2710.*separation*separation);
+ if(!hit)colour+=low*(1.-twilight)*vec3(.78,.90,1.)*glint*exp(-4.8*overcast);
+ // At grazing altitude, tangent paths cross the emitting region twice.
+ // Keep a single narrow turquoise fringe in the upper air.
+ if(!hit&&along>0.){
+  float altitude=level*.001;
+  float outer=smoothstep(14000.,89000.,height);
+  float edge=exp(-pow(abs(altitude-16.)/10.,2.));
+  vec3 band=mix(vec3(.00027,.0019,.0034),vec3(.033,.127,.215),twilight);
+  colour+=outer*edge*band;
+ }
+ // Replace the foreground share of the full-column composite with
+ // its own short path. Midpoint density is adequate over a few km
+ // vertically, and remains continuous across the distant sea limb.
+ float localWeight=smoothstep(2500.,5100.,height)*(1.-smoothstep(10800.,15500.,height));
+ if(localWeight>0.&&nearDeck.a>.0001){
+  float distanceAir=deckMoment/nearDeck.a;
+  float midpoint=max(0.,height-.5*along*distanceAir/(1.+h));
+  vec3 shortDepth=distanceAir*(beta*exp(-midpoint/H)/H+aerosol*exp(-midpoint/1260.)/1260.);
+  vec3 shortVisible=exp(-shortDepth);
+  vec3 skyLight=mix(rayleigh.x*vec3(.00038,.00172,.0048),noonRay,twilight);
+  vec3 foreground=nearDeck.rgb*shortVisible+nearDeck.a*skyLight*(1.-shortVisible);
+  vec3 behind=(c-nearDeck.rgb)*visible+(colour-c*visible)*(1.-nearDeck.a);
+  colour=mix(colour,foreground+behind,localWeight);
+ }
+ return colour;
 }
 `

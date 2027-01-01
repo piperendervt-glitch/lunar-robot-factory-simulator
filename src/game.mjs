@@ -5319,7 +5319,7 @@ function loop(now,frame){
  }
  // The opening may still be linking when the landing is selected.
  // Keep its controls responsive. Skipping cancels this wait immediately.
- if(preparingFlight&&!modal&&!document.hidden&&stage.primeFlight?.(u.graphics)===false){
+ if(preparingFlight&&!modal&&!document.hidden&&stage.primeFlight?.(u.graphics,u.flight)===false){
   if(!stage.setAnimationLoop)requestAnimationFrame(loop)
   return
  }

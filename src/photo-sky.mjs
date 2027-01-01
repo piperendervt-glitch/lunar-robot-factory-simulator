@@ -104,6 +104,10 @@ export function photoSky(renderer,preparing=()=>false){
  function init(){
   generator=new T.PMREMGenerator(renderer)
   dome=new T.Scene()
+  // The opaque dome covers every face. Reuse one texture to avoid
+  // r180's disposable PMREM background shader on each refresh.
+  dome.background=new T.DataTexture(new Uint8Array([0,0,0,255]),1,1)
+  dome.background.needsUpdate=true
   u={kind:{value:0},airglow:{value:0},upOrSun:{value:new T.Vector3()},nadir:{value:new T.Vector2()},
    rings:{value:Array.from({length:sectors},()=>new T.Vector4())},
    firstDisk:{value:new T.Vector4()},secondDisk:{value:new T.Vector4()},albedo:{value:new T.Vector2()}}

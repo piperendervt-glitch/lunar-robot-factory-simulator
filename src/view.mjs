@@ -1374,7 +1374,7 @@ export function view(canvas){
  }
  let soilReady=false,titleQueued=false
  const flightEye=V()
- let flight,expedition,launchLinks,tileLinks
+ let flight,expedition,launchLinks,tileLinks,primedFrame,primedGraphics
  // The soil worker can finish just after the first landing image. Link
  // the two fine relief variants against the title's actual surface lights
  // without waiting for those images or blocking the next moving frame.
@@ -1392,20 +1392,45 @@ export function view(canvas){
  // On a parallel driver, submit the flight shaders while the player
  // reads the title screen. The regular draw path can take over as soon
  // as it needs them. No clock, world, exposure or audio is advanced.
- function primeFlight(graphics){
+ function primeFlight(graphics,f){
+  const film=!headed()&&cinematicHardware(graphics)
   if(launchLinks){
    if(launchLinks.some(p=>p.program&&!p.isReady()))return false
+   if(film)for(const p of launchLinks)if(p.program)p.getUniforms()
    launchLinks=null
   }
-  if(flight||!fleet[0]||!renderer.extensions.has('KHR_parallel_shader_compile'))return
-  const first=renderer.info.programs.length
-  flight=flightView(scene.environment,stars.sky)
-  flight.finish?.(graphics)
-  const rover=fleet[0].o
-  flight.payload.add(base,rover)
-  try{detector.prime(flight.scene,flight.camera)}
-  finally{scene.add(base,rover)}
-  launchLinks=renderer.info.programs.slice(first)
+  // A title preview can already have created the launcher on another
+  // preset. Wait for the actual first frame to get the flight reflection
+  // map and light rig, even if title preparation was interrupted.
+  if(film){
+   if(!f||f===primedFrame&&graphics===primedGraphics)return
+   if(detail(graphics.density,graphics.texture,graphics))rebuildHardware()
+  }else if(flight||!fleet[0]||!renderer.extensions.has('KHR_parallel_shader_compile'))return
+  flight??=flightView(scene.environment,stars.sky)
+  flight.finish(graphics)
+  const parts=fleet[0]?[base,fleet[0].o]:[base]
+  const shadows=renderer.shadowMap.enabled
+  function submit(){
+   const first=renderer.info.programs.length
+   detector.prime(flight.scene,flight.camera)
+   // The fairing cut is the first close view of the unprojected shell.
+   // Compile its material without changing the visible LOD or pose.
+   if(film&&graphics.density>=2)detector.prime(flight.scene,flight.camera,
+    [new T.Mesh(base.parts.hull.geometry,hardware.landerMetal())])
+   launchLinks=renderer.info.programs.slice(first)
+  }
+  flight.payload.add(...parts)
+  try{
+   if(film){
+    renderer.shadowMap.enabled=graphics.shadow!==0
+    detector.configure(flight.scene,graphics)
+    surround.withMap(flight.scene,graphics,{f},submit)
+    primedFrame=f;primedGraphics=graphics
+   }else submit()
+  }finally{
+   renderer.shadowMap.enabled=shadows
+   scene.add(...parts)
+  }
   return !launchLinks.length
  }
  function expose(world,camera,light,rotation,dt,u,viewport,settings=lighting){

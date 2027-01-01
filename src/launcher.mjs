@@ -379,11 +379,29 @@ export function launchLights(pad,first){
   for(let i=0;i<11;i++)lens(s*7.24,-140+10*i,-7.84,.092,0xffd282)
   for(let i=0;i<8;i++)lens(s*(14+16*i),86.3,-7.71,.115,0xa2d9ff)
  }
+ const standard=points.length/3
+ // The side lamps sit just outside the guard rails. Their pools of
+ // light are evaluated in fixed range coordinates by apronFinish.
+ for(const s of both){
+  for(let j=0;j<3;j++){
+   const x=s*92+j*16-16
+   lens(x-3.2,68.91,j===2?3.96:8.96,.22,j===1?0xffac54:0xd3f0ff)
+  }
+  for(let i=0;i<6;i++)lens(s*92-15.5+i*7,101.35,-1.61,.166,0xffc978)
+  lens(-52+5.8*s,18.24,30.23,.216,0xffc97c)
+  for(const z of [3.2,25.6,48,59.2])lens(4.1+s,4.1-s,z+.31,.20,0xffda9e)
+  for(let j=0;j<4;j++)lens(9.4+s*3.1,7.87,3.4+16.8*j,.23,0xf9d5a9)
+ }
+ for(let i=0;i<10;i++){
+  const a=pi*(i+.5)/5
+  lens(10.23*Math.cos(a),10.23*Math.sin(a),-1.42,.144,0xffc675)
+ }
  const geometry=new T.BufferGeometry()
  geometry.setAttribute('position',new T.Float32BufferAttribute(points,3))
  geometry.setAttribute('colour',new T.Float32BufferAttribute(colours,3))
  geometry.setAttribute('radius',new T.Float32BufferAttribute(size,1))
  const lamps=new T.Points(geometry,new T.ShaderMaterial({
+  uniforms:{film:{value:false}},
   transparent:true,depthWrite:false,blending:T.AdditiveBlending,
   vertexShader:`attribute float radius;attribute vec3 colour;varying vec3 tint;
    void main(){
@@ -392,24 +410,52 @@ export function launchLights(pad,first){
     gl_PointSize=clamp(19000.*radius/max(1.,-p.z),3.,78.);
     tint=colour;
    }`,
-  fragmentShader:`varying vec3 tint;
+  fragmentShader:`varying vec3 tint;uniform bool film;
    void main(){
     float r=length(gl_PointCoord*2.-1.);
     float glow=3.2*exp(-190.*r*r)+.095*exp(-6.*r)*(1.-smoothstep(.58,1.,r));
+    if(film){
+     vec2 q=abs(gl_PointCoord*2.-1.);
+     glow=10.*exp(-165.*r*r)+.47*exp(-6.*r)+.48*exp(-5.*q.x-42.*q.y);
+     glow*=1.-smoothstep(.65,1.,r);
+    }
     gl_FragColor=vec4(${SENSOR/6}.*tint*glow,1.);
    }`
  }))
  pad.add(lamps)
+ // Reuse a single casting spotlight for the entire shot. Its shadow
+ // texture stops updating as soon as the range leaves the frame.
+ const key=spots[0][0]
+ key.shadow.mapSize.set(1024,1024)
+ key.shadow.camera.near=2
+ key.shadow.normalBias=.046
+ key.shadow.bias=-.00014
+ key.shadow.autoUpdate=false
+ function finish(film){
+  key.castShadow=film
+  lamps.material.uniforms.film.value=film
+  geometry.setDrawRange(0,film?points.length/3:standard)
+  for(const [spot] of spots){
+   const cool=spot===key
+   spot.color.setHex(film?(cool?0xe1eeff:0xffaa64):cool?floods[0][3]:floods[1][3])
+   spot.angle=film?(cool?.445:.365):.81
+   spot.penumbra=film?.43:.67
+   spot.target.position.set(0,0,film?(cool?33:9):24)
+  }
+ }
  function update(stage,time){
   if(pad.visible){
    rig.position.copy(pad.position)
    rig.quaternion.copy(pad.quaternion)
   }
-  for(const [spot,power] of spots)spot.intensity=pad.visible?power:0
+  key.shadow.needsUpdate=key.castShadow&&pad.visible
+  for(const [spot,power] of spots)spot.intensity=pad.visible?power*(key.castShadow?(spot===key?1.24:.52):1):0
   if(stage===1)first.localToWorld(glow.position.set(0,0,-1.3))
-  glow.intensity=stage===1?SENSOR/6*first.scale.x**2*(125+12*Math.sin(53*time)):0
+  glow.distance=key.castShadow?42:21
+  glow.intensity=stage===1?SENSOR/6*first.scale.x**2*(125+12*Math.sin(53*time))*(key.castShadow?4:1):0
  }
- return {lights,update}
+ finish(false)
+ return {lights,update,finish}
 }
 
 // Wrap the mission mark and flight serial around the painted barrels.
@@ -473,9 +519,20 @@ export function jets(parent,nozzles,z,r,length,cool,cutoff=z+5.48,upperStage=fal
   }`,
   fragmentShader:`uniform float air,clock,floorZ;
   uniform bool film,upperStage;
+  uniform float span;
   uniform vec3 core,edge;
   varying float d,depth,front;
   varying vec2 radial;
+  float plumeHash(vec2 q){
+   vec3 p=fract(q.xyx*vec3(.1071,.103,.0997));
+   p+=dot(p,p.yzx+33.33);
+   return fract((p.x+p.y)*p.z);
+  }
+  float plumeNoise(vec2 uv){
+   vec2 p=floor(uv),s=smoothstep(vec2(0.),vec2(1.),fract(uv));
+   return mix(mix(plumeHash(p),plumeHash(p+vec2(1.,0.)),s.x),
+     mix(plumeHash(p+vec2(0.,1.)),plumeHash(p+1.),s.x),s.y);
+  }
   void main(){
    if(depth>floorZ)discard;
    float wake=sin(89.*d-clock*.8+radial.y*14.+sin(radial.x*21.+d*32.));
@@ -494,11 +551,25 @@ export function jets(parent,nozzles,z,r,length,cool,cutoff=z+5.48,upperStage=fal
     float luminous=exp(-d*mix(6.,3.,air))*rim;
     c=mix(edge,core,clamp(hot*.65+luminous*.26+shock,0.,1.));
     a*=rim*(.75+.16*streak+.075*sheet)*mix(1.-.78*smoothstep(.025,.67,d),.64,air);
-    // In vacuum the upper plume expands rapidly. Dilute emission away
-    // from the bell, leaving the first 2.4 m intact. No hard tail cut.
+    // In vacuum most of the plume is optically thin. Keep the
+    // emission inside the first few nozzle radii. The edge is
+    // transparent even when the camera is almost on the thrust axis.
     if(upperStage){
-     float distancePastCore=max(0.,d-.08);
-     a*=exp(-48.*(1.-air)*distancePastCore*distancePastCore);
+     float dilution=1./(1.+.76*depth);
+     a*=.65*dilution*dilution*exp(-.086*depth*depth);
+     c=mix(vec3(.19,.26,.43),vec3(1.74,2.4,3.1),hot);
+    }else if(span>40.){
+     // The seven hot cores break into narrow streaks at the shear
+     // layer. Advect the eddies with the flow rather than the camera.
+     vec2 q=vec2(dot(radial,vec2(5.3,7.2)),d*10.-clock*.29);
+     float n=plumeNoise(q+1.8*streak*vec2(.14,.31));
+     float spray=plumeNoise(2.9*q+vec2(2.1*n,.14*clock));
+     float density=smoothstep(.1,.81,n*.64+.36*spray+.3*center-.37*d);
+     float jet=exp(-6.*d)*smoothstep(.13,.995,center);
+     float cell=.33*air*pow(abs(cos(24.*d-2.*jet+.47*wake)),5.);
+     float ion=clamp(1.51*jet+cell+.16*spray-.14,0.,1.);
+     c=mix(vec3(3.1,.34,.037),vec3(6.,4.71,3.04),ion);
+     a*=mix(.19,1.63,density)*(.48+.52*center);
     }
    }
    gl_FragColor=vec4(${SENSOR/6}.*c,a);
@@ -629,7 +700,7 @@ export function launcher(){
  }
  const pad=piece(range),first=piece(booster),upper=new T.Group(),barrel=piece(second)
  const shoes=piece(()=>stand(1)),deck=piece(()=>adapter(1))
- const {lights,update}=launchLights(pad,first)
+ const {lights,update,finish:rangeLights}=launchLights(pad,first)
  pad.add(shoes)
  upper.add(barrel,deck)
  let size=1
@@ -651,6 +722,7 @@ export function launcher(){
  const cuts=[first,barrel,...halves,pad],standard=cuts.map(o=>o.geometry)
  let film
  function finish(cinematic){
+  rangeLights(cinematic)
   stockMap(cinematic)
   if(cinematic&&!film){
    film=[booster,second,...both.map(s=>on=>fairing(s,on)),range]

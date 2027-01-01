@@ -12,7 +12,28 @@ const sun=new T.Vector3(-1,0,0),axis=new T.Vector3(0,0,1)
 const u=material.uniforms
 const quality={cinematic:true,photoFinish:true}
 assert.ok(!plain.includes('vec3 rangeSea'))
+assert.equal(u.uCoast.value,null)
 sky.finish(cinematicHardware(quality))
+// The terrain is generated once in the rotating frame, only on demand.
+// The red/green pair stores rise/run with an offset. Both the open bay
+// and the ridges behind it have to survive the two-byte encoding.
+const coast=u.uCoast.value
+const {width,height,data}=coast.image
+assert.equal(coast.magFilter,T.LinearFilter)
+assert.equal(coast.minFilter,T.LinearFilter)
+assert.equal(coast.colorSpace,T.NoColorSpace)
+const slope=(i,j)=>{
+ const k=4*(j*width+i)
+ return (256*data[k]+data[k+1])/131070-.125
+}
+const profiles=[]
+for(let i=width/4;i<3*width/4;i+=8){
+ assert.ok(slope(i,0)<0,'Water at the front of the bay')
+ const peak=Math.max(...Array.from({length:height},(_,j)=>slope(i,j)))
+ assert.ok(peak>0&&peak<.25,'Unclipped coastal ridge')
+ profiles.push(peak)
+}
+assert.ok(Math.max(...profiles)-Math.min(...profiles)>.02,'Distinct ridges and passes')
 const prepared=material.version
 assert.ok(material.fragmentShader.includes('vec3 rangeSea'))
 // Follow the launch meridian through ignition, holding an offset of
@@ -36,6 +57,7 @@ for(const patch of [{level:'vr'},{headset:true},{tourVR:true},{cinematic:false}]
  assert.equal(material.fragmentShader,plain)
 }
 sky.finish(true)
+assert.equal(u.uCoast.value,coast)
 sky.update(camera,new T.Vector3(-EARTH.radius,0,0),moon,sun,earthRotation(0),false,axis)
 assert.equal(material.fragmentShader,plain)
 console.log('PASS  Cinematic range, clock, orbit, shader priming and VR restoration')

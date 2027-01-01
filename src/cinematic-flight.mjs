@@ -14,11 +14,10 @@ export function sunFraction(xyz,radius,light){
 // Long lenses can fill the screen with a distant craft on lunar approach.
 export const lensScale=fov=>Math.min(1,Math.tan(fov*Math.PI/360)/Math.tan(37*Math.PI/360))
 
-// Keep a single shadow caster in the opening. In Earth's shadow the
-// bright Moon is above the launch range. The range floodlights and
-// engine are separate sources, attached to their existing mounts.
-export function flightLight(sun,sky,bounce,camera){
- const moon=new Vector3(),earth=new Vector3()
+// Use a single directional shadow map. The local range lamps and
+// engine travel on their own mounts.
+export function flightLight(sun,sky,bounce,camera,bank){
+ const moon=new Vector3(),earth=new Vector3(),rangeKey=new Vector3(),north=new Vector3()
  let applied=false
  return (film,f,up,light,air,close)=>{
   const lens=sun.shadow.camera
@@ -31,6 +30,10 @@ export function flightLight(sun,sky,bounce,camera){
    sun.shadow.bias=-.00016*span/64
   }
   applied=film
+  if(bank){
+   bank.intensity=0
+   bank.visible=film
+  }
   if(!film){
    delete camera.userData.flightLimit
    sun.color.setHex(0xfff3e4)
@@ -41,18 +44,38 @@ export function flightLight(sun,sky,bounce,camera){
   const nearEarth=f.body==='earth'
   const earthSize=EARTH.radius/Math.max(EARTH.radius,Math.hypot(...f.earth))
   earth.fromArray(f.earth).normalize()
+  // Match the low silver light on the range water and cloud deck. Leave
+  // this local frame behind during ascent. At separation the light is
+  // once again on the actual lunar bearing, even inside Earth's shadow.
+  const low=nearEarth?1-MathUtils.smoothstep(f.altitude,550,64000):0
   const reflector=nearEarth?moon.fromArray(f.moon).normalize():earth
-  const eclipse=(1-fraction)*(nearEarth?.36:.21)
+  if(low){
+   rangeKey.fromArray(f.along).multiplyScalar(.22)
+    .addScaledVector(north.fromArray(f.pole),.97).addScaledVector(up,.213).normalize()
+   reflector.lerp(rangeKey,low).normalize()
+  }
+  const eclipse=(1-fraction)*(nearEarth?.53+.25*low:.21)
   const direct=(5.3+2.14*close)*fraction
   // At the penumbra keep the true incident axis until the Sun sets.
   const source=direct>eclipse?light:reflector
   sun.position.copy(sun.target.position).addScaledVector(source,160)
   sun.intensity=Math.max(direct,eclipse)
-  sun.color.setHex(direct>eclipse?0xfff3e4:nearEarth?0xc7d9ff:0xa3c6ff)
+  sun.color.setHex(direct>eclipse?0xfff3e4:nearEarth?0xd6e6ff:0xa3c6ff)
   sky.position.copy(up)
   sky.color.setHex(0xb4cdf5)
-  sky.groundColor.setHex(nearEarth?0x6c8fc1:0x98938b)
+  sky.groundColor.setHex(nearEarth?0x9299a3:0x98938b)
   sky.intensity=((1-fraction)*(.034+.047*air)+fraction*(.058+.095*air))*(1-close)
+  if(nearEarth){
+   sky.intensity*=.16+.21*low
+   if(bank&&low){
+    // Sky reflected off the cloud bank on the seaward side. Retain a
+    // broad vertical highlight on the cylinder after it clears the
+    // searchlights. Fixed to the range axes, independent of the shot.
+    bank.position.fromArray(f.along).multiplyScalar(-.85)
+     .addScaledVector(north,-.55).addScaledVector(up,.14)
+    bank.intensity=(.105+.079*MathUtils.smoothstep(f.altitude,0,82))*low*(1-fraction)
+   }
+  }
   bounce.intensity=0
   // Unitless photographic headroom. Use one exposure for sky, emissive
   // jets and the vehicle. Do not amplify the white enamel in deep space.

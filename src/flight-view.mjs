@@ -48,7 +48,11 @@ function fieldGain(camera,earth,moon,light,air,film){
  const lit=disk(earth,EARTH.radius)+disk(moon,MOON.radius)
  const nearby=film?Math.max(EARTH.radius/earth.length(),MOON.radius/moon.length()):1
  const deep=1-T.MathUtils.smoothstep(nearby,.04,.16)
- return skyBracket(lit,sight.angleTo(light),diagonal,air,deep)
+ const gain=skyBracket(lit,sight.angleTo(light),diagonal,air,deep)
+ // Meter nearby stars at the same short integration as the moving
+ // launcher. Restore the long integration on the deep-space coast.
+ const short=film?T.MathUtils.smoothstep(EARTH.radius/earth.length(),.08,.34):0
+ return gain**(1-.73*short)
 }
 
 export function flightView(environment,stars){
@@ -67,12 +71,16 @@ export function flightView(environment,stars){
  sun.shadow.mapSize.set(2048,2048)
  Object.assign(sun.shadow.camera,{left:-64,right:64,top:64,bottom:-64,near:1,far:320})
  sun.shadow.bias=-.00016;sun.shadow.normalBias=.032
- const lightRig=flightLight(sun,fill,ambient,camera)
+ const bank=new T.DirectionalLight(0xe2edff,0)
+ bank.visible=false
+ scene.add(bank)
+ const lightRig=flightLight(sun,fill,ambient,camera,bank)
  scene.add(root,pad,vehicle.lights,payload,sun,sun.target,fill,ambient,sky.mesh)
  scene.environment=environment
  function finish(graphics){
   // The stages, fairing and tower share this one material.
   const film=cinematicHardware(graphics)
+  bank.visible=film
   sky.finish(film)
   vehicle.finish(film)
   photoFinish(first.material,graphics,'launcher')
@@ -121,7 +129,7 @@ export function flightView(environment,stars){
   ambient.intensity=shadow?.023:.097-.048*close
   scene.environmentIntensity=shadow?.09:.23-.165*close
   lightRig(cinematic,f,up,light,atmosphere,close)
-  for(const source of [sun,fill,ambient])source.intensity*=SENSOR/6
+  for(const source of [sun,fill,ambient,bank])source.intensity*=SENSOR/6
   scene.environmentIntensity*=SENSOR/6
   // Rotate the same ground reflection map into the local orbital frame.
   scene.environmentRotation.setFromQuaternion(new T.Quaternion().setFromUnitVectors(north,up))
