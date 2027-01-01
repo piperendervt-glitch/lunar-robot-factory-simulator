@@ -30,7 +30,7 @@ if(isMainThread){
  const {projectReady}=await import('../src/future-project.mjs')
  const {preset,long}=workerData
  const w=markAutoStart(fieldLaunch(init({...presets.standard,realism:realism(preset)})))
- assert.equal(command(w,'autoBase',[true]),'')
+ assert.equal(command(w,'autoBase',[true,true]),'')
  assert.equal(w.rovers.length,1)
  assert.equal(w.delivered,0)
  assert.equal(projectReady(w),false)
@@ -40,11 +40,11 @@ if(isMainThread){
  assert.ok(w.fission.work)
  assert.ok(!w.fission.running)
  if(long){
-  // Up to five days of game time. The reactor is 500 metres away, and
+  // Include the metal flight and eleven furnace campaigns. The reactor is 500 metres away, and
   // the standard and realistic presets require multiple round trips.
-  const stop=()=>w.buildings.some(b=>b.kind==='roof')||!w.autoBase.enabled||
+  const stop=()=>w.buildings.some(b=>b.kind==='door')||!w.autoBase.enabled||
    preset==='realistic'&&w.autoBase.reason==='blocked'
-  advanceTicks(w,120*3600*30,[0,0],stop)
+  advanceTicks(w,960*3600*30,[0,0],stop)
   assert.ok(w.fission.running)
   assert.ok(w.delivered>0)
   if(preset==='realistic'&&w.autoBase.reason==='blocked'){
@@ -54,6 +54,7 @@ if(isMainThread){
    assert.ok(w.t>blocked,'An operator warning should not freeze the clock')
   }else{
    assert.ok(autoPlan(w).hangars>0,JSON.stringify(w.autoBase))
+   assert.ok(w.workshop.test.ok)
    assert.ok(w.autoBase.expanding)
    assert.ok(projectReady(w))
    assert.ok(w.rovers.length>=2)

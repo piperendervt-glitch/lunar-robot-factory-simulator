@@ -2,6 +2,7 @@
 // stock or soil. 'node tests/auto-base.mjs long' also runs several days.
 // Append 'district' to continue until every site is commissioned.
 import assert from 'node:assert/strict'
+import {foundryQuote} from '../src/auto-foundry.mjs'
 import {fieldLaunch} from '../src/field.mjs'
 import {markAutoStart} from '../src/auto-access.mjs'
 import {autoPlan} from '../src/auto-plan.mjs'
@@ -172,14 +173,25 @@ if(process.argv.includes('long')){
  // prevent automation or supply any materials to the operating base.
  w.project={months:31}
  const credits=w.credits
- advanceTicks(w,12*hour,[0,0],()=>w.lineWork?.plan?.kind==='hangar')
+ advanceTicks(w,12*hour,[0,0],()=>w.autoBase.reason==='foundrySupply')
+ assert.equal(w.autoBase.reason,'foundrySupply')
+ assert.ok(w.workshop.bench&&!w.workshop.rails)
+ assert.ok(!w.buildings.length&&!w.order)
+ const flight=foundryQuote(w)
+ assert.ok(!flight.err)
+ assert.equal(command(w,'order',flight.args),'')
+ advanceTicks(w,480*hour,[0,0],()=>w.lineWork?.plan?.kind==='hangar'||w.autoBase.reason==='blocked')
+ assert.ok(w.workshop.test?.ok,w.autoBase.issue?.[0])
+ assert.equal(w.workshop.rating,24)
  assert.equal(w.lineWork?.plan.kind,'hangar')
- assert.equal(w.lineWork.local,156)
+ assert.equal(w.lineWork.local,688)
  assert.equal(toggle(w,false),'')
  restorePower(w)
  assert.equal(toggle(w,true),'')
  assert.equal(w.autoBase.expanding,true)
- advanceTicks(w,40*hour,[0,0],()=>w.buildings.length>=14&&!w.lineWork)
+ advanceTicks(w,240*hour,[0,0],()=>w.buildings.length>=26&&!w.lineWork)
+ assert.ok(w.autoBase.bayCheck?.done)
+ assert.ok(w.workshop.mill&&w.workshop.spans>=2)
  const district=autoPlan(w)
  assert.equal(district.phase,'expand')
  assert.deepEqual([district.hangars,district.pad,district.stores],[1,1,1])
@@ -189,7 +201,7 @@ if(process.argv.includes('long')){
  assert.equal(w.autoBase.enabled,true)
  console.log(w.t/3600,'h',district.count,'sites',Math.round(w.delivered),'kg')
  if(process.argv.includes('district')){
-  advanceTicks(w,335*hour,[0,0],()=>['blocked','supply','complete'].includes(w.autoBase.reason))
+  advanceTicks(w,1700*hour,[0,0],()=>['blocked','supply','complete'].includes(w.autoBase.reason))
   const final=autoPlan(w)
   assert.equal(w.autoBase.reason,'supply',w.autoBase.issue?.[0])
   assert.equal(final.count,final.goal)

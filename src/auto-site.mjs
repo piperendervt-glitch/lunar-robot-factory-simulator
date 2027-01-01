@@ -1,3 +1,6 @@
+import {checkBay} from './auto-bay.mjs'
+import {foundry} from './auto-foundry.mjs'
+import {nextRig,stepParts,rigNames} from './erection.mjs'
 import {townQuote} from './town.mjs'
 import {base} from './easy-base.mjs'
 import {feed,leadReady,need,unstick} from './easy-kit.mjs'
@@ -12,7 +15,7 @@ import {colony} from './auto-colony.mjs'
 // leaving a through lane between successive rows for the delivery rover.
 function site(w,kind){
  const landing=location(w)
- for(const y of [-11,-17,-23,-29,-35]){
+ for(let y=-11;y>=-89;y-=6){
   // With wheel slip enabled the west hollow can trap a loaded rover
   // returning from the south. Keep the longer runs by the east road.
   const row=!w.realism.drive?[10,14,-8,-12,-4]:y===-11?[10,14,-8,-12,-4]:
@@ -20,10 +23,11 @@ function site(w,kind){
   for(const x of row){
    if(Math.hypot(x-landing.x,y-landing.y)<6||w.aprons?.some(p=>Math.hypot(x-p.x,y-p.y)<6))continue
    if(w.buildings.some(b=>b.x===x&&b.y===y))continue
-   const p={kind,x,y,rot:2}
-   const q=townQuote(w,p)
-   if(['site','taken','space','grade','route','slope','steep'].includes(q.err))continue
-   return {p,q}
+   for(const rot of [2,0,1,3]){
+    const p={kind,x,y,rot},q=townQuote(w,p)
+    if(['site','taken','space','grade','route','slope','steep'].includes(q.err)||q.stress>=1)continue
+    if(q.rampGrade<=.2)return {p,q}
+   }
   }
  }
 }
@@ -35,6 +39,27 @@ function collect(w,a,ctx){
  return feed(w,a,ctx,Math.max(a.bill.feed+w.packedFeed,w.feed+more))
 }
 
+// Plan backwards from the next physical operation. Every item must still
+// be present when the order reaches the crew, even on a delayed link.
+function equip(w,a,ctx,step,i){
+ const s=w.workshop,parts=stepParts(step)
+ const metal=foundry(w,a,ctx,parts.beam||0,parts.jackKit||0)
+ if(metal)return metal
+ const gather=feed(w,a,ctx,(parts.feed||0)+w.packedFeed)
+ if(gather)return gather
+ const busy=leadReady(w,a,ctx,i)
+ if(busy)return busy
+ a.reason='rig'
+ const choices=s?[[s.x,s.y]]:[[8,-5],[8,-6],[16,-9],[18,-9],[12,-6],[-13,-5],[-15,-7]]
+ for(const [x,y] of choices){
+  const p={kind:'rig',x,y,step,course:s?.mast||0},q=townQuote(w,p)
+  if(!q.err)return {do:['town',[p]]}
+  if(q.err==='rover'||q.err==='busy')return {wait:true}
+  if(s)return need('Check the workbench and access ('+q.err+').',rigNames[step][1]+'の資材・搬入路を確認してください（'+q.err+'）。')
+ }
+ return need('Place the bench on a clear site.','建築の「建設機械」で平らな空き地に作業台を設置してください。')
+}
+
 export function expand(w,a,ctx,plan){
  a.expanding=true
  const kind=plan.building,i=leadIndex(w)
@@ -43,10 +68,12 @@ export function expand(w,a,ctx,plan){
  ctx.held?.delete(i)
  // Installation counts update before the last carrier is back. Wait for
  // that return trip once, then leave all colony jobs to their own planner.
- if(!plan.next&&(a.colony||!w.lineWork&&!w.port.work))return colony(w,a,ctx)
+ const step=nextRig(w.workshop)
+ const prepare=step&&(plan.next||!a.colony?.finished)&&(step!=='mill'||plan.hangars+plan.stores>0)
+ if(!prepare&&!plan.next&&(a.colony||!w.lineWork&&!w.port.work))return colony(w,a,ctx)
  if(w.lineWork||w.port.work){
   a.reason=w.port.work?'pad':w.lines?.some(l=>l.kind==='road'&&l.id===w.lineWork.id)?'road':
-   w.lineWork.plan?.kind==='store'?'store':w.lineWork.plan?.kind==='hangar'?'hangar':'wait'
+   w.lineWork.plan?.kind==='rig'?'rig':w.lineWork.plan?.kind==='store'?'store':w.lineWork.plan?.kind==='hangar'?'hangar':'wait'
   if(w.rovers[i]?.stalled)return unstick(w,i,a)||need('The delivery rover is stuck. Check its route.','建設資材の輸送経路を確認してください。')
   return
  }
@@ -54,6 +81,11 @@ export function expand(w,a,ctx,plan){
   'アーム付きのローバーを建設用に指定してください。')
  if(leadOnAuto(w))return need('Stop automatic digging on rover 01 or select a different construction rover.',
   'ローバー01の自動採掘を止めるか、別のローバーを建設用に指定してください。')
+ if(prepare&&step==='mill'){
+  const check=checkBay(w,a,ctx,i)
+  if(check)return check
+ }
+ if(prepare)return equip(w,a,ctx,step,i)
  if(plan.next==='road'){
   a.reason='road'
   const order=road(w,a,ctx,plan)

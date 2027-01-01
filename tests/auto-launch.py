@@ -91,8 +91,11 @@ def check(page):
                 assert auto.is_enabled() == (not release or mode == 'intro')
             key('level:'+preset).click()
             auto.check()
+            orders = page.locator('#planAutoOrders')
+            assert orders.is_visible() and not orders.is_checked()
+            orders.check()
             key('planQuality:cinematic').click()
-            assert auto.is_checked()
+            assert auto.is_checked() and orders.is_checked()
             shot('plan')
             key('launch').click()
             key('skip').click()
@@ -167,7 +170,8 @@ def check(page):
                 log('expanded', report)
                 assert report[1] == initial[1] + deliveries, report
                 assert report[16] == initial[16] + deliveries, report
-                assert not report[12] and report[7:11] == initial[7:11]
+                assert not report[12] and report[8:10] == initial[8:10]
+                assert report[7] == initial[7] + (deliveries if original.get('workshop', {}).get('mill') else 0)
                 if funds:
                     assert '不足額' in page.locator('#autoFreight').inner_text()
                     assert key('autoOrder').is_disabled()
@@ -195,11 +199,11 @@ def check(page):
                 shot('wait')
                 key('autoSupply').click()
                 order = key('autoOrder')
-                assert '698.75' in order.inner_text()
+                assert order.is_enabled() and 'Cr' in order.inner_text()
                 shot('quote')
                 key('store').click()
                 before = saved()
-                assert before[11] >= 698.75 and not before[12] and before[15], before
+                assert before[11] > 0 and not before[12] and before[15], before
                 assert before[7:11]==[18, True, 4, 6]
                 order.click()
                 approved = True

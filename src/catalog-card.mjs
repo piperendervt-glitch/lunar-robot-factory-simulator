@@ -33,7 +33,7 @@ function catalogDraft(w,u,cmd){
  const [,k,id]=cmd.split(':')
  const point=w.habitats.find(h=>h.id===u.town?.room)||u.town||w.habitats[0]
  const p=townDraft(k==='iron'?'pod':k,point?.x,point?.y)
- if(k==='rig'&&w.workshop){p.x=w.workshop.x;p.y=w.workshop.y}
+ if(k==='rig'){p.x=w.workshop?.x??8;p.y=w.workshop?.y??-5}
  if(k==='iron')p.shell='iron'
  if(k==='blueprint')p.index=+id
  return p

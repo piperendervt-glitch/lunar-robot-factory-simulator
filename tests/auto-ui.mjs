@@ -121,6 +121,44 @@ for(const ja of [true,false]){
  const quoteUI={...ui,credits:n=>n.toFixed(2)+' Cr',duration:t=>String(t),txt:key=>key,
   cargoList:items=>Object.keys(items).join(','),button:(k,s,cls,off)=>'['+k+(off?' disabled':'')+']'+s}
  const original=JSON.stringify(mission)
+ // Manual approval is the default. Enabling recurring orders invalidates
+ // an old approval. The menu can restore manual ordering before resuming.
+ const shop=JSON.parse(original)
+ shop.autoBase.reason='foundrySupply'
+ shop.workshop={x:8,y:-5,bench:true,mast:0,log:[{step:'bench'}]}
+ const review=autoControl(shop,ui,'menu')
+ assert.match(review,/\[autoOrders:on\]/)
+ assert.ok(review.includes(ui.D('Guide rails and stops','仮設レール・ストッパー')))
+ assert.ok(review.includes('1/9'))
+ assert.ok(autoSiteView(shop))
+ assert.match(autoControl(shop,ui,'hud'),/\[autoSupply\]/)
+ const equipment=supplyOffer(shop)
+ assert.equal(equipment.foundry,true)
+ const plant=supplyCard(shop,equipment,quoteUI)
+ assert.ok(plant.includes('[autoOrder]'+ui.D('Order one medium flight','中型補給便を1便発注')))
+ assert.ok(plant.includes('jackKit')&&plant.includes('538 kg'))
+ assert.equal(command(shop,'autoBase',[true,true]),'')
+ assert.match(autoControl(shop,ui,'menu'),/\[autoOrders:off\]/)
+ assert.doesNotMatch(autoControl(shop,ui,'hud'),/\[autoSupply\]/)
+ assert.equal(supplyOffer(shop),null)
+ assert.equal(approveSupply(shop,equipment,command),'stalePlan')
+ assert.equal(command(shop,'autoBase',[false]),'')
+ assert.ok(autoControl(shop,ui,'menu').includes(ui.D('Resume with manual orders','手動発注で再開')))
+ assert.equal(command(shop,'autoBase',[true,false]),'')
+ assert.equal(shop.autoBase.autoOrders,false)
+ shop.autoBase.reason='foundrySupply'
+ assert.equal(approveSupply(shop,equipment,command),'')
+ assert.equal(shop.credits,766-equipment.cost)
+ assert.equal(approveSupply(shop,equipment,command),'stalePlan')
+ shop.order=null
+ shop.autoBase.reason='rig'
+ Object.assign(shop.workshop,{rails:true,hoist:true,mast:1})
+ assert.ok(autoControl(shop,ui,'menu').includes('2/3'))
+ assert.ok(autoControl(shop,ui,'hud').includes(ui.D('Beams','金属梁')+' 0/2'))
+ shop.lineWork={town:true,plan:{kind:'rig',step:'mast',course:1}}
+ assert.ok(autoControl(shop,ui,'hud').includes(ui.D('Posts','昇降支柱')+' 2/3'))
+ assert.ok(!autoControl(shop,ui,'menu').includes(ui.D('Beams','金属梁')+' 0/2'))
+ assert.ok(autoControl(shop,ui,'menu').includes(ui.D('In progress · ','施工中 · ')))
  const hud=autoControl(mission,ui,'hud')
  assert.match(hud,/\[autoSupply\]/)
  assert.doesNotMatch(hud,/\[autoOrder\]/)

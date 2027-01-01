@@ -4,11 +4,12 @@ import {roverModel} from './rover.mjs'
 import {shelter} from './building-space.mjs'
 import {roadCount,roadTarget} from './auto-road.mjs'
 
-const hangarTarget=12,storeTarget=6
 
 // The operating base and the last received station report use the same
 // ledger. Packed feed from Earth is usable for jobs, not a local reserve.
 export function autoPlan(w){
+ const extra=w.autoBase?.extraBays||0,storesDue=Math.floor(extra/3)
+ const hangarTarget=12+extra-storesDue,storeTarget=6+storesDue
  const goal=hangarTarget+storeTarget+1+roadTarget
  const cells=w.cells||[]
  const film=cells.filter(c=>c.k==='film').length

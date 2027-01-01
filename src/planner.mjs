@@ -3,7 +3,7 @@ import {profiles,profileName} from './graphics.mjs'
 import {MANIFEST} from './power.mjs'
 import {levels,features,realism} from './realism.mjs'
 import {autoDeveloper,canChooseAutoBase} from './auto-access.mjs'
-import {autoScope} from './auto-ui.mjs'
+import {autoOrderNotice,autoScope} from './auto-ui.mjs'
 import {BASE,BAY_VOLUME,TANK,rockets,presets,items,firstQuote,outcomes,itemName,tierName} from './manifest.mjs'
 import {economy,launchCost} from './economy.mjs'
 import {GEO_SEED} from './geology.mjs'
@@ -66,7 +66,19 @@ export function planner(element,ja,handlers){
  const get=id=>element.querySelector('#'+id)
  const title=(n,en,jp)=>`<h2><span>${n}</span> ${D(en,jp)}</h2>`
  let tier=presets.standard.tier
- let settings=realism(),details=false,seed=GEO_SEED,designs=[],autoBase=false
+ let settings=realism(),details=false,seed=GEO_SEED,designs=[],autoBase=false,autoOrders=false
+ function automation(){
+  const eligible=canChooseAutoBase(settings.preset)
+  if(!eligible)autoBase=false
+  if(!autoBase)autoOrders=false
+  get('planAutomation').hidden=!eligible
+  get('planAutoBase').disabled=!eligible
+  get('planAutoBase').checked=autoBase
+  get('planOrderChoice').hidden=!autoBase
+  get('planAutoOrders').disabled=!autoBase
+  get('planAutoOrders').checked=autoOrders
+  get('planAutoScope').textContent=autoScope(D,autoOrders)
+ }
  function configureRover(index){
   if(!designs[index])return
   const sheet=document.createElement('dialog')
@@ -107,11 +119,7 @@ export function planner(element,ja,handlers){
     `aria-pressed="${settings.preset===k}" class="${settings.preset===k?'sel':''}"`)).join('')+
    '</div><span>'+(custom?D(...levels[settings.preset])+D(' · custom','を調整中'):labels[settings.preset])+'<small id="planEconomy"></small></span>'+
    button('details',D('Customize rules','ルールを調整')+(details?' ▴':' ▾'),`aria-expanded="${details}" aria-controls="features"`)
-  const eligible=canChooseAutoBase(settings.preset)
-  if(!eligible)autoBase=false
-  get('planAutomation').hidden=!eligible
-  get('planAutoBase').disabled=!eligible
-  get('planAutoBase').checked=autoBase
+  automation()
   const sliders=[
    ['budget',D('Initial budget','初期資金'),D('Funds before launch','出発前に使える資金')],
    ['income',D('Income','収入'),D('Contracts, services, oxygen and compute','契約・客機サービス・酸素・計算の売上')],
@@ -206,11 +214,18 @@ export function planner(element,ja,handlers){
     <output aria-live="polite"></output>
    </div>
    <div id="levels"></div>
-   <label id="planAutomation" hidden>
-    <input type="checkbox" id="planAutoBase">
-    <b>${D('Automatic progress','自動進行モード')}${autoDeveloper?D(' (developer build)','（開発者版）'):''}</b>
-    <small>${D('After landing, Earth Control starts mining at 1,000×, equips the factory and builds a second rover. Stop or resume below the clock. ','着陸後、1,000×で採掘を始め、工場を整備して2台目のローバーを製造します。時計の下で停止・再開できます。')}${autoScope(D)}</small>
-   </label>
+   <div id="planAutomation" hidden>
+    <label>
+     <input type="checkbox" id="planAutoBase">
+     <b>${D('Automatic progress','自動進行モード')}${autoDeveloper?D(' (developer build)','（開発者版）'):''}</b>
+     <small>${D('Start mining at 1,000× after landing. Build a rover, a metal workshop and a gantry to assemble the base. Stop or resume below the clock. ','着陸後、1,000×で採掘を始めます。ローバー、金属加工設備、門型クレーンを順に整えて基地を建設します。時計の下で停止・再開できます。')}<span id="planAutoScope"></span></small>
+    </label>
+    <label id="planOrderChoice" hidden>
+     <input type="checkbox" id="planAutoOrders" disabled>
+     <b>${D('Allow automatic supply orders','補給便の自動発注を許可')}</b>
+     <small>${autoOrderNotice(D)}</small>
+    </label>
+   </div>
    <div id="features" hidden></div>
    <div id="planGrid">
     <section>
@@ -325,7 +340,8 @@ export function planner(element,ja,handlers){
  element.oninput=e=>{
   e.stopPropagation()
   const {feature:k,multiplier}=e.target.dataset
-  if(e.target.id==='planAutoBase'){autoBase=e.target.checked;return}
+  if(e.target.id==='planAutoBase'){autoBase=e.target.checked;automation();return}
+  if(e.target.id==='planAutoOrders'){autoOrders=autoBase&&e.target.checked;automation();return}
   if(e.target.id==='liveWindows'){handlers.windows.set(e.target.checked);return}
   if(e.target.id==='planSeed'&&e.target.validity.valid)seed=e.target.valueAsNumber
   if(e.target.id==='robotsOnly'){
@@ -355,7 +371,10 @@ export function planner(element,ja,handlers){
   else if(cmd==='winter')handlers.winter({tier,items:values(),realism:settings,seed,roverSpecs:designs.slice()})
   else if(cmd==='launch'){
    const plan={tier,items:values(),realism:settings,seed,roverSpecs:designs.slice()}
-   if(autoBase&&canChooseAutoBase(settings.preset))plan.autoBase=true
+   if(autoBase&&canChooseAutoBase(settings.preset)){
+    plan.autoBase=true
+    plan.autoOrders=autoOrders
+   }
    if(!firstQuote(tier,plan.items,settings,designs).errors.length)handlers.launch(plan)
   }else if(cmd==='home')handlers.home()
   else if(cmd==='settings')handlers.settings(()=>{ja=!ja;render(values())})

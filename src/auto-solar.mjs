@@ -1,5 +1,5 @@
-// One roll of film and one new rover per expansion. Only the operator
-// places a freight order. Count installed equipment after reloading too.
+// One roll and one rover per expansion. Require approval or a standing
+// order from the player. Count installed equipment after reloading too.
 import {nextLanding} from './auto-landing.mjs'
 import {base} from './easy-base.mjs'
 import {mount} from './easy-build.mjs'
@@ -38,8 +38,8 @@ function clearBay(w,m){
  if(!r)return
  if(r.hold||r.goal)return {wait:true}
  if(Math.hypot(r.x-BAY.x,r.y-BAY.y)>1.5)return
- if(resting(w,i)&&!r.load)for(const y of [-5,-7,-3.5])for(const x of y===-3.5?[9,7,5,3,1,13,15]:[9,7,5,3,1]){
-  if(w.rovers.some(o=>Math.hypot(x-o.x,y-o.y)<1.8)||!plan(w,r,{x,y}))continue
+ if(resting(w,i)&&!r.load)for(const y of [-3.5,-5,-7])for(const x of y===-3.5?[9,7,5,3,1,13,15]:[9,7,5,3,1]){
+  if(w.workshop&&Math.hypot(x-w.workshop.x,y-w.workshop.y)<2.5||w.rovers.some(o=>Math.hypot(x-o.x,y-o.y)<1.8)||!plan(w,r,{x,y}))continue
   return {do:['field',[i,{kind:'move',x,y}],i]}
  }
  return need('Clear the rover assembly exit.','ローバーの組立口を空けてください。')
@@ -53,6 +53,12 @@ export function solar(w,a,ctx,unload){
   const order=clearBay(w,m)
   if(order)return order
   m=a.solar=goal(w)
+  // Add a serviced bay for the larger fleet before ordering another
+  // flight. Store every third expansion under a covered roof.
+  if(w.workshop?.mill){
+   a.extraBays=(a.extraBays||0)+1
+   return {wait:true}
+  }
  }
  const items=missing(w,m)
  if(cargo(w)){
@@ -64,6 +70,11 @@ export function solar(w,a,ctx,unload){
  }
  if(items.film||items.spares){
   a.reason='solarSupply'
+  if(a.autoOrders){
+   const q=solarQuote(w)
+   if(q.args)return {do:['order',q.args]}
+   if(q.err==='fund')return need('Insufficient expansion funds.','次の増設便にあと '+Math.ceil(q.cost-w.credits)+' Cr 必要です。')
+  }
   m.site??=nextLanding(w)
   if(!m.site)return need('Choose a clear landing site with a route to the hopper.',
    'ホッパーまで往復できる空き着陸地点を選んでください。')

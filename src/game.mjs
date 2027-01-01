@@ -115,6 +115,7 @@ import {expeditionDesk,newDraft,phaseName,ryuguLink,viewLinks,ryuguError,ryuguGu
 import {spaceportHTML,portInput,portError} from './port-ui.mjs'
 import {lineEditor,lineName} from './line-ui.mjs'
 import {townEditor,townDraft,stockHTML} from './town-ui.mjs'
+import {nextRig} from './erection.mjs'
 import {advanceDraft} from './town.mjs'
 import {townCargo} from './town-cargo.mjs'
 import {podInventory,podTask,podMessage} from './ryugu-pods.mjs'
@@ -2782,7 +2783,7 @@ async function launch(plan){
  sound.start()
  world=markAutoStart(fieldLaunch(init(plan)))
  if(plan?.autoBase===true&&canAutoBase(world)){
-  send(world,'autoBase',[true])
+  send(world,'autoBase',[true,plan.autoOrders===true])
   u.autoLanding=!!world.autoBase?.enabled
  }
  control=radioDesk(sound,true,voiceLanguage,world.operator)
@@ -3493,7 +3494,8 @@ function carryOut(key){
   if(!err)save()
   refreshDisplay()
   dialog('')
-  note(err?txt(err):offer.solar?D('One expansion supply order sent.','増設用の補給便を1便、発注しました。'):
+  note(err?txt(err):offer.foundry?D('One workshop supply order sent.','工場機材の補給便を1便、発注しました。'):
+   offer.solar?D('One expansion supply order sent.','増設用の補給便を1便、発注しました。'):
    D('One habitat supply order sent.','居住区の補給便を1便、発注しました。'),4000)
   return finish()
  }
@@ -3507,9 +3509,14 @@ function carryOut(key){
   Object.assign(u,site)
   return finish()
  }
- if(cmd==='autoBase'){
-  if(!canAutoBase(world)||!['start','stop'].includes(value))return
-  const start=value==='start',issue=command(w,'autoBase',[start])
+ if(cmd==='autoBase'||cmd==='autoOrders'){
+  if(!canAutoBase(world))return
+  const orders=cmd==='autoOrders'
+  if(orders){
+   if(modal!=='menu'||inFlight()||!['on','off'].includes(value)||!world.autoBase)return
+   if(value==='on'&&!world.autoBase.enabled)return
+  }else if(!['start','stop'].includes(value))return
+  const start=orders||value==='start',issue=command(w,'autoBase',orders?[true,value==='on']:[start])
   if(!issue){
    delete u.autoLanding
    if(start&&u.first===true)u.first=false
@@ -3871,6 +3878,7 @@ function townButtons(cmd,value,key){
   const point=h||u.town&&w.habitats.find(a=>a.id===u.town.room)||u.town||w.habitats[0]
   dialog('');mode('base')
   const draft=townDraft(cmd==='rooms'?'rooms':value==='iron'?'pod':value,point?.x,point?.y)
+  if(value==='rig'){draft.x=w.workshop?.x??8;draft.y=w.workshop?.y??-5}
   if(value==='iron')draft.shell='iron'
   if(cmd==='rooms')draft.room=id
   if(value==='blueprint')draft.index=+key.split(':')[2]
@@ -3891,7 +3899,7 @@ function townButtons(cmd,value,key){
  }
  else if(u.town&&(cmd==='townLay'||cmd==='place')&&u.town.kind!=='rooms'){
   const p=u.town
-  err=command(w,'town',[{...p}],0)
+  err=command(w,'town',[p.kind==='rig'?{...p,step:nextRig(w.workshop),course:w.workshop?.mast||0}:{...p}],0)
   if(!err){
    if(p.chain){
     advanceDraft(w,p)

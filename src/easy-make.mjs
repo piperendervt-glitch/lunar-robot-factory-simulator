@@ -96,6 +96,12 @@ const make={
    return wait('Now: '+en+' ('+Math.round(100*j.p)+'%).','いまの工程：'+ja+'（'+Math.round(100*j.p)+'%）。')
   }
   if(memo.final)return m.ready?wait('Moving it out of the workshop.','完成品を運び出しています。'):done(goods[id][0]+' is ready.',goods[id][1]+'ができました。')
+  return planStep(w,id,memo,ctx)
+ }
+}
+// Called with the workshop idle. Reuse the same recipe dependencies for
+// a contract outside the short list of products on the beginner's desk.
+export function planStep(w,id,memo,ctx){
   const plan=planFor(w,id)
   if(plan.odd)return need('This cannot be made with the present equipment.','いまの設備では作れません。',['detail:production','See the production page','生産の画面を見る'])
   if(Object.keys(plan.lack).length)return need('Needed from Earth first: '+list(plan.lack,0)+'.','先に地球から必要な物：'+list(plan.lack,1)+'。',
@@ -113,7 +119,6 @@ const make={
   if(q.err==='busy')return wait('Waiting for the workshop.','工場が空くのを待っています。')
   const last=plan.steps.length===1
   return send('metal',[first],null,[en+(last?'.':'. '+(plan.steps.length-1)+' more steps.'),ja+'を始めます。'+(last?'':'残り '+(plan.steps.length-1)+' 工程です。')],{plan,...(last?{mark:'final'}:{})})
- }
 }
 const oxygen={
  title:['Make oxygen','酸素を作る'],

@@ -54,7 +54,7 @@ export function restoreAutoBase(w){
  if(!canAutoBase(w))delete w.autoBase
 }
 
-export function setAutoBase(w,on){
+export function setAutoBase(w,on,autoOrders){
  if(typeof on!=='boolean')return 'invalid'
  if(on&&!canAutoBase(w))return 'lock'
  if(on&&w.tip)return 'down'
@@ -62,12 +62,18 @@ export function setAutoBase(w,on){
   if(w.autoBase)w.autoBase.enabled=false
   return ''
  }
- if(w.autoBase?.enabled)return ''
+ if(autoOrders!=null&&typeof autoOrders!=='boolean')return 'invalid'
+ if(w.autoBase?.enabled){
+  if(autoOrders!=null)w.autoBase.autoOrders=autoOrders
+  return ''
+ }
  w.span=null
  const prior=w.autoBase
- w.autoBase={enabled:true,reason:'wait',built:prior?.built||0,expanding:!!prior?.expanding,
+ w.autoBase={enabled:true,autoOrders:autoOrders??prior?.autoOrders??false,reason:'wait',built:prior?.built||0,expanding:!!prior?.expanding,
   frames:earthDisplay(w).cells.length,at:0}
  if(prior?.colony)w.autoBase.colony=prior.colony
+ if(prior?.extraBays)w.autoBase.extraBays=prior.extraBays
+ if(prior?.bayCheck)w.autoBase.bayCheck=prior.bayCheck
  if(prior?.solar)w.autoBase.solar=prior.solar
  return ''
 }
@@ -183,13 +189,14 @@ export function runAutoBase(world,tick,keys,command){
  if(order.do){
   const [cmd,args]=order.do
   if(cmd==='request')a.reason=args[3]==='film'?'film':args[3]?'workshop':'frame'
-  if(a.reason!=='reserve'){
+  if(a.reason!=='reserve'&&a.reason!=='bayCheck'){
    if(cmd==='target'||cmd==='field'||cmd==='retry')a.reason='soil'
    if(cmd==='configure'&&args[0]==='sieve')a.reason='sieve'
   }
   const error=command(world,...order.do)
   if(error){
    refused(a,order,error)
+   a.issue=['Order failed: '+cmd+' ('+error+').','指示を実行できません（'+cmd+'・'+error+'）。']
    a.reason='blocked'
    a.at=tick+30*60
   }else{

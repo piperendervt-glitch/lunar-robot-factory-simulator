@@ -1,5 +1,6 @@
 // node tests/auto-colony.mjs long also runs from touchdown through the
 // freight flight and five airtight rooms. No time skip or stock grants.
+import {foundryQuote} from '../src/auto-foundry.mjs'
 import assert from 'node:assert/strict'
 import {colony,colonyQuote,colonyState} from '../src/auto-colony.mjs'
 import {markAutoStart} from '../src/auto-access.mjs'
@@ -46,7 +47,8 @@ function clearDock(change){
 }
 assert.deepEqual(clearDock({}).do,['field',[0,{kind:'rescue',target:1}],0])
 assert.equal(yard.rovers[1].kwh,0)
-assert.equal(clearDock({kwh:1,retreat:null}).do[1][1].kind,'move')
+// Leave the approach to the south face of the assembly bench clear.
+assert.deepEqual(clearDock({kwh:1,retreat:null}).do[1][1],{kind:'move',x:3,y:-6})
 for(const change of [{load:2},{coldPack:true},{pausedTrip:{dig:1}},{pausedTrip:{goal:{id:1}}}])
  assert.ok(clearDock(change).need)
 
@@ -58,7 +60,9 @@ if(process.argv.includes('long')){
   assert.equal(world.autoBase.reason,reason,world.autoBase.issue?.[0])
  }
  assert.equal(command(world,'autoBase',[true]),'')
- run(350,'supply')
+ run(50,'foundrySupply')
+ assert.equal(command(world,'order',foundryQuote(world).args),'')
+ run(1800,'supply')
  const before=world.credits,bill=colonyQuote(world)
  assert.equal(autoPlan(world).count,autoPlan(world).goal)
  assert.ok(colonyState(world).pad)
@@ -74,7 +78,7 @@ if(process.argv.includes('long')){
  run(80,'haul')
  run(2,'oxygen')
  assert.equal(world.autoBase.colony.want,17)
- run(200,'complete')
+ run(360,'complete')
  assert.deepEqual(colonyState(world),{pad:true,rooms:5,shields:5,ready:true})
  assert.ok(Object.values(readiness(world).checks).every(Boolean))
  assert.ok(!world.order&&!world.crew?.people?.length&&!world.project)
@@ -102,7 +106,8 @@ if(process.argv.includes('long')){
  world=restorePower(JSON.parse(JSON.stringify(world)))
  assert.equal(command(world,'autoBase',[true]),'')
  assert.deepEqual(world.autoBase.solar,goal)
- run(120,'solarSupply')
+ run(220,'solarSupply')
+ assert.ok(autoPlan(world).hangars>=13)
  assert.equal(autoPlan(world).film,goal.film)
  assert.equal(world.rovers.length,goal.rovers)
  assert.ok(!world.order)

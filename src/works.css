@@ -72,7 +72,10 @@ body{background:#10120f;font-family:Arial,"Meiryo","Yu Gothic UI",sans-serif}
  display:flex;align-items:center;gap:8px 12px;padding:10px 14px;
  border:1px solid var(--line);background:#20231f
 }
-#planAutomation{flex-wrap:wrap;margin-bottom:var(--gap);cursor:pointer}
+#planAutomation{flex-direction:column;align-items:stretch;margin-bottom:var(--gap)}
+#planAutomation label:not([hidden]){display:grid;grid-template-columns:18px 1fr;gap:4px 10px;cursor:pointer}
+#planAutomation small{grid-column:2}
+#planOrderChoice{padding-top:10px;border-top:1px solid var(--line)}
 #planAutomation input{width:18px;height:18px;margin:0;accent-color:var(--gold);cursor:pointer}
 #planAutomation:has(:checked){border-color:var(--gold)}
 #planAutomation input:checked+b{color:var(--gold)}
@@ -84,7 +87,7 @@ body{background:#10120f;font-family:Arial,"Meiryo","Yu Gothic UI",sans-serif}
 #autoFreight summary{cursor:pointer;color:var(--ice)}
 #autoFreight small{line-height:1.5}
 #autoFreight .spread{flex-wrap:wrap}
-@media(max-width:520px){.autoProgress{flex-wrap:wrap}.autoButtons{width:100%;grid-auto-flow:column}}
+@media(max-width:620px){.autoProgress{flex-wrap:wrap}.autoButtons{width:100%;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}}
 .planLink{width:100%;margin-top:12px}
 #hud #modal button.planLink{color:var(--ice);background:#23332e;border-color:#719283}
 #hud #modal[data-screen=confirm-project] .modal{width:min(590px,95%)}

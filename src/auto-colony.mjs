@@ -1,5 +1,5 @@
-// The district stays on the live map. Only the operator may book a flight.
-// This planner can request work on delivered parts, never travel or money.
+// Remain at the landing site. Flight spending requires explicit permission.
+import {additionalContract} from './auto-foundry.mjs'
 import {apronAt,location} from './apron.mjs'
 import {shelter} from './building-space.mjs'
 import {base} from './easy-base.mjs'
@@ -58,7 +58,7 @@ function pave(w,a,ctx,pad){
  return {do:['service',[cmd,location(w)]]}
 }
 
-function unload(w,a,ctx){
+export function unload(w,a,ctx){
  a.reason=w.order?'flight':'haul'
  const order=base.haul.next(w,a,ctx)
  if(order.done)return
@@ -132,8 +132,15 @@ export function colony(w,a,ctx){
    return unload(w,a,ctx)
  }
  if(!w.habitats.length&&!m.supplied){
-  if(!paved(pad)&&!w.landers.length)return pave(w,a,ctx,pad)
+  if(!paved(pad)&&!w.landers.some(l=>Math.hypot(l.x-location(w).x,l.y-location(w).y)<4))return pave(w,a,ctx,pad)
   if(Object.keys(kit(w)).length){
+   const q=colonyQuote(w)
+   if(q.args&&a.autoOrders)return {do:['order',q.args]}
+   if(q.err==='fund'){
+    const earn=additionalContract(w,a,ctx)
+    if(earn)return earn
+    if(a.autoOrders)return need('Earn credits for the habitat shipment.','居住区の補給にあと '+Math.ceil(q.cost-w.credits)+' Cr 必要です。')
+   }
    a.reason='supply'
    a.issue=['Order the habitat supplies or deliver the missing parts manually.',
     '居住区の補給便を注文するか、不足する部品を手動で補給してください。']
