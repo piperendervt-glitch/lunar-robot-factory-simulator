@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {colony,colonyQuote,colonyState} from '../src/auto-colony.mjs'
 import {markAutoStart} from '../src/auto-access.mjs'
 import {autoPlan} from '../src/auto-plan.mjs'
+import {solarQuote} from '../src/auto-solar.mjs'
 import {fieldLaunch} from '../src/field.mjs'
 import {readiness} from '../src/habitat.mjs'
 import {location} from '../src/apron.mjs'
@@ -26,10 +27,10 @@ const flight={...pending,order:{items:quote.items,left:10}}
 assert.equal(next(flight).wait,true)
 assert.equal(a.reason,'flight')
 assert.equal(colonyQuote(flight).err,'busy')
-const finished={colony:{finished:true}}
-assert.equal(colony({...flight,order:{items:{film:1},left:10}},finished,{}),undefined)
-assert.equal(finished.reason,'complete')
-assert.equal(colony({...w,landers:[{items:{film:1}}]},finished,{}),undefined)
+const finished={colony:{finished:true},final:true}
+assert.ok(colony({...flight,order:{items:{tank:1},left:10}},finished,{}).wait)
+assert.equal(finished.reason,'solarBuild')
+assert.ok(!colony({...w,landers:[{items:{tank:1}}]},finished,{}).do)
 
 // An older mission can reach the freight flight at night with rover 02
 // drained and parked across the only return route to the hopper.
@@ -79,5 +80,33 @@ if(process.argv.includes('long')){
  assert.ok(!world.order&&!world.crew?.people?.length&&!world.project)
  assert.equal(colonyQuote(world).args,null)
  console.log('Habitat complete',world.t/3600,'h')
+ run(1,'solarSupply')
+ const goal=structuredClone(world.autoBase.solar),funds=world.credits
+ assert.equal(goal.film,autoPlan(world).film+1)
+ assert.equal(goal.rovers,world.rovers.length+1)
+ assert.ok(goal.site&&!world.order)
+ assert.equal(command(world,'autoBase',[false]),'')
+ world=restorePower(JSON.parse(JSON.stringify(world)))
+ assert.equal(command(world,'autoBase',[true]),'')
+ run(1,'solarSupply')
+ assert.deepEqual(world.autoBase.solar,goal)
+ assert.equal(world.credits,funds)
+ assert.ok(!world.order)
+ // Only this approved delivery is charged. Reload in flight and let
+ // the crew install the film and assemble the rover before asking again.
+ const supply=solarQuote(world)
+ assert.equal(command(world,'order',supply.args),'')
+ assert.equal(world.credits,funds-supply.cost)
+ run(1,'flight')
+ assert.equal(command(world,'autoBase',[false]),'')
+ world=restorePower(JSON.parse(JSON.stringify(world)))
+ assert.equal(command(world,'autoBase',[true]),'')
+ assert.deepEqual(world.autoBase.solar,goal)
+ run(120,'solarSupply')
+ assert.equal(autoPlan(world).film,goal.film)
+ assert.equal(world.rovers.length,goal.rovers)
+ assert.ok(!world.order)
+ assert.notDeepEqual(world.autoBase.solar.site,goal.site)
+ console.log('Expansion complete',world.t/3600,'h')
 }
 console.log('Automatic habitat and manual supply OK')

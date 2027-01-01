@@ -68,6 +68,7 @@ export function setAutoBase(w,on){
  w.autoBase={enabled:true,reason:'wait',built:prior?.built||0,expanding:!!prior?.expanding,
   frames:earthDisplay(w).cells.length,at:0}
  if(prior?.colony)w.autoBase.colony=prior.colony
+ if(prior?.solar)w.autoBase.solar=prior.solar
  return ''
 }
 

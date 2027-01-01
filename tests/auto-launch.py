@@ -2,6 +2,9 @@
 Use --release to test Intro in the public build. --save=<file> seeds a local
 mission, including saves made by the former automatic project handoff.
 --housing continues through one confirmed supply order and the five-room habitat.
+--expand starts from an occupied site with a finished habitat and approves two
+small deliveries one by one to extend the original factory.
+--funds checks the next quote on a site that cannot afford another delivery.
 """
 import json
 import os
@@ -20,10 +23,17 @@ out.mkdir(parents=True, exist_ok=True)
 label = 'release' if release else preset
 save_path = next((a[7:] for a in sys.argv if a.startswith('--save=')), None)
 housing = '--housing' in sys.argv
+expand = '--expand' in sys.argv
+funds = '--funds' in sys.argv
+assert not (expand or funds) or (save_path and not housing and not (expand and funds))
 if save_path:
     label += '-resume'
 if housing:
     label += '-housing'
+if expand:
+    label += '-expand'
+if funds:
+    label += '-funds'
 
 
 def check(page):
@@ -41,7 +51,7 @@ def check(page):
           return [w.t,w.rovers.length,w.cells.length,w.feed,w.autoBase,w.project,w.realism.preset,
             roofs.length,w.port.paved,w.lines.filter(l=>l.kind==='road'&&l.ready).length,roofs.filter(b=>b.sand>=.08).length,
             w.credits,w.order?.tier,w.habitats.length,w.habitats.filter(h=>h.tested&&!h.broken).length,
-            !!w.aprons?.some(p=>p.paved)]
+            !!w.aprons?.some(p=>p.paved),w.cells.filter(c=>c.k==='film').length]
         }""")
 
     def ready():
@@ -118,6 +128,10 @@ def check(page):
         end = time.monotonic()+480
         seen = set()
         approved = False
+        deliveries = 0
+        if expand or funds:
+            initial = saved()
+            assert initial[13:15] == [5, 5] and not initial[12]
         while True:
             assert time.monotonic()<end and not errors, errors
             page.wait_for_timeout(900)
@@ -143,6 +157,36 @@ def check(page):
             if marker not in seen:
                 log('base', state)
                 seen.add(marker)
+            if expand or funds:
+                assert '要確認' not in hud, hud
+                if not key('autoSupply').is_visible():
+                    continue
+                key('autoSupply').click()
+                key('store').click()
+                report = saved()
+                log('expanded', report)
+                assert report[1] == initial[1] + deliveries, report
+                assert report[16] == initial[16] + deliveries, report
+                assert not report[12] and report[7:11] == initial[7:11]
+                if funds:
+                    assert '不足額' in page.locator('#autoFreight').inner_text()
+                    assert key('autoOrder').is_disabled()
+                    assert report[11] == initial[11]
+                    shot('quote')
+                    page.keyboard.press('Escape')
+                    break
+                if deliveries == 2:
+                    page.keyboard.press('Escape')
+                    break
+                shot('quote-'+str(deliveries+1))
+                order = key('autoOrder')
+                assert order.is_enabled(), page.locator('#autoFreight').inner_text()
+                order.click()
+                deliveries += 1
+                if key('store').is_visible():
+                    page.keyboard.press('Escape')
+                key('speed:10000').click()
+                continue
             if not housing:
                 if progress and int(progress[1]) >= 4:
                     break
@@ -186,6 +230,12 @@ def check(page):
         if housing:
             assert approved and finish[13:15]==[5,5] and not finish[12], finish
             assert finish[0]>before[0] and finish[15]
+        if expand:
+            assert deliveries == 2 and not finish[12]
+            assert finish[1] == initial[1]+2 and finish[16] == initial[16]+2
+        if funds:
+            assert finish[11:]==initial[11:] and finish[1]==initial[1]
+            assert finish[4]['reason']=='solarSupply'
         assert not page.evaluate('window.missionTiming.leftBase')
         assert page.locator('#game').is_visible()
         shot('menu')

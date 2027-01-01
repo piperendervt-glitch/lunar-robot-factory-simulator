@@ -3493,7 +3493,8 @@ function carryOut(key){
   if(!err)save()
   refreshDisplay()
   dialog('')
-  note(err?txt(err):D('One habitat supply order sent.','居住区の補給便を1便、発注しました。'),4000)
+  note(err?txt(err):offer.solar?D('One expansion supply order sent.','増設用の補給便を1便、発注しました。'):
+   D('One habitat supply order sent.','居住区の補給便を1便、発注しました。'),4000)
   return finish()
  }
  if(cmd==='autoSite'){

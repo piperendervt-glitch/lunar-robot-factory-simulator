@@ -17,6 +17,7 @@ import {chassis,plan,shippingQuote} from './sim.mjs'
 import {leadIndex} from './site-lead.mjs'
 import {flights,landingSite} from './supply.mjs'
 import {townQuote} from './town.mjs'
+import {solar} from './auto-solar.mjs'
 
 const layout=['pod','tunnel','pod','pod','lock']
 const carrying=r=>r.freight||r.service==='haul'||r.loading||r.installing||r.ramp||r.goal?.id===-4
@@ -84,7 +85,8 @@ function unload(w,a,ctx){
   const parked=r.retreat==='wait'&&trip&&!trip.goal&&!trip.dig&&!trip.lowered&&!trip.waitDock
   const free=resting(w,j)||parked&&resting({...w,rovers:w.rovers.map(o=>o===r?{...r,retreat:null}:o)},j)
   const side=free&&!r.load&&!r.coldPack&&scheduled(w,'rover'+j)&&
-   [{x:3,y:-6},{x:4,y:-8.5},{x:1,y:-9}].find(p=>plan(w,r,p))
+   [[3,-6],[4,-8.5],[1,-9],[9,-5],[9,-7],[7,-5],[7,-7],[5,-5],[3,-4]]
+    .map(([x,y])=>({x,y})).find(p=>w.rovers.every(o=>o===r||Math.hypot(p.x-o.x,p.y-o.y)>=2)&&plan(w,r,p))
   if(!side)return need('Move the parked rover away from the hopper.','待機中のローバーをホッパーの前から移動してください。')
   if(r.kwh<=.2*capacity(r))return {do:['field',[i,{kind:'rescue',target:j}],i]}
   return {do:['field',[j,{kind:'move',...side}],j]}
@@ -113,8 +115,9 @@ function locate(w,m){
 
 export function colony(w,a,ctx){
  const m=a.colony??={},pad=apronAt(w)
- // This is a construction programme, not an ongoing freight service.
- if(m.finished){a.reason='complete';return}
+ // Report completion once below. Subsequent decisions keep the same
+ // settlement and offer the next expansion, including on older saves.
+ if(m.finished)return solar(w,a,ctx,unload)
  if(w.lineWork||w.port.work){
   a.reason=w.port.work?'freightPad':w.lineWork.plan?.kind==='shield'?'shield':'habitat'
   const i=leadIndex(w)

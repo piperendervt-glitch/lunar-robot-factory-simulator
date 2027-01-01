@@ -70,6 +70,7 @@ for(const ja of [true,false]){
   const info=autoControl(w,ui,view)
   assert.ok(info.includes(ui.D('only when you select it in the menu','メニューから選んだときだけ')))
   assert.ok(info.includes(ui.D('your landing site','着陸した基地')))
+  assert.ok(info.includes(ui.D('approve each supply flight','補給便は発注のたびに確認')))
   assert.doesNotMatch(info,/自動で移り|automatically start monthly/)
  }
  assert.match(button,/0\/3/)
@@ -148,6 +149,62 @@ for(const ja of [true,false]){
  mission.autoBase.reason='haul'
  assert.ok(autoControl(mission,ui,'hud').includes(ui.D('Waiting for delivery','補給便を待機中')))
  assert.ok(!mission.project)
+
+ // Each new extension needs its own confirmation. Keep the finished
+ // habitat visible in the HUD until the player chooses to send a flight.
+ const growing=JSON.parse(original),plan=autoPlan(growing)
+ const solar={film:plan.film+1,rovers:plan.rovers+1}
+ growing.autoBase={enabled:true,expanding:true,reason:'solarSupply',colony:{finished:true},solar}
+ growing.cargo.film=0
+ growing.spares=0
+ const ready=JSON.stringify(growing)
+ const expansion=autoControl(growing,ui,'hud')
+ assert.ok(expansion.includes(ui.D('Habitat complete','居住区完成')))
+ assert.match(expansion,/\[autoSupply\]/)
+ assert.doesNotMatch(expansion,/\[autoOrder\]/)
+ for(const html of [expansion,autoControl(growing,ui,'menu')]){
+  assert.ok(html.includes(ui.D('Solar film','太陽電池膜')+' '+plan.film+'/'+solar.film))
+  assert.ok(html.includes(ui.D('Rovers','ローバー')+' '+plan.rovers+'/'+solar.rovers))
+ }
+ const next=supplyOffer(growing)
+ assert.equal(next.err,'')
+ assert.equal(next.solar,true)
+ assert.equal(next.tier,'small')
+ const small=supplyCard(growing,next,quoteUI)
+ assert.ok(small.includes(ui.D('Expansion supplies','増設用の補給便')))
+ assert.ok(small.includes('[autoOrder]'+ui.D('Order one small flight','小型補給便を1便発注')))
+ assert.ok(small.includes(quoteUI.credits(next.cost)))
+ assert.ok(small.includes('film')&&small.includes('spares'))
+ assert.ok(small.includes('X '+next.site.x+' m')&&small.includes('Y '+next.site.y+' m'))
+ assert.ok(small.includes(ui.D('Paved','舗装済み')))
+ assert.equal(JSON.stringify(growing),ready)
+ const bare={...growing,aprons:[],landing:{x:-18,y:-10}}
+ const bareOffer=supplyOffer(bare),warning=supplyCard(bare,bareOffer,quoteUI)
+ assert.ok(warning.includes(ui.D('Flying soil','砂が飛散')))
+ assert.ok(warning.includes('X -18 m')&&warning.includes('Y -10 m'))
+ bare.landing.x=-24
+ assert.equal(approveSupply(bare,bareOffer,command),'stalePlan')
+ assert.equal(approveSupply({...growing,aprons:[{...growing.aprons[0],damage:true}]},next,command),'stalePlan')
+ const broke={...growing,credits:0}
+ assert.match(supplyCard(broke,supplyOffer(broke),quoteUI),/\[autoOrder disabled\]/)
+ for(const changed of [broke,{...growing,radio:{queue:[{cmd:'order'}]}},
+  {...growing,cargo:{...growing.cargo,film:1}},
+  {...growing,autoBase:{...growing.autoBase,enabled:false}}]){
+  assert.equal(approveSupply(changed,next,()=>assert.fail('Stale expansion offer accepted')),'stalePlan')
+ }
+ assert.equal(approveSupply(growing,q,command),'stalePlan')
+ assert.equal(approveSupply(growing,{...next,cost:0},command),'stalePlan')
+ assert.equal(approveSupply(growing,next,command),'')
+ assert.deepEqual(growing.order.items,next.items)
+ assert.equal(approveSupply(growing,next,command),'stalePlan')
+ assert.equal(growing.credits,766-next.cost)
+ const sent=autoControl(growing,ui,'hud')
+ assert.doesNotMatch(sent,/\[autoSupply\]/)
+ assert.ok(sent.includes(ui.D('Waiting for delivery','補給便を待機中')))
+ growing.autoBase.reason='solarBuild'
+ const building=autoControl(growing,ui,'hud')
+ assert.ok(building.includes(ui.D('Expanding the base','基地を増設中')))
+ assert.equal(supplyOffer(growing),null)
 }
 // Project the lander and the near row through the 37° desktop camera.
 // At 16:9 the southern buildings should clear the bottom action bar
