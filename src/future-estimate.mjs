@@ -1,4 +1,4 @@
-// An offline estimate of the excursion, independent of the playable world.
+// Monthly estimate for the excursion site, independent of the playable world.
 // Mass in tonnes, power in kW, energy in MWh, length in metres.
 import {inventory} from './future-flight.mjs'
 import {domeSpec} from './future-dome-spec.mjs'
@@ -290,9 +290,10 @@ export function capacity(p,earth,total){
 
 // Machines are assembled out of the same stock as the buildings. The
 // starting machines count in the bill but have already been delivered.
-export function estimate(p,earth){
+export const standardSupply=[38,80,120]
+export function estimate(p,earth,annual=standardSupply,towers=4){
  const costs=bill(p),haul=capacity(p,earth,costs.total)
- const initial={tower:4,shop:1,head:1,digger:1,carrier:1}
+ const initial={tower:towers,shop:1,head:1,digger:1,carrier:1}
  const remaining=costs.items.slice(),built={...initial}
  const take=id=>{
   const at=remaining.findIndex(a=>a.id===id)
@@ -316,7 +317,7 @@ export function estimate(p,earth){
  for(let t=1;t<=360&&(remaining.length||active.length||delivered<haul.soil);t++){
   const {tower,shop,head,digger,carrier,home=0,farm=0}=built
   const people=8*home
-  const freight=(t<=36?38:t<=72?80:120)/12
+  const freight=annual[t<=36?0:t<=72?1:2]/12
   const provisions=people*(farm*12<people?1:.5)/12
   imports+=freight-provisions;supply+=freight
   const power=tower*towerKW,use=20+60*home+171.5*farm+load
@@ -357,7 +358,7 @@ export function estimate(p,earth){
   while(order.length&&active.length<1+floor(head/8)){
    const item=take(order.shift())
    const rate=item.baked?(item.energy-item.metal*iron)/item.baked:0
-   active.push({...item,start:t,rate})
+   active.push({...item,start:t,rate,tonnes:item.metal+item.imports+item.baked})
   }
   const reserve=available('shop')?9:0
   let cap=head*120*duty*month
@@ -374,10 +375,15 @@ export function estimate(p,earth){
    active.splice(active.indexOf(a),1);load+=a.kW
    built[a.id]=(built[a.id]||0)+1
   }
-  months.push({t,...built,generated,supply,imports,free,metal,smelted,moved,delivered,use,power})
+  // Construction requires both material and at least five months in
+  // the bay. Earthworks are tracked separately, across the entire site.
+  const sites=active.map(a=>({id:a.id,progress:max(0,min(1,(t-a.start)/5,
+   1-(a.metal+a.imports+a.baked)/a.tonnes))}))
+  if(erecting>0)sites.push({id:'tower',progress:erecting/2.1})
+  months.push({t,...built,active:sites,generated,supply,imports,free,metal,smelted,moved,delivered,use,power})
  }
  const daily=haul.soil/(days*months.length)
  const required={diggers:ceil(daily/haul.digger),carriers:ceil(daily/haul.carrier),
   trips:ceil(daily/haul.payload),trains:ceil(daily/(haul.payload*haul.trips))}
- return {costs,haul,months,budget,daily,required,complete:!remaining.length&&!active.length&&delivered>=haul.soil}
+ return {costs,haul,initial,months,budget,daily,required,complete:!remaining.length&&!active.length&&delivered>=haul.soil}
 }

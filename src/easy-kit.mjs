@@ -149,5 +149,6 @@ export function sent(memo,order){
 export function feed(w,memo,ctx,want){
  if(w.feed>=want)return null
  const coming=w.feed+w.raw*PLANT.yield>=want
+ ctx.onFeed?.(coming)
  return gather(w,memo,ctx,coming)
 }

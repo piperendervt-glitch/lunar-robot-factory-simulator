@@ -143,7 +143,8 @@ function arrays(parent,plan,kit){
  }
  const under=new T.Matrix4()
  function update(eye,g,origin){
-  const key=[Math.floor(eye.x/6),Math.floor(eye.y/6),Math.floor(eye.z/6),
+  const built=kit.construction?Math.floor(kit.construction.tower):rows.length
+  const key=[built,Math.floor(eye.x/6),Math.floor(eye.y/6),Math.floor(eye.z/6),
    Math.round(origin.x/10),Math.round(origin.y/10),g.density,g.tourVR].join()
   if(previous!==key){
    previous=key
@@ -151,6 +152,7 @@ function arrays(parent,plan,kit){
    for(const o of batches)o.count=0
    for(const entry of rows){
     const {t,deck,rotor}=entry
+    if(t.id>built)continue
     const d=hypot(eye.x-t.x,eye.y-t.y,eye.z-clamp(eye.z,t.baseZ,t.baseZ+t.height))
     entry.close=d<(entry.close?170:150)
     if(entry.close){

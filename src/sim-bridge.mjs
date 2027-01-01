@@ -43,6 +43,8 @@ export function simulationBridge(worker){
   if(!current||current.cancelled)return
   const {world,commit}=current,next=data.world
   next.operator=world.operator // UI audio can finish while a worker batch is in flight.
+  // The separate construction study advances only on the main thread.
+  if(world.project)next.project=world.project
   if(next.journal?.initial===null)next.journal.initial=world.journal.initial
   for(const k of data.changes.same)next[k]=world[k]
   const terrain=next.terrain,pressure=world.terrain.pressure
@@ -94,8 +96,8 @@ export function simulationBridge(worker){
   save(world,options,done){
    if(!worker||pending||saving||mirror!==world)return false
    saving=done
-   const {operator,completions}=world
-   try{worker.postMessage({save:{...options,operator,completions}})}
+   const {operator,completions,project}=world
+   try{worker.postMessage({save:{...options,operator,completions,project}})}
    catch{saving=null;return false}
    return true
   },

@@ -224,7 +224,7 @@ function visitLevels(root,levels,model){
   }
  }
 }
-function batch(root,kit,name,sites,draw){
+function batch(root,kit,name,sites,draw,offset=0){
  const poses=sites.map(m=>new T.Matrix4().makeRotationZ(m.yaw).setPosition(m.x,m.y,m.z-sink(m)))
  const levels=[],band=new Int8Array(sites.length).fill(-1)
  const hidden=new Uint8Array(sites.length),visible=[0,0,0],box=new T.Box3()
@@ -251,10 +251,10 @@ function batch(root,kit,name,sites,draw){
   return levels[l]
  }
  visitLevels(root,levels,model)
- let first=0
+ let first=0,last=sites.length
  function select(camera,volume,changed=false){
   lens=camera
-  for(let i=first;i<sites.length;i++){
+  for(let i=first;i<last;i++){
    const l=band[i]
    if(l<0)return
    const outside=camera&&sites.length>1?
@@ -264,7 +264,7 @@ function batch(root,kit,name,sites,draw){
   if(!changed)return
   for(const a of levels)if(a)a.count=0
   visible.fill(0)
-  for(let pass=0;pass<2;pass++)for(let i=first;i<sites.length;i++)if(hidden[i]===pass){
+  for(let pass=0;pass<2;pass++)for(let i=first;i<last;i++)if(hidden[i]===pass){
    const o=model(band[i])
    o.setMatrixAt(o.count++,poses[i])
    if(!pass)visible[band[i]]=o.count
@@ -278,7 +278,9 @@ function batch(root,kit,name,sites,draw){
  }
  if(sites.length>1)root.userData.eyeCuts.push(select)
  return (eye,g,start=0,lod=1,camera,volume)=>{
-  let changed=start!==first
+  const stop=kit.construction?Math.max(0,Math.min(sites.length,Math.floor(kit.construction[name.slice(0,-1)])-offset)):sites.length
+  let changed=start!==first||stop!==last
+  last=stop
   first=start
   const scale=(g.density===3?1.3:g.density===2?1:.61)/lod
   for(let i=start;i<sites.length;i++){
@@ -327,7 +329,8 @@ function roverFleet(root,kit,plan){
  visitLevels(unit,levels,rollingCabin)
  return (eye,frame,g,lod=1,camera,volume)=>{
   const p=roverAt(plan,(frame.elapsed??yardZero)-yardZero)
-  unit.visible=p.s>0
+  unit.visible=p.s>0&&(!kit.construction||kit.construction.rover>=1)
+  windows.count=kit.construction?Math.floor(kit.construction.rover):sites.length
   docked(eye,g,+unit.visible,lod,camera,volume)
   if(unit.position.y!==p.y){
    unit.position.set(p.x,p.y,p.z-depth)
@@ -347,18 +350,22 @@ export function machines(plan,kit){
  const root=new T.Group(),update=[]
  const cuts=root.userData.eyeCuts=[]
  root.name='machines'
- const bank=(name,p,draw)=>{if(p.length)update.push(batch(root,kit,name,p,draw))}
+ const bank=(name,p,draw,offset)=>{if(p.length)update.push(batch(root,kit,name,p,draw,offset))}
  bank('cranes',plan.cranes.filter(p=>!p.target),(l,m)=>crane(1,l,m))
  bank('carriers',plan.carriers,(l,m)=>carrier(1,l,m))
  bank('pavers',plan.pavers,paver)
  bank('heads',plan.heads.filter(q=>q.onArm==null),sinterHead)
  const rovers=plan.rovers.length?roverFleet(root,kit,plan):null
  const hoists=[]
+ // Parked machines fill their shared batch first. Each separately
+ // articulated tool then consumes exactly one more completed unit.
+ let craneIndex=plan.cranes.filter(q=>!q.target).length,headIndex=plan.heads.filter(q=>q.onArm==null).length
  for(const m of plan.cranes)if(m.target){
   const {reach,tip}=hoist(m,0),target=m.target
-  bank('cranes',[m],l=>crane(1,l,m,reach))
+  const index=craneIndex++
+  bank('cranes',[m],l=>crane(1,l,m,reach),index)
   if(target.onArm!=null){
-   bank('heads',[target],l=>binder(m,l))
+   bank('heads',[target],l=>binder(m,l),headIndex++)
    continue
   }
   const lift=kit.mesh(()=>tile(plan.homes.find(q=>q.building)),false)
@@ -370,6 +377,7 @@ export function machines(plan,kit){
   root.add(lift,falls)
   const down=new T.Vector3(0,0,-1),v=new T.Vector3()
   hoists.push(t=>{
+   lift.visible=falls.visible=!kit.construction||kit.construction.crane>=index+1
    const q=hoist(m,t)
    lift.position.set(q.x,q.y,q.z)
    v.copy(lift.position).sub(falls.position).normalize()

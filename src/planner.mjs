@@ -2,6 +2,7 @@ import {icon} from './icons.mjs'
 import {profiles,profileName} from './graphics.mjs'
 import {MANIFEST} from './power.mjs'
 import {levels,features,realism} from './realism.mjs'
+import {autoDeveloper,canChooseAutoBase} from './auto-access.mjs'
 import {BASE,BAY_VOLUME,TANK,rockets,presets,items,firstQuote,outcomes,itemName,tierName} from './manifest.mjs'
 import {economy,launchCost} from './economy.mjs'
 import {GEO_SEED} from './geology.mjs'
@@ -64,7 +65,7 @@ export function planner(element,ja,handlers){
  const get=id=>element.querySelector('#'+id)
  const title=(n,en,jp)=>`<h2><span>${n}</span> ${D(en,jp)}</h2>`
  let tier=presets.standard.tier
- let settings=realism(),details=false,seed=GEO_SEED,designs=[]
+ let settings=realism(),details=false,seed=GEO_SEED,designs=[],autoBase=false
  function configureRover(index){
   if(!designs[index])return
   const sheet=document.createElement('dialog')
@@ -103,8 +104,13 @@ export function planner(element,ja,handlers){
   get('levels').innerHTML=`<b>${D('Realism','現実度')}</b><div class="buttons">`+
    Object.entries(levels).map(([k,label])=>button('level:'+k,D(...label),
     `aria-pressed="${settings.preset===k}" class="${settings.preset===k?'sel':''}"`)).join('')+
-   '</div><span>'+(custom?D('Custom','個別設定中'):labels[settings.preset])+'<small id="planEconomy"></small></span>'+
+   '</div><span>'+(custom?D(...levels[settings.preset])+D(' · custom','を調整中'):labels[settings.preset])+'<small id="planEconomy"></small></span>'+
    button('details',D('Customize rules','ルールを調整')+(details?' ▴':' ▾'),`aria-expanded="${details}" aria-controls="features"`)
+  const eligible=canChooseAutoBase(settings.preset)
+  if(!eligible)autoBase=false
+  get('planAutomation').hidden=!eligible
+  get('planAutoBase').disabled=!eligible
+  get('planAutoBase').checked=autoBase
   const sliders=[
    ['budget',D('Initial budget','初期資金'),D('Funds before launch','出発前に使える資金')],
    ['income',D('Income','収入'),D('Contracts, services, oxygen and compute','契約・客機サービス・酸素・計算の売上')],
@@ -198,7 +204,13 @@ export function planner(element,ja,handlers){
     <small>${handlers.fallback?D('2D map only. WebGL 2 and HDR required.','地図表示のみ。WebGL 2 と HDR が必要です。'):D('From liftoff to the lunar surface','打ち上げから月面まで適用')}</small>
     <output aria-live="polite"></output>
    </div>
-   <div id="levels"></div><div id="features" hidden></div>
+   <div id="levels"></div>
+   <label id="planAutomation" hidden>
+    <input type="checkbox" id="planAutoBase">
+    <b>${D('Automatic progress','自動進行モード')}${autoDeveloper?D(' (developer build)','（開発者版）'):''}</b>
+    <small>${D('After landing, Earth Control starts mining and expanding the base at 1,000×. Use the clock at the top to change speed, or stop and resume automatic progress below it.','着陸後、管制室が1,000×で採掘と基地の拡張を始めます。画面上部の時計で速度を変更し、その下で自動進行を停止・再開できます。')}</small>
+   </label>
+   <div id="features" hidden></div>
    <div id="planGrid">
     <section>
      ${title('01','Launch vehicle','打ち上げ機')}
@@ -312,6 +324,7 @@ export function planner(element,ja,handlers){
  element.oninput=e=>{
   e.stopPropagation()
   const {feature:k,multiplier}=e.target.dataset
+  if(e.target.id==='planAutoBase'){autoBase=e.target.checked;return}
   if(e.target.id==='liveWindows'){handlers.windows.set(e.target.checked);return}
   if(e.target.id==='planSeed'&&e.target.validity.valid)seed=e.target.valueAsNumber
   if(e.target.id==='robotsOnly'){
@@ -341,6 +354,7 @@ export function planner(element,ja,handlers){
   else if(cmd==='winter')handlers.winter({tier,items:values(),realism:settings,seed,roverSpecs:designs.slice()})
   else if(cmd==='launch'){
    const plan={tier,items:values(),realism:settings,seed,roverSpecs:designs.slice()}
+   if(autoBase&&canChooseAutoBase(settings.preset))plan.autoBase=true
    if(!firstQuote(tier,plan.items,settings,designs).errors.length)handlers.launch(plan)
   }else if(cmd==='home')handlers.home()
   else if(cmd==='settings')handlers.settings(()=>{ja=!ja;render(values())})

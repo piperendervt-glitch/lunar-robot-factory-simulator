@@ -201,6 +201,9 @@ export function earthDisplay(w){
  const r=w.downlink.report
  // Landing coordinates are the operator's own editable plan.
  const display={...r,realism:w.realism,landing:w.landing,radio:r.radio&&{...r.radio,queue:w.radio.queue.filter(c=>c.stage==='queued')}}
+ if(w.autoBase)display.autoBase=w.autoBase
+ if(w.autoBaseEligible)display.autoBaseEligible=true
+ if(w.project)display.project=w.project
  // A legacy save can lack a received chart until the first downlink.
  if(r.mapping)display.mapping={...r.mapping,...w.downlink.chart}
  return display

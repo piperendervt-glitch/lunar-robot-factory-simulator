@@ -47,7 +47,7 @@ for(const name of models){
 }
 console.log('Surface images (embedded):',Math.ceil(total/3)*4,'base64 bytes, depth:',depthBytes)
 const options={bundle:true,format:'iife',target:'es2021',write:false,minify:true,charset:'utf8'}
-const worker=await build({...options,entryPoints:['src/sim-worker.mjs']})
+const worker=await build({...options,entryPoints:['src/sim-worker.mjs'],define:{__QA__:String(qa)}})
 let source=worker.outputFiles[0].text
 const terrain={LOCAL,REGIONAL,SKYLINE,ATLAS_BYTES,RYUGU_BYTES}
 for(const [name,bytes] of Object.entries(terrain)){

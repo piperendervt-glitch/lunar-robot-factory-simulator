@@ -5,6 +5,7 @@ import {ground} from '../src/terrain.mjs'
 import {surveyRadius} from '../src/lola.mjs'
 import {rideState} from '../src/future-ride.mjs'
 import {earthSurvey} from './future-earth.mjs'
+import {projectEarth} from '../src/future-project.mjs'
 import {tourGeneration,estimate,terraceSection,roofCheck,domeSection,hubCover,personnelLock} from '../src/future-estimate.mjs'
 import {domeSpec as d,growthLux} from '../src/future-dome-spec.mjs'
 import {lockTopLm,lockSideLm} from '../src/future-hatch-spec.mjs'
@@ -107,6 +108,8 @@ if(process.argv.includes('--search')){
   best:choices[0],near,clear,chosen:compare(slopes[p.lander.pad])})
 }
 const earth=earthSurvey()
+near(projectEarth.tonnes,earth.tonnes)
+near(projectEarth.distance,earth.distance)
 const run=estimate(p,earth)
 const {costs,haul,months,budget,required}=run
 const {base,total,power}=costs

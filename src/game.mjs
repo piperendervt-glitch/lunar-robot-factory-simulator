@@ -13,6 +13,8 @@ import {explain} from './terms.mjs'
 import {fold,actions,overview,expanded,restoreSections} from './panel.mjs'
 import {switchPower} from './energy-ui.mjs'
 import {departure,displaySettings,detailSettings,modeSwitch,vrSettings,terrainSettings,pauseMenu,confirmExit,briefing} from './departure.mjs'
+import {canAutoBase,markAutoStart} from './auto-access.mjs'
+import {applyLandingSpeed,autoControl} from './auto-ui.mjs'
 import {mixer,reportCue} from './sound.mjs'
 import {lines,radioDesk,batteryMessage} from './control-voice.mjs'
 import {slideLabel} from './slide-warning.mjs'
@@ -205,6 +207,8 @@ import {vrCard,headsetPictures} from './vr-demo.mjs'
 import {waitingRoom} from './trial-wait.mjs'
 import {loadWalk,chooseWalk,walkOptions,modeName} from './vr-options.mjs'
 import {excursionDesk} from './future-ui.mjs'
+import {projectCard,projectDesk,projectLink} from './project-ui.mjs'
+import {projectReady,projectPlans} from './future-project.mjs'
 import {trialDesk} from './trial-desk.mjs'
 import {debugMode} from './debug-mode.mjs'
 import {loadingScreen,made,painted} from './loading.mjs'
@@ -492,7 +496,10 @@ function showFilm(time){
  setFlight(position,Math.max(0,position-PRELUDE))
  if(u.flight)u.flight.rate*=rate
  atGoal=u.intro===9
- if(atGoal){clean(false);write('seenOpening',true)}
+ if(atGoal){
+  if(world.autoBase?.enabled&&canAutoBase(world))beginSurface()
+  else{clean(false);write('seenOpening',true)}
+ }
 }
 // A time step may advance past a frame skipped by the display limiter.
 // Only announce events verified on a frame actually sent to the display.
@@ -513,12 +520,14 @@ function beginSurface(){
  write('seenOpening',true)
  introduce('opening-06')
  introduce('ask-welcome')
- introduce(w.equipment.sieve&&w.rovers.some(r=>roverModel(r.spec).width)?'guide-first':'guide-first-power')
+ if(!w.autoBase?.enabled)introduce(w.equipment.sieve&&w.rovers.some(r=>roverModel(r.spec).width)?'guide-first':'guide-first-power')
  control.input(performance.now())
  room.reset(control,w.operator);lost.resume(landedAt=performance.now())
  save()
- u.first=u.mouseHelp=true
+ u.first=!w.autoBase?.enabled
+ u.mouseHelp=true
  dialog('')
+ applyLandingSpeed(u,world,setClockSpeed)
  readout()
  // Landing skipped: nothing of the place itself has been drawn yet.
  if(!landed&&!manual&&!entering)loading.open(entering=D('The landing site','着陸地点'))
@@ -786,7 +795,22 @@ const tourDesk=excursionDesk(widget(),stage,H,dialog,home,()=>u.graphics,loading
 const visitDesk=trialDesk(widget(),stage,H,dialog,home,()=>u.graphics,{breath,volume:()=>sound.levels.effects,footstep:()=>sound.footstep(),loading,enterHeadset})
 // The Earth test yard draws and drives itself. The base rests meanwhile.
 let yard=null
-const openDesk=()=>yard||(tourDesk.active?tourDesk:visitDesk.active?visitDesk:null)
+let supplyPlan='standard'
+const canPlan=()=>world&&!inFlight()&&!stage.xr&&!world.challenge&&!world.teleop.active&&!u.helmet&&stage.excursion
+const constructionDesk=projectDesk(widget(),stage,H,loading,{
+ save:()=>trialRun||save(false,true),
+ back(error){
+  invalidateBatch()
+  then=performance.now()
+  if(error)console.error(error)
+  dialog('')
+  readout()
+  if(manual)drawFrame(0)
+  else queueGraphics(D('Returning to your base','基地に戻っています'))
+  if(error)note(D('Construction view unavailable. Your mission is still open.','建設画面を開けませんでした。本編に戻ります。'),6000)
+ }
+})
+const openDesk=()=>yard||(tourDesk.active?tourDesk:visitDesk.active?visitDesk:constructionDesk.active?constructionDesk:null)
 const productImages=installIcons(H,stage.iconRenderer,stage.iconHeap),hideProduct=catalogInput(H)
 function graphicsReason(){
  return stage.fallback?D('WebGL 2 or HDR unavailable · 2D map','WebGL 2 または HDR が使えないため地図表示'):
@@ -1098,6 +1122,7 @@ function timeline(active){
  html('rates',button('pause',ico(paused?'play':'pause'),paused?'sel':'',false,D('Play / Pause','再生・一時停止')+' ('+key('pause')+')')+
   SPEEDS.map(v=>button('speed:'+v,fmt(v)+'×',attr(v,speed),false,D('Speed ','倍率 ')+fmt(v)+'×')).join(''))
  let s=storageWarning(true)+(limited&&!paused?'<em>'+D('Limited to ','計算上限 ')+Number(limited.toFixed(1))+'×</em>':'')
+ s+=autoControl(w,widget(),'hud')
  if(speed===1000000&&warpEnd){
   const m=w.ryuguReport?.mission,eta=warpEnd
   s+=button('ryugu',D('Ryugu · ','リュウグウ　')+phaseName(m,D)+'　'+
@@ -1295,7 +1320,7 @@ const phases={
 }
 function telemetry(){
  if(atGoal){
-  html('intro',briefing(widget(),w.equipment.sieve&&w.rovers.some(r=>roverModel(r.spec).width)))
+  html('intro',briefing(widget(),w.equipment.sieve&&w.rovers.some(r=>roverModel(r.spec).width),autoControl(w,widget(),'landing'),w.autoBase?.enabled))
   return
  }
  const {phase,time,altitude,speed,body,rate,groundSpeed,q}=u.flight
@@ -2153,6 +2178,10 @@ function contents(k){
  }else if(k==='menu'){
   title=D('Mission paused','一時停止')
   s=w?.challenge?pauseChallenge(widget())+storageWarning():pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)+storageWarning()
+  s+=autoControl(w,widget(),inFlight()?'landing':'menu')
+  if(canPlan())s+=projectLink(w,widget())
+ }else if(k==='confirm-project'){
+  ;[title,s]=projectCard(w,widget(),supplyPlan,trialRun)
  }else if(k==='challenges'){
   title=D('Challenges','課題に挑む')
   s=pictureChoice()+challengeList(records,runs.run,widget())
@@ -2746,7 +2775,11 @@ async function launch(plan){
  }
  resetConsole()
  sound.start()
- world=fieldLaunch(init(plan))
+ world=markAutoStart(fieldLaunch(init(plan)))
+ if(plan?.autoBase===true&&canAutoBase(world)){
+  send(world,'autoBase',[true])
+  u.autoLanding=!!world.autoBase?.enabled
+ }
  control=radioDesk(sound,true,voiceLanguage,world.operator)
  room.reset(control,world.operator);lost.resume(landedAt=performance.now())
  refreshDisplay()
@@ -3378,6 +3411,7 @@ function carryOut(key){
  }
  const desk=openDesk()
  if(desk){
+  if(desk===constructionDesk)return key.startsWith('project:')&&desk.action(key.slice(8))
   if(key.startsWith(desk===visitDesk?'trial:':'future:'))return desk.action(key.slice(key.indexOf(':')+1))
   if(desk===visitDesk&&key.startsWith('vrWalk:')){chooseWalk(key);dialog('trial')}
   if(key==='close'){if(desk.entered)desk.action('date-close');else{desk.stop();home()}}
@@ -3428,6 +3462,32 @@ function carryOut(key){
  if(cmd==='detail'&&w&&!inFlight())return openFace(key.slice(7),'detail')
  if(['advise','rotate','shape','kit','d','cell','next','prev','adjust','anchor'].includes(cmd))delete u.detached
  if(cmd==='menu')return dialog('menu')
+ if(cmd==='project'&&canPlan()){
+  supplyPlan='standard'
+  return dialog('confirm-project')
+ }
+ if(cmd==='projectPlan'&&modal==='confirm-project'&&!world.project&&Object.hasOwn(projectPlans,value)){
+  supplyPlan=value
+  return dialog('confirm-project')
+ }
+ if(cmd==='projectStart'&&modal==='confirm-project'&&canPlan()&&projectReady(world)){
+  preparingGraphics?.return();preparingGraphics=null
+  $('modal').hidden=$('game').hidden=$('call').hidden=$('transmission').hidden=true
+  sound.update('',null,false,true)
+  return constructionDesk.open(world,u.graphics,supplyPlan)
+ }
+ if(cmd==='autoBase'){
+  if(!canAutoBase(world)||!['start','stop'].includes(value))return
+  const start=value==='start',issue=command(w,'autoBase',[start])
+  if(!issue){
+   delete u.autoLanding
+   if(start&&u.first===true)u.first=false
+   save()
+   refreshDisplay()
+   if(modal==='menu')dialog('menu')
+  }
+  return finish(issue)
+ }
  if(cmd==='continue'){paused=false;return dialog('')}
  if(cmd==='store')return saveFromMenu()
  if(world?.challenge&&['store','load','save','reset','restart'].includes(cmd))return finish()
@@ -3679,10 +3739,13 @@ function switchButtons(cmd,value){
  return finish(err)
 }
 // Time, saving, the mode and the options.
+function setClockSpeed(value){
+ warpEnd=null;speed=value;limited=0;paused=false;then=performance.now()
+}
 function missionButtons(cmd,value,key){
  if(cmd==='close')dialog('')
  else if(cmd==='pause'){paused=!paused;if(paused)save();else then=performance.now()}
- else if(cmd==='speed'&&SPEEDS.includes(+value)){warpEnd=null;speed=+value;limited=0;paused=false;then=performance.now()}
+ else if(cmd==='speed'&&SPEEDS.includes(+value))setClockSpeed(+value)
  else if(cmd==='m'){
   dialog('');mode(value,value==='base')
   if(value==='build'&&u.pin?.placement)Object.assign(u,u.pin.placement)
@@ -5416,7 +5479,7 @@ if(__QA__){
    const {calls,triangles}=stage.info.render
    return {physics,draw:performance.now()-end,calls,triangles,worker:simulation.active}
   },
-  future:tourDesk,trial:visitDesk,get waiting(){return !!headsetSign},get worker(){return simulation.active},get busy(){return simulation.busy},
+  future:tourDesk,trial:visitDesk,project:constructionDesk,get waiting(){return !!headsetSign},get worker(){return simulation.active},get busy(){return simulation.busy},
   frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get shown(){return shown},get speed(){return speed},get call(){return {...guideContext(),reason:lost.offered,offer:room.offer}}}
 }
 if(checks)checks=openChecks()

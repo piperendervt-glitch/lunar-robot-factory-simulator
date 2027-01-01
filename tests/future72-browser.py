@@ -27,7 +27,7 @@ with sync_playwright() as pw:
  def enter(p,n):
     p.locator('[data-key="homePage:visit"]').click()
     p.locator('[data-key=future]').click()
-    assert '計算で見積もった将来の姿です。まだ遊びでは建てられません' in p.locator('#modal').inner_text()
+    assert 'メニュー → 長期建設計画' in p.locator('#modal').inner_text()
     if n!=1:p.locator(f'[data-key="future:{n}"]').click()
  def clean(p):
     p.wait_for_function("()=>document.querySelector('#loading').hidden")

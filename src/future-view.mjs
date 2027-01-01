@@ -60,6 +60,7 @@ import {ports} from './future-ports.mjs'
 import {field} from './future-field.mjs'
 import {lightingLayout} from './future-network.mjs'
 import {plan as sitePlan,futureGround,cleared} from './future-plan.mjs'
+import {buildSite} from './future-build-site.mjs'
 import {distantPhase,distantGlobe,earthDistance} from './future-sky.mjs'
 import {seenUtc,daylightAt,earthSpin,rideDay} from './future-date.mjs'
 import {cinematicDay,cinematicFov,lookoutStart} from './cinematic.mjs'
@@ -190,7 +191,8 @@ export function limitTourDepth(terrain,origin,sun){
 export function* futureView({renderer,hardware,landscape,stars,detector,expose,viewport,detail,preview,prime,onCancel}){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(58,1,.055,13000)
  const cinematic=!!preview?.cinematic,lookout=!!preview?.lookout
- let channel,helmet,gravel
+ // A style change can cancel the generator at its very first yield.
+ let channel,helmet,gravel,project
  onCancel?.(dispose)
  scene.userData.cinematic=camera.userData.cinematic=cinematic
  scene.userData.lensHood=true
@@ -673,7 +675,9 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   sun.target.position.copy(goal)
   // Preserve the wide projection while bringing the narrow one
   // down from eye level to the visible receivers.
-  if(eye.z>goal.z+7){
+  // The construction camera can look down from above the entire
+  // 128 m shadow window. Keep the wide map on its surveyed work site.
+  if(eye.z>goal.z+7&&!(u.construction&&flat?.focus)){
    camera.getWorldDirection(sun.target.position).multiplyScalar(18).add(eye)
   }
   sun.position.copy(sun.target.position).addScaledVector(direction,600)
@@ -864,8 +868,20 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  }
  function draw(u,dt){
   if(__QA__){frames++;renderer.info.autoReset=false;renderer.info.reset()}
+  kit.construction=!renderer.xr.isPresenting&&!u.graphics.tourVR&&!u.construction?.complete?u.construction:null
   walk(u,dt)
   layout(u)
+  if(!kit.construction)return paint(u,dt)
+  project??=buildSite(scene,kit,plan,models,works.root,traffic.dust)
+  try{
+   project.apply(kit.construction)
+   return paint(u,dt)
+  }finally{
+   project.restore()
+   kit.construction=null
+  }
+ }
+ function paint(u,dt){
   if(u.walker)instruments(u,dt)
   // Enter can interrupt the card at any yield. Finish remaining slices
   // before metering a closed cabin, including immediate headset entry.
@@ -966,6 +982,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   bright.look(renderer,scene,frame.door,camera.position.distanceToSquared(lock.root.position)<18**2)
  }
  function dispose(){
+  project?.dispose()
   scene.userData.visitBounds?.dispose()
   channel?.close();gravel?.close()
   scene.userData.sunSurvey?.stop()

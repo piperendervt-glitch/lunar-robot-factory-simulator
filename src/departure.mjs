@@ -99,10 +99,11 @@ export function confirmExit({D,button},action,trial=false){
   button('confirm:'+action,label,'hot')+'</div><output role="status" id="menuStatus"></output>']
 }
 
-export function briefing({D,button,ico},mining){
+export function briefing({D,button,ico},mining,automation='',automatic=false){
  return '<article id="briefing"><div class="spread"><div class="cap">LR–01　/　'+D('LUNAR SOUTH POLE','月・南極域')+'</div>'+
   button('menu','⚙','',false,D('Pause menu','一時停止メニュー')+' · Esc')+'</div>'+
   '<h1>'+D('Your mission','あなたの目的')+'</h1><p>'+D('Build a robot factory that can keep running without supplies from Earth.','地球からの補給がなくても動き続けるロボット工場を、月に築こう。')+'</p>'+
-  '<p>'+(mining?D('Choose the rover, dig the first load of soil and send it to the hopper. Find each machine in First steps.','最初はローバーで砂を掘り、工場の投入口へ運びます。機械の場所は「はじめの一歩」で確認できます。'):D('Check your power and the equipment that arrived with the first flight.','初便で届いた装備と発電量を確認しましょう。'))+'</p>'+
-  button('begin',D('Take control','操作を始める')+ico('go'),'hot')+'</article>'
+  '<p>'+(automatic?D('Watch the base grow. Stop automatic progress from the clock or the menu to take over.','基地が広がる様子を見守りましょう。時計の下かメニューで自動進行を止め、操作を引き継げます。'):
+   mining?D('Choose the rover, dig the first load of soil and send it to the hopper. Find each machine in First steps.','最初はローバーで砂を掘り、工場の投入口へ運びます。機械の場所は「はじめの一歩」で確認できます。'):D('Check your power and the equipment that arrived with the first flight.','初便で届いた装備と発電量を確認しましょう。'))+'</p>'+
+  automation+button('begin',(automatic?D('Start automatically','自動進行で始める'):D('Take control','操作を始める'))+ico('go'),'hot')+'</article>'
 }

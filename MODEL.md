@@ -1,5 +1,15 @@
 # World model, rules and evidence
 
+## Automated base construction and long-term planning
+
+The opt-in controller in [auto-base.mjs](src/auto-base.mjs) issues normal orders through the simulator. It cannot award parts, soil or energy. The following are planning assumptions, not material properties.
+
+- One hauler uses the hopper at a time. Reserve the approach and a rail for later work.
+- Select heights on the existing 1 cm grid, up to 1.5 m, allowing half a step (5 mm) for seating. Reject candidates above 78% joint load to leave room for a moving carriage. Rank feasible candidates by joint load, tilt and distance from the target area, with weights 20, 50 and 0.03. The target is two grid steps west and two north.
+- While the solver is active, check for work at most once per simulated second. A rejected command may retry after a minute. A missing prerequisite is checked again after ten minutes. The player's orders already in progress continue when automation is stopped.
+
+[The long-term project](src/future-project.mjs) opens once the first base has a parts line, winder, fabricator and two rovers. It runs a **separate monthly ledger** using [the excursion estimate](docs/future-estimate.md). Its initial heavy workshop, print head, carrier and excavator belong to that scenario. It does not simulate the intervening development of that equipment or transfer its stock to the first base. The mission saves the chosen plan and elapsed month. The three assumed Earth supply schedules, in tonnes per year for years 1–3, 4–6 and 7 onward, are 38/80/120 with four towers, 34/72/108 with four towers, or 48/100/150 with five towers. Construction imagery interpolates between monthly reports, leaving the ledger unchanged. See [resource and replay checks](tests/auto-base.mjs) and [month-by-month checks](tests/future-project.mjs).
+
 > `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
 
 Version 0.10 is built world first. `src/physics.mjs` is a small simulation of the place: where the Sun and Earth are, how warm the ground is, how a wheel grips regolith, what a footing or a joint carries, what it costs in energy to sinter a kilogram. It knows nothing about scores or unlocks. `src/sim.mjs` is the game: it owns the robots, the factory and the tutorial, and wherever it can it asks the world layer instead of using a tuned timer or a unit count. `src/solar.mjs` traces light in deck coordinates. `src/power.mjs` builds the electrical loads and the thermal links. `src/masonry.mjs` handles section mass, tolerances and assembly work. `src/structure.mjs` resolves forces, moments, temperatures and failure. `src/view.mjs` draws the result.

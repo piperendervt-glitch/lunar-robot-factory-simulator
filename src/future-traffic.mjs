@@ -166,8 +166,9 @@ export function convoy(scene,site,kit,place){
   site.t=frame.time
   grouped.restore()
   work(site,eye,machineryBed,g.density,0,dust.root.material,[],lod)
-  grouped.show(frame.stopped||g.tourVR&&onboard&&!frame.arrival,!frame.stopped)
+  const whole=!kit.construction||kit.construction.digger>=plan.excavators.length
+  grouped.show(whole&&(frame.stopped||g.tourVR&&onboard&&!frame.arrival),!frame.stopped)
   dust.update(frame.elapsed,wheelDustTier(g),motion,onboard&&frame.car,frame,g.tourVR,eye)
  }
- return {fleet,dig,update}
+ return {fleet,dig,update,dust:dust.root}
 }

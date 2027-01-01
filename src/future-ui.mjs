@@ -31,7 +31,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings,loading,
  function card(){
   const label=D('Tour the base about 13 years from now','約 13 年後の基地を見学する')
   const steps=[D('Cargo airlock','貨物用エアロック'),D('Assembly works','組立工場'),D('First lander','最初の着陸機'),D('Lookout','展望の丘')]
-  return [label,'<div class="vrCard"><p>'+D('This is a projection. These facilities cannot yet be built in play.','計算で見積もった将来の姿です。まだ遊びでは建てられません')+'</p>'+
+  return [label,'<div class="vrCard"><p>'+D('Tour the projected base. After installing the three workshop machines and assembling a fleet of two rovers in a mission, open Menu → Long-term construction on PC to simulate the build month by month.','見学するのは将来の基地です。本編で工場の設備3種とローバー2台をそろえると、PCの「メニュー → 長期建設計画」で建設を月ごとにシミュレーションできます。')+'</p>'+
    '<small>'+D('Choose a starting point. Your driver takes about five minutes. You control where you look.','出発する所を選びます。運転は運転手に任せ、約5分、自由に見回せます。')+'</small>'+
    '<div class="row wrap">'+steps.map((x,i)=>button('future:'+(i+1),(i+1)+'　'+x,mark===i+1?'sel':'')).join('')+'</div>'+
    '<div class="row wrap">'+button('future:blur',D('Motion blur · screen only','走行時のぼけ・画面のみ')+' '+(blur?'ON':'OFF'),blur?'sel':'')+
