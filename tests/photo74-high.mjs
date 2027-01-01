@@ -72,6 +72,55 @@ assert.equal(frame(2,preset('high'),{lineWork:{}}),3)
 assert.equal(frame(2),3)
 renderer.xr.isPresenting=true
 assert.equal(frame(2),3)
+
+// Three draws an individual shadow if autoUpdate or needsUpdate is set.
+// Both bindings must survive a dark start, a resize and repeated sunsets.
+{
+ const scene=new Scene(),light=new DirectionalLight()
+ scene.add(light,light.target)
+ const maps=solarMaps(scene,light,8192)
+ const pair=scene.children.filter(o=>o.isDirectionalLight)
+ const renderer={shadowMap:{enabled:true,autoUpdate:true},xr:{isPresenting:false}}
+ function solarFrame(day,options={},cast=true){
+  light.intensity=day?1:0
+  maps(sun,day,{level:'high',shadow:2,surfaceNight:true,...options},[],{})
+  scene.updateMatrixWorld()
+  scene.onBeforeRender(renderer,scene,camera)
+  let n=0
+  for(const o of pair){
+   assert.equal(o.castShadow,cast)
+   const s=o.shadow
+   if(cast&&(s.autoUpdate||s.needsUpdate)){
+    n++
+    s.map??={dispose(){}}
+    s.needsUpdate=false
+   }
+  }
+  scene.onAfterRender(renderer,scene,camera)
+  return n
+ }
+ assert.equal(solarFrame(false),2)
+ assert.equal(solarFrame(false),0)
+ assert.equal(solarFrame(true),2)
+ assert.equal(solarFrame(true),0)
+ assert.equal(solarFrame(false),0)
+ assert.equal(solarFrame(true),2)
+ const film={level:'photoreal',shadow:3,solarDisc:true}
+ assert.equal(solarFrame(false,film),2)
+ assert.equal(pair[0].shadow.mapSize.x,5120)
+ assert.equal(pair[1].shadow.mapSize.x,4096)
+ assert.equal(solarFrame(false,film),0)
+ assert.equal(solarFrame(true,film),2)
+ for(const opt of [{traced:true},{shadow:0},{surfaceNight:false}]){
+  assert.equal(solarFrame(false,film),0)
+  assert.equal(solarFrame(false,opt,false),0)
+  assert.ok(pair.every(o=>o.shadow.autoUpdate))
+ }
+ const tour=new Scene(),visit=new DirectionalLight()
+ tour.add(visit,visit.target)
+ solarMaps(tour,visit,8192,true)(sun,false,{surfaceNight:true,shadow:3})
+ assert.equal(visit.castShadow,false)
+}
 console.log('PASS 74 · warmed surface timing and invalidation of directional and spot maps')
 
 // Compare every float with the former synchronous centre change. The

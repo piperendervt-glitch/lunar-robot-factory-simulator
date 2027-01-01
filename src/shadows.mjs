@@ -39,6 +39,7 @@ export function solarMaps(scene,sun,maxSize=4096,tour=false){
  const distant=new T.DirectionalLight(0xffffff,0)
  scene.add(distant,distant.target)
  const reuse=cacheShadows(scene,sun,distant,blendCentre.value)
+ let sleeping=false
  function window(light,width,height,range,n,m,bias,lift=0){
   const s=light.shadow,c=s.camera
   c.up.set(0,0,1)
@@ -51,10 +52,16 @@ export function solarMaps(scene,sun,maxSize=4096,tour=false){
   Object.assign(c,{left:-width/2,right:width/2,top:lift+height/2,bottom:lift-height/2,near:1,far:2*range+1})
   c.updateProjectionMatrix()
  }
- return (direction,enabled,{shadow=2,distance=600,soft=true,solarDisc=false,traced=false,level,tourVR}={},park,world,blend=1)=>{
+ return (direction,enabled,{shadow=2,distance=600,soft=true,solarDisc=false,traced=false,level,tourVR,surfaceNight=false}={},park,world,blend=1)=>{
   let range=distance+40
   const n=[512,1024,2048,4096][shadow]
-  sun.castShadow=distant.castShadow=enabled&&shadow>0&&!traced
+  // Three keys every lit program on the number of shadow-casting lights.
+  // Keep both bindings at sunset, but only render a missing map (a cold
+  // night load or resize). The direct solar intensity is already zero.
+  const dark=!tour&&surfaceNight&&!enabled&&shadow>0&&!traced
+  if(sleeping&&!dark)sun.shadow.autoUpdate=distant.shadow.autoUpdate=true
+  sleeping=dark
+  sun.castShadow=distant.castShadow=(enabled||dark)&&shadow>0&&!traced
   if(!sun.castShadow){
    // An unshadowed tour can follow the full desktop view directly.
    // Leave no interleaved projection active during the transition.
@@ -92,7 +99,14 @@ export function solarMaps(scene,sun,maxSize=4096,tour=false){
   window(distant,2*distance,farHeight.value,range,columns,n,.012+70/n,lift)
   rowOffset.value=tour&&!tourVR&&shadow>=2&&scene.userData.staggerSun?n/(2*columns):0
   distant.shadow.rowOffset=rowOffset.value
-  reuse(level==='high'&&shadow===2&&world&&!world.lineWork,direction,range,distance)
+  if(dark){
+   for(const s of [sun.shadow,distant.shadow]){
+    s.autoUpdate=false
+    s.needsUpdate=!s.map
+   }
+  }
+  // Discard any daylight cache so sunrise always renders current geometry.
+  reuse(!dark&&level==='high'&&shadow===2&&world&&!world.lineWork,direction,range,distance)
   discWeight.value=blend
   params.value.set(distance,2*range,soft&&blend>0?spread:0,shadow)
   if(tour)scene.userData.visitBounds?.({tourVR,shadow,distance,soft},params.value,blend)

@@ -1257,7 +1257,7 @@ export function view(canvas){
  }
  const drawTown=townView(scene,metal,SENSOR/6)
  let tour
- const drawFoundry=metalWorks({base,add,group3,make:fixedPart,pack,wirePrint,weather:optics.weather,attachedDeposit})
+ const drawFoundry=metalWorks({scene,base,add,group3,make:fixedPart,pack,wirePrint,weather:optics.weather,attachedDeposit})
  const drawMachines=machineWorks({scene,add,group3,make:fixedPart,pack})
  const drawStock=stockGuard({base,make:fixedPart})
  // Shared components are used by multiple deployed leaves and supply
@@ -2340,7 +2340,10 @@ export function view(canvas){
   // it never starts a change of lighting itself.
   const traced=!!u.graphics?.rayTracing&&(land||detector.rays.state.admitted)&&!Q&&detector.rays.begin()
   const grounded=land||film&&t>=3.85
-  maps(direction,high>0&&!Q,headed()?{...u.graphics,solarDisc:false,traced}:{...u.graphics,traced:traced&&!!(detector.rays.state.features&2)},land&&w.park?.units,land&&!headed()?w:null)
+  const solar=high>0&&!Q
+  maps(direction,solar,headed()?{...u.graphics,solarDisc:false,traced}:
+   {...u.graphics,traced:traced&&!!(detector.rays.state.features&2),
+    surfaceNight:land&&!Q&&!u.homeScene&&graphics?.level!=='vr'},land&&w.park?.units,land&&!headed()?w:null)
   if(grounded&&!Q)basin.update(w,goal,u.graphics.soft)
   contact.update(w,goal,fleet,grounded&&(!__QA__||u.contact!==false),density>=2&&!headed())
   const indirect=u.graphics?.bounce!==false
@@ -2409,7 +2412,7 @@ export function view(canvas){
   if(u.offline)renderer.clear()
   else surround.withMap(scene,graphics,lit?{w,goal,fill,earthshine}:null,()=>{
    if(sharedSky)reflect(reflectors,cam,direction,rotation,u.graphics,prepare)
-   if(u.helmet)withWearer(wearer,direction,!prepare&&sun.castShadow,u.graphics,()=>suitView.draw(u,cam,(eye,viewport)=>{
+   if(u.helmet)withWearer(wearer,direction,!prepare&&solar&&sun.castShadow,u.graphics,()=>suitView.draw(u,cam,(eye,viewport)=>{
     sky.update(eye,direction,Q,sight)
     expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport)
     if(!prepare&&!warm)u.helmet.debug?.draw(renderer,scene,w,eye,viewport)

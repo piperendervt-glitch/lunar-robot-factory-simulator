@@ -267,7 +267,8 @@ function shield(parent,make,x,width,z,h,header=z,skin){
  }
 }
 
-function furnace(root,{add,make},guard){
+const furnaceLight=()=>new T.PointLight(0xffffff,0,.86,2)
+function furnace(root,{add,make,wash=add(root,furnaceLight())},guard){
  make(root,smelter)
  const bath=add(root,new T.Mesh(new T.CylinderGeometry(.184,.184,.218,32),
   new T.MeshStandardMaterial({color:0x35251a,roughness:.57})),-.174,-.019,.421)
@@ -275,7 +276,6 @@ function furnace(root,{add,make},guard){
  const hot=new T.MeshStandardMaterial({color:ingotColor,roughness:.34,metalness:.69})
  const stream=add(root,new T.Mesh(new T.CylinderGeometry(.010,.007,1,12),hot),nozzleX,nozzleY,spout)
  stream.rotation.x=Math.PI/2
- const wash=add(root,new T.PointLight(0xffffff,0,.86,2),-.061,-.238,.431)
  const casting=make(root,die)
  const bar=add(casting,new T.Mesh(new T.BoxGeometry(ingotSize[0],ingotSize[1],1),hot),nozzleX,nozzleY,moldZ)
  const door=guard(root,make,nozzleX,.34,.581,.485,.774)
@@ -297,7 +297,7 @@ function furnace(root,{add,make},guard){
   stream.scale.set(1,length,1)
   wash.color.copy(bath.material.emissive)
   wash.intensity=.016+(stream.visible?.037:0)
-  wash.position.x=stream.visible?.113:-.067
+  wash.position.set(stream.visible?.113:-.067,-.238,.431)
  }
 }
 
@@ -577,6 +577,9 @@ export function equipmentBay(id,api,inspection=false){
 
 export function metalWorks(api){
  const mounts={},update=additions(api)
+ // Keep the surface light count stable as the MRE is fitted or removed.
+ // Park it off the payload so flight programs are unaffected.
+ const wash=api.scene?api.add(api.scene,furnaceLight()):undefined
  let lift
  return (w,active,power,fleet)=>{
   const m=w.metal
@@ -594,8 +597,13 @@ export function metalWorks(api){
     }
    }
    if(!installed&&p<.86&&!mounts[id])continue
-   const {root,run,panel,skin}=mounts[id]??={...equipmentBay(id,{...api,skin:[]}),panel:id==='mre'?radiatorBank(api,-4.638,2,'mre'):null}
+   const {root,run,panel,skin}=mounts[id]??={...equipmentBay(id,{...api,skin:[],wash}),panel:id==='mre'?radiatorBank(api,-4.638,2,'mre'):null}
    root.visible=!!(m&&active&&(installed||p>=.86))
+   if(id==='mre'&&wash){
+    const parent=root.visible?root:api.scene
+    if(wash.parent!==parent)parent.add(wash)
+    if(!root.visible)wash.intensity=0
+   }
    panel?.(root.visible?installed?1:swing((p-.86)/.14):0)
    if(!root.visible)continue
    root.position.set(x,-1.937,1.641)

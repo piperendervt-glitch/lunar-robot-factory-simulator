@@ -60,10 +60,33 @@ const base=new Group(),material=new MeshStandardMaterial()
 const group3=(parent,...v)=>add(parent,new Group(),...v)
 const make=(parent,f,...v)=>add(parent,new Mesh(rich(f),material),...v)
 const wirePrint=plane=>new MeshStandardMaterial({clippingPlanes:[plane]})
-const foundry=metalWorks({base,add,group3,make,pack:rich,wirePrint})
+const scene=new Group()
+scene.add(base)
+const foundry=metalWorks({scene,base,add,group3,make,pack:rich,wirePrint})
 const m=metalState(),w={metal:m,rovers:[],equipment:{},cells:[],sites:[],landers:[],debris:[],lost:[],port:{}}
 foundry(w,true,0,[])
+const pointLights=()=>{
+ const lights=[]
+ scene.traverseVisible(o=>{if(o.isPointLight)lights.push(o)})
+ return lights
+}
+const reserved=pointLights()[0]
 assert.equal(base.children.length,0)
+assert.equal(reserved.parent,scene)
+assert.equal(reserved.intensity,0)
+w.equipment.mre=1
+foundry(w,true,0,[])
+assert.deepEqual(pointLights(),[reserved])
+assert.ok(reserved.intensity>0)
+const spot=reserved.getWorldPosition(new Vector3())
+close(spot.x,metalSockets.mre[0]-.067)
+close(spot.y,-1.937-.238)
+close(spot.z,1.641+.431)
+w.equipment.mre=0
+foundry(w,true,0,[])
+assert.deepEqual(pointLights(),[reserved])
+assert.equal(reserved.intensity,0)
+assert.equal(reserved.parent,scene)
 for(const id of Object.keys(metalSockets))w.equipment[id]=1
 const symbols=reportSymbols(w)
 for(const [id,[x,width]] of Object.entries(metalSockets)){
