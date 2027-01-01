@@ -34,6 +34,15 @@ export function metals(w,until,history){
  until(()=>!w.order,Math.ceil(PLANT.flight))
  record('landed')
  until(()=>Object.keys(buy).every(k=>w.equipment[k])&&!w.rovers[0].installing,150000)
+ // Commissioning requires the rover to bring in all seven skids.
+ for(const [k,n] of Object.entries({mre:4,extruder:2,lathe:1})){
+  const log=w.freightRig[k]
+  assert.equal(log.crates.length,n)
+  for(const c of log.crates){
+   assert.ok(c.received-c.loaded>=PLANT.place-1e-7)
+   assert.ok(c.installed-c.received>=PLANT.place-1e-7)
+  }
+ }
  record('installed')
  for(const id of ['melt','mold','ingot','rod','tie']){
   const q=metalQuote(w,id)
@@ -58,9 +67,9 @@ if(process.argv[1]?.endsWith('metal-campaign.mjs')){
   const history=workflow(preset,false,metals,withRadio?send:null)
   if(!withRadio){
    const [t,Cr,bus]={
-    intro:['390421.8','576.631250','370.866'],
-    standard:['547852.6','281.178571','427.640'],
-    realistic:['574432.2','271.178571','431.218']
+    intro:['391881.9','576.631250','367.026'],
+    standard:['568561.1','281.178571','432.256'],
+    realistic:['568561.0','271.178571','432.256']
    }[preset]
    const tie=history.at(-1)
    assert.deepEqual([tie.t,tie.Cr,tie.bus,tie.kWh],[t,Cr,bus,'115.9817'])
