@@ -326,11 +326,13 @@ export function soleHeight(x,y,step,load){
 
 // Rasterise on the surface itself, without any transparent overlays or
 // terrain displacement. Motion adds only newly crossed grousers.
-export function printing(renderer){
+export function printing(renderer,now=()=>performance.now()){
  const patch=patchUpload(renderer)
  const window=new T.Vector4(),focus=new T.Vector3(),map={value:null}
  let size,ppm,bytes,history,first,next,fine,boots=[]
+ let pending,queued,spare,shown
  function allocate(n,pixels,signed=false){
+  pending=queued=spare=shown=null
   size=n;ppm=pixels;fine=signed
   bytes=fine?new Uint16Array(n*n):new Uint8Array(n*n)
   map.value?.dispose()
@@ -357,18 +359,26 @@ export function printing(renderer){
   }
   return {left,right,top,bottom}
  }
- function stamp({x,y,c,s,scale=1,step,side,node,heavy,acrossScale=1,alongScale=1,layer=Infinity},pressure,overlap){
-  const X=(x-window.x)*ppm+size/2-.5,Y=(y-window.y)*ppm+size/2-.5
-  const bank=heavy&&focus.z===2
-  const r=heavy?Math.ceil((.435*Math.max(acrossScale,alongScale)+(bank?.044:0))*ppm):Math.ceil((step?.23:fine?.112:.09)*ppm*scale)
+ function radius({heavy,step,scale=1,acrossScale=1,alongScale=1}){
+  return heavy?Math.ceil((.435*Math.max(acrossScale,alongScale)+(focus.z===2?.044:0))*ppm):Math.ceil((step?.23:fine?.112:.09)*ppm*scale)
+ }
+ function stamp(mark,pressure,overlap,job,clip){
+  const {x,y,c,s,scale=1,step,side,node,heavy,acrossScale=1,alongScale=1,layer=Infinity}=mark
+  const centre=job||window
+  const X=(x-centre.x)*ppm+size/2-.5,Y=(y-centre.y)*ppm+size/2-.5
+  const bank=heavy&&focus.z===2,r=radius(mark)
   if(X< -r||X>=size+r||Y< -r||Y>=size+r)return false
+  if(clip&&(X+r<clip.left||X-r>=clip.right||Y+r<clip.top||Y-r>=clip.bottom))return false
   if(overlap&&X-r>=overlap.left&&X+r<overlap.right&&Y-r>=overlap.top&&Y+r<overlap.bottom)return false
-  const depth=step?bootDepth:heavy?Math.min(layer,toothDepth(pressure[node]||0)):residual(pressure[node]||0,ROVER.b*scale)
+  const pa=step?0:job?job.levels[job.i]:pressure[node]||0
+  const depth=step?bootDepth:heavy?Math.min(layer,toothDepth(pa)):residual(pa,ROVER.b*scale)
   if(!depth)return false
-  const load=step?contact(step):null
+  const load=step?contact(step):null,bytes=job?job.pixels:map.value.image.data
   patch.include(X,Y,r)
-  for(let j=Math.max(0,Math.ceil(Y-r));j<=Math.min(size-1,Y+r);j++)
-   for(let i=Math.max(0,Math.ceil(X-r));i<=Math.min(size-1,X+r);i++){
+  const left=Math.max(clip?.left??0,Math.ceil(X-r)),right=Math.min(clip?.right??size,Math.floor(X+r)+1)
+  const top=Math.max(clip?.top??0,Math.ceil(Y-r)),bottom=Math.min(clip?.bottom??size,Math.floor(Y+r)+1)
+  for(let j=top;j<bottom;j++)
+   for(let i=left;i<right;i++){
     if(overlap&&i>=overlap.left&&i<overlap.right&&j>=overlap.top&&j<overlap.bottom)continue
     const u=(i-X)/ppm,v=(j-Y)/ppm,k=j*size+i
     if(heavy){
@@ -422,7 +432,76 @@ export function printing(renderer){
    }
   return true
  }
- function update(pressure,goal,quality,w,enhanced=true,headset=false){
+ // A scoop can erase just one wheel contact in a long haul. Rebuild
+ // the affected rectangle in travel order, including overlapping lugs.
+ // New contacts are a suffix and can be drawn unclipped afterwards.
+ function repair(job){
+  const keep=new Set(job.marks)
+  const clip={left:size,top:size,right:0,bottom:0}
+  for(let i=0;i<shown.marks.length;i++){
+   const p=shown.marks[i]
+   if(keep.has(p)){
+    if(job.levels[job.retained++]===shown.levels[i])continue
+   }
+   const X=(p.x-job.x)*ppm+size/2-.5,Y=(p.y-job.y)*ppm+size/2-.5,r=radius(p)
+   if(X+r<0||X-r>=size||Y+r<0||Y-r>=size)continue
+   clip.left=Math.min(clip.left,Math.max(0,Math.ceil(X-r)))
+   clip.right=Math.max(clip.right,Math.min(size,Math.floor(X+r)+1))
+   clip.top=Math.min(clip.top,Math.max(0,Math.ceil(Y-r)))
+   clip.bottom=Math.max(clip.bottom,Math.min(size,Math.floor(Y+r)+1))
+  }
+  if(clip.right<=clip.left)job.i=job.retained
+  else for(let j=clip.top;j<clip.bottom;j++)job.pixels.fill(0,j*size+clip.left,j*size+clip.right)
+  job.clip=clip
+ }
+ // The pressure of a resting wheel can change during a pass. Remember
+ // the value seen at each stamp, not the final maximum for its node.
+ function snapshot(current,pressure,previous){
+  const marks=current.marks.slice(),first=current.first
+  const levels=previous?.current===current&&previous.first===first?previous.levels.slice():[]
+  for(let i=levels.length;i<marks.length;i++)levels.push(pressure[marks[i].node]||0)
+  return {current,marks,first,levels}
+ }
+ // Work on a stable prefix while the simulation keeps appending. Even
+ // if another excavation arrives, finish and publish this image first.
+ // Only the second CPU buffer is private; the sampler and window switch
+ // together, so the previous map remains usable until the final slice.
+ function paintBatch(current,pressure,goal,reset){
+  const until=now()+6
+  if(pending){
+   const latest=queued||pending
+   if(current.first!==latest.first||current.marks.length!==latest.marks.length)
+    queued=snapshot(current,pressure,latest)
+  }else{
+   const x=reset?Math.round(goal.x):window.x,y=reset?Math.round(goal.y):window.y
+   const pixels=spare??new bytes.constructor(bytes.length)
+   pending=snapshot(current,pressure,queued||(!reset?shown:null))
+   queued=null
+   Object.assign(pending,{x,y,pixels,retained:0,i:0})
+   if(!reset){
+    pixels.set(bytes)
+    pending.i=next
+   }else if(shown&&current===history&&x===window.x&&y===window.y){
+    pixels.set(bytes)
+    repair(pending)
+   }else pixels.fill(0)
+  }
+  const job=pending
+  while(job.i<job.marks.length){
+   const i=job.i
+   stamp(job.marks[i],pressure,null,job,i<job.retained?job.clip:null)
+   job.i++
+   if((job.i%8===0||job.marks[i].heavy)&&job.i<job.marks.length&&now()>=until)return
+  }
+  history=current;first=job.first;next=job.i
+  window.set(job.x,job.y,ppm/size,1/ppm)
+  spare=bytes
+  map.value.image.data=bytes=job.pixels
+  patch.commit(map.value,true)
+  shown=job
+  pending=null
+ }
+ function update(pressure,goal,quality,w,enhanced=true,headset=false,slice=false){
   patch.begin()
   const current=quality>0?recentTracks.get(pressure):null
   const walking=quality>0&&sessions.has(w?.crew?.eva)
@@ -448,6 +527,14 @@ export function printing(renderer){
   focus.set(goal.x,goal.y,metres?(fine?2:-1):(fine?1:0))
   let dirty=false,overlap,wheelChanged=false
   let reset=current!==history||current?.first!==first
+  const shift=Math.max(Math.abs(goal.x-window.x),Math.abs(goal.y-window.y))
+  // No delayed handoff for EVA, headset or excursion tracks. Small
+  // updates keep the existing in-place writes and partial GPU upload.
+  const paced=slice&&!headset&&!metres&&!walking&&!steps.length&&!boots.length&&current
+  if(!paced||(pending||queued||shown)?.current!==current)pending=queued=shown=spare=null
+  const rebuild=reset||shift>.75&&(!fine||shift*ppm>=size)
+  if(paced&&(pending||queued||current.marks.length-(rebuild?0:next)>48))
+   return paintBatch(current,pressure,goal,rebuild)
   // A step leaving the coarse search radius need not invalidate the
   // whole wheel map. A shortened return path inside the window must.
   const carried=boots.length?new Set():null
@@ -465,7 +552,7 @@ export function printing(renderer){
     if(Math.max(Math.abs(p.x-window.x),Math.abs(p.y-window.y))<margin)reset=true
   }
   const oldCount=next
-  if(reset||Math.max(Math.abs(goal.x-window.x),Math.abs(goal.y-window.y))>.75){
+  if(reset||shift>.75){
    const x=Math.round(goal.x),y=Math.round(goal.y)
    if(!reset&&(fine||headset&&metres))overlap=scroll((x-window.x)*ppm,(y-window.y)*ppm)
    window.set(x,y,ppm/size,1/ppm)
@@ -484,6 +571,14 @@ export function printing(renderer){
    if(stamp(p,pressure,kept?overlap:null))dirty=true
   }
   boots=steps
+  if(paced&&(dirty||shown?.marks.length!==next)){
+   if(reset||!shown)shown={current,first,marks:[],levels:[]}
+   for(let i=shown.marks.length;i<next;i++){
+    const p=current.marks[i]
+    shown.marks.push(p)
+    shown.levels.push(pressure[p.node]||0)
+   }
+  }
   if(dirty)patch.commit(map.value,reset||overlap)
  }
  return {update,bind(sh){

@@ -54,6 +54,8 @@ import './logistics.mjs'
 import './view24.mjs'
 import './terrain24.mjs'
 import './terrain19.mjs'
+import './track-slices.mjs'
+await import('./surface-lights.mjs')
 import './rough100.mjs'
 import './mobility19.mjs'
 import './plant19.mjs'

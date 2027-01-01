@@ -1,6 +1,6 @@
 // The bay, unloading lip and wrist have common hard points across the
 // family. Change the belly and the hub heights, not the docking geometry.
-import {Vector3,Matrix4,BoxGeometry} from 'three'
+import {Vector3,Matrix4,BoxGeometry,SpotLight} from 'three'
 import {box as B,cyl as C,rod as R,group,tilt} from './mesh.mjs'
 import {roverBody} from './hardware.mjs'
 import {scoopAt} from './assemblies.mjs'
@@ -11,6 +11,37 @@ import {mastStowed} from './chassis.mjs'
 
 const steel='bdc4c8',dark='242d38',gold='edb84d',wire='292622',pi=Math.PI
 const sides=[-1,1],width=.96
+
+// Three includes the number of visible spotlights in every lit program
+// key, even at zero intensity. Reserve both circuits for two collectors.
+// Linked lights use only one circuit at a time. Explicitly switching on
+// more lamps must never drop a beam, or relink again when they go dark.
+export function roverLights(scene){
+ const idle=[],unlit=[]
+ let slots=4
+ return (fleet,surface)=>{
+  unlit.length=0
+  let used=0
+  for(const {o,beam,task} of fleet){
+   beam.visible=!surface||beam.intensity>0
+   task.visible=!surface||task.intensity>0
+   if(!surface||!o.visible)continue
+   if(beam.visible)used++
+   else unlit.push(beam)
+   if(task.visible)used++
+   else unlit.push(task)
+  }
+  if(surface)slots=Math.max(slots,used)
+  for(let i=0;i<unlit.length&&used<slots;i++,used++)unlit[i].visible=true
+  const spare=surface?slots-used:0
+  while(idle.length<spare){
+   const lamp=new SpotLight(0xffffff,0,15,.57,.48,2)
+   idle.push(lamp)
+   scene.add(lamp)
+  }
+  for(let i=0;i<idle.length;i++)idle[i].visible=i<spare
+ }
+}
 
 // A paired lead runs from the winding drum to the accessible side
 // of the battery casing. A disconnected lead is inside the drum.

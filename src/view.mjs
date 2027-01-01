@@ -16,7 +16,7 @@ import {breaks,deckPoint} from './construction.mjs'
 import {roverWrist} from './actuation.mjs'
 import {trayPose,hubGround} from './collector.mjs'
 import {scoopView} from './scoop-view.mjs'
-import {roverRig,trayWalls,trayGate,bedDepth,bedSoil,loadBed,leadPair,socketAt,connectLead} from './rover-view.mjs'
+import {roverLights,roverRig,trayWalls,trayGate,bedDepth,bedSoil,loadBed,leadPair,socketAt,connectLead} from './rover-view.mjs'
 import {shower,fragments,intakeScale} from './discharge-view.mjs'
 import {SENSOR} from './exposure.mjs'
 import {sensor} from './sensor.mjs'
@@ -434,21 +434,21 @@ function landscape(s,grade,start,channel,renderer,cinematic=false){
   return support(x,y,surfaceHeight(x,y))
  }
  let field=null,version,edited=new Set(),craters=0,workRev=0
- function reshape(w,goal,density,wide,eye,soft,enhanced,lens,headset=false){
+ function reshape(w,goal,density,wide,eye,soft,enhanced,lens,headset=false,sliceTracks=false){
   photoFlag(groundMat,'PHOTO_TILES',!!(enhanced&&soilReady&&layers.value))
   if(xrBed)xrBed.move(eye,headset&&!groundMat.defines.PHOTO_TILES)
   photoFlag(groundMat,'BROAD_BANKS',!!(lens&&w.treads))
   photoFlag(stones.material,'PHOTO_TILES',!!groundMat.defines.PHOTO_TILES)
   sunlight.value.set(w.sun.x,w.sun.y,w.sun.z,soft===false?0:solarSpread)
   const began=headset?performance.now():0
-  shape(w,goal,density,wide,!!(lens&&w.treads),headset)
+  shape(w,goal,density,wide,!!(lens&&w.treads),headset,sliceTracks)
   stones.update(w,ox,oy,density,drawn,true,eye,lens,headset&&performance.now()-began>1,p)
   if(blocks)blocks.update(w,ox,oy,eye,drawn,lens)
   fragments(eye,density,drawn,w.terrain)
  }
  const shift=surveySchedule(survey,distant,channel)
  const neighbours=grade&&centreChanges()
- function shape(w,goal,density,wide,roadDetail,headset){
+ function shape(w,goal,density,wide,roadDetail,headset,sliceTracks){
   const next=shift(w,ox,oy,goal,wide,headset)
   if(next){
    centre(next.x,next.y,next)
@@ -461,7 +461,7 @@ function landscape(s,grade,start,channel,renderer,cinematic=false){
   const pad=w.port
   padUniform.value.set(pad.x,pad.y,pad.tiles*(pad.damage?-1:1),SERVICE.tile)
   const source=w.terrain.pressure
-  prints.update(source,goal,density,w,roadDetail||!!groundMat.defines.PHOTO_TILES,headset)
+  prints.update(source,goal,density,w,roadDetail||!!groundMat.defines.PHOTO_TILES,headset,sliceTracks)
   marks.update(w.terrain,ox,oy,pressureChanges.get(source))
   const ready=!!grade&&!field
   const staged=headset||!!next?.horizon||ready
@@ -1083,7 +1083,7 @@ export function view(canvas){
   preview.material.color.copy(ghost.material.color).multiplyScalar(SENSOR/6)
  }
  const outline=add(ghost,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0x73ffe7,transparent:true,opacity:.92})))
- const fleet=[],stakes=new Map()
+ const fleet=[],stakes=new Map(),setRoverLights=roverLights(scene)
  function addRover(){
   const o=add(scene,assembly('rover')),{wheels}=o.parts
   tag(o,'rover',fleet.length)
@@ -2061,6 +2061,7 @@ export function view(canvas){
     }
    }
   })
+  setRoverLights(fleet,land&&!headed()&&graphics?.level!=='vr')
   discharge(w)
   // Stakes follow the current surface. Excavated sites persist in w.terrain.
   drawFoundry(w,land,busState.metal?.use||0,fleet)
@@ -2308,7 +2309,7 @@ export function view(canvas){
   if(tileLinks?.length&&tileLinks.every(p=>!p?.program||p.isReady()))tileLinks=[]
   const waiting=tileLinks?.length&&!prepare&&!warm&&!u.manual&&graphics?.level==='high'
   reshape(w,land?goal:{x:0,y:0},density,wide,cam.position,u.graphics?.soft,detailedSurface&&!waiting,
-   detailedSurface&&!headed()?cam:null)
+   detailedSurface&&!headed()?cam:null,false,land&&!headed()&&!prepare&&!warm)
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
   const opticsScale=film&&density>=2?machineOptics(cam.fov):0
   drawPark(land?w:null,cam.position,road,direction,density,workers,fleet,opticsScale)
@@ -2509,8 +2510,7 @@ export function view(canvas){
   if(w&&u.intro>=9&&!u.observe){
    const {density,texture}=u.graphics
    if(detail(density,texture,u.graphics))rebuildHardware()
-   // A sunlit base with more rovers needs new links for every lit
-   // material. Build the actual lamp rig first. With conventional
+   // Build the lamp rig before the first links. With conventional
    // lighting the driver can then compile the long links while we
    // construct the rest of the site. The normal pass still checks
    // every variant, including any late changes to visible lights.
@@ -2518,6 +2518,7 @@ export function view(canvas){
       !u.graphics.rayTracing&&!u.graphics.screenBounce&&!u.graphics.localSky&&
       w.sun.vis&&!w.rovers.some(r=>r.installing)){
     while(fleet.length<w.rovers.length){addRover();yield}
+    setRoverLights(fleet,!worn)
     drawFoundry(w,true,rates(w).metal?.use||0,fleet)
     maps(V(w.sun.x,w.sun.y,w.sun.z),!u.lite,u.graphics,w.park?.units,w)
     const shape=new T.BufferGeometry()
@@ -2534,10 +2535,26 @@ export function view(canvas){
   if(rays)yield* rays.known()
   made('build',1,1)
   const job=prepareView(renderer)
+  // Include both printer programs in the same light, environment and
+  // clipping pass as real jobs. No geometry is submitted to the scene
+  // during play, and the first frame or workshop can start immediately.
+  const prints=[]
+  if(!worn&&w&&u.intro>=9&&!u.observe&&!u.homeScene&&u.graphics.level!=='vr'){
+   const shape=new T.BufferGeometry()
+   for(const m of hardware.printMaterials()){
+    const probe=new T.Mesh(shape,m)
+    probe.frustumCulled=false
+    prints.push(probe)
+    scene.add(probe)
+   }
+  }
   prepare=job.collect
   if(rays)rays.state.preparing=true
   try{draw(w,u,0)}
-  finally{prepare=null;resolution=null;if(rays)rays.state.preparing=false}
+  finally{
+   for(const probe of prints)probe.removeFromParent()
+   prepare=null;resolution=null;if(rays)rays.state.preparing=false
+  }
   yield
   // Set up textures before the shader dictionary is created. Geometry
   // can then be charted while the links are running in the background.

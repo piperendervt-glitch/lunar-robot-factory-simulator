@@ -238,11 +238,7 @@ export function surfaces(glow,layer,renderer){
   }
   return baked.get(name)
  }
- function bind(name,meshes,clip=false){
-  const start=__QA__?performance.now():0
-  const suffix=rich?'+':''
-  applyVisibility(meshes,visibility(name+suffix,meshes),name==='lander-open'?visibility('lander-closed'+suffix,meshes):undefined)
-  if(__QA__)performance.measure('hardware visibility',{start,end:performance.now()})
+ function coating(name,clip){
   const names=name==='lander-open'?['lander-open','lander-closed']:name.startsWith('frame')?['frame']:[name]
   const ceramic=name.startsWith('stone:')||rich&&name.startsWith('frame')
   const sets=ceramic?[]:names.map(n=>photos.get(n)).filter(Boolean)
@@ -256,6 +252,17 @@ export function surfaces(glow,layer,renderer){
    }
    mat=materials.get(key)
   }
+  return {sets,mat}
+ }
+ // The simplest frame uses the projected stock photograph instead of
+ // the detailed ceramic. Warm its clipped variant on that preset too.
+ const printMaterials=()=>rich?[sintering,print]:[sintering,print,coating('frame',true).mat]
+ function bind(name,meshes,clip=false){
+  const start=__QA__?performance.now():0
+  const suffix=rich?'+':''
+  applyVisibility(meshes,visibility(name+suffix,meshes),name==='lander-open'?visibility('lander-closed'+suffix,meshes):undefined)
+  if(__QA__)performance.measure('hardware visibility',{start,end:performance.now()})
+  const {mat,sets}=coating(name,clip)
   meshes.forEach((o,j)=>{
    o.material=mat
    for(const set of sets)for(const [name,attr] of Object.entries(set.refs(rich)[j]))o.geometry.setAttribute(name,attr)
@@ -294,6 +301,6 @@ export function surfaces(glow,layer,renderer){
  // Unlike the baked hull, close-up shells have no projection attributes.
  let ship
  const landerMetal=()=>ship??=paintMaterial(glow,enable,[],'lander-metal',null,finish,landerFinish)
- return {enable,metal,bind,assembly,detail,build,wirePrint,tourMetal,landerMetal,prepareMaps:finish.prepareMaps,
+ return {enable,metal,bind,assembly,detail,build,wirePrint,tourMetal,landerMetal,printMaterials,prepareMaps:finish.prepareMaps,
   ...(__QA__?{manufacture:finish.manufacture}:{})}
 }
