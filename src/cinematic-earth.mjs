@@ -205,124 +205,158 @@ vec3 weatherDeck(vec3 base,vec3 d,float along,float b,float height,bool hit,vec3
  if(b<upper){
   float outer=sqrt((upper-b)*(upper+b));
   float inner=sqrt(max(0.,(lower-b)*(lower+b)));
-  for(int side=0;side<2;side++){
-   if(side==1&&hit)break;
-   float start=max(0.,along+(side==0?-outer:inner));
-   float end=along+(side==0?-inner:outer);
-   if(end<=start)continue;
-   // The low-altitude ray grid is anchored in range, in metres. If
-   // a ray tilts through an opening it samples the same depths as
-   // adjacent rays, without skipping diagonally between the layers.
-   // Above the clouds the visible depth interval becomes much shorter.
-   float pitch=mix(.043,.075,smoothstep(16000.,53000.,height));
-   float minimum=1650./deckRadius;
-   float first=max(start,minimum);
-   if(end<=first)continue;
-   float index=ceil(log(first/minimum)/pitch);
-   float anchor=minimum*exp(index*pitch);
-   float ratio=exp(pitch);
-   float count=mix(15.,5.,smoothstep(215000.,2400000.,height));
-   float width=(end-start)/count;
-   float local=1.-smoothstep(29000.,58000.,height);
-   float strata=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
-   float t=mix(start+(.5+strata*.68*smoothstep(.00025,.0015,width))*width,anchor,local);
-   for(int i=0;i<72;i++){
-    if(t>=end||trans<.018)break;
-    float stepSize=mix(width,t*(ratio-1.),local);
-    float sampleRange=t;
-    t+=stepSize;
-    vec3 point=uSpin*(sampleRange*d-uEarth);
-    vec3 p=normalize(point);
-    float h=(length(point)-1.)*.001*deckRadius;
-    float footprint=max(.000001,pixelStep*sampleRange+.115*stepSize*smoothstep(.00045,.0017,stepSize));
-    float nearRange=1.-smoothstep(4600.,9000.,height);
-    float fade=smoothstep(.00029,.00086,sampleRange)*(1.-nearRange*(1.-smoothstep(.0037,.0056,length(p-launch))));
-    fade*=mix(1.,smoothstep(.02,.124,abs(dot(p,ray))),smoothstep(.012,.051,sampleRange));
-    fade*=1.-.71*nearRange*smoothstep(.005,.013,sampleRange);
-    float towers=0.,crest=-1.;
-    vec3 site=vec3(0.);
-    if(localTowers>.001&&length(p-launch)<.007&&h>1.4){
-     site=vec3(dot(p.xy,vec2(-launch.y,launch.x))*6371.,p.z*6371.,h);
-     crest=cloudCrown(site);
-     towers=localTowers*smoothstep(-.19,.25,crest)*smoothstep(1.4,2.7,h);
-     fade=max(fade,towers);
+  // A fractional blend of the rounded starting indices would make
+  // all the samples jump whenever one of them wraps. Instead combine
+  // the two integrated results only in the transition bands.
+  float locked=smoothstep(15000.,18500.,height)*(1.-smoothstep(39000.,58000.,height));
+  vec3 sumRadiance=vec3(0.);
+  float sumTrans=0.;
+  for(int grid=0;grid<2;grid++){
+   bool fixedGrid=grid==1;
+   float weightGrid=fixedGrid?locked:1.-locked;
+   if(weightGrid<=0.)continue;
+   trans=1.;
+   lightSum=vec3(0.);
+   for(int side=0;side<2;side++){
+    if(side==1&&hit)break;
+    float start=max(0.,along+(side==0?-outer:inner));
+    float end=along+(side==0?-inner:outer);
+    if(end<=start)continue;
+    float minimum=1650./deckRadius;
+    float first=max(start,minimum);
+    if(end<=first)continue;
+    float t,ratio=1.,shift=0.,lateral=0.;
+    float width=(end-start)/15.;
+    if(fixedGrid){
+     // Oblique shells centred above the island, in the rotating
+     // Earth frame, cut across clouds at constant world positions.
+     vec3 delta=-(uSpin*uEarth)-launch*(1.+20000./deckRadius);
+     shift=dot(delta,ray);
+     // On a reverse view keep the ray on the outgoing branch.
+     float keep=smoothstep(.08,.46,(first+shift)/first);
+     delta*=keep;
+     shift*=keep;
+     lateral=max(0.,dot(delta,delta)-shift*shift);
+     float radius=sqrt((first+shift)*(first+shift)+lateral);
+     float anchor=minimum*exp(.044*ceil(log(radius/minimum)/.044));
+     t=sqrt(max(0.,anchor*anchor-lateral))-shift;
+     ratio=exp(.044);
+    }else if(height<18500.){
+     const float pitch=.043;
+     t=minimum*exp(ceil(log(first/minimum)/pitch)*pitch);
+     ratio=exp(pitch);
+    }else{
+     float count=mix(15.,5.,smoothstep(215000.,2400000.,height));
+     width=(end-start)/count;
+     float strata=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
+     t=start+(.5+strata*.68*smoothstep(.00025,.0015,width))*width;
     }
-    if(fade<.005)continue;
-    float amount=weatherMass(p,footprint);
-    float nearField=(1.-smoothstep(21000.,51500.,height))*(1.-smoothstep(.012,.029,sampleRange));
-    float highFrequency=0.,ridges=0.;
-    if(nearField>.001){
-     highFrequency=cloudFine(104000.*point,104000.*footprint)-.5;
-     ridges=cloudFine(36400.*point,36400.*footprint)-.5;
+    for(int i=0;i<72;i++){
+     if(t>=end||trans<.018)break;
+     float stepSize=width;
+     if(fixedGrid){
+      float r=t+shift;
+      stepSize=sqrt(r*r*ratio*ratio+lateral*(ratio*ratio-1.))-r;
+     }else if(height<18500.)stepSize=t*(ratio-1.);
+     float sampleRange=t;
+     t+=stepSize;
+     vec3 point=uSpin*(sampleRange*d-uEarth);
+     vec3 p=normalize(point);
+     float h=(length(point)-1.)*.001*deckRadius;
+     float footprint=max(.000001,pixelStep*sampleRange+.115*stepSize*smoothstep(.00045,.0017,stepSize));
+     float nearRange=1.-smoothstep(4600.,9000.,height);
+     float fade=smoothstep(.00029,.00086,sampleRange)*(1.-nearRange*(1.-smoothstep(.0037,.0056,length(p-launch))));
+     fade*=mix(1.,smoothstep(.02,.124,abs(dot(p,ray))),smoothstep(.012,.051,sampleRange));
+     fade*=1.-.71*nearRange*smoothstep(.005,.013,sampleRange);
+     float towers=0.,crest=-1.;
+     vec3 site=vec3(0.);
+     if(localTowers>.001&&length(p-launch)<.007&&h>1.4){
+      site=vec3(dot(p.xy,vec2(-launch.y,launch.x))*6371.,p.z*6371.,h);
+      crest=cloudCrown(site);
+      towers=localTowers*smoothstep(-.19,.25,crest)*smoothstep(1.4,2.7,h);
+      fade=max(fade,towers);
+     }
+     if(fade<.005)continue;
+     float amount=weatherMass(p,footprint);
+     float nearField=(1.-smoothstep(21000.,51500.,height))*(1.-smoothstep(.012,.029,sampleRange));
+     float highFrequency=0.,ridges=0.;
+     if(nearField>.001){
+      highFrequency=cloudFine(104000.*point,104000.*footprint)-.5;
+      ridges=cloudFine(36400.*point,36400.*footprint)-.5;
+     }
+     float density=cloudBody(p,h,footprint,amount+nearField*(.062*highFrequency+.069*ridges));
+     density*=1.-.34*localTowers*(1.-smoothstep(.004,.009,length(p-launch)));
+     float towerShare=towers/max(.001,max(towers,density));
+     density=max(density,towers);
+     density*=1.-smoothstep(7.8+localTowers,9.96,h);
+     if(density<.009)continue;
+     float mu=dot(p,sun);
+     float daylight=smoothstep(-.078,.077,mu);
+     vec3 fill=cloudFill(p);
+     vec3 source=mu>.025?sun:fill;
+     float back=max(0.,dot(ray,source));
+     vec3 ahead=source-p*dot(p,source);
+     vec3 q=normalize(p+ahead*.00029);
+     float neighbour=weatherMass(q,footprint);
+     float nearRay=cloudBody(q,h+1.85*dot(p,source),footprint,neighbour);
+     float cover=smoothstep(.31,.73,neighbour-.033*h);
+     float lightPath=.35+.65*(1.-cover);
+     float facing=clamp(.56+1.3*(amount-neighbour)+.47*(density-nearRay)+.056*(h-4.),0.,1.);
+     float direct=lightPath*facing*(1.-.76*nearRay);
+     // Modulate the exposed crown by its unresolved smaller lobes.
+     float knolls=cloudFine(point*6320.,6320.*footprint)-.5;
+     direct=clamp(direct*(1.+.59*knolls),0.,1.);
+     float bright=clamp(.17*h+direct-.35*cover,0.,1.);
+     float fringe=(1.-density)*lightPath*(.18+.82*pow(back,8.));
+     vec3 blue=vec3(.038,.093,.207);
+     vec3 day=(blue+vec3(.97,.99,1.)*(.132*bright+.95*direct+.34*fringe))*(.19+1.18*max(0.,mu));
+     day*=mix(vec3(1.,.51,.27),vec3(1.),smoothstep(-.055,.154,mu));
+     vec3 night=vec3(.00062,.00112,.0024)+vec3(.022,.028,.036)*(.14*bright+direct+.49*fringe);
+     if(nearField>.001){
+      // A nearby lobe obscures the silver edge. A separate sample
+      // several kilometres away casts broad, softer shadow on the bank.
+      vec3 farPoint=normalize(p+.00081*ahead);
+      float remote=cloudBody(farPoint,h+1.07,footprint,weatherMass(farPoint,footprint));
+      vec3 litPoint=normalize(p+.000108*ahead);
+      float slope=cloudCell(point,footprint)-cloudCell(litPoint+(h+.146)*litPoint/6371.,footprint);
+      float exposed=smoothstep(-.36,.55,.22+2.8*slope+.51*ridges+.34*highFrequency+.083*(h-4.)-.52*nearRay-.34*remote);
+      float silver=exposed*(.22+.78*(1.-density))*(1.-.83*remote);
+      vec3 shaded=mix(vec3(.00038,.00093,.0023),vec3(.019,.025,.036),exposed*exposed);
+      shaded+=vec3(.018,.021,.025)*silver*(.53+.88*back);
+      shaded*=mix(1.3,.61,smoothstep(.003,.016,sampleRange));
+      night=mix(night,shaded,nearField);
+     }
+     if(towers>.003){
+      vec3 incident=normalize(rangeFill+vec3(0.,0.,.65));
+      float gradient=crest-cloudCrown(site+.54*incident);
+      float obstruction=smoothstep(-.25,.49,cloudCrown(site+2.18*incident));
+      float crown=smoothstep(3.1,8.1,h);
+      float energy=smoothstep(-.11,.71,.73*gradient+.44*crown-.47*obstruction+.09*ridges);
+      // Diffuse skylight reaches the shaded face even when the next
+      // lobe blocks the key. Keep relief inside the broad penumbra.
+      float bounce=smoothstep(-.52,.63,.65*gradient+.43*crown+.28*knolls+.14*ridges-.23*obstruction);
+      vec3 ambient=mix(vec3(.0044,.0066,.0102),vec3(.015,.019,.025),bounce);
+      vec3 body=mix(ambient,vec3(.042,.051,.065),energy*energy);
+      body+=vec3(.011,.012,.014)*crown*(1.-obstruction)*(1.-towers);
+      night=mix(night,body,mix(towerShare,smoothstep(.015,.63,towers),crown*crown));
+     }
+     night*=mix(.19,1.,launchPass);
+     vec3 colour=mix(night,day,daylight);
+     float a=1.-exp(-density*fade*min(1.05+1.46*towers,stepSize*deckRadius*(.00064+.00256*towers)));
+     if(height<15500.){
+      float weight=weightGrid*trans*a*(1.-smoothstep(.006,.011,sampleRange));
+      nearDeck+=weight*vec4(colour,1.);
+      deckMoment+=weight*sampleRange*deckRadius;
+     }
+     lightSum+=trans*a*colour;
+     trans*=1.-a;
     }
-    float density=cloudBody(p,h,footprint,amount+nearField*(.062*highFrequency+.069*ridges));
-    density*=1.-.34*localTowers*(1.-smoothstep(.004,.009,length(p-launch)));
-    float towerShare=towers/max(.001,max(towers,density));
-    density=max(density,towers);
-    density*=1.-smoothstep(7.8+localTowers,9.96,h);
-    if(density<.009)continue;
-    float mu=dot(p,sun);
-    float daylight=smoothstep(-.078,.077,mu);
-    vec3 fill=cloudFill(p);
-    vec3 source=mu>.025?sun:fill;
-    float back=max(0.,dot(ray,source));
-    vec3 ahead=source-p*dot(p,source);
-    vec3 q=normalize(p+ahead*.00029);
-    float neighbour=weatherMass(q,footprint);
-    float nearRay=cloudBody(q,h+1.85*dot(p,source),footprint,neighbour);
-    float cover=smoothstep(.31,.73,neighbour-.033*h);
-    float lightPath=.35+.65*(1.-cover);
-    float facing=clamp(.56+1.3*(amount-neighbour)+.47*(density-nearRay)+.056*(h-4.),0.,1.);
-    float direct=lightPath*facing*(1.-.76*nearRay);
-    // Modulate the exposed crown by its unresolved smaller lobes.
-    float knolls=cloudFine(point*6320.,6320.*footprint)-.5;
-    direct=clamp(direct*(1.+.59*knolls),0.,1.);
-    float bright=clamp(.17*h+direct-.35*cover,0.,1.);
-    float fringe=(1.-density)*lightPath*(.18+.82*pow(back,8.));
-    vec3 blue=vec3(.038,.093,.207);
-    vec3 day=(blue+vec3(.97,.99,1.)*(.132*bright+.95*direct+.34*fringe))*(.19+1.18*max(0.,mu));
-    day*=mix(vec3(1.,.51,.27),vec3(1.),smoothstep(-.055,.154,mu));
-    vec3 night=vec3(.00062,.00112,.0024)+vec3(.022,.028,.036)*(.14*bright+direct+.49*fringe);
-    if(nearField>.001){
-     // A nearby lobe obscures the silver edge. A separate sample
-     // several kilometres away casts broad, softer shadow on the bank.
-     vec3 farPoint=normalize(p+.00081*ahead);
-     float remote=cloudBody(farPoint,h+1.07,footprint,weatherMass(farPoint,footprint));
-     vec3 litPoint=normalize(p+.000108*ahead);
-     float slope=cloudCell(point,footprint)-cloudCell(litPoint+(h+.146)*litPoint/6371.,footprint);
-     float exposed=smoothstep(-.36,.55,.22+2.8*slope+.51*ridges+.34*highFrequency+.083*(h-4.)-.52*nearRay-.34*remote);
-     float silver=exposed*(.22+.78*(1.-density))*(1.-.83*remote);
-     vec3 shaded=mix(vec3(.00038,.00093,.0023),vec3(.019,.025,.036),exposed*exposed);
-     shaded+=vec3(.018,.021,.025)*silver*(.53+.88*back);
-     shaded*=mix(1.3,.61,smoothstep(.003,.016,sampleRange));
-     night=mix(night,shaded,nearField);
-    }
-    if(towers>.003){
-     vec3 incident=normalize(rangeFill+vec3(0.,0.,.65));
-     float gradient=crest-cloudCrown(site+.54*incident);
-     float obstruction=smoothstep(-.25,.49,cloudCrown(site+2.18*incident));
-     float crown=smoothstep(3.1,8.1,h);
-     float energy=smoothstep(-.11,.71,.73*gradient+.44*crown-.47*obstruction+.09*ridges);
-     // Diffuse skylight reaches the shaded face even when the next
-     // lobe blocks the key. Keep relief inside the broad penumbra.
-     float bounce=smoothstep(-.52,.63,.65*gradient+.43*crown+.28*knolls+.14*ridges-.23*obstruction);
-     vec3 ambient=mix(vec3(.0044,.0066,.0102),vec3(.015,.019,.025),bounce);
-     vec3 body=mix(ambient,vec3(.042,.051,.065),energy*energy);
-     body+=vec3(.011,.012,.014)*crown*(1.-obstruction)*(1.-towers);
-     night=mix(night,body,mix(towerShare,smoothstep(.015,.63,towers),crown*crown));
-    }
-    night*=mix(.19,1.,launchPass);
-    vec3 colour=mix(night,day,daylight);
-    float a=1.-exp(-density*fade*min(1.05+1.46*towers,stepSize*deckRadius*(.00064+.00256*towers)));
-    if(height<15500.){
-     float weight=trans*a*(1.-smoothstep(.006,.011,sampleRange));
-     nearDeck+=weight*vec4(colour,1.);
-     deckMoment+=weight*sampleRange*deckRadius;
-    }
-    lightSum+=trans*a*colour;
-    trans*=1.-a;
    }
+   sumRadiance+=lightSum*weightGrid;
+   sumTrans+=trans*weightGrid;
   }
+  lightSum=sumRadiance;
+  trans=sumTrans;
  }
  overcast=1.-trans;
  base=base*trans+lightSum;
