@@ -5,6 +5,7 @@ import {tileWork} from '../src/erection-view.mjs'
 import {init} from '../src/sim.mjs'
 import {architectureQuote} from '../src/architecture.mjs'
 import {packMembers} from '../src/erection.mjs'
+import {towerStage,towerStages} from '../src/tower-erection.mjs'
 import {identify,debugPlot} from '../src/debug-target.mjs'
 
 const scene=new Scene(),draw=townView(scene)
@@ -137,6 +138,59 @@ scene.traverseVisible(o=>{
  assert.equal(identify({object:o,faceIndex:n},w).part,'不明')
 })
 assert.ok(door)
+// The drive and boom start low. Both rise on the climbing collar while
+// a loose mast section slides under it. Test at full outreach, rotated.
+const p=architectureQuote(w,{kind:'crane',x:12,y:-12,rot:1}).pieces[0]
+const tower={pieces:[p],x:p.x,y:p.y,z:p.z,rot:p.rot,rigged:true,progressive:true,staged:p.kg}
+packMembers(tower,140,true)
+assert.equal(p.stages,towerStages)
+w.lineWork={town:true,plan:{kind:'crane'},bays:[tower],phase:'assemble',q:0}
+m.away=true
+function stage(n,u=0,h=0){
+ tower.partsDone=n;tower.unitQ=u;tower.craneStage=towerStage(n,u,h)
+ render()
+}
+stage(3)
+assert.ok(part('footing')&&!part('bearing')&&!part('jib'))
+stage(8)
+check(box('footing').max.z,p.z+.38)
+stage(12)
+assert.ok(part('bearing')&&part('jib')&&!part('mast'))
+stage(14)
+check(box('jib').max.y,p.y+1.96)
+stage(16)
+check(box('jib').max.y,p.y+3.96)
+assert.ok(box('jib').max.z<p.z+2)
+stage(21,.06)
+const oldJib=part('jib').geometry,oldMast=part('mast').geometry
+const seat=box('mast').min.z
+stage(21,.45)
+assert.equal(part('jib').geometry,oldJib)
+assert.equal(part('mast').geometry,oldMast)
+check(box('infeed').max.z,box('mast').min.z)
+check(part('infeed').position.x,p.x+1.25)
+stage(21,.81)
+check(part('infeed').position.x,p.x)
+check(box('infeed').min.z,seat)
+const height=box('jib').max.z
+stage(22)
+check(box('jib').max.z,height)
+stage(28,.14)
+check(box('jib').max.z,p.z+11.9215)
+assert.ok(part('hook')&&!part('infeed'))
+check(part('ballast').position.y,p.y+4)
+const hookZ=part('hook').position.z
+stage(28,.5,1.25)
+check(part('hook').position.z,hookZ+1.25)
+check(part('ballast').position.z,1.25+.078)
+stage(28,.99)
+check(part('ballast').position.y,p.y+.8)
+check(part('ballast').position.z,p.z+.278)
+delete tower.craneStage
+tower.accepted=1;tower.partsDone=towerStages
+w.buildings.push({...p,id:808})
+render()
+assert.ok(!part('footing')&&!part('jib')&&!part('ballast')&&!part('mast'))
 draw(null)
 assert.ok(!part('bench')&&!part('rails')&&!part('posts'))
-console.log('PASS staged workshop, 1 m lift, proof, gantry transport, rotated tile counts, LOD and reload')
+console.log('PASS staged workshop, 1 m lift, proof, gantry transport, rotated tiles, self-erecting crane, LOD and reload')

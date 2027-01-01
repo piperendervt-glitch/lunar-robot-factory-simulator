@@ -1605,10 +1605,12 @@ function contactName(w,x,y){
 export function retry(w,vehicle=null){
  for(const [i,r] of w.rovers.entries())if(r.stalled&&(vehicle==null||vehicle===i)){
   if(r.stalled===true||r.stalled.id===-4&&r.stalled.pod==null)delete r.stalled
-  else if(i===leadIndex(w)&&r.stalled.id===-5&&w.lineWork?.town&&['unload','resumeDig'].includes(w.lineWork.phase)){
-   // A parked collector may have moved since dispatch. On explicit
-   // retry use the same bay and current access check as a fresh trip.
-   const p=townStand(w,w.lineWork.bays[0])
+  else if(i===leadIndex(w)&&r.stalled.id===-5&&w.lineWork?.town&&
+          ['unload','resumeDig','resumeSite','setRig','form','pickupRig','storeRig'].includes(w.lineWork.phase)){
+   // A parked vehicle or an excavated rut can close just one approach.
+   // Re-survey all reachable sides before giving up on a loaded trip.
+   const dest=['form','pickupRig','storeRig'].includes(w.lineWork.phase)?w.workshop:w.lineWork.bays[0]
+   const p=dest&&townStand(w,dest,point=>plan(w,r,{...point,id:-5}))
    if(p)go(w,r,{...r.stalled,...p})
   }
   else go(w,r,r.stalled)

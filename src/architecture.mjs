@@ -7,7 +7,8 @@ import {armTime} from './realism.mjs'
 import {metalMass} from './metallurgy.mjs'
 import {vitaminMass} from './vitamins.mjs'
 import {motor,gearbox} from './drives.mjs'
-import {REGOLITH,LUNAR_IRON,FIBER_TENSION,sectionStress,thermalStress,jointStress,skinTemperature,strengthFactor} from './structure.mjs'
+import {REGOLITH} from './regolith-material.mjs'
+import {LUNAR_IRON,FIBER_TENSION,sectionStress,thermalStress,jointStress,skinTemperature,strengthFactor} from './structure.mjs'
 import {corners,quarter,memberInterference,blocksEntry} from './building-space.mjs'
 import {driverFootprint} from './driver-physics.mjs'
 import {podBlocked} from './town-space.mjs'
@@ -49,7 +50,7 @@ export const skinKg=.5*.5*.01*REGOLITH.density
 const ceramic={base:32,pile:24,floor:20,wall:24*skinKg,post:30,beam:10,brace:8,roof:16*skinKg,stairs:32,ramp:28,door:12}
 const iron={base:{plate:24},pile:{column:4},floor:{plate:32},wall:{plate:24},post:{column:3},beam:{beam:2},brace:{tie:4},
  roof:{plate:48},stairs:{plate:32},ramp:{plate:32},door:{column:6,beam:2}}
-const crane={column:12,beam:4,motor:1,driver:1,gears:1,hardware:1,feed:80}
+const crane={column:12,beam:4,motor:1,driver:1,gears:1,hardware:1,feed:110}
 export const canopy=[...sides.map(i=>unit('post',i)),unit('roof')]
 const bayKey=p=>p.x+','+p.y
 const sameBay=(a,b)=>a.x===b.x&&a.y===b.y
@@ -167,7 +168,10 @@ export function architectureQuote(w,options){
   if(w.cells&&standing(w).some(c=>memberInterference(p,c))||w.jobs?.some(j=>j.dest&&memberInterference(p,j.dest)))return fail('space')
   if(k!=='crane'&&p.level>0){
    q.crane=true
-   const hoist=cranes.find(c=>!(c.wear>=1)&&Math.hypot(c.x-p.x,c.y-p.y)<=4&&c.z+12>=p.z+3)
+   // Legacy cranes predate the proof ledger. A staged tower must have
+   // passed its test even if the motor is otherwise available.
+   const hoist=cranes.find(c=>!(c.wear>=1)&&(!c.stages||c.test?.ok&&c.rating>0)&&
+    Math.hypot(c.x-p.x,c.y-p.y)<=4&&c.z+12>=p.z+3)
    if(hoist)p.crane=hoist.id
    else q.err||='crane'
   }
@@ -183,7 +187,7 @@ export function architectureQuote(w,options){
    q.roofLoad=Math.max(q.roofLoad||0,p.kg*MOON.g)
    q.sandWeight=Math.max(q.sandWeight||0,sandLoad(p.sand))
   }
-  p.seconds=(k==='crane'?80:k==='base'?10:k==='pile'?14:span(k)?5:6)+2*p.level+Math.ceil((p.parts.tailings||0)/20)
+  p.seconds=(k==='crane'?29*24:k==='base'?10:k==='pile'?14:span(k)?5:6)+2*p.level+Math.ceil((p.parts.tailings||0)/20)
   if(p.panels)p.seconds+=p.panels*4
   if(p.crane!=null){
    const c=cranes.find(a=>a.id===p.crane)

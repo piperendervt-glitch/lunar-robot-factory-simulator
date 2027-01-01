@@ -1,11 +1,12 @@
 // A portable twin-mast gantry. All dimensions in metres, forces in N.
 // Consumables are issued by startTown. This module never credits stock.
+import {towerParts,towerStages} from './tower-erection.mjs'
 import {MOON,footing} from './physics.mjs'
 import {ground,stiffness} from './terrain.mjs'
 import {ARM} from './yard-build.mjs'
 import {deckGround} from './building-space.mjs'
 import {architectureQuote,shelter} from './architecture.mjs'
-import {LUNAR_IRON} from './structure.mjs'
+import {LUNAR_IRON,REGOLITH} from './structure.mjs'
 
 export const rigNames={
  bench:['Workbench and locating jig','作業台・位置決め治具'],
@@ -61,6 +62,15 @@ export function liftPose(step,q,mast){
  const rise=smooth((q-.08)/.32)
  return {height:mast?rise:0,jaw:rise*(1-smooth((q-.48)/.27)),locked:!!mast&&q>=.4&&q<=.76}
 }
+// Four 8 kg ceramic pads, each simply supported across 0.5 m. Four
+// 6 kg deck sections lock the feet together. Survey with the full bed
+// mass before committing the first kg, and check again at each upgrade.
+export function benchTest(w,p,kg=308){
+ const soil=foundationTest(w,p,kg)
+ const depth=.025,width=8/(REGOLITH.density*.5*depth)
+ const force=kg*MOON.g/4,stress=force*.5/4/(width*depth**2/6)
+ return {kg,force,stress,sink:soil.sink,ok:soil.ok&&2*stress<=REGOLITH.bending}
+}
 export function rigQuote(w,p){
  const s=w.workshop,step=nextRig(s)
  if(!step)return {err:'complete'}
@@ -77,6 +87,10 @@ export function rigQuote(w,p){
   if(s.away)q.err='busy'
   q.z=s.z
  }
+ if(!q.err){
+  q.bearing=benchTest(w,p)
+  if(!q.bearing.ok)q.err='grade'
+ }
  if(step==='mill'&&!shopReady(w))q.err||='serviceBay'
  if(step==='proof'||step==='mast'){
   q.test=rigTest(s,step==='proof'?parts.feed:0)
@@ -88,6 +102,7 @@ export function rigQuote(w,p){
 export function finishRig(w,j,b){
  const s=w.workshop??={x:b.x,y:b.y,z:b.z,feet:b.feet,mast:0,local:0,mobile:0,kg:0,log:[]}
  const step=j.plan.step
+ if(b.bearing)s.bearing=b.bearing
  if(step==='mast')s.mast++
  else s[step]=true
  // 8 kg of the import are the metrology and cutting head retained at
@@ -108,8 +123,10 @@ export function finishRig(w,j,b){
 // are scooped in batches, not lifted with the complete roof slab.
 export function batches(p,longBed){
  const cover=p.parts.tailings||0,net=p.kg-cover
- const count=p.panels||({post:3,beam:longBed?1:2,wall:4,roof:4,door:4,
-  base:4,pile:4,floor:4,brace:2,ramp:4,stairs:4,crane:24}[p.kind]||1)
+ // The handles on glazing and metal cladding split the load further
+ // when the default crate would exceed the lifting certificate.
+ const count=Math.max(Math.ceil(net/24),p.panels||({post:3,beam:longBed?1:2,wall:4,roof:4,door:4,
+  base:4,pile:4,floor:4,brace:2,ramp:4,stairs:4}[p.kind]||1))
  const kg=net/count
  return {count,kg,length:p.panels?.5:p.kind==='beam'&&longBed?2:1,cover}
 }
@@ -128,13 +145,24 @@ export function packMembers(b,room,longBed){
  }
  b.grip=0;b.count=0;b.sections=0
  for(const p of b.pieces){
+  if(p.kind==='crane'){
+   p.stages=towerStages
+   b.count+=p.stages;b.sections+=towerParts.length;b.grip=Math.max(b.grip,10)
+   for(const [i,kg] of towerParts.entries()){
+    // Dry-fit the four boom segments as two matched pairs at the mill.
+    // Unpin them again for the short skids on the delivery rover.
+    pack(kg,i<12||i>=28?.5:1,i===9?kg:0)
+    if(i===13||i===15)current.pairs=(current.pairs||0)+1
+   }
+   continue
+  }
   const batch=batches(p,longBed)
   p.batch=batch
   const {count,kg,length,cover}=batch
   b.count+=p.panels||1
   b.sections+=count
   b.grip=Math.max(b.grip,kg,Math.min(cover,10))
-  for(let i=0;i<count;i++)pack(kg,length,p.kind==='crane'&&!i?1:0)
+  for(let i=0;i<count;i++)pack(kg,length)
   for(let left=cover;left>0;left-=10)pack(Math.min(left,10),.3)
  }
  return loads

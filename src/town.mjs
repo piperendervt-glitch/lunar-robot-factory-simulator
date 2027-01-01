@@ -1,5 +1,6 @@
 // One work order at a time on the same hoist, furnace and collector
 // as the line crew. Keep the staged, on-board and installed masses separate.
+import {towerStage,towerProof,clearJib} from './tower-erection.mjs'
 import {liftPose,certified,rigQuote,finishRig,stationReach,packMembers,foundationTest,rigTest} from './erection.mjs'
 import {craneShare} from './crane-help.mjs'
 import {capacity,vehicle} from './rover.mjs'
@@ -75,13 +76,16 @@ function patchQuote(w,p){
 }
 // Stand next to the bay, even when the centre is an uninflated envelope.
 // The crew works from the perimeter. Do not drive through completed bays.
-export function townStand(w,b){
+export function townStand(w,b,reachable){
  if(b.plan)return yardStand(w,b)
  const sides=b.access==null?[[0,2],[2,0],[-2,0],[0,-2]]:[quarter(0,-2,b.access)]
  for(const [dx,dy] of sides){
   const p={x:b.x+dx,y:b.y+dy}
+  // A completed bay can have an open centre but no second exit.
+  // Keep transfer and crane stands outside that neighbouring footprint.
+  if(b.grip&&w.buildings.some(a=>a.x===p.x&&a.y===p.y&&!a.level))continue
   if((!b.grip||stationReach(w,b,p).ok)&&surveyed(p.x,p.y)&&!landerWall(p.x,p.y)&&!townBlocked(w,p.x,p.y,.7)&&!w.landers.some(l=>dist(p,l)<footprint(l.tier)+.8)&&
-   !others(w).some(r=>dist(r,p)<1.42))return p
+   !others(w).some(r=>dist(r,p)<1.42)&&(!reachable||reachable(p)))return p
  }
 }
 export function townQuote(w,p,delivery){
@@ -109,7 +113,7 @@ export function townQuote(w,p,delivery){
  const kg=frame?q.kg:mass(q.parts),bays=[]
  if(rig){
   if(q.err&&!Number.isFinite(q.z))return {...q,incomplete:true}
-  bays.push({x,y,z:q.z,feet:q.feet,kg,seconds:q.seconds,grip:q.grip,
+  bays.push({x,y,z:q.z,feet:q.feet,bearing:q.bearing,kg,seconds:q.seconds,grip:q.grip,
    loads:[{kg,earth:(q.parts.jackKit||0)*freight.jackKit.mass,volume:kg/1500}]})
  }else if(frame)bays.push(...q.bays||[])
  else if(transfer){
@@ -152,11 +156,20 @@ export function townQuote(w,p,delivery){
  if(q.pieces&&!delivery&&!frame)for(const b of bays){
   b.progressive=true
   b.loads=packMembers(b,room,w.workshop?.mill)
+  // Total hoist energy sums over all the pieces. Check the hook rating
+  // against each individual pick, including the separate cover buckets.
+  for(const part of b.pieces)if(part.crane!=null){
+   const tower=w.buildings.find(c=>c.id===part.crane)
+   if(!tower||Math.max(part.batch.kg,Math.min(part.batch.cover,10))>(tower.rating??24))q.err||='overload'
+  }
   if(b.pieces.some(piece=>!['base','pile','floor','ramp'].includes(piece.kind)&&piece.crane==null)){
    b.requiresRig=true
    const s=w.workshop
    if(!certified(s))q.err||='rig'
    else if(s.away)q.err||='busy'
+   else if(b.pieces.some(p=>p.stages)&&!s.mill)q.err||='mill'
+   else if(b.pieces.some(p=>p.stages&&!clearJib(w,p)))q.err||='jib'
+   else if(b.pieces.some(p=>p.stages&&!towerProof(p.kg).ok))q.err||='overload'
    else if(s.mobile>room)q.err||='builder'
    else if(b.grip>s.rating||!rigTest(s,b.grip).ok)q.err||='overload'
    else if(!foundationTest(w,b,s.mobile+b.grip).ok)q.err||='grade'
@@ -175,11 +188,11 @@ export function townQuote(w,p,delivery){
   const n=b.loads?.length||Math.ceil(b.kg/Math.max(1,vehicle(lead(w)).cap-builderKg))
   if(b.loads?.some(l=>l.kg+builderKg>vehicle(lead(w)).cap||l.volume>.25))q.err||='builder'
   const point=townStand(w,b)
-  for(const l of b.loads||[])if(l.beams){
-   const stop=townStand(w,w.workshop)
+  for(const l of b.loads||[])if(l.beams||l.pairs){
+   const stop=w.workshop&&townStand(w,w.workshop)
    if(!stop||!point)q.err||='route'
    else travel+=dist(dock,stop)+dist(stop,point)-dist(dock,point)
-   q.seconds+=8*l.beams
+   q.seconds+=8*((l.beams||0)+(l.pairs||0))
   }
   if(!surveyed(b.x,b.y))q.err||='range'
   if(!point)q.err||='route'
@@ -253,11 +266,19 @@ function installProgress(w,j,b,done,event){
  const t=done?b.seconds:b.seconds*j.q
  b.accepted??=0;b.elapsed??=0;b.fixedUnits??=0
  while(b.accepted<b.pieces.length){
-  const part=b.pieces[b.accepted],n=part.panels||1
+  const part=b.pieces[b.accepted],n=part.stages||part.panels||1
   const units=n*Math.min(1,Math.max(0,(t-b.elapsed)/part.seconds))
   const placed=done?n:Math.floor(units)
   b.partsDone=b.fixedUnits+placed
   b.unitQ=done?0:units-placed
+  if(part.stages){
+   b.craneStage=towerStage(placed,b.unitQ,liftPose('proof',b.unitQ,0).height)
+   if(placed===n){
+    part.test=towerProof(part.kg)
+    part.rating=part.test.ok?part.test.kg/1.25:0
+    delete b.craneStage
+   }
+  }
   if(placed<n)return
   installArchitecture(w,[part],event)
   b.fixedUnits+=n;b.elapsed+=part.seconds;b.accepted++
@@ -328,8 +349,9 @@ export function townArm(w,r,seconds,send,event){
   r.lineBuilder=j.who;r.load=j.builderKg+(p.kind==='retrieve'?0:kg);w.fixedRev=-1
   if(load?.gun){j.gunAway=true;j.carryGun=true}
   else j.stored-=kg
-  if(load?.beams){
-   j.forming=load.beams
+  if(load?.beams||load?.pairs){
+   j.forming=(load.beams||0)+(load.pairs||0)
+   if(load.pairs)j.matching=load.pairs
    return go('form',townStand(w,w.workshop))
   }
   return go('unload',townStand(w,b))
@@ -341,7 +363,9 @@ export function townArm(w,r,seconds,send,event){
   if(!mill?.mill){r.stalled=true;event(w,'stalled');return}
   if(dist(r,mill)>2.15)return go('form',townStand(w,mill))
   if(!arm(8*j.forming))return
-  mill.spans=(mill.spans||0)+j.forming
+  if(j.matching)mill.matched=(mill.matched||0)+j.matching
+  if(j.forming>(j.matching||0))mill.spans=(mill.spans||0)+j.forming-(j.matching||0)
+  delete j.matching
   delete j.forming
   return go('unload',townStand(w,b))
  }

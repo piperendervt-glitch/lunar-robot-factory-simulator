@@ -52,17 +52,19 @@ function decking(p,col,near){
  })
 }
 
-function crane(near){
+function crane(near,ballast){
  // Four straight chords with alternating diagonal webs. Tip sheave at 4 m.
  const yellow='d49034',grey='616873'
  B(0,0,.1,1.76,1.76,.2,colours.ceramic,.18)
  B(0,0,.29,1.32,1.32,.18,grey,.07)
+ if(ballast)B(0,.8,.278,.3,.3,.152,'c2c4c2',.008)
+ const pitch=(11.095-.62)/12
  for(let j=0;j<4;j++)group([0,0,0],pi*j/2,()=>{
   B(.32,.32,5.73,.086,.086,10.74,yellow)
-  for(let i=0;i<10;i++){
+  for(let i=0;i<12;i++){
    const x=(i%2?.32:-.32)
-   girder([x,.32,i*1.08+.35],[-x,.32,(i+1)*1.08+.35],.047,.047,near?ochre:yellow)
-   if(near)B(0,.32,i*1.08+.35,.64,.047,.047,grey)
+   girder([x,.32,i*pitch+.639],[-x,.32,(i+1)*pitch+.601],.047,.047,near?ochre:yellow)
+   if(near)B(0,.32,i*pitch+.644,.64,.047,.047,grey)
   }
  })
  C(0,0,11.19,.57,.19,grey,16)
@@ -106,7 +108,7 @@ export function drawMember(p,near,glass=false,preview=false,skin=-1){
  if(glass&&(p.broken||k!=='wall'||p.material!=='glass'))return
  group([p.x,p.y,p.z],(p.rot||0)*pi/2,()=>{
   if(p.broken){rubble(p,c);return}
-  if(k==='crane'){pad(p,near,skin);crane(near);if(preview)boom();return}
+  if(k==='crane'){pad(p,near,skin);crane(near,p.stages);if(preview)boom();return}
   if(k==='base'||k==='pile')pad(p,near,skin)
   else if(k==='floor'){
    decking(p,c,near)

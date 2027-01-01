@@ -2,10 +2,10 @@
 // metres. Worker progress drives the poses, including during pause/reload.
 import * as T from 'three'
 import {pack} from './assemblies.mjs'
-import {box as B,cyl as C,rod as R,group,tilt,withDetail} from './mesh.mjs'
+import {box as B,cyl as C,rod as R,group,tilt,along,withDetail} from './mesh.mjs'
 import {hose,stripes} from './forge.mjs'
 import {quarter} from './building-space.mjs'
-import {drawMember} from './town-hardware.mjs'
+import {drawMember,boom,sheave,belt,hook} from './town-hardware.mjs'
 import {dustFoot} from './building-finish.mjs'
 import {clamp} from './physics.mjs'
 import {liftPose} from './erection.mjs'
@@ -71,6 +71,9 @@ export function panelMember(p,near,glass,preview,skin,done=p.panels){
 
 // The fixed bench, its clamps and the long-stock bed stay at the shop
 // when the lifting frame is dispatched. The pads seat on local terrain.
+export function benchPreview(m){
+ group([m.x,m.y,m.z],0,()=>bench(m,false))
+}
 function bench(m,fine){
  for(let i=0;i<4;i++)group([0,0,0],i*pi/2,()=>{
   const h=Math.max(.03,m.z-(m.feet?.[i]??m.z-.10))
@@ -251,7 +254,7 @@ function section(post,length,fine){
 export function tileWork(bay){
  let done=bay?.partsDone||0
  for(const p of bay?.pieces||[]){
-  const n=p.panels||1
+  const n=p.stages||p.panels||1
   if(done<n)return {p,done}
   done-=n
  }
@@ -262,6 +265,81 @@ function calibration(){
  for(const s of sides){
   B(s*.079,0,0,.021,.306,.157,grey)
   R([s*.079,0,.076],[0,0,.113],.007,steel,8)
+ }
+}
+
+// Ground-built tower. Match the finished crane's bearing and chord axes.
+// Each 1 m section overlaps the neighbouring spigots inside the collars.
+const launch=.62,bearing=11.095,pitch=(bearing-launch)/12
+const yellow='d49034',ochre='e9ae42',slate='616873'
+const web=(a,b,w,c)=>along(a,b,h=>B(0,0,h/2,w,w,h,c))
+function foundation(p,n,l){
+ if(n===8){
+  drawMember({...p,kind:'base',x:0,y:0,z:0,rot:0,bottom:(p.bottom??p.z-.15)-p.z,
+   feet:p.feet?.map((_,i)=>p.feet[(i+(p.rot||0))%4]-p.z)},l!==0,false,false,l)
+  B(0,0,.1,1.76,1.76,.2,'af9d8e',.18)
+  B(0,0,.29,1.32,1.32,.18,slate,.07)
+  return
+ }
+ // First the four levelling shoes, then the four bedplate quadrants.
+ for(let i=0;i<Math.min(n,4);i++)group([0,0,0],i*pi/2,()=>{
+  const toe=Math.min(-.1,(p.feet?.[(i+(p.rot||0))%4]??p.bottom??p.z-.15)-p.z)
+  B(-.824,-.824,toe,.34,.34,.075,'858584',.03)
+  C(-.824,-.824,toe/2,.11,-toe,steel,8)
+  B(-.5,-.5,-.034,.992,.992,.05,grey)
+  B(-.44,-.44,.1,.874,.874,.2,'af9d8e',.027)
+  if(n>i+4)B(-.33,-.33,.29,.654,.654,.18,slate,.037)
+ })
+}
+function craneHead(drive,jib){
+ if(jib===4){group([0,0,-bearing],0,()=>boom());return}
+ if(drive>=2)B(0,0,.235,1.43,1,.135,ochre)
+ if(drive>=3){
+  B(-1,0,.215,.89,.96,.74,slate,.05,.04)
+  R([-1,-.503,.23],[-1,.503,.23],.13,steel,12)
+ }
+ if(drive<4)return
+ for(const s of sides){
+  const y=.244*s,end=jib-.04
+  for(const z of [.365,.795])B((end-1.36)/2,y,z,end+1.36,.057,z<.5?.076:.063,yellow)
+  for(let i=-3;i<jib*2;i++){
+   const x=i<0?i*.42:i*(end-.03)/(jib*2),d=i<0?.21:(end-.03)/(jib*4)
+   web([x,y,.365],[x+d,y,.795],.04,ochre)
+   web([x+d,y,.795],[x+2*d,y,.365],.04,ochre)
+  }
+ }
+}
+function lattice(n,l,offset=0){
+ for(let i=0;i<4;i++)group([0,0,0],i*pi/2,()=>{
+  B(.32,.32,n*pitch/2,.086,.086,n*pitch,yellow)
+  for(let j=0;j<n;j++){
+   const x=(n-j+offset)%2?.32:-.32,z=j*pitch
+   web([x,.32,z+.019],[-x,.32,z+pitch-.019],.047,l?ochre:yellow)
+   if(!l)continue
+   B(0,.32,z+.024,.64,.047,.047,slate)
+   B(.32,.32,z+.029,.109,.109,.058,slate,.009)
+   if(l===2)R([.32,.368,z+.029],[.32,.39,z+.029],.014,steel,6)
+  }
+ })
+}
+// The hoist holds one loose section. The four guides under the tower
+// retain the growing assembly while the empty hook clears the infeed.
+function shuttle(fine){
+ for(const s of sides){
+  B(.32*s,-.41,.489,.119,1.98,.139,slate)
+  B(.32*s,-.41,.59,.073,1.98,.061,steel)
+  for(const t of sides){
+   const x=.435*s,y=.31*t
+   B(x,y,.469,.133,.166,.176,grey,.012)
+   C(x,y,.55,.057,.114,brass,8)
+   if(fine)R([x,y,.48],[x+.092*s,y,.48],.03,steel,8)
+  }
+ }
+}
+function retainers(locked){
+ for(const s of sides)for(const t of sides){
+  B(s*.435,t*.31,0,.169,.147,.096,locked?red:yellow,.012)
+  C(s*.435,t*.31,.053,.04,.026,steel,8)
  }
 }
 
@@ -305,6 +383,10 @@ export function erectionView(scene,metal){
  return (w,job,bay,eye,ground,level)=>{
   seen.clear()
   const m=w?.workshop,work=bay?.progressive?tileWork(bay):null,part=work?.p
+  const target=bay?.pieces?.[bay.accepted||0]
+  const stage=target?.kind==='crane'&&bay.craneStage
+  const adding=stage?.jib===4&&stage.mast<12
+  const unit=clamp(bay?.unitQ||0)
   const desk=job?.plan?.kind==='rig',assembling=job?.phase==='assemble'
   const testing=desk&&job.plan.step==='proof'&&assembling
   const lift=desk&&assembling&&m?liftPose(job.plan.step,job.q,m.mast):null
@@ -336,6 +418,7 @@ export function erectionView(scene,metal){
     }
    }
   }
+  if(stage?.foot)buildTower(target,stage,lod(target,'footing'))
   if(part?.panels&&work.done){
    const l=lod(part,'tiles'),fine=l===2
    const key=[l,part.kind,part.rot,part.material,part.x,part.y,work.done].join()
@@ -347,6 +430,46 @@ export function erectionView(scene,metal){
    node.geometry.dispose()
    node.removeFromParent()
    parts.delete(name)
+  }
+  function buildTower(p,s,l){
+   const rot=p.rot||0,yaw=rot*pi/2,fine=l===2
+   const seat=(x,y,z)=>{
+    const [dx,dy]=quarter(x,y,rot)
+    return [p.x+dx,p.y+dy,p.z+z]
+   }
+   const key=[s.foot,p.feet,p.bottom,p.z,rot,l].join()
+   const foot=use('footing',key,fine,()=>foundation(p,s.foot,l),seat(0,0,0),yaw)
+   foot.userData.lod=l
+   if(fine&&w.terrain)dustFoot(foot.geometry,w,p,-.1)
+   if(!s.drive)return
+   // Raise, latch, feed a new section from the approach side, release.
+   const rise=adding?pitch*smooth((unit-.08)/.32):0
+   const top=launch+s.mast*pitch+rise
+   use('cradle',0,fine,()=>shuttle(fine),seat(0,0,0),yaw)
+   use('towerJaws',!!s.locked,fine,()=>retainers(s.locked),seat(0,0,launch+rise),yaw)
+   if(adding&&rise>0)use('ram',0,false,()=>{
+    for(const a of sides)for(const b of sides)C(.435*a,.31*b,.5,.036,1,steel,8)
+   },seat(0,0,launch),yaw).scale.z=rise
+   if(s.mast)use('mast',[s.mast,l].join(),fine,()=>lattice(s.mast,l),seat(0,0,launch+rise),yaw)
+   if(adding){
+    const y=-1.25*(1-smooth((unit-.48)/.28))
+    use('infeed',[l,s.mast%2].join(),fine,()=>lattice(1,l,s.mast),seat(0,y,launch),yaw)
+   }
+   use('bearing',0,false,()=>C(0,0,.095,.57,.19,slate,16),seat(0,0,top),yaw)
+   if(s.drive>=2)use('jib',[s.drive,s.jib].join(),fine,()=>craneHead(s.drive,s.jib),seat(0,0,top),yaw)
+   if(!s.testing)return
+   // The trial at full outreach measures lift from the actual terrain.
+   // Return the block to the outer ledge and stow the unloaded hook.
+   const [x,y]=seat(4,0,0),floor=(ground?.(x,y)??p.z)-p.z
+   const slide=smooth((unit-.90)/.04),seatLoad=smooth((unit-.94)/.02)
+   const radius=4-3.2*slide,home=smooth((unit-.96)/.04)
+   const z=floor+(s.height||0)+(.8-floor)*smooth((unit-.87)/.03)-.6*seatLoad
+   use('ballast',0,fine,calibration,seat(radius,0,z+.078),yaw)
+   const pulley=radius+(3.72-radius)*home
+   const drop=1.07+(11.66-z-.47-1.07)*smooth(unit/.13)*(1-home)
+   use('sheave',0,false,sheave,seat(pulley,0,11.66),yaw)
+   use('rope',0,false,belt,seat(pulley,0,11.66),yaw).scale.z=drop
+   use('hook',0,false,hook,seat(pulley,0,11.66-drop),yaw)
   }
   function rails(p,field,l){
    const length=field?3.26:1.98,rot=p.rot||0
@@ -374,7 +497,10 @@ export function erectionView(scene,metal){
     z+=(.242-z)*lower+lift.height
    }
    const carrying=m.gantry&&field&&assembling&&part&&!part.level
-   if(carrying&&part.batch&&['post','beam'].includes(part.kind)){
+   if(field&&adding){
+    const lower=smooth(unit/.16)*smooth((.48-unit)/.16)
+    z+=(launch+pitch+.055-z)*lower
+   }else if(carrying&&part.batch&&['post','beam'].includes(part.kind)){
     const post=part.kind==='post',n=part.batch.count,length=part.batch.length
     const units=clamp(bay.unitQ||0)*n,course=Math.floor(units),u=units-course
     const r=(part.rot-rot+4)%4

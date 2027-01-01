@@ -3,7 +3,7 @@ import {residentView} from './resident-view.mjs'
 import {pack} from './assemblies.mjs'
 import {withDetail} from './mesh.mjs'
 import {tins,staged,boom,sheave,belt,hook} from './town-hardware.mjs'
-import {erectionView,panelMember} from './erection-view.mjs'
+import {erectionView,panelMember,benchPreview} from './erection-view.mjs'
 import {drawHabitat,ports,foot} from './habitat-hardware.mjs'
 import {below,shaft,outerFace,openTrench,cutFaces,rise,shaftFrame,cutter} from './underground-view.mjs'
 import {weldAngle,weldHead,weldCart} from './rigid-view.mjs'
@@ -12,14 +12,14 @@ import {machineLevel} from './cinematic-machines.mjs'
 import {buildingLevel,dustFoot} from './building-finish.mjs'
 
 const key=p=>[p.kind,p.x,p.y,p.z,p.rot,p.material,p.level,p.sand,p.broken,p.hole,p.bottom,p.window,p.feet,p.outer,p.approach,
- p.shell,p.method,p.depth,p.surface,p.support,p.use,p.proof>0,p.proven,p.entryFace,p.installing,p.panels].join(',')
+ p.shell,p.method,p.depth,p.surface,p.support,p.use,p.proof>0,p.proven,p.entryFace,p.installing,p.panels,p.stages].join(',')
 // drawMember only needs these geometry inputs. Retain numeric snapshots
 // across worker replies, without rebuilding a string per member and frame.
 const member=p=>({kind:p.kind,x:p.x,y:p.y,z:p.z,rot:p.rot,material:p.material,level:p.level,sand:p.sand,
- broken:p.broken,hole:p.hole,bottom:p.bottom,feet:p.feet?.slice(),approach:p.approach,habitat:p.habitat,panels:p.panels})
+ broken:p.broken,hole:p.hole,bottom:p.bottom,feet:p.feet?.slice(),approach:p.approach,habitat:p.habitat,stages:p.stages,panels:p.panels})
 const sameMember=(a,b)=>a.kind===b.kind&&a.x===b.x&&a.y===b.y&&a.z===b.z&&a.rot===b.rot&&a.material===b.material&&
  a.level===b.level&&a.sand===b.sand&&a.broken===b.broken&&a.hole===b.hole&&a.bottom===b.bottom&&
- a.approach===b.approach&&a.habitat===b.habitat&&a.panels===b.panels&&
+ a.approach===b.approach&&a.habitat===b.habitat&&a.stages===b.stages&&a.panels===b.panels&&
  (a.feet===b.feet||a.feet&&b.feet&&a.feet.length===b.feet.length&&a.feet.every((h,i)=>h===b.feet[i]))
 const good=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z)
 const airlock=h=>['pod','tunnel','lock'].includes(h.kind)
@@ -142,7 +142,7 @@ export function townView(scene,metal=newPaint(),gain=1){
  const plots=new Map(),cranes=new Map(),preview=group(scene),vault=group(scene),site=group(scene)
  let last='',boxes='',parcel,pit,welder,borer
  function plan(q,ground){
-  const pieces=q?.pieces||(q?.plan?[{...q.plan,z:q.z??q.plan.z,surface:q.surface??q.plan.surface}]:[])
+  const pieces=q?.step==='bench'&&q.bays?.length?[{...q.bays[0],kind:'rig'}]:q?.pieces||(q?.plan?[{...q.plan,z:q.z??q.plan.z,surface:q.surface??q.plan.surface}]:[])
   const list=pieces.filter(good)
   const k=list.map(key).join('|')
   const colour=q?.err?'#ff613f':q?.stress>1||q?.buckling>1?'#ffb74b':'#3cebdd'
@@ -153,7 +153,8 @@ export function townView(scene,metal=newPaint(),gain=1){
   clear(preview)
   if(!list.length)return
   const shape=pack(()=>{
-   for(const p of list)if(airlock(p))drawHabitat({...p,inflate:1,rot:p.rot||0,face:p.entryFace??p.rot??0},[],false)
+   for(const p of list)if(p.kind==='rig')benchPreview(p)
+   else if(airlock(p))drawHabitat({...p,inflate:1,rot:p.rot||0,face:p.entryFace??p.rot??0},[],false)
    else panelMember(p,false,false,true)
   })
   mesh(preview,shape,ghost,false)
@@ -241,7 +242,7 @@ export function townView(scene,metal=newPaint(),gain=1){
     // only the outstanding load in staging, outside the working envelope.
     let done=bay.partsDone||0
     for(const p of parts){
-     const n=p.panels||1
+     const n=p.stages||p.panels||1
      remaining-=p.kg*Math.min(1,done/n)
      if(done<n)break
      done-=n

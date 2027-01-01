@@ -5,10 +5,8 @@ import {JOINT,TIE,memberMass,shapes} from './masonry.mjs'
 import {LUNAR_IRON,profileSection} from './stock-cuts.mjs'
 export {LUNAR_IRON}
 
-export const REGOLITH={
- density:2200,compression:30e6,tension:2e6,bending:4e6,shear:3e6,
- modulus:15e9,alpha:8e-6,toughness:.8e6,weibull:8
-}
+import {REGOLITH} from './regolith-material.mjs'
+export {REGOLITH}
 // The braid carries opening tension only. The ceramic keys still take shear.
 export const FIBER_TENSION=180e6
 export const tieStrength=c=>c.fiberTie?FIBER_TENSION:c.localTie?LUNAR_IRON.tension:TIE.yield

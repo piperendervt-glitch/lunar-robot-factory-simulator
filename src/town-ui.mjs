@@ -58,7 +58,9 @@ const choices=(name,label,list,value)=>'<label>'+label+' <select name="'+name+'"
 const check=(name,label,p)=>'<label><input type="checkbox" name="'+name+'" '+(p[name]?'checked':'')+'>'+label+'</label>'
 const field=(p,name,label,min,max)=>'<label>'+label+' <input name="'+name+'" type="number" value="'+p[name]+'" min="'+min+'" max="'+max+'"></label>'
 const errors={
- serviceBay:['Complete the first hangar to shelter the machine.','長尺材加工機の設置には、先に格納庫を完成させてください。'],
+ mill:['Install the long feed bed before building the climbing crane.','自立式クレーンの組立には長尺材加工機が必要です。'],
+ jib:['Clear the 4 m jib corridor or rotate the crane.','ジブを組む方向に4 mの空間が必要です。向きか設置位置を変えてください。'],
+ serviceBay:['Complete a service hangar before installing the feed bed.','長尺材加工機の設置には、先に格納庫を完成させてください。'],
  overload:['Reduce the load.','荷重が許容値を超えています。'],
  rig:['Build and proof-test a gantry at the workbench.','作業台で門型クレーンを組み、荷重試験を終えてください。'],
  ebm:['Fit an idle beam printer','電子ビーム造形機の空きが必要'],lining:['Select iron or glass lining','地下には鉄かガラス質の内張りが必要'],
@@ -153,6 +155,8 @@ export function townEditor(w,p,ui){
   if(q.bays)html+=pair(D('Mass / trips','質量・往復'),num(q.kg)+' kg · '+q.trips+D(' trips',' 往復'))+
    pair(D('Nominal time','工期の目安'),duration(q.eta))+
    routeBill(w,q,townStock,n=>num(n,Number.isInteger(n)?0:2),ui)
+  if(q.bearing)html+=pair(D('Pad settlement under 308 kg','敷板の予測沈下量（308 kg）'),num(q.bearing.sink*1000,2)+' / 60 mm')
+  if(step==='bench')html+='<small>'+D('Four 8 kg pads and four 6 kg deck modules.','敷板 8 kg × 4枚と作業床 6 kg × 4枚を組み立てます。')+'</small>'
   if(step==='proof')html+='<small>'+D('Raise 30 kg, hold it at 1.25 m and lower it before use.','30 kgの試験荷を1.25 mまで上げ、保持と降下を確認します。')+'</small>'
   if(q.err)html+='<small class="red">'+(errors[q.err]?D(...errors[q.err]):q.err)+'</small>'
   html+=row(button('townLay',step==='proof'?D('Test','試験する'):D('Build this step','この工程を進める'),'hot',!!q.err)+
@@ -190,7 +194,13 @@ export function townEditor(w,p,ui){
   (q.stress>1?'<div class="caution">'+D('Failure predicted','破壊予測')+' · '+(failureModes[q.mode]?D(...failureModes[q.mode]):q.mode)+'</div>':'')
  if(hab&&q.dig)html+=siteMeter(w,q,D)
  if(q.err)html+='<small class="red">'+(errors[q.err]?D(...errors[q.err]):q.err)+'</small>'
- if(q.err==='rig')html+=row(button('town:rig',D('Open construction machinery','建設機械を準備する')))
+ if(k==='crane'){
+  const stage=j?.bays?.[0]?.craneStage
+  html+='<small>'+D('Footing → drive → jib → 12 mast sections → 30 kg proof lift.','基礎8枚 → 駆動部4点 → ジブ4節 → 支柱12節 → 30 kgの荷重試験')+'</small>'
+  if(stage)html+=stage.testing?pair(D('Proof load height','試験荷の高さ'),num(stage.height,2)+' m'):
+   pair(D('Footing / drive / jib / mast','基礎・駆動部・ジブ・支柱'),[stage.foot,stage.drive,stage.jib,stage.mast].join(' / '))
+ }
+ if(q.err==='rig'||q.err==='mill')html+=row(button('town:rig',D('Open construction machinery','建設機械を準備する')))
  html+=row(button('townLay',D('Build','施工を指示'),'hot',!!q.err)+button('category:'+(hab?'living':'architecture'),D('Catalog','建設一覧'))+button('register',D('Assign','登録')))
  html+=crew()
  if(j?.plan.shell==='iron'||j?.dig)html+=pair(D('Tool / energy','機具・積算'),num(j.siteKW,2)+' kW · '+num(j.siteKWh,2)+' kWh')+
