@@ -1,5 +1,6 @@
 // Standard payload. Nothing placed in advance and no grants of energy,
 // stock or soil. 'node tests/auto-base.mjs long' also runs several days.
+// Append 'district' to continue until every site is commissioned.
 import assert from 'node:assert/strict'
 import {fieldLaunch} from '../src/field.mjs'
 import {markAutoStart} from '../src/auto-access.mjs'
@@ -27,7 +28,7 @@ for(const w of [fieldLaunch(init()),{...launch(),challenge:{}},...['standard','r
 }
 
 const fresh=launch()
-assert.equal(toggle({...fresh,project:{}},true),'lock')
+assert.equal(toggle({...fresh,project:{}},true),'')
 const empty=launch()
 empty.cargo.film=0
 assert.equal(toggle(empty,true),'')
@@ -130,7 +131,7 @@ if(process.argv.includes('long')){
  assert.equal(toggle(manual,false),'')
  assert.equal(command(manual,'assemble',[true]),'')
  assert.equal(toggle(manual,true),'')
- advanceTicks(manual,8*hour)
+ advanceTicks(manual,8*hour,[0,0],()=>manual.rovers.length>=2)
  assert.ok(manual.delivered>before)
  assert.equal(manual.made,1)
  assert.equal(manual.cells.length,w.cells.length)
@@ -140,32 +141,63 @@ if(process.argv.includes('long')){
  assert.equal(manual.autoBase.reason,'blocked')
  assert.match(manual.autoBase.issue[1],/交換部品/)
  const built=w.cells.length
- for(const h of [35,48]){
-  advanceTicks(w,h*hour-30*w.t)
-  assert.equal(w.cells.length,built)
-  assert.equal(w.autoBase.built,w.cells.length-1)
-  assert.ok(kits.every(k=>w.cells.some(c=>c.k===k)))
-  assert.equal(w.made,1)
-  assert.equal(w.autoBase.reason,'ready')
-  assert.ok(w.autoBase.enabled)
-  const p=autoPlan(w)
-  assert.equal(p.target,roverModel(w.roverSpec).kit)
-  assert.ok(p.ready&&p.feed>=p.target&&p.film===film)
-  for(const changed of [{jobs:[{}]},{assembly:true},{progress:.5},{packedFeed:w.feed}])
-   assert.equal(autoPlan({...w,...changed}).ready,false)
-  ledger()
-  console.log(h,'h',w.cells.length,'frames',Math.round(w.delivered),'kg')
- }
+ advanceTicks(w,8*hour,[0,0],()=>w.rovers.length>=2)
+ assert.equal(w.autoBase.built,w.cells.length-1)
+ assert.ok(kits.every(k=>w.cells.some(c=>c.k===k)))
+ assert.equal(w.made,1)
+ const p=autoPlan(w)
+ assert.equal(p.target,roverModel(w.roverSpec).kit)
+ assert.ok(p.ready&&p.feed>=p.target&&p.film===film)
+ for(const changed of [{jobs:[{}]},{assembly:true},{progress:.5},{packedFeed:w.feed}])
+  assert.equal(autoPlan({...w,...changed}).ready,false)
+ ledger()
+ const shared=structuredClone(w)
+ shared.aiAuto=true
+ runAutoBase(shared,shared.autoBase.at,[0,0],()=>assert.fail('Took over a reserved rover'))
+ assert.equal(shared.autoBase.reason,'blocked')
+ assert.match(shared.autoBase.issue[0],/automatic digging/)
+ assert.equal(command(shared,'lead',[1]),'')
+ assert.equal(toggle(shared,false),'')
+ assert.equal(toggle(shared,true),'')
+ runAutoBase(shared,0,[0,0],()=>null)
+ assert.notEqual(shared.autoBase.reason,'blocked')
  const reserve=structuredClone(w)
  reserve.feed=0
- advanceTicks(reserve,60)
+ advanceTicks(reserve,2*hour,[0,0],()=>reserve.autoBase.reason==='reserve')
  assert.equal(reserve.autoBase.reason,'reserve')
- advanceTicks(reserve,6*hour)
- assert.equal(reserve.autoBase.reason,'ready')
+ advanceTicks(reserve,6*hour,[0,0],()=>reserve.autoBase.expanding)
+ assert.equal(reserve.autoBase.expanding,true)
  assert.equal(reserve.cells.length,built)
- reserve.project={}
- restorePower(reserve)
- assert.equal(reserve.autoBase.enabled,false)
+ // Continue on the same terrain. A separate visitor project does not
+ // prevent automation or supply any materials to the operating base.
+ w.project={months:31}
+ const credits=w.credits
+ advanceTicks(w,12*hour,[0,0],()=>w.lineWork?.plan?.kind==='hangar')
+ assert.equal(w.lineWork?.plan.kind,'hangar')
+ assert.equal(w.lineWork.local,156)
+ assert.equal(toggle(w,false),'')
+ restorePower(w)
+ assert.equal(toggle(w,true),'')
+ assert.equal(w.autoBase.expanding,true)
+ advanceTicks(w,40*hour,[0,0],()=>w.buildings.length>=14&&!w.lineWork)
+ const district=autoPlan(w)
+ assert.equal(district.phase,'expand')
+ assert.deepEqual([district.hangars,district.pad,district.stores],[1,1,1])
+ assert.equal(w.cells.length,built)
+ assert.deepEqual(w.project,{months:31})
+ assert.ok(w.credits>=credits&&!w.order)
+ assert.equal(w.autoBase.enabled,true)
+ console.log(w.t/3600,'h',district.count,'sites',Math.round(w.delivered),'kg')
+ if(process.argv.includes('district')){
+  advanceTicks(w,335*hour,[0,0],()=>['blocked','complete'].includes(w.autoBase.reason))
+  const final=autoPlan(w)
+  assert.equal(w.autoBase.reason,'complete',w.autoBase.issue?.[0])
+  assert.equal(final.count,final.goal)
+  assert.equal(final.phase,'complete')
+  assert.ok(w.credits>=credits&&!w.order&&!w.lineWork)
+  assert.equal(w.cells.length,built)
+  console.log(w.t/3600,'h',final.count,'sites',Math.round(w.delivered),'kg')
+ }
 }
 assert.equal(toggle(w,false),'')
 const pending=w.jobs.length,delivered=w.delivered,n=w.cells.length

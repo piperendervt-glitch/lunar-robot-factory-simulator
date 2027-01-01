@@ -1,6 +1,6 @@
-// The projection shares the tour's landscape and lighting, not its VR
-// controls. The optional handoff transfers material once, at commissioning.
-import {projectFrame,projectGate,projectReady,projectPlans,projectSupplyFor,startProject,startAutoProject,advanceProject} from './future-project.mjs'
+// The projection shares the tour's landscape and lighting. Its clock
+// advances only while this screen is open.
+import {projectFrame,projectGate,projectReady,projectPlans,projectSupplyFor,startProject,advanceProject} from './future-project.mjs'
 import {plan,futureGround} from './future-plan.mjs'
 import {rideState} from './future-ride.mjs'
 import {rideDay,seenUtc,setSeen} from './future-date.mjs'
@@ -31,7 +31,7 @@ export function projectLink(w,{D,button}){
  const current=projectFrame(w)
  const hint=current?current.complete?D('Complete','完成'):D('Resume · ','再開　')+lengthLabel(current.months,D):
   projectReady(w)?D('Ready','着工できます'):D('Requirements','開始条件')
- return button('project',title(D)+'　'+hint+' ›','planLink')
+ return button('project',title(D)+D(' (separate simulation)','（別シミュレーション）')+'　'+hint+' ›','planLink')
 }
 export function projectCard(w,{D,button},choice,trial){
  const project=w.project||{months:0,plan:choice}
@@ -39,8 +39,8 @@ export function projectCard(w,{D,button},choice,trial){
  const options=Object.entries(projectPlans).map(([key,label])=>
   button('projectPlan:'+key,D(...label),key===project.plan?'sel':'')).join('')
  return [title(D),'<div class="projectCard"><p>'+D(
-  'Build the large base from the tour in a separate monthly simulation. While it runs, your mission clock, inventory and automated work stay paused.',
-  '見学版の大基地を月単位で建設します。本編の時計と自動進行は止まり、基地の在庫も変わりません。')+'</p>'+
+  'Open a separate monthly simulation of the large base from the tour. Your mission and its automated work pause here. Your stock stays untouched and your automation setting is kept when you return.',
+  '別画面で見学版の大基地を月単位で建設します。計画を開いている間、本編の時間と自動進行は一時停止します。本編の在庫は使いません。基地に戻ると自動進行の設定は元のままです。')+'</p>'+
   (project.transferKg?'<p>'+transferLabel(project,D)+'</p>':'')+
   (ready?'':'<p class="warning">'+D('To unlock this plan, ','開始条件　')+D(...projectGate)+'</p>')+
   '<h3>'+D('Supply plan','補給計画')+'</h3>'+
@@ -78,11 +78,6 @@ function transferLabel(project,D){
  const amount=number(project.transferKg)+' kg'
  return D('Starter workshop → Pad 1 · '+amount+' of local feed transferred.',
   '最初の工房から第1着陸場へ　焼結材 '+amount+' を移管済み')
-}
-
-export function handoffHint(kg,D){
- return D('Workshop ready. At the start, '+number(kg)+' kg of your locally sifted feed goes to Pad 1. Earth sends four solar towers, heavy works and machinery. Standard resupply starts at 38 t/year in a separate monthly budget. Cancel to stay here and keep the stock. Once construction begins, select “Follow works” to see the active site.',
-  '工房の準備が完了しました。着工時に本編の焼結材 '+number(kg)+' kg を第1着陸場へ移します。地球から発電塔4基と重工場・重機を搬入し、以降は別会計で年38 tからの標準補給を受けます。取り消すと在庫はそのままです。着工後は「工事を追う」で現場に視点を切り替えられます。')
 }
 
 function ledger(m,D,project){
@@ -127,7 +122,7 @@ function cameraAt(index,turn=0,tilt=0,zoom=1){
 
 export function projectDesk({D,button},stage,hud,loading,{save,back}){
  let panel,view,u,ride,w,m,run,elapsed,autosave,shot,drag,turn,tilt,zoom,day,manual
- let follow=false,automatic=false
+ let follow=false
  const find=id=>panel.querySelector('#'+id)
  const pick=(cmd,s,sel=false)=>button('project:'+cmd,s,sel?'sel':'')
  function tracking(on){
@@ -214,11 +209,10 @@ export function projectDesk({D,button},stage,hud,loading,{save,back}){
   panel.remove()
   panel=view=u=drag=w=ride=null
   loading.close()
-  back(error,automatic)
+  back(error)
  }
- async function open(world,graphics,planId,handoff){
+ async function open(world,graphics,planId){
   if(panel||!stage.excursion||stage.xr||!projectReady(world))return
-  automatic=!!handoff
   day=seenUtc()
   setSeen(rideDay)
   mount()
@@ -226,30 +220,13 @@ export function projectDesk({D,button},stage,hud,loading,{save,back}){
   const next=()=>new Promise(requestAnimationFrame)
   let warm
   try{
-   if(handoff){
-    const options={over:true,hint:handoffHint(handoff.kg,D),way:D('Cancel · stay here','取り消して本編を続ける'),back:()=>stop()}
-    let left=9,shown=0,then=performance.now()
-    while(left>0){
-     if(document.hidden||stage.xr)return stop()
-     const seconds=Math.ceil(left)
-     if(shown!==seconds){
-      shown=seconds
-      loading.open(D('Large base · starting in '+seconds+' s','大基地の建設開始まで '+seconds+' 秒'),options)
-     }
-     await next()
-     if(panel!==token)return
-     const now=performance.now()
-     left-=Math.min(.25,(now-then)/1000);then=now
-    }
-    loading.close(true)
-   }
    loading.open(title(D),{scene:'visit',hint:D('Preparing construction views and lighting.','建設現場の地形と照明を準備しています。'),
     way:D('Back to base','基地へ戻る'),back:()=>stop()})
    await painted()
    if(panel!==token)return
    // Only commit the plan after the first image has succeeded. Cancelling
    // a cold shader compile must still allow another supply choice.
-   const project=world.project||{plan:planId,months:0,transferKg:handoff?.kg}
+   const project=world.project||{plan:planId,months:0}
    m=projectFrame({project})
    ride=rideState(plan.car,4)
    u={graphics:{...graphics},renderScale:graphics.scale,construction:m,frame:ride.frame,az:0,alt:0}
@@ -267,12 +244,8 @@ export function projectDesk({D,button},stage,hud,loading,{save,back}){
     await next()
     if(panel!==token)return
    }
-   if(handoff){
-    if(document.hidden||stage.xr||!handoff.allowed())return stop()
-    if(!startAutoProject(world,handoff.report,save))return stop('storage')
-   }else if(startProject(world,planId))return stop()
+   if(startProject(world,planId))return stop()
    view=output;w=world
-   if(w.autoBase)w.autoBase.enabled=false
    if(Number.isInteger(shot))w.project.view=shot
    if(!rates.includes(w.project.rate))w.project.rate=1
    if(w.project.transferKg)find('projectOrigin').textContent=transferLabel(w.project,D)+D(

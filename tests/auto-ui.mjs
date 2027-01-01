@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {canAutoBase,canChooseAutoBase,markAutoStart} from '../src/auto-access.mjs'
-import {applyLandingSpeed,autoControl} from '../src/auto-ui.mjs'
+import {applyLandingSpeed,autoControl,autoSiteView} from '../src/auto-ui.mjs'
+import {autoPlan} from '../src/auto-plan.mjs'
 import {briefing} from '../src/departure.mjs'
 
 const base=preset=>({realism:{preset}})
@@ -48,7 +49,7 @@ for(const ja of [true,false]){
  const old={...base('intro'),autoBase:running}
  const w=markAutoStart(base('intro'))
  for(const view of ['landing','menu','hud']){
-  assert.equal(autoControl({...active,project:{}},ui,view),'')
+  assert.equal(autoControl({...active,project:{months:65}},ui,view),autoControl(active,ui,view))
   assert.equal(autoControl(old,ui,view),'')
   assert.equal(autoControl({...old,realism:{preset:'realistic'},autoBaseEligible:true},ui,view),'')
  }
@@ -63,8 +64,12 @@ for(const ja of [true,false]){
  assert.ok(button.includes(ui.D('Dig & haul','採掘・運搬')))
  assert.match(autoControl(w,ui,'menu'),/4/)
  assert.match(autoControl(w,ui,'menu'),/0\/60 kg/)
- assert.match(autoControl(w,ui,'landing'),/60 kg/)
- assert.match(autoControl(w,ui,'landing'),/monthly|月単位/)
+ for(const view of ['menu','landing']){
+  const info=autoControl(w,ui,view)
+  assert.ok(info.includes(ui.D('only when you select it in the menu','メニューから選んだときだけ')))
+  assert.ok(info.includes(ui.D('your landing site','着陸した基地')))
+  assert.doesNotMatch(info,/自動で移り|automatically start monthly/)
+ }
  assert.match(button,/0\/3/)
  w.autoBase.reason='radio'
  assert.match(autoControl(w,ui,'menu'),/link|通信待ち/)
@@ -78,5 +83,44 @@ for(const ja of [true,false]){
  assert.ok(autoControl(w,ui,'menu').includes(ui.D('&lt;rover&gt;','&lt;ローバー&gt;')))
  w.autoBase.enabled=false
  assert.match(autoControl(w,ui,'hud'),/\[autoBase:start\]/)
+
+ // Site selection is always optional, including in a resumed mission.
+ const site={...active,project:{months:65},
+  autoBase:{...running,expanding:true,reason:'hangar',bill:{kind:'hangar',x:10,y:-11}}}
+ assert.equal(autoSiteView(active),null)
+ const firstView=autoSiteView(site)
+ assert.ok(firstView.inspectFocus.x>0&&firstView.inspectFocus.y<0&&firstView.dist>=30)
+ assert.doesNotMatch(autoControl(site,ui,'hud',false),/\[autoSite\]/)
+ assert.doesNotMatch(autoControl(site,ui,'landing'),/\[autoSite\]/)
+ for(const view of ['menu','hud']){
+  const html=autoControl(site,ui,view)
+  assert.ok(html.includes('[autoSite]'+ui.D('View site','建設地を見る')))
+  assert.ok(html.includes(ui.D('Building a hangar','格納庫を建設中')))
+  assert.doesNotMatch(html,/NaN|undefined/)
+ }
+ site.lineWork={town:true,plan:{kind:'store',x:-8,y:-11}}
+ assert.ok(autoSiteView(site).inspectFocus.x<0)
+ site.autoBase.reason='road'
+ site.port={x:3.8,y:-13.5,paved:true}
+ site.lines=[{kind:'road',ready:true}]
+ site.buildings=[{kind:'roof',x:10,y:-29}]
+ const status=autoControl(site,ui,'hud')
+ assert.ok(status.includes('2/'+autoPlan(site).goal))
+ assert.ok(status.includes(ui.D('Building a road','道路を建設中')))
+ assert.ok(autoSiteView(site).dist>firstView.dist)
 }
-console.log('PASS automatic progress opt-in, mission eligibility and bilingual controls')
+// Project the lander and the near row through the 37° desktop camera.
+// At 16:9 the southern buildings should clear the bottom action bar
+// even when the road forces the last site into the easternmost lane.
+for(const east of [14,18]){
+ const buildings=[[-12,-11],[10,-11],[-12,-29],[east,-29]].map(([x,y])=>({kind:'roof',x,y}))
+ const {az,alt,dist,inspectFocus:f}=autoSiteView({buildings})
+ for(const p of [...buildings,{x:-5,y:0}]){
+  const x=p.x-f.x,y=p.y-f.y
+  const side=x*Math.cos(az)+y*Math.sin(az),near=x*Math.sin(az)-y*Math.cos(az)
+  const height=2*Math.tan(37*Math.PI/360)*(dist-near*Math.cos(alt))
+  const left=.5+side/(height*16/9),top=.526+near*Math.sin(alt)/height
+  assert.ok(left>.08&&left<.92&&top>.16&&top<.87)
+ }
+}
+console.log('PASS automatic progress opt-in, mission eligibility, site framing and bilingual controls')

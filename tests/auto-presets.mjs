@@ -27,8 +27,7 @@ if(isMainThread){
  const {presets}=await import('../src/manifest.mjs')
  const {realism}=await import('../src/realism.mjs')
  const {autoPlan}=await import('../src/auto-plan.mjs')
- const {earthDisplay}=await import('../src/earth.mjs')
- const {projectReady,projectTransfer}=await import('../src/future-project.mjs')
+ const {projectReady}=await import('../src/future-project.mjs')
  const {preset,long}=workerData
  const w=markAutoStart(fieldLaunch(init({...presets.standard,realism:realism(preset)})))
  assert.equal(command(w,'autoBase',[true]),'')
@@ -41,26 +40,26 @@ if(isMainThread){
  assert.ok(w.fission.work)
  assert.ok(!w.fission.running)
  if(long){
-  // Up to four days of game time. The reactor is 500 metres away, and
+  // Up to five days of game time. The reactor is 500 metres away, and
   // the standard and realistic presets require multiple round trips.
-  const stop=()=>w.autoBase.reason==='ready'||!w.autoBase.enabled||
+  const stop=()=>w.buildings.some(b=>b.kind==='roof')||!w.autoBase.enabled||
    preset==='realistic'&&w.autoBase.reason==='blocked'
-  advanceTicks(w,96*3600*30,[0,0],stop)
+  advanceTicks(w,120*3600*30,[0,0],stop)
   assert.ok(w.fission.running)
   assert.ok(w.delivered>0)
   if(preset==='realistic'&&w.autoBase.reason==='blocked'){
    assert.ok(w.autoBase.issue?.[0]&&w.autoBase.issue[1])
-   assert.equal(projectTransfer(w,earthDisplay(w)),0)
    const blocked=w.t
    advanceTicks(w,30*60)
    assert.ok(w.t>blocked,'An operator warning should not freeze the clock')
   }else{
-   assert.equal(w.autoBase.reason,'ready',JSON.stringify(w.autoBase))
-   assert.ok(autoPlan(w).ready)
+   assert.ok(autoPlan(w).hangars>0,JSON.stringify(w.autoBase))
+   assert.ok(w.autoBase.expanding)
    assert.ok(projectReady(w))
-   assert.equal(projectTransfer(w,earthDisplay(w)),autoPlan(w).target)
+   assert.ok(w.rovers.length>=2)
   }
  }
+ assert.ok(!w.project)
  assert.deepEqual(w.realism,realism(preset))
  assert.equal(w.autoBase.enabled,true)
  const {realism:flags,t,autoBase,autoBaseEligible}=w

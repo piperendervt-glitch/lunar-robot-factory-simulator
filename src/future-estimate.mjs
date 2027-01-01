@@ -328,8 +328,8 @@ export function estimate(p,earth,annual=standardSupply,towers=4,transferKg=0){
   const limit=min(digger*haul.digger,carrier*haul.carrier,built.line?haul.trips*haul.payload:Infinity)
   const moved=min(limit*days,haul.soil-delivered,free*.12*haul.soil/haul.digMWh)
   delivered+=moved;free-=moved*haul.digMWh/haul.soil
-  // The first load to pad 1 includes sifted stock from the starter plant.
-  // It still has to be hauled and fired. Only the 2500 J/kg dig was paid.
+  // Legacy saves only. Stock already transferred to pad 1 was dug
+  // (2500 J/kg), but hauling and firing still count in its ledger.
   const supplied=t===1?min(transferKg/1000,moved):0
   free+=supplied*2500/3.6e6
   const m=max(0,min(shop*398*30.4*duty/1000,free*(tower<p.towers.length?.75:.5)/iron,

@@ -103,7 +103,7 @@ export function briefing({D,button,ico},mining,automation='',automatic=false){
  return '<article id="briefing"><div class="spread"><div class="cap">LR–01　/　'+D('LUNAR SOUTH POLE','月・南極域')+'</div>'+
   button('menu','⚙','',false,D('Pause menu','一時停止メニュー')+' · Esc')+'</div>'+
   '<h1>'+D('Your mission','あなたの目的')+'</h1><p>'+D('Build a robot factory that can keep running without supplies from Earth.','地球からの補給がなくても動き続けるロボット工場を、月に築こう。')+'</p>'+
-  '<p>'+(automatic?D('Earth Control will mine, equip the factory and build a second rover. Stop below the clock or in the menu to take over.','管制室が採掘から工場の整備、2台目のローバー製造まで進めます。時計の下かメニューで停止し、操作を引き継げます。'):
+  '<p>'+(automatic?D('Earth Control will mine, equip the factory and build a second rover, then expand the base. Stop below the clock or in the menu to take over.','管制室が採掘と工場の整備、ローバーの増車を進め、基地を拡張します。時計の下かメニューで停止し、操作を引き継げます。'):
    mining?D('Choose the rover, dig the first load of soil and send it to the hopper. Find each machine in First steps.','最初はローバーで砂を掘り、工場の投入口へ運びます。機械の場所は「はじめの一歩」で確認できます。'):D('Check your power and the equipment that arrived with the first flight.','初便で届いた装備と発電量を確認しましょう。'))+'</p>'+
   automation+button('begin',(automatic?D('Start automatically','自動進行で始める'):D('Take control','操作を始める'))+ico('go'),'hot')+'</article>'
 }

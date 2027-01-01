@@ -1,11 +1,8 @@
-// A separate monthly ledger for the excursion site. Only the automatic
-// start takes a single shipment of sifted feed from the playable base.
+// An optional monthly projection. It never debits the playable base.
 import {estimate,standardSupply} from './future-estimate.mjs'
 import {plan} from './future-plan.mjs'
 import {kits} from './power.mjs'
 import {role} from './machines.mjs'
-import {canAutoBase} from './auto-access.mjs'
-import {autoPlan} from './auto-plan.mjs'
 
 export const projectGate=[
  'Install the parts line, coil winder and fabricator, and have at least two rovers.',
@@ -43,32 +40,6 @@ export function startProject(w,id='standard'){
  return null
 }
 
-// An automatic handoff needs both the station report and the actual local
-// stock to agree. Already reserved jobs and imported feed never qualify.
-export function projectTransfer(w,report=w){
- if(w?.project||!w?.autoBase?.enabled||w.autoBase.reason!=='ready'||!canAutoBase(w)||
-  w.radio?.queue.length||w.uplink?.length||!projectReady(w)||!projectReady(report))return 0
- const local=autoPlan(w),observed=autoPlan(report)
- if(!local.ready||!observed.ready||local.target!==observed.target)return 0
- return Math.min(local.feed,local.target)
-}
-
-// Commit only after the first picture is ready. A partial solver interval
-// still holds the old feed total and must not re-credit the exported stock.
-export function startAutoProject(w,report,save){
- const transferKg=projectTransfer(w,report)
- if(!transferKg)return false
- const {feed,span}=w
- w.autoBase.enabled=false
- w.feed=Math.max(w.packedFeed||0,feed-transferKg)
- w.span=null
- w.project={months:0,plan:'standard',transferKg}
- if(save())return true
- w.feed=feed;w.span=span
- delete w.project
- return false
-}
-
 // tests/future-earth.mjs earthSurvey(), 1 m² cells. Regenerate if the
 // finished terrain or roads change. A full survey is too slow in the UI.
 export const projectEarth={tonnes:2072366.5204310818,distance:290.57795924648974}
@@ -83,8 +54,8 @@ function calculate({annual,towers},transferKg){
  return [opening,...months].map(m=>({...empty,...m,months:m.t,total,complete:complete&&m.t===total}))
 }
 
-// Only the selection and month belong in the save. Restore the balances
-// and works in progress on re-entry without advancing the live clock.
+// Older projects may contain a receipt for stock already consumed.
+// Rebuild that ledger exactly, without repeating or undoing the transfer.
 export function projectFrame(w){
  if(!w?.project)return null
  const id=choice(w.project.plan)

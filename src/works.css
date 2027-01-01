@@ -79,8 +79,8 @@ body{background:#10120f;font-family:Arial,"Meiryo","Yu Gothic UI",sans-serif}
 #planAutomation small,.autoProgress small{font-size:13px;line-height:1.5;color:var(--p)}
 .autoProgress{margin-top:14px;justify-content:space-between;font-size:14px}
 .autoProgress small{display:block;margin-top:4px}
-.autoProgress button{flex-shrink:0}
-@media(max-width:520px){.autoProgress{flex-wrap:wrap}.autoProgress button{width:100%}}
+.autoButtons{flex-shrink:0;display:grid;gap:6px}
+@media(max-width:520px){.autoProgress{flex-wrap:wrap}.autoButtons{width:100%;grid-auto-flow:column}}
 .planLink{width:100%;margin-top:12px}
 #hud #modal button.planLink{color:var(--ice);background:#23332e;border-color:#719283}
 #hud #modal[data-screen=confirm-project] .modal{width:min(590px,95%)}

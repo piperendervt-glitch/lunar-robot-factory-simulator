@@ -2,12 +2,14 @@
 // prospecting, charging, sorting and construction tasks as the task desk.
 import {canAutoBase} from './auto-access.mjs'
 import {autoPlan} from './auto-plan.mjs'
+import {expand} from './auto-site.mjs'
 import {earthDisplay} from './earth.mjs'
 import {frame,mount,working,reactor} from './easy-build.mjs'
 import {feed,fit,need,refused,sent} from './easy-kit.mjs'
 import {rates,kits} from './power.mjs'
 import {role} from './machines.mjs'
 import {roverModel,vehicle} from './rover.mjs'
+import {leadIndex} from './site-lead.mjs'
 import {spareMass} from './contracts.mjs'
 import {route,passable,dirs,foundation} from './sim.mjs'
 
@@ -50,12 +52,11 @@ function noSite(){
 
 export function restoreAutoBase(w){
  if(!canAutoBase(w))delete w.autoBase
- else if(w.project&&w.autoBase)w.autoBase.enabled=false
 }
 
 export function setAutoBase(w,on){
  if(typeof on!=='boolean')return 'invalid'
- if(on&&(!canAutoBase(w)||w.project))return 'lock'
+ if(on&&!canAutoBase(w))return 'lock'
  if(on&&w.tip)return 'down'
  if(!on){
   if(w.autoBase)w.autoBase.enabled=false
@@ -63,7 +64,7 @@ export function setAutoBase(w,on){
  }
  if(w.autoBase?.enabled)return ''
  w.span=null
- w.autoBase={enabled:true,reason:'wait',built:w.autoBase?.built||0,frames:earthDisplay(w).cells.length,at:0}
+ w.autoBase={enabled:true,reason:'wait',built:w.autoBase?.built||0,expanding:!!w.autoBase?.expanding,frames:earthDisplay(w).cells.length,at:0}
  return ''
 }
 
@@ -82,7 +83,6 @@ function next(w,a,ctx){
   return working(w,ctx)
  }
  const plan=autoPlan(w)
- if(plan.ready){a.reason='ready';return}
  if(w.realism.remote&&w.equipment.reactor&&!w.fission?.running){
   a.reason='reactor'
   return reactor.next(w,a,ctx)
@@ -126,6 +126,7 @@ function next(w,a,ctx){
   a.reason='rover'
   return feed(w,a,ctx,design.kit)||{do:['assemble',[true]]}
  }
+ if(plan.ready||a.expanding)return expand(w,a,ctx,plan)
  const reserve=feed(w,a,ctx,plan.target+(w.packedFeed||0))
  a.reason='reserve'
  return reserve
@@ -135,7 +136,7 @@ function next(w,a,ctx){
 // than once per simulated second. Idle spans already wake at completion.
 export function runAutoBase(world,tick,keys,command){
  const a=world.autoBase
- if(!canAutoBase(world)||world.tip||world.project){a.enabled=false;return}
+ if(!canAutoBase(world)||world.tip){a.enabled=false;return}
  if(tick<a.at)return
  delete a.issue
  a.at=tick+30
@@ -157,7 +158,8 @@ export function runAutoBase(world,tick,keys,command){
  // One hopper, one hauler. Another rover remains available for driving
  // and can take over if the first is unavailable.
  if(w.rovers.length>1){
-  const i=w.rovers.findIndex((r,n)=>fit(w,n)&&vehicle(r).width&&!r.quarry)
+  const lead=leadIndex(w),canDig=(r,n)=>fit(w,n)&&vehicle(r).width&&!r.quarry
+  const i=canDig(w.rovers[lead],lead)?lead:w.rovers.findIndex(canDig)
   if(i>=0)ctx.held=new Set(w.rovers.map((r,n)=>n).filter(n=>n!==i))
  }
  let order=next(w,a,ctx)

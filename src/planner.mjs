@@ -3,6 +3,7 @@ import {profiles,profileName} from './graphics.mjs'
 import {MANIFEST} from './power.mjs'
 import {levels,features,realism} from './realism.mjs'
 import {autoDeveloper,canChooseAutoBase} from './auto-access.mjs'
+import {autoScope} from './auto-ui.mjs'
 import {BASE,BAY_VOLUME,TANK,rockets,presets,items,firstQuote,outcomes,itemName,tierName} from './manifest.mjs'
 import {economy,launchCost} from './economy.mjs'
 import {GEO_SEED} from './geology.mjs'
@@ -208,7 +209,7 @@ export function planner(element,ja,handlers){
    <label id="planAutomation" hidden>
     <input type="checkbox" id="planAutoBase">
     <b>${D('Automatic progress','自動進行モード')}${autoDeveloper?D(' (developer build)','（開発者版）'):''}</b>
-    <small>${D('After landing, Earth Control mines and builds a factory and second rover at 1,000×. It then uses a rover’s worth of local sinter to start monthly construction of the large lunar base with standard Earth support. Stop or resume below the clock.','着陸後、1,000×で採掘し、工場と2台目のローバーを製造。ローバー1台分の焼結材を備蓄して着工に使い、地球から標準補給を受ける月単位の大基地建設に自動で移ります。時計の下で停止・再開できます。')}</small>
+    <small>${D('After landing, Earth Control starts mining at 1,000×, equips the factory and builds a second rover. Stop or resume below the clock. ','着陸後、1,000×で採掘を始め、工場を整備して2台目のローバーを製造します。時計の下で停止・再開できます。')}${autoScope(D)}</small>
    </label>
    <div id="features" hidden></div>
    <div id="planGrid">

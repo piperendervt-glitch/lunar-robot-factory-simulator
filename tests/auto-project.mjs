@@ -1,56 +1,41 @@
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {fieldLaunch} from '../src/field.mjs'
 import {advanceTicks,command,init} from '../src/sim.mjs'
 import {markAutoStart} from '../src/auto-access.mjs'
-import {autoPlan} from '../src/auto-plan.mjs'
 import {loadMission,matchesSave} from '../src/save.mjs'
 import {missionText} from '../src/save-text.mjs'
-import {projectTransfer,startAutoProject,startProject,projectFrame,advanceProject} from '../src/future-project.mjs'
-import {handoffHint,projectImage,projectDesk,workSite} from '../src/project-ui.mjs'
+import {startProject,projectFrame,advanceProject} from '../src/future-project.mjs'
+import {projectCard,projectImage,projectDesk,workSite} from '../src/project-ui.mjs'
 
-// Begin with the actual manifest, and stop inside a solver interval. A
-// transfer must not be undone by the next tick or by the save round trip.
-const w=markAutoStart(fieldLaunch(init()))
-assert.equal(command(w,'autoBase',[true]),'')
-const early=structuredClone(w)
-advanceTicks(w,35*3600*30+1)
-const {target}=autoPlan(w)
-assert.equal(w.autoBase.reason,'ready')
-assert.equal(projectTransfer(w),target)
-assert.equal(projectTransfer(w,early),0)
-assert.equal(projectTransfer(early,w),0)
-for(const change of [{autoBaseEligible:false},{challenge:{}},{autoBase:{enabled:false,reason:'ready'}},
- {autoBase:{enabled:true,reason:'reserve'}},{radio:{queue:[{}]}},{uplink:[{}]}])
- assert.equal(projectTransfer({...w,...change}),0)
-for(const change of [{feed:0},{packedFeed:w.feed},{jobs:[{}]},{assembly:true},{progress:.4},{rovers:w.rovers.slice(0,1)}]){
- assert.equal(projectTransfer({...w,...change},w),0)
- assert.equal(projectTransfer(w,{...w,...change}),0)
-}
+// The monthly model has exactly one game entry point, after confirmation.
+// Reaching the workshop milestone must never hide the mission.
+const game=readFileSync(new URL('../src/game.mjs',import.meta.url),'utf8')
+assert.equal(game.match(/constructionDesk\.open\(/g)?.length,1)
+assert.match(game,/if\(cmd==='project'&&modal==='menu'.*\)\{[^}]*dialog\('confirm-project'\)/)
+assert.match(game,/if\(cmd==='projectStart'&&modal==='confirm-project'.*\)\{[^}]*constructionDesk\.open\(/)
+assert.doesNotMatch(game,/canHandoff|handoffProject/)
+const launch=markAutoStart(fieldLaunch(init()))
+assert.equal(command(launch,'autoBase',[true]),'')
+advanceTicks(launch,35*3600*30+1)
+assert.ok(launch.autoBase.enabled&&!launch.project)
+const before=JSON.stringify(launch)
 for(const D of [(en,ja)=>ja,en=>en]){
- const hint=handoffHint(target,D)
- assert.ok(hint.includes(target+' kg')&&hint.includes('38 t'))
- assert.ok(hint.includes(D('Follow works','工事を追う')))
+ const html=projectCard(launch,{D,button:k=>'['+k+']'},'standard')[1]
+ assert.ok(html.includes('[projectStart]'))
+ assert.ok(html.includes(D('automated work pause','自動進行は一時停止')))
+ assert.ok(html.includes(D('stock stays untouched','本編の在庫は使いません')))
 }
+assert.equal(JSON.stringify(launch),before)
 
-// A rejected save leaves the workshop intact and does not keep retrying.
-const denied=structuredClone(w),before=denied.feed,span=denied.span
-assert.equal(startAutoProject(denied,denied,()=>false),false)
-assert.equal(denied.feed,before)
-assert.equal(denied.span,span)
-assert.ok(!denied.project&&!denied.autoBase.enabled)
-assert.equal(projectTransfer(denied),0)
-const manual=structuredClone(w)
-assert.equal(startProject(manual),null)
-assert.equal(manual.feed,before)
-assert.equal(projectTransfer(manual),0)
-
-// Drive the real desk with a mock display and a clock for the countdown.
-// The automatic handoff opens on a fixed overview. Tracking is opt-in.
-const initial=structuredClone(w)
-const globals=['__QA__','document','requestAnimationFrame','performance']
+// Drive the real desk with a mock display. Its own clock moves while the
+// operator, the stores and the mission clock remain untouched.
+const initial=structuredClone(launch)
+const globals=['__QA__','document','requestAnimationFrame']
 const prior=globals.map(key=>Object.getOwnPropertyDescriptor(globalThis,key))
 try{
- let now=0,frame
+ let frame
+ const screens=[]
  const elements=new Map(),panel={
   remove(){},setPointerCapture(){},
   querySelector(key){
@@ -60,15 +45,18 @@ try{
  }
  globalThis.__QA__=false
  globalThis.document={createElement:()=>panel,hidden:false}
- globalThis.performance={now:()=>now}
- globalThis.requestAnimationFrame=fn=>fn(now+=250)
+ globalThis.requestAnimationFrame=fn=>fn()
  const screen={preload(){},*prepare(u){frame=u},draw(){}}
  const desk=projectDesk({D:en=>en,button:()=>''},{excursion:()=>screen},{append(){}},
-  {open(){},close(){}},{save:()=>true,back:e=>{if(e)throw e}})
+  {open(name){screens.push(name)},close(){}},{save:()=>true,back:e=>{if(e)throw e}})
  const following=()=>panel.querySelector('[data-key="project:follow"]')['aria-pressed']==='true'
- await desk.open(initial,{},'standard',{kg:target,report:initial,allowed:()=>true})
+ desk.tick(.25)
+ assert.ok(!desk.active&&!initial.project)
+ await desk.open(initial,{},'standard')
+ assert.deepEqual(screens,['Long-term construction'])
+ assert.ok(!('transferKg' in initial.project))
  assert.ok(desk.entered&&!following())
- assert.equal(initial.project.view,1)
+ assert.equal(initial.project.view,0)
  const overview=frame.camera
  desk.action('step')
  assert.equal(frame.camera,overview)
@@ -97,10 +85,17 @@ try{
  assert.ok(desk.entered&&!following())
  assert.deepEqual(frame.camera,selected)
  desk.stop()
- await desk.open(manual,{},'standard')
+ const {project,...base}=initial
+ assert.equal(JSON.stringify(base),before)
+ assert.equal(project.months,66)
+ const stopped=structuredClone(launch)
+ assert.equal(command(stopped,'autoBase',[false]),'')
+ await desk.open(stopped,{},'limited')
  assert.ok(desk.entered&&!following())
- assert.equal(manual.project.view,0)
+ assert.equal(stopped.project.plan,'limited')
  desk.stop()
+ assert.equal(stopped.autoBase.enabled,false)
+ assert.equal(stopped.feed,launch.feed)
 }finally{
  globals.forEach((key,i)=>{
   if(prior[i])Object.defineProperty(globalThis,key,prior[i])
@@ -108,25 +103,27 @@ try{
  })
 }
 
-// Only locally sifted stock can move. Shipments for other jobs stay put.
-const packed={...structuredClone(w),packedFeed:before-target}
-assert.ok(startAutoProject(packed,packed,()=>true))
-assert.equal(packed.feed,packed.packedFeed)
+// Older saves recorded a single 60 kg shipment. Preserve the original
+// receipt and the prior deduction, including after project completion.
 const save=(world,pack)=>missionText(world,{operator:world.operator,completions:world.completions,pack})
-let receipt
-assert.ok(startAutoProject(w,w,()=>{receipt=save(w,false);return true}))
+const target=60
+const w=structuredClone(launch)
+w.feed=5.25
+w.span=null
+w.autoBase.enabled=false
+w.project={months:0,plan:'standard',transferKg:target,view:1,rate:4}
+const receipt=save(w,false)
 assert.ok(matchesSave(receipt,w))
-assert.equal(w.feed,before-target)
-assert.deepEqual(w.project,{months:0,plan:'standard',transferKg:target})
-assert.ok(!w.autoBase.enabled)
-assert.equal(startAutoProject(w,w,()=>assert.fail('Duplicate transfer')),false)
 const resumed=loadMission(()=>receipt).world
 assert.deepEqual(resumed.project,w.project)
 assert.equal(startProject(resumed,'priority'),null)
 assert.equal(resumed.project.plan,'standard')
-assert.equal(command(resumed,'autoBase',[true]),'lock')
-advanceTicks(resumed,575)
 assert.equal(resumed.feed,w.feed)
+assert.equal(command(resumed,'autoBase',[true]),'')
+assert.equal(resumed.autoBase.enabled,true)
+assert.equal(resumed.feed,w.feed)
+const manual=structuredClone(launch)
+assert.equal(startProject(manual),null)
 
 // Only extraction is saved on the first shipment. The same load must
 // still be carried to the first pad, and its firing is still charged.
@@ -146,14 +143,20 @@ for(let month=1;month<=first.total;month++){
  const [,eye,focus,angle]=workSite(frame)
  assert.ok([...eye,...focus,angle].every(Number.isFinite))
  assert.equal(projectImage(resumed.project,month),frame)
- if(month===67){
+ if(month===67||month===161){
   const text=save(resumed,true),copy=loadMission(()=>text).world
   assert.deepEqual(copy.project,resumed.project)
   assert.deepEqual(projectFrame(copy),frame)
   assert.equal(copy.feed,w.feed)
-  assert.equal(projectTransfer(copy),0)
+  assert.ok(copy.autoBase.enabled)
+  assert.equal(startProject(copy,'priority'),null)
+  assert.deepEqual(copy.project,resumed.project)
+  assert.equal(copy.feed,w.feed)
+  advanceTicks(copy,30)
+  assert.ok(copy.autoBase.enabled)
+  assert.equal(copy.project.months,month)
  }
  advanceProject(resumed)
 }
 assert.equal(resumed.feed,w.feed)
-console.log('auto-project ok')
+console.log('PASS manual-only project entry, mission isolation and older shipment receipts')
