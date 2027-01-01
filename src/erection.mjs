@@ -178,4 +178,3 @@ export function foundationTest(w,b,kg){
  }
  return {sink,ok:sink<=.06&&Math.max(...heights)-Math.min(...heights)<=.4}
 }
-
