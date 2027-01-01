@@ -23,13 +23,15 @@ async function pretend(){
 }
 const file=arg('hardware'),hardware=process.argv.includes('--standin')?await pretend():file?await (await import(pathToFileURL(resolve(file)))).default():null
 if(!hardware){console.error('Say --standin, or --hardware with a file.');process.exit(2)}
-const nonce=randomBytes(8).toString('hex'),brain=onboard({hardware,nonce,wheel:hardware.wheel,track:hardware.track})
+const nonce=randomBytes(8).toString('hex'),brain=onboard({hardware,nonce,wheel:hardware.wheel,track:hardware.track,
+ kind:process.argv.includes('--standin')?'standin':hardware.kind??'bench'})
 const socket=createSocket('udp4');let heard=-Infinity,spoke=-Infinity,said='',sent=0
 socket.on('message',bytes=>{const now=clock(),m=open(key,'order',bytes);if(m&&brain.receive(m,now))heard=now})
 socket.on('error',error=>console.error('Network: '+error.message))
 function rest(code){
  clearInterval(beat)
- try{hardware.drive([0,0])}finally{Promise.resolve(hardware.close?.()).finally(()=>process.exit(code))}
+ try{hardware.drive([0,0])}catch{code=1}
+ try{Promise.resolve(hardware.close?.()).then(()=>process.exit(code),()=>process.exit(1))}catch{process.exit(1)}
 }
 const beat=setInterval(()=>{
  try{

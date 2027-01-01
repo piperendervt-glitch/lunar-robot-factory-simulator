@@ -44,6 +44,7 @@ export function read(source){
  const names=(lines[i]||'').split(','),at=columns.map(c=>names.indexOf(c));if(at[0]<0)refuse('columns')
  const rows=lines.slice(i+1).map(l=>{const c=l.split(',');return at.map(k=>k<0?null:n(c[k]?.trim()))})
  if(rows.length<20||rows.length>1e5||rows.some((r,j)=>!Number.isFinite(r[0])||j&&r[0]<=rows[j-1][0]||r.some(v=>v!==null&&!Number.isFinite(v))))refuse('rows')
- return {kind,test,rover,hand,rows,whole:head['rover-test'].whole==='1'}
+ if(head['rover-test'].whole!=='1'||rows.at(-1)[0]<lengthOf(steps)+COAST-.10001)refuse('incomplete')
+ return {kind,test,rover,hand,rows,whole:true}
 }
 export const column=(rec,name)=>rec.rows.map(r=>r[columns.indexOf(name)])

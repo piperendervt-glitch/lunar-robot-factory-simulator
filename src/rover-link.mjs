@@ -5,7 +5,7 @@ export const V=1
 export const REPORTS=50      // a second, from the rover
 export const ORDERS=30       // a second, from the driver
 export const QUIET=.4        // s without a usable order before the rover stops itself
-export const LATE=.25        // s an order may lag behind the quickest of the last 10 s
+export const LATE=.25        // s of extra lag relative to this driver's fastest order
 export const RAMP=.15        // s from rest to full output
 export const MAX_RUN=60      // s of a timed run
 export const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
@@ -23,6 +23,7 @@ export function planAt(steps,t){
 // Copies of known fields only. Anything else in a message is dropped, and a
 // message with a bad field is dropped whole.
 export function readOrder(m){
+ if(typeof m?.go!=='boolean'||typeof m?.stop!=='boolean')return null
  if(!m||m.v!==V||!word(m.n)||!word(m.hail)||!Number.isSafeInteger(m.s)||m.s<1||!Number.isFinite(m.t)||!num(m.l,-1,1)||!num(m.r,-1,1))return null
  const o={v:V,n:m.n,hail:m.hail,s:m.s,t:m.t,go:m.go===true,stop:m.stop===true,l:m.l,r:m.r}
  if(m.run!==undefined){
@@ -34,11 +35,12 @@ export function readOrder(m){
 export const states=['idle','ready','run','stopped']
 export const reasons=['','off','link','order']
 export function readReport(m){
+ if(m?.kind!==undefined&&!['measured','standin','bench'].includes(m.kind))return null
  if(!m||m.v!==V||!word(m.n)||!word(m.hail)||!num(m.t,0,1e9)||!Number.isSafeInteger(m.i)||m.i<1||!Number.isSafeInteger(m.ack)||m.ack<0||!states.includes(m.state)||!reasons.includes(m.why)||!num(m.late,0,1e12))return null
  if(!list(m.p,2,1)||m.p.includes(null)||!list(m.rpm,4,1e4)||!list(m.acc,3,1e3)||!list(m.gyro,3,1e4)||!list(m.odo,3,1e6)||m.odo.includes(null))return null
  for(const k of ['volt','amp','roll','pitch','ackT','way'])if(m[k]!==null&&!num(m[k],-1e9,1e9))return null
  if(m.run!==null&&!(m.run&&Number.isSafeInteger(m.run.id)&&num(m.run.t,0,1e6)))return null
- return {v:V,n:m.n,hail:m.hail,i:m.i,t:m.t,ack:m.ack,ackT:m.ackT,state:m.state,why:m.why,late:m.late,run:m.run&&{id:m.run.id,t:m.run.t},
+ return {v:V,n:m.n,hail:m.hail,kind:m.kind,i:m.i,t:m.t,ack:m.ack,ackT:m.ackT,state:m.state,why:m.why,late:m.late,run:m.run&&{id:m.run.id,t:m.run.t},
   p:[...m.p],rpm:[...m.rpm],acc:[...m.acc],gyro:[...m.gyro],odo:[...m.odo],volt:m.volt,amp:m.amp,roll:m.roll,pitch:m.pitch,way:m.way}
 }
 // Repeatable dice for the practice link and the stand-in's sensors.

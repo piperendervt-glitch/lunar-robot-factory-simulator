@@ -4,7 +4,7 @@ import * as L from '../src/rover-link.mjs'
 import {onboard} from '../src/rover-onboard.mjs'
 import {operator} from '../src/rover-remote.mjs'
 import {standin} from '../src/rover-standin.mjs'
-import {rover as kit} from '../src/earth-rover.mjs'
+import {rover as kit,limits,prototype01} from '../src/earth-rover.mjs'
 import {environment} from '../src/earth-env.mjs'
 const still=environment('clear',{wind:0,field:{ground:'concrete',slope:0}})
 // A machine of numbers only, to judge the rover's program by itself.
@@ -40,8 +40,8 @@ for(const slope of [0,12]){const h=standin({p:kit,e:environment('clear',{wind:0,
 {const o=onboard({hardware:{drive(){},sense:()=>({volt:null,amp:null,rpm:[null,null,null,null],acc:null,gyro:null})},nonce:'a',wheel:.12,track:.24}),r=o.tick(0);assert.ok(L.readReport(r));assert.equal(r.volt,null);assert.equal(r.pitch,null)}
 
 // The whole way round, with the driver steering by a fixed list of wishes.
-export function drive({trip=.6,jitter=.03,loss=.03,time=20,e=still,cut=null,want}){
- const real=standin({p:kit,e}),on=onboard({hardware:real,nonce:'r1',wheel:kit.wheel,track:kit.track}),wire=L.wire({there:trip*.35,back:trip*.65,jitter,loss}),op=operator({...kit,hail:'me'})
+export function drive({trip=.6,jitter=.03,loss=.03,time=20,e=still,cut=null,want,p=kit}){
+ const real=standin({p,e}),on=onboard({hardware:real,nonce:'r1',wheel:p.wheel,track:p.track}),wire=L.wire({there:trip*.35,back:trip*.65,jitter,loss}),op=operator({...p,hail:'me'})
  const log=[];let next=0
  for(let i=0;i<time*100;i++){
   const t=i*.01,far=t+500 // the rover's clock
@@ -74,4 +74,24 @@ for(const [trip,e,loss,where] of [[.1,still,.03,'concrete'],[.6,still,.03,'concr
  assert.ok(q(5).speed>.5);assert.ok(q(5.9).speed<.03,'stopped '+q(5.9).speed);assert.equal(q(5.9).why,'link');assert.equal(q(6.5).f,null);assert.equal(q(6.5).status.live,false)
  assert.ok(q(7.4).speed<.03,'still waiting for a neutral stick');assert.ok(q(8.9).speed>.4)
  console.log('link cut at full stride: rolled on for',((q(6.5).truth[0]-q(5).truth[0])*100).toFixed(1),'cm')}
+// Try the proposed geometry at the desk. All remaining parameters (including
+// inertia, supply and faults) are those of the practice rover, not bench data.
+{
+ const design=prototype01
+ assert.deepEqual(design,{wheel:.08,width:.01,base:.11,track:.18,rpm:75})
+ for(const [name,x] of Object.entries(design)){
+  const [lo,hi,step]=limits[name],n=(x-lo)/step
+  assert.ok(lo<=x&&x<=hi&&Math.abs(n-Math.round(n))<1e-8,name)
+ }
+ const forward={go:true,l:.6,r:.6}
+ const log=drive({p:{...kit,...design},trip:.2,time:10,loss:0,jitter:0,cut:[3,5],
+  want:t=>t<1?{go:true}:t>=7?{...forward,stop:true}:t>=6&&t<6.5?{go:true}:forward})
+ const at=t=>log[Math.round(t*100)]
+ assert.ok(at(3).speed>.05)
+ assert.equal(at(4).why,'link')
+ assert.ok(log.filter(q=>q.t>=4&&q.t<6).every(q=>q.state==='stopped'&&q.speed<.03))
+ assert.ok(at(7).speed>.05)
+ assert.ok(at(8).speed<.03&&at(8).why==='order')
+ console.log('Prototype 01 practice geometry: link loss, held input, neutral and stop passed')
+}
 console.log('Rover link: stops by itself, refuses old orders, and the forecast beats the delay')

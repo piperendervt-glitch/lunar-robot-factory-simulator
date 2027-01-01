@@ -2382,6 +2382,8 @@ await import('./challenge.mjs')
 await import('./checks96.mjs')
 await import('./earth-env.mjs')
 await import('./rover-link.mjs')
+await import('./rover-failsafe.mjs')
+await import('./rover-serial.mjs')
 await import('./rover-fit.mjs')
 await import('./rover-bridge.mjs')
 // Run the comparison requiring the original survey after the self-contained

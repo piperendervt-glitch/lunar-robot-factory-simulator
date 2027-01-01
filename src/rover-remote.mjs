@@ -100,7 +100,8 @@ export function operator({wheel,track,rpm,volts=12,hail}){
   },
   // Where the rover will be when an order given now takes hold. null: unknown.
   forecast(now){
-   if(!latest||!live||!offsets.length||now-arrived>QUIET+.35)return null
+   // A lifted, PWM-limited wheel cannot predict travel across the ground.
+   if(!latest||latest.kind==='bench'||!live||!offsets.length||now-arrived>QUIET+.35)return null
    const shift=median(offsets.map(q=>q.v)),until=now+shift,s=run(latest,Math.min(until,latest.t+HORIZON),shift)
    if(!forecasts.length||s.t>forecasts.at(-1).t)forecasts.push(s)
    if(forecasts.length>900)forecasts.shift()

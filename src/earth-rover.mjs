@@ -4,8 +4,9 @@ import {wheel as bekker} from './physics.mjs'
 import {conditions,groundOf,windVector} from './earth-env.mjs'
 import * as yard from './earth-yard.mjs'
 export const STEP=.0005
-// None of this has been chosen yet by the person who will build the rover.
-// A common four-wheel kit with geared 12 V motors stands in for it.
+// The default practice rover remains a four-wheel kit with geared 12 V motors.
+// See docs/rover91.md for the proposed dimensions of the first build.
+export const prototype01={wheel:.08,width:.01,base:.11,track:.18,rpm:75}
 export const rover={
  mass:2.5,          // kg, with wheels and battery
  wheel:.12,width:.06,wheelMass:.12, // m, m, kg
@@ -16,8 +17,8 @@ export const rover={
  electronics:5,     // W, computer, camera and radio
  cd:1.05            // of a box facing the wind
 }
-export const limits={mass:[.5,20,.1],wheel:[.06,.3,.005],width:[.02,.15,.005],base:[.1,.6,.01],track:[.12,.6,.01],cg:[.03,.35,.005],
- rpm:[30,600,10],stall:[.05,5,.05],amps:[.3,15,.1],wattHours:[3,200,1],electronics:[0,40,.5]}
+export const limits={mass:[.5,20,.1],wheel:[.06,.3,.005],width:[.01,.15,.005],base:[.1,.6,.01],track:[.12,.6,.01],cg:[.03,.35,.005],
+ rpm:[30,600,5],stall:[.05,5,.05],amps:[.3,15,.1],wattHours:[3,200,1],electronics:[0,40,.5]}
 // The yard, or for a test of a real rover one even ground without an end,
 // rising towards x by `slope` degrees: e.field={ground,slope}.
 const fields=new WeakMap
