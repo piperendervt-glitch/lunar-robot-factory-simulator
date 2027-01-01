@@ -208,7 +208,7 @@ import {waitingRoom} from './trial-wait.mjs'
 import {loadWalk,chooseWalk,walkOptions,modeName} from './vr-options.mjs'
 import {excursionDesk} from './future-ui.mjs'
 import {projectCard,projectDesk,projectLink} from './project-ui.mjs'
-import {projectReady,projectPlans} from './future-project.mjs'
+import {projectReady,projectPlans,projectTransfer} from './future-project.mjs'
 import {trialDesk} from './trial-desk.mjs'
 import {debugMode} from './debug-mode.mjs'
 import {loadingScreen,made,painted} from './loading.mjs'
@@ -799,17 +799,55 @@ let supplyPlan='standard'
 const canPlan=()=>world&&!inFlight()&&!stage.xr&&!world.challenge&&!world.teleop.active&&!u.helmet&&stage.excursion
 const constructionDesk=projectDesk(widget(),stage,H,loading,{
  save:()=>trialRun||save(false,true),
- back(error){
+ back(error,automatic){
   invalidateBatch()
   then=performance.now()
-  if(error)console.error(error)
+  if(automatic&&!world.project){
+   send(world,'autoBase',[false])
+   save(false,true)
+  }
+  if(error&&error!=='storage')console.error(error)
   dialog('')
   readout()
   if(manual)drawFrame(0)
   else queueGraphics(D('Returning to your base','基地に戻っています'))
-  if(error)note(D('Construction view unavailable. Your mission is still open.','建設画面を開けませんでした。本編に戻ります。'),6000)
+  if(error==='storage'||automatic&&!stored)projectStorageWarning()
+  else if(error)note(D('Construction view unavailable. Your mission is still open.','建設画面を開けませんでした。本編に戻ります。'),6000)
+  else if(automatic&&!world.project)note(D('Cancelled. Stock kept. Resume automatic work in the menu.','取り消しました。在庫はそのままです。メニューから自動進行を再開できます。'),6500)
+  else if(world.project)note(D('Resume from Menu → Long-term construction.','メニュー → 長期建設計画 から再開できます。'),6000)
  }
 })
+function projectStorageWarning(){
+ note(D('Unable to save. Check browser storage before restarting automatic work.','保存できません。ブラウザの空き容量を確認してから自動進行を再開してください。'),8000)
+}
+function showProject(id,handoff){
+ preparingGraphics?.return();preparingGraphics=null
+ $('modal').hidden=$('game').hidden=$('call').hidden=$('transmission').hidden=$('toast').hidden=true
+ sound.update('',null,false,true)
+ return constructionDesk.open(world,u.graphics,id,handoff)
+}
+// Check on a rendered frame between batches. Never supersede a command,
+// a save in flight, a camera controlled by the player or a paused mission.
+function canHandoff(){
+ return world?.autoBase?.enabled&&world.autoBase.reason==='ready'&&!world.project&&
+  canPlan()&&!developer&&!manual&&!trialRun&&!modal&&!paused&&!document.hidden&&!preparingGraphics&&
+  !entering&&!headset.active&&!headset.prompt&&!warpEnd&&!atlas.open&&!assignment&&!workOpen&&
+  u.mode==='base'&&!u.walk&&!u.observe&&!u.selected&&!u.follow&&!u.inspectFocus&&!u.clean&&
+  !u.menuPoint&&!u.town&&!u.lineDraft&&!u.gradePick&&!canvas.matches(':active')&&
+  !simulation.busy&&projectTransfer(world,w)
+}
+function handoffProject(){
+ const kg=canHandoff()
+ if(!kg||covered()||simulation.saving)return false
+ invalidateBatch()
+ if(!save(false,true)){
+  send(world,'autoBase',[false])
+  projectStorageWarning()
+  return false
+ }
+ showProject('standard',{kg,report:w,allowed:()=>canHandoff()===kg})
+ return true
+}
 const openDesk=()=>yard||(tourDesk.active?tourDesk:visitDesk.active?visitDesk:constructionDesk.active?constructionDesk:null)
 const productImages=installIcons(H,stage.iconRenderer,stage.iconHeap),hideProduct=catalogInput(H)
 function graphicsReason(){
@@ -3471,10 +3509,7 @@ function carryOut(key){
   return dialog('confirm-project')
  }
  if(cmd==='projectStart'&&modal==='confirm-project'&&canPlan()&&projectReady(world)){
-  preparingGraphics?.return();preparingGraphics=null
-  $('modal').hidden=$('game').hidden=$('call').hidden=$('transmission').hidden=true
-  sound.update('',null,false,true)
-  return constructionDesk.open(world,u.graphics,supplyPlan)
+  return showProject(supplyPlan)
  }
  if(cmd==='autoBase'){
   if(!canAutoBase(world)||!['start','stop'].includes(value))return
@@ -4872,6 +4907,7 @@ document.addEventListener('visibilitychange',()=>{
  lost.resume(performance.now())
  then=performance.now()
  if(document.hidden){
+  if(constructionDesk.active&&!constructionDesk.entered)constructionDesk.stop()
   invalidateBatch()
   if(!held()){save();if(!inFlight()&&!developer)paused=true}
   sound.update('',null,false,true)
@@ -5291,6 +5327,7 @@ function advance(ticks=1,deadline=Infinity){
 function play(dt,sync=false){
  if(developer?.held)return
  if(paused||held()||inFlight()||covered()||document.hidden&&!stage.xr||dt<=0)return
+ if(!sync&&canHandoff())return
  // A pilot session keeps the receive buffer on this thread. Do not
  // structured-clone multiple frames per eye or lose a hand sample.
  if(world.teleop.active||u.helmet)sync=true
@@ -5348,6 +5385,7 @@ function loop(now,frame){
  const dt=Math.min(stage.xr?.25:Infinity,Math.max(0,(now-then)/1000));then=now
  if(headset.active?.closing||headset.prompt&&!headset.active)return
  if(openDesk()){openDesk().tick(dt,frame,now);return}
+ if(handoffProject())return
  if(headsetSign&&stage.xr){if(frame)headsetSign.draw(frame,stage.xrSpace,now);return}
  if(headset.active?.waiting)return
  // The clock stopped before the postponed save found a tick to follow.

@@ -1,9 +1,11 @@
-// Separate construction ledger for the excursion site. The player's
-// mission unlocks the study, but never pays for, or receives, its goods.
+// A separate monthly ledger for the excursion site. Only the automatic
+// start takes a single shipment of sifted feed from the playable base.
 import {estimate,standardSupply} from './future-estimate.mjs'
 import {plan} from './future-plan.mjs'
 import {kits} from './power.mjs'
 import {role} from './machines.mjs'
+import {canAutoBase} from './auto-access.mjs'
+import {autoPlan} from './auto-plan.mjs'
 
 export const projectGate=[
  'Install the parts line, coil winder and fabricator, and have at least two rovers.',
@@ -41,16 +43,42 @@ export function startProject(w,id='standard'){
  return null
 }
 
+// An automatic handoff needs both the station report and the actual local
+// stock to agree. Already reserved jobs and imported feed never qualify.
+export function projectTransfer(w,report=w){
+ if(w?.project||!w?.autoBase?.enabled||w.autoBase.reason!=='ready'||!canAutoBase(w)||
+  w.radio?.queue.length||w.uplink?.length||!projectReady(w)||!projectReady(report))return 0
+ const local=autoPlan(w),observed=autoPlan(report)
+ if(!local.ready||!observed.ready||local.target!==observed.target)return 0
+ return Math.min(local.feed,local.target)
+}
+
+// Commit only after the first picture is ready. A partial solver interval
+// still holds the old feed total and must not re-credit the exported stock.
+export function startAutoProject(w,report,save){
+ const transferKg=projectTransfer(w,report)
+ if(!transferKg)return false
+ const {feed,span}=w
+ w.autoBase.enabled=false
+ w.feed=Math.max(w.packedFeed||0,feed-transferKg)
+ w.span=null
+ w.project={months:0,plan:'standard',transferKg}
+ if(save())return true
+ w.feed=feed;w.span=span
+ delete w.project
+ return false
+}
+
 // tests/future-earth.mjs earthSurvey(), 1 m² cells. Regenerate if the
 // finished terrain or roads change. A full survey is too slow in the UI.
 export const projectEarth={tonnes:2072366.5204310818,distance:290.57795924648974}
 const schedules={}
-function calculate({annual,towers}){
- const {months,costs,initial,complete}=estimate(plan,projectEarth,annual,towers)
+function calculate({annual,towers},transferKg){
+ const {months,costs,initial,complete}=estimate(plan,projectEarth,annual,towers,transferKg)
  const empty=Object.fromEntries(costs.items.map(a=>[a.id,0]))
  const {power,use}=months[0]
  const opening={t:0,...initial,power,use,generated:0,supply:0,imports:0,free:0,
-  metal:0,smelted:0,moved:0,delivered:0,active:[]}
+  metal:0,smelted:0,moved:0,dug:0,delivered:0,active:[]}
  const total=months.length
  return [opening,...months].map(m=>({...empty,...m,months:m.t,total,complete:complete&&m.t===total}))
 }
@@ -60,7 +88,11 @@ function calculate({annual,towers}){
 export function projectFrame(w){
  if(!w?.project)return null
  const id=choice(w.project.plan)
- const schedule=schedules[id]??=calculate(deliveries[id])
+ const kg=w.project.transferKg
+ const transferKg=Number.isFinite(kg)&&kg>0?kg:0
+ if(schedules[id]?.transferKg!==transferKg)
+  schedules[id]={transferKg,months:calculate(deliveries[id],transferKg)}
+ const schedule=schedules[id].months
  const t=w.project.months
  return schedule[Number.isInteger(t)?Math.max(0,Math.min(schedule.length-1,t)):0]
 }

@@ -291,7 +291,7 @@ export function capacity(p,earth,total){
 // Machines are assembled out of the same stock as the buildings. The
 // starting machines count in the bill but have already been delivered.
 export const standardSupply=[38,80,120]
-export function estimate(p,earth,annual=standardSupply,towers=4){
+export function estimate(p,earth,annual=standardSupply,towers=4,transferKg=0){
  const costs=bill(p),haul=capacity(p,earth,costs.total)
  const initial={tower:towers,shop:1,head:1,digger:1,carrier:1}
  const remaining=costs.items.slice(),built={...initial}
@@ -328,6 +328,10 @@ export function estimate(p,earth,annual=standardSupply,towers=4){
   const limit=min(digger*haul.digger,carrier*haul.carrier,built.line?haul.trips*haul.payload:Infinity)
   const moved=min(limit*days,haul.soil-delivered,free*.12*haul.soil/haul.digMWh)
   delivered+=moved;free-=moved*haul.digMWh/haul.soil
+  // The first load to pad 1 includes sifted stock from the starter plant.
+  // It still has to be hauled and fired. Only the 2500 J/kg dig was paid.
+  const supplied=t===1?min(transferKg/1000,moved):0
+  free+=supplied*2500/3.6e6
   const m=max(0,min(shop*398*30.4*duty/1000,free*(tower<p.towers.length?.75:.5)/iron,
    budget.metal-smelted))
   metal+=m;smelted+=m;free-=m*iron
@@ -380,7 +384,7 @@ export function estimate(p,earth,annual=standardSupply,towers=4){
   const sites=active.map(a=>({id:a.id,progress:max(0,min(1,(t-a.start)/5,
    1-(a.metal+a.imports+a.baked)/a.tonnes))}))
   if(erecting>0)sites.push({id:'tower',progress:erecting/2.1})
-  months.push({t,...built,active:sites,generated,supply,imports,free,metal,smelted,moved,delivered,use,power})
+  months.push({t,...built,active:sites,generated,supply,imports,free,metal,smelted,moved,dug:moved-supplied,delivered,use,power})
  }
  const daily=haul.soil/(days*months.length)
  const required={diggers:ceil(daily/haul.digger),carriers:ceil(daily/haul.carrier),
