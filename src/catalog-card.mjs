@@ -8,6 +8,7 @@ import {sinterSeconds,carriageSeconds} from './timing.mjs'
 import {efficiency} from './reliability.mjs'
 import {items,itemName} from './manifest.mjs'
 import {metalName,metalMass} from './metallurgy.mjs'
+import {nextRig,stepParts} from './erection.mjs'
 import {townDraft} from './town-ui.mjs'
 import {townQuote,townStock,habKinds} from './town.mjs'
 import {lineQuote,stock} from './line-build.mjs'
@@ -32,6 +33,7 @@ function catalogDraft(w,u,cmd){
  const [,k,id]=cmd.split(':')
  const point=w.habitats.find(h=>h.id===u.town?.room)||u.town||w.habitats[0]
  const p=townDraft(k==='iron'?'pod':k,point?.x,point?.y)
+ if(k==='rig'&&w.workshop){p.x=w.workshop.x;p.y=w.workshop.y}
  if(k==='iron')p.shell='iron'
  if(k==='blueprint')p.index=+id
  return p
@@ -39,6 +41,7 @@ function catalogDraft(w,u,cmd){
 // A collision can stop the site survey before the first piece. Show the
 // drawing's bill in that case, but never present it as a buildable quote.
 function drawingParts(w,p){
+ if(p.kind==='rig')return stepParts(nextRig(w.workshop))
  if(p.kind==='yard')return {feed:p.nx*p.ny*ceramicMass('frame',p.h)}
  const pieces=p.kind==='blueprint'?w.blueprints[p.index].pieces:p.kind==='shield'?canopy:blueprints[p.kind]?.pieces||[p]
  const result={}
@@ -110,6 +113,7 @@ export function catalogStatus(w,u,cmd,ui,allowed,base){
   const n=p.kind==='yard'?w.yards?.length||0:habKinds.includes(p.kind)?w.habitats.filter(h=>h.kind===p.kind&&(k==='iron'?h.shell==='iron':!h.shell||h.shell==='cloth')).length:
    w.buildings.filter(b=>b.kind===p.kind).length
   if(!['hangar','tower','store','blueprint','probe','shield'].includes(k))quantity=installed(n)
+  if(k==='rig')quantity=(w.workshop?.log.length||0)+' / 9'
   if(q.incomplete){
    if(parts.feed)info.push(firing(parts.feed),duration(sinterSeconds(parts.feed)))
    details.push(D('Bill only. Choose a clear site for the full estimate.','図面の材料のみ。工期は空いた敷地を選んで確認。'))
@@ -172,7 +176,9 @@ export function catalogStatus(w,u,cmd,ui,allowed,base){
  const state=group==='item'?D('From Earth','地球から補給'):plan?D('Plan a route','経路を指定'):
   ready?D('Can place','設置可'):missing?D('Short','不足'):
   elsewhere?D('Materials in hand · pick another spot','材料あり · 設置先を選び直す'):D('Check site / crew','施工条件を確認')
- const reasons={lock:D('Check mission conditions','ミッション条件を確認'),missing:D('Choose the matching support or room','対応する支え・居住区を選択'),
+ const reasons={complete:D('Commissioned','試運転済み'),rig:D('Proof-test the gantry first','先に門型クレーンの荷重試験が必要です'),
+  serviceBay:D('Build a hangar first','先に格納庫を完成させてください'),overload:D('Overload','許容荷重を超えます'),
+  lock:D('Check mission conditions','ミッション条件を確認'),missing:D('Choose the matching support or room','対応する支え・居住区を選択'),
   site:D('Check the site','敷地を確認'),taken:D('Position occupied','設置先に空きなし'),crane:D('Crane within 4 m required','4 m 以内にクレーンが必要'),
   builder:D('Free a builder and check payload','結合ロボットの空きと積載を確認'),busy:D('Equipment busy','機材が作業中'),rover:D('The site rover must be free','工事担当の採掘ローバーの空きが必要')}
  if(issue)details.push(reasons[issue]||ui.txt?.(issue)||issue)

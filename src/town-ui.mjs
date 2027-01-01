@@ -1,3 +1,4 @@
+import {nextRig,rigNames} from './erection.mjs'
 import {builderLabel} from './builder-berths.mjs'
 import {leadLabel} from './site-lead.mjs'
 import {routeBill} from './production-items.mjs'
@@ -18,7 +19,7 @@ import {MOON} from './physics.mjs'
 import {comparison,siteMeter} from './deep-ui.mjs'
 const shells={pod:'earthPod',tunnel:'earthTunnel',lock:'earthLock'}
 const types={...blueprints,...buildingKinds}
-const title=(k,D)=>types[k]?D(types[k].en,types[k].ja):shells[k]?itemName(shells[k],D(false,true)):
+const title=(k,D)=>k==='rig'?D('Construction machinery','建設機械'):types[k]?D(types[k].en,types[k].ja):shells[k]?itemName(shells[k],D(false,true)):
  k==='yard'?D('Separate frame','離れたフレーム'):k==='iron'?D('Lunar shell','月で作った殻'):k==='probe'?D('Pilot bore','試掘'):k==='blueprint'?D('Blueprint','青写真'):k==='resupplyPatch'?D('Patch','補修材'):D('Electronics','電子部品')
 export const townToken=(key,D)=>title(key,D)
 export const townDraft=(kind,x=6,y=-9)=>({kind,x,y,level:0,nx:1,ny:1,rot:0,material:'ceramic',
@@ -40,6 +41,8 @@ export function townCards(w,section,{D},card){
   card('supply',D('Resupply','補給便'),D('Import shells, fittings, N₂ and water','殻・枠・窓・窒素・水を輸入'))
   return
  }
+ const step=nextRig(w.workshop)
+ card('town:rig',title('rig',D),step?D('Next · ','次の工程 ・ ')+D(...rigNames[step]):D('Gantry and mill ready','門型クレーン・長尺材加工機が稼働可能'))
  yardCard(D,card)
  for(const k of Object.keys(types))card('town:'+k,title(k,D),blueprints[k]?
   D('Example · ','手本 ・ ')+blueprints[k].pieces.length+D(' pieces',' 部材'):k==='crane'?D('4 m reach','作業半径 4 m'):D('2 m bay','2 m 区画'))
@@ -55,6 +58,8 @@ const choices=(name,label,list,value)=>'<label>'+label+' <select name="'+name+'"
 const check=(name,label,p)=>'<label><input type="checkbox" name="'+name+'" '+(p[name]?'checked':'')+'>'+label+'</label>'
 const field=(p,name,label,min,max)=>'<label>'+label+' <input name="'+name+'" type="number" value="'+p[name]+'" min="'+min+'" max="'+max+'"></label>'
 const errors={
+ serviceBay:['Complete the first hangar to shelter the machine.','長尺材加工機の設置には、先に格納庫を完成させてください。'],
+ overload:['Reduce the load.','荷重が許容値を超えています。'],
  rig:['Build and proof-test a gantry at the workbench.','作業台で門型クレーンを組み、荷重試験を終えてください。'],
  ebm:['Fit an idle beam printer','電子ビーム造形機の空きが必要'],lining:['Select iron or glass lining','地下には鉄かガラス質の内張りが必要'],
  slope:['Use an uphill face with ≥3% grade','3%以上の斜面で上り側へ施工'],vent:['Depressurise the heading below 1 kPa','切羽に接する室を1 kPa以下に減圧'],
@@ -70,7 +75,7 @@ const failureModes={
  foundation:['Missing foundation','基礎なし'],support:['Missing bearing','支持不足'],buckling:['Buckling','柱の座屈'],
  tilt:['Tilt','転倒'],settlement:['Settlement','沈下'],joint:['Joint','継手'],
  tension:['Tension','引張'],compression:['Compression','圧縮'],bending:['Bending','曲げ'],shear:['Shear','せん断']}
-const phases={print:'焼結',dock:'基地へ',load:'積込',unload:'現場へ・荷下ろし',assemble:'組立',return:'帰還',weld:'電子ビーム溶接',excavate:'掘削',sample:'試掘',fillSkip:'ずり積込',muck:'ずり搬出',resumeDig:'切羽へ',backfill:'埋め戻し',handover:'引渡し'}
+const phases={chargeSite:'部材を固定して帰還・充電',resumeSite:'充電後に現場へ',form:'長尺材の接合・検査',pickupRig:'クレーンを積込',setRig:'クレーンを設置',storeRig:'クレーンを返却',print:'焼結',dock:'基地へ',load:'積込',unload:'現場へ・荷下ろし',assemble:'組立',return:'帰還',weld:'電子ビーム溶接',excavate:'掘削',sample:'試掘',fillSkip:'ずり積込',muck:'ずり搬出',resumeDig:'切羽へ',backfill:'埋め戻し',handover:'引渡し'}
 function shellOptions(w,p,D){
  const line=w.lines.filter(l=>l.ready&&l.hopper&&l.carts.length&&!l.freight)
  return choices('shell',D('Hull','殻'),[['cloth',D('Earth kit','地球製')],['iron',D('EB welded Fe','月で作った鉄・EB溶接')],['glass',D('Vitrified','焼結・ガラス内張り')]],p.shell)+
@@ -125,7 +130,37 @@ export function townEditor(w,p,ui){
    (w.habitats.length?fold('rooms',D('Select room or checklist','部屋や点検表を選ぶ'),rooms):'')}
  }
  const j=w.lineWork?.town?w.lineWork:null
- const crew=()=>j?pair(D('Site','施工中'),siteTitle(j,D)+' · '+j.trip+' / '+j.trips)+pair(D('Phase','工程'),D(j.phase,phases[j.phase])+' · '+num(j.installed)+' / '+num(j.kg)+' kg')+blockedWork(w,D,button):''
+ const crew=()=>j?pair(D('Site','施工中'),siteTitle(j,D)+' · '+j.trip+' / '+j.trips)+pair(D('Phase','工程'),D(j.phase,phases[j.phase]||j.phase)+' · '+num(j.installed)+' / '+num(j.kg)+' kg')+
+  (j.bays?.[0]?.progressive?pair(D('Parts set','取付済み'),(j.bays[0].partsDone||0)+' / '+j.bays[0].count):'')+
+  (j.lift&&j.phase==='assemble'?pair(D('Lift','上昇量'),num(j.lift.height,2)+' m '+(j.lift.locked?D('Latched','保持爪で固定中'):'')):'')+
+  blockedWork(w,D,button):''
+ if(k==='rig'){
+  const s=w.workshop,step=nextRig(s),count=s?.log.length||0
+  let html=head(title(k,D))+pair(D('Steps complete','完了した工程'),count+' / 9')
+  html+=s?pair(D('Workbench','作業台'),'X '+s.x+' · Y '+s.y+' m')+
+   pair(D('Mast height','支柱の高さ'),s.mast+' / 3 m')+
+   pair(D('Local / total','月産分・総質量'),s.local+' / '+s.kg+' kg'):
+   '<small>'+D('Pick a level 2 m site with a clear approach.','資材を運び込める平らな2 m角の地面を選んでください。')+'</small>'+
+   '<div class="routeOpts townFields">'+field(p,'x','X',-17678,17678)+field(p,'y','Y',-17678,17678)+'</div>'
+  if(s?.proof)html+=pair(D('Working load','試験済みの定格荷重'),s.rating+' kg')+
+   pair(D('Test load / deflection','試験荷重・たわみ'),num(s.test.force,2)+' N · '+num(s.test.deflection*1000,2)+' mm')
+  if(!step)return {html:html+pair(D('2 m beams joined','接合した2 m梁'),s.spans||0)+
+   row(button('town:hangar',D('Build a hangar','格納庫を建てる'))+button('town:store',D('Build a store','倉庫を建てる')))+crew()}
+  const q=townQuote(w,p)
+  html+='<h3>'+(count+1)+' / 9　'+D(...rigNames[step])+'</h3>'+
+   '<small>'+D('Jig → rail → winch → three 1 m lifts → crosshead → proof test → hangar → long bed',
+    '治具 → レール → 巻上機 → 支柱を1 mずつ3段 → 横桁 → 荷重試験 → 格納庫 → 長尺材加工機')+'</small>'
+  if(q.bays)html+=pair(D('Mass / trips','質量・往復'),num(q.kg)+' kg · '+q.trips+D(' trips',' 往復'))+
+   pair(D('Nominal time','工期の目安'),duration(q.eta))+
+   routeBill(w,q,townStock,n=>num(n,Number.isInteger(n)?0:2),ui)
+  if(step==='proof')html+='<small>'+D('Raise 30 kg, hold it at 1.25 m and lower it before use.','30 kgの試験荷を1.25 mまで上げ、保持と降下を確認します。')+'</small>'
+  if(q.err)html+='<small class="red">'+(errors[q.err]?D(...errors[q.err]):q.err)+'</small>'
+  html+=row(button('townLay',step==='proof'?D('Test','試験する'):D('Build this step','この工程を進める'),'hot',!!q.err)+
+   (q.missing?.includes('beam')?button('metals:0',D('Make beams','梁を製造する')):'')+
+   (q.missing?.includes('jackKit')?button('supply',D('Order winch kit','昇降ねじセットを補給')):'')+
+   (s?.proof?button('town:hangar',D('Build a hangar','格納庫を建てる')):'')+button('category:architecture',D('Catalog','建設一覧')))
+  return {html:html+crew(),preview:q}
+ }
  if(k==='yard'){
   const {html,q}=yardEditor(w,p,ui)
   return {html:head(title(k,D))+html+crew(),preview:q}
@@ -155,6 +190,7 @@ export function townEditor(w,p,ui){
   (q.stress>1?'<div class="caution">'+D('Failure predicted','破壊予測')+' · '+(failureModes[q.mode]?D(...failureModes[q.mode]):q.mode)+'</div>':'')
  if(hab&&q.dig)html+=siteMeter(w,q,D)
  if(q.err)html+='<small class="red">'+(errors[q.err]?D(...errors[q.err]):q.err)+'</small>'
+ if(q.err==='rig')html+=row(button('town:rig',D('Open construction machinery','建設機械を準備する')))
  html+=row(button('townLay',D('Build','施工を指示'),'hot',!!q.err)+button('category:'+(hab?'living':'architecture'),D('Catalog','建設一覧'))+button('register',D('Assign','登録')))
  html+=crew()
  if(j?.plan.shell==='iron'||j?.dig)html+=pair(D('Tool / energy','機具・積算'),num(j.siteKW,2)+' kW · '+num(j.siteKWh,2)+' kWh')+

@@ -2,7 +2,8 @@ import * as T from 'three'
 import {residentView} from './resident-view.mjs'
 import {pack} from './assemblies.mjs'
 import {withDetail} from './mesh.mjs'
-import {drawMember,tins,staged,boom,sheave,belt,hook} from './town-hardware.mjs'
+import {tins,staged,boom,sheave,belt,hook} from './town-hardware.mjs'
+import {erectionView,panelMember} from './erection-view.mjs'
 import {drawHabitat,ports,foot} from './habitat-hardware.mjs'
 import {below,shaft,outerFace,openTrench,cutFaces,rise,shaftFrame,cutter} from './underground-view.mjs'
 import {weldAngle,weldHead,weldCart} from './rigid-view.mjs'
@@ -11,14 +12,14 @@ import {machineLevel} from './cinematic-machines.mjs'
 import {buildingLevel,dustFoot} from './building-finish.mjs'
 
 const key=p=>[p.kind,p.x,p.y,p.z,p.rot,p.material,p.level,p.sand,p.broken,p.hole,p.bottom,p.window,p.feet,p.outer,p.approach,
- p.shell,p.method,p.depth,p.surface,p.support,p.use,p.proof>0,p.proven,p.entryFace,p.installing].join(',')
+ p.shell,p.method,p.depth,p.surface,p.support,p.use,p.proof>0,p.proven,p.entryFace,p.installing,p.panels].join(',')
 // drawMember only needs these geometry inputs. Retain numeric snapshots
 // across worker replies, without rebuilding a string per member and frame.
 const member=p=>({kind:p.kind,x:p.x,y:p.y,z:p.z,rot:p.rot,material:p.material,level:p.level,sand:p.sand,
- broken:p.broken,hole:p.hole,bottom:p.bottom,feet:p.feet?.slice(),approach:p.approach,habitat:p.habitat})
+ broken:p.broken,hole:p.hole,bottom:p.bottom,feet:p.feet?.slice(),approach:p.approach,habitat:p.habitat,panels:p.panels})
 const sameMember=(a,b)=>a.kind===b.kind&&a.x===b.x&&a.y===b.y&&a.z===b.z&&a.rot===b.rot&&a.material===b.material&&
  a.level===b.level&&a.sand===b.sand&&a.broken===b.broken&&a.hole===b.hole&&a.bottom===b.bottom&&
- a.approach===b.approach&&a.habitat===b.habitat&&
+ a.approach===b.approach&&a.habitat===b.habitat&&a.panels===b.panels&&
  (a.feet===b.feet||a.feet&&b.feet&&a.feet.length===b.feet.length&&a.feet.every((h,i)=>h===b.feet[i]))
 const good=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z)
 const airlock=h=>['pod','tunnel','lock'].includes(h.kind)
@@ -132,6 +133,7 @@ function hoist(scene,metal){
 // its seat while the base remains planted.
 export function townView(scene,metal=newPaint(),gain=1){
  const occupants=residentView(scene,metal)
+ const erect=erectionView(scene,metal)
  const glass=new T.MeshStandardMaterial({color:0x73b3ca,transparent:true,opacity:.39,depthWrite:false,
   roughness:.16,side:T.DoubleSide})
  const ghost=new T.MeshBasicMaterial({transparent:true,opacity:.27,side:T.DoubleSide,depthWrite:false})
@@ -152,7 +154,7 @@ export function townView(scene,metal=newPaint(),gain=1){
   if(!list.length)return
   const shape=pack(()=>{
    for(const p of list)if(airlock(p))drawHabitat({...p,inflate:1,rot:p.rot||0,face:p.entryFace??p.rot??0},[],false)
-   else drawMember(p,false,false,true)
+   else panelMember(p,false,false,true)
   })
   mesh(preview,shape,ghost,false)
   if(list.length<=80)preview.add(new T.LineSegments(new T.EdgesGeometry(shape,18),fringe))
@@ -174,6 +176,9 @@ export function townView(scene,metal=newPaint(),gain=1){
   occupants(w,eye,ground,firstPerson)
   plan(q,ground)
   const job=w?.lineWork?.town?w.lineWork:null,bay=job?.bays[0]
+  const panels=buildingLevel(graphics,0)>0,span=panels?4:12,film=panels&&!!optics
+  const level=(d,prior)=>film?machineLevel(d,optics,30,49,prior):buildingLevel(graphics,d,prior)
+  erect(w,job,bay,eye,ground,level)
   if(pit)pit.visible=false
   if(welder)welder.frame.visible=false
   if(borer)borer.frame.visible=false
@@ -191,8 +196,6 @@ export function townView(scene,metal=newPaint(),gain=1){
    }
    return a
   }
-  const panels=buildingLevel(graphics,0)>0,span=panels?4:12,film=panels&&!!optics
-  const level=(d,prior)=>film?machineLevel(d,optics,30,49,prior):buildingLevel(graphics,d,prior)
   function queue(p){
    const x=Math.floor(p.x/span),y=Math.floor(p.y/span),a=plot(x*4096+y)
    a.list.push(p)
@@ -228,22 +231,36 @@ export function townView(scene,metal=newPaint(),gain=1){
    welder.pose(build,job)
   }
   // One part is carried in the arm. Goods in crates wait on their frame.
-  if(bay?.staged>0&&!bay.heavy&&!(bay.member&&bay.trips===1)){
+  if(bay?.staged>0&&!bay.heavy&&!(bay.member&&bay.trips===1)&&!(build?.step==='proof'&&job.phase==='assemble')){
    const parts=bay.pieces||[]
    let remaining=bay.staged,seconds=job.phase==='assemble'?bay.seconds*job.q:0
    let z=cut?.bottom??bay.deck??ground?.(bay.x,bay.y)??(parts[0]?.bottom||0)
    if(assembling)remaining*=job.phase==='assemble'?1-job.q:0
-   for(const p of parts){
+   if(bay.progressive){
+    // Installed members are drawn from the structural simulation. Keep
+    // only the outstanding load in staging, outside the working envelope.
+    let done=bay.partsDone||0
+    for(const p of parts){
+     const n=p.panels||1
+     remaining-=p.kg*Math.min(1,done/n)
+     if(done<n)break
+     done-=n
+    }
+   }else for(const p of parts){
     if(seconds<p.seconds)break
     seconds-=p.seconds;remaining-=p.kg
     queue(p)
     if(p.kind==='base'||p.kind==='floor'&&!p.level)z=p.z
    }
-   if(remaining>0&&!w.habitats?.some(h=>h.x===bay.x&&h.y===bay.y)&&
+   if(remaining>1e-7&&!w.habitats?.some(h=>h.x===bay.x&&h.y===bay.y)&&
     !w.cells?.some(c=>Math.abs(c.x-bay.x)<1&&Math.abs(c.y-bay.y)<1)){
     parcel??=mesh(site,pack(staged),metal)
     parcel.visible=true
-    parcel.position.set(bay.x,bay.y,z)
+    if(bay.progressive||build?.kind==='rig'){
+     const a=(bay.rot||0)*Math.PI/2
+     const x=bay.x-1.72*Math.sin(a),y=bay.y+1.72*Math.cos(a)
+     parcel.position.set(x,y,ground?.(x,y)??z)
+    }else parcel.position.set(bay.x,bay.y,z)
     parcel.scale.setScalar(Math.max(.08,Math.min(1,Math.cbrt(remaining/340))))
     if(cut&&borer?.frame.visible){
      parcel.position.x+=.551;parcel.position.y+=.551
@@ -269,7 +286,7 @@ export function townView(scene,metal=newPaint(),gain=1){
    if(a.skin!==skin||a.near!==near||a.detailed!==detailed||a.members?.length!==list.length||!list.every((p,i)=>sameMember(p,a.members[i]))){
     clear(root)
     insert(root,metal,glass,detailed,g=>{
-     for(const p of list)drawMember(p,near,g,false,skin)
+     for(const p of list)panelMember(p,near,g,false,skin)
     })
     Object.assign(a,{near,skin,detailed,members:list.map(member)})
    }

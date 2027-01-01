@@ -93,7 +93,7 @@ const groups={
 }
 export const categoryOrder=['structure','production','power','logistics','spaceport','architecture','living','communications','maintenance','observation']
 const deck={
- production:['sieve','furnace','mre','extruder','lathe','ebm','glassworks','coater','extractor','tank'],
+ production:['sieve','furnace','jackKit','mre','extruder','lathe','ebm','glassworks','coater','extractor','tank'],
  power:['rfc','gasTank','sandBath'],communications:['mast','rack'],maintenance:['spares','parts','anode','nozzle','crucible'],
  observation:['science','parcel'],spaceport:['earthBeacon','earthSeam','earthCollar','earthCooler','earthCold','earthHydro']
 }
@@ -412,7 +412,7 @@ export function searchIndex(w,{D,name,ja,stone}){
  add('ops',D('Chip reserves','チップの備蓄'),D('More','運営'))
  for(const k of Object.keys(specs))add(permitted(w,'kit:'+k)?'kit:'+k:k==='reactor'&&w.realism.remote?'fission':'goals',name(k),D('Build','建設'),k)
  if(w.realism.structure&&w.cells.length)for(const k of Object.keys(shapes))add('shape:'+k,stone.name(k),D('Structure','構造'),k)
- for(const k of [...Object.keys(blueprints),...Object.keys(buildingKinds),'pod','tunnel','lock','yard'])
+ for(const k of [...Object.keys(blueprints),...Object.keys(buildingKinds),'pod','tunnel','lock','yard','rig'])
   add('town:'+k,townToken(k,D),D('Building','建築'),k)
  for(const k of Object.keys(items))add('item:'+k,itemName(k,ja),D('Cargo','品目'),itemName(k,!ja)+' '+k)
  for(const [i,[en,jp,keys]] of machineTabs.entries())for(const key of keys)

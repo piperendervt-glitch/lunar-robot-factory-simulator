@@ -4,12 +4,15 @@ import {protection} from '../src/building-space.mjs'
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' vs '+b)
 
 // 2 m square; soil volume .32, .50, 2.00 m³; 480, 750, 3000 kg at
-// 1.624 N/kg. Roof dead weight 35 kg, M=(dead+sand)g L/8 and the
-// separated skins have Z=(35/2200/2)*.03=2.38636e-4 m³.
-for(const [d,N,MPa] of [[.08,779.52,.876186666667],[.125,1218,1.335546666667],[.5,4872,5.163546666667]]){
+// 1.624 N/kg. Roof dead weight 16 × 5.5 = 88 kg, M=(dead+sand)g L/8
+// and the separated skins have Z=(88/2200/2)*.03=6e-4 m³.
+for(const [d,N,MPa] of [[.08,779.52,.384346666667],[.125,1218,.567046666667],[.5,4872,2.089546666667]]){
  close(sandLoad(d),N)
  const q=architectureQuote({temp:270},{kind:'store',x:8,y:-12,sand:d})
- close(q.mpa,MPa);close(q.stress,MPa/4)
+ close(q.mpa,MPa)
+ // At the shallowest depth the foundation reaches its limit first.
+ if(d===.08)assert.equal(q.mode,'settlement')
+ close(q.stress,Math.max(MPa/4,q.settlement/.06))
 }
 // Euler. 15 kN m² / 9 m², /36 m², and a 360 kN m² member /36 m².
 close(bucklingLoad(15e9,1e-6,3),Math.PI**2*5000/3)

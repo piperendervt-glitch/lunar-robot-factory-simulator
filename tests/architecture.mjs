@@ -9,6 +9,7 @@ import {townQuote,saveBlueprint,advanceDraft} from '../src/town.mjs'
 import {efficiency,repairPart} from '../src/reliability.mjs'
 import {sunFactor} from '../src/solar.mjs'
 import {townEditor} from '../src/town-ui.mjs'
+import {commissioned,completeOrder} from './rig-fixture.mjs'
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' vs '+b)
 const copy=w=>JSON.parse(JSON.stringify(w))
 const at={x:8,y:-12}
@@ -31,11 +32,10 @@ function place(w,kind,p={}){
  assert.ok(!r.stalled&&r.y< -20,'collector clears the hangar corner on the first pass')
 }
 {
- const w=init()
+ const w=commissioned()
  const site={...at,kind:'hangar'}
- w.free=true
  assert.equal(command(w,'town',[site]),'stock')
- w.feed=156
+ w.feed=688
  const before=copy(w),q=townQuote(w,site)
  assert.deepEqual(copy(w),before)
  const ui={D:(en,ja)=>ja,ja:true,button:()=>'',duration:n=>n.toFixed(0)}
@@ -43,17 +43,20 @@ function place(w,kind,p={}){
  assert.match(layout,/最大屋根荷重/)
  assert.match(layout,/進入板が急/)
  assert.ok(q.rampGrade<.2)
- close(q.roofLoad,56.84)
- assert.equal(q.kg,156);assert.equal(q.trips,2)
+ // 16 × 5.5 kg roof tiles × 1.624 N/kg. 32 + 20 kg base and floor,
+ // 4 × 30 kg posts, 2 × 10 kg beams, 88 × 5.5 kg cladding, 12 kg opening.
+ close(q.roofLoad,142.912)
+ assert.equal(q.kg,688);assert.equal(q.trips,7)
+ assert.deepEqual(q.bays[0].loads.map(l=>l.kg),[132,137,137.5,137.5,138,6])
  assert.equal(command(w,'town',[site]),'')
  assert.equal(w.feed,0);assert.equal(w.buildings.length,0)
- advanceTicks(w,1200000,undefined,()=>!!w.lineWork?.bays[0]?.staged)
+ advanceTicks(w,140000*30,undefined,()=>!!w.lineWork?.bays[0]?.staged)
  assert.ok(w.lineWork.bays[0].staged>0&&w.rovers[0].load===q.builderKg)
  assert.equal(w.buildings.length,0)
  const resumed=copy(w)
- for(const a of [w,resumed])advanceTicks(a,30000,undefined,()=>!a.lineWork)
+ for(const a of [w,resumed])completeOrder(a)
  assert.deepEqual(copy(w),copy(resumed))
- assert.ok(!w.lineWork&&w.buildings.length===7&&w.t>q.eta)
+ assert.ok(!w.lineWork&&w.buildings.length===13&&w.t-before.t>q.eta)
  assert.equal(origin(w).local-origin(before).local,q.kg)
  assert.ok(shelter(w,at).hangar&&!shelter(w,at).store)
  assert.ok(!buildingBlocked(w,8,-13)&&buildingBlocked(w,8,-11)&&buildingBlocked(w,8.4,-13))
@@ -70,7 +73,7 @@ function place(w,kind,p={}){
  const flat={...at,kind:'blueprint',index:0,x:4,rot:1,nx:2}
  const q2=architectureQuote(w,flat)
  assert.equal(q2.err,'');assert.equal(q2.kg,2*q.kg)
- assert.equal(q2.pieces[7].y,-10)
+ assert.equal(q2.pieces[13].y,-10)
  assert.ok(q2.pieces.every(p=>!p.id))
  installArchitecture(w,q2.pieces)
  assert.ok(!buildingBlocked(w,5,-12)&&buildingBlocked(w,3,-12))
@@ -102,19 +105,19 @@ function place(w,kind,p={}){
 }
 {
  // An unsafe design is orderable. The rubble still contains all the sand.
- const w=init(),p={...at,kind:'store',sand:.5}
- w.free=true;w.feed=156;w.tailings=3000
+ const w=commissioned(),p={...at,kind:'store',sand:1}
+ w.feed=688;w.tailings=6000
  const q=townQuote(w,p)
  assert.ok(q.stress>1&&q.mode==='bending')
  assert.equal(command(w,'town',[p]),'')
  assert.equal(w.tailings,0)
  const t=init()
  installArchitecture(t,q.pieces)
- assert.equal(t.buildings.find(a=>a.kind==='roof').kg,3035)
- assert.ok(t.buildings.at(-1).broken&&!shelter(t,at))
+ assert.equal(t.buildings.find(a=>a.kind==='roof').kg,6088)
+ assert.ok(t.buildings.find(a=>a.kind==='roof').broken&&!shelter(t,at))
  for(const material of ['iron','fiber']){
-  const r=place(init(),'store',{material,sand:.5})
-  assert.ok(r.stress<1&&r.parts.tailings===3000)
+  const r=place(init(),'store',{material,sand:1})
+  assert.ok(r.stress<1&&r.parts.tailings===6000)
   assert.ok(material==='iron'?r.parts.plate>0:r.parts.brace>0)
  }
 }
@@ -147,11 +150,13 @@ function place(w,kind,p={}){
  const w=init()
  w.habitats=[{...at,z:0,id:42,inflate:1}]
  const q=place(w,'shield')
- assert.equal(q.kg,841)
+ assert.equal(q.kg,958)
  close(q.sandWeight,1218)
  close(shelter(w,at).sand,.125)
  const cold=checkBay(w,w.buildings)
  w.temp=400
+ assert.ok(checkBay(w,w.buildings).buckling<1,'the heavier posts now withstand 400 K')
+ w.temp=620 // imposed overload, not a nominal polar temperature
  const hot=checkBay(w,w.buildings)
  assert.ok(cold.buckling<1&&hot.buckling>1&&hot.mode==='buckling')
  w.t=60
@@ -160,7 +165,7 @@ function place(w,kind,p={}){
 }
 {
  const w=init()
- place(w,'store',{sand:.38})
+ place(w,'store',{sand:.95})
  const a=checkBay(w,w.buildings)
  assert.ok(a.stress<1&&checkBay(w,w.buildings,.12).stress>1)
  w.landers.push({...at,y:-15})

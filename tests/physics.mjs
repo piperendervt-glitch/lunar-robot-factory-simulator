@@ -1464,14 +1464,21 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
 }
 {
  const {townQuote}=await import('../src/town.mjs')
- const {init}=await import('../src/sim.mjs')
+ const {commissioned}=await import('./rig-fixture.mjs')
  // From (-2.7,-2.38) to (8,-10) the two-way travel time at 1.5 m/s
  // is 2 sqrt(10.7²+7.62²)/1.5 = 17.514661795 s. Firing is 187.5 s/kg.
- // Base 6000 + 10 + 12 + travel. Hangar 29250 + 42 + 24 + 2 travel.
- // Store 29250 + 42 + 24 sand moves + 60 handling + 5 travel.
- const w=init()
- for(const [kind,seconds] of [['base',6039.514661795],['hangar',29351.029323589],['store',29463.573308973]])
-  close(townQuote(w,{kind,x:8,y:-12}).eta,seconds,1e-8,'construction seconds '+kind)
+ // Base 6000 + 10 + 12 + travel. Hangar 688 kg × 187.5 = 129000,
+ // 428 s erection incl. 88 × 4 s per panel, plus 48 s rig and 7 × 12 s
+ // handling. The rig replaces one direct return with 3 × 7 m trips to
+ // and from (8,-3) and sqrt(10.7²+.62²) m back to the dock.
+ // Store adds 24 shovel cycles and 3 loaded round trips (480 kg cover).
+ const w=commissioned()
+ w.feed=688;w.tailings=480
+ for(const [kind,seconds] of [['base',6039.514661795],['hangar',129677.475938247],['store',129790.019923630]]){
+  const q=townQuote(w,{kind,x:8,y:-12})
+  assert.equal(q.err,'')
+  close(q.eta,seconds,1e-8,'construction seconds '+kind)
+ }
 }
 console.log(n+' physics checks complete')
 await import('./architecture-physics.mjs')

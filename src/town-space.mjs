@@ -14,6 +14,7 @@ export function podBlocked(w,x,y,r,hx=0,hy=0){
 }
 // Excavation and rigid shells close the entire bay to both rovers and EVA.
 export function workBlocked(w,x,y,r){
+ if(w.workshop&&Math.abs(x-w.workshop.x)<1+r&&Math.abs(y-w.workshop.y)<1+r)return true
  const p=w.lineWork?.plan
  return !!(p?.method||p?.shell==='iron')&&Math.abs(p.x-x)<1+r&&Math.abs(p.y-y)<1+r
 }
@@ -34,5 +35,5 @@ export function townOccupied(w,p,r){
  if(w.heavy?.length&&heavyContact(w,p.x,p.y,r))return true
  if(w.pallets?.length&&palletContact(w,p.x,p.y,r))return true
  const overlap=a=>Math.hypot(Math.max(0,Math.abs(p.x-a.x)-1),Math.max(0,Math.abs(p.y-a.y)-1))<r
- return podBlocked(w,p.x,p.y,r)||yardBlocked(w,p.x,p.y,r)||!!w.driver&&driverFootprint(w,p.x,p.y,r,true)||w.buildings?.some(overlap)||w.habitats?.some(overlap)||w.lineWork?.bays?.some(overlap)
+ return !!w.workshop&&overlap(w.workshop)||podBlocked(w,p.x,p.y,r)||yardBlocked(w,p.x,p.y,r)||!!w.driver&&driverFootprint(w,p.x,p.y,r,true)||w.buildings?.some(overlap)||w.habitats?.some(overlap)||w.lineWork?.bays?.some(overlap)
 }

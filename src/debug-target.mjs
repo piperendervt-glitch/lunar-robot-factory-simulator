@@ -2,7 +2,7 @@ import * as T from 'three'
 import {ground} from './terrain.mjs'
 import {rubbleBands,rockRadius} from './gravel.mjs'
 import {geometry,withDetail} from './mesh.mjs'
-import {drawMember} from './town-hardware.mjs'
+import {panelMember as drawMember} from './erection-view.mjs'
 import {openTrench} from './underground-view.mjs'
 import {SERVICE,tileCentre} from './services.mjs'
 

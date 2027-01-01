@@ -282,7 +282,7 @@ export function routeCheck(w,start,end,r,footprint,guest,surface=routeSurface(w,
   return true
  }
  const debris=w.debris?.filter(p=>p.landed)||[],body=surface.body
- const built=w.buildings?.length||w.habitats?.length||w.port?.bridge?.open||w.driver||
+ const built=w.workshop||w.buildings?.length||w.habitats?.length||w.port?.bridge?.open||w.driver||
   w.yards?.length||w.lineWork||w.ryuguLog?.landings?.length||debris.length||w.heavy?.length
  function occupied(x,y,margin){
   return townBlocked(w,x,y,townClearance+margin)||debris.some(p=>debrisGap(p,x,y)<body+margin)
@@ -316,6 +316,18 @@ export function routeCheck(w,start,end,r,footprint,guest,surface=routeSurface(w,
    if(Math.hypot(a-dx*t,b-dy*t)<=limit)return false
   }
   if(surface.rough&&!surface.clear(x,y,u,v,d2))return false
+  // A short construction transfer crosses the mined area repeatedly.
+  // A rut can fit between two grid nodes. Check the axle baseline too,
+  // permitting a downhill escape from a rut on a retried first edge.
+  if(d2&&!surface.rough&&w.workshop&&w.realism?.drive&&end.id===-5&&
+      Math.hypot(x,y)<110&&Math.hypot(end.x,end.y)<110){
+   const d=Math.sqrt(d2),n=Math.ceil(d/.2)
+   for(let i=0;i<=n;i++){
+    const p=x+dx*i/n,q=y+dy*i/n,s=.3/d
+    const rise=surface.height(p+dx*s,q+dy*s)-surface.height(p-dx*s,q-dy*s)
+    if(rise>.2*.6+1e-8||rise<-.2*.6-1e-8&&!(x===start.x&&y===start.y))return false
+   }
+  }
   if(d2&&pits?.length&&!rim(x,y,u,v,dx,dy,d2))return false
   return !built||town(x,y,u,v,Math.sqrt(d2)/2)
  }
