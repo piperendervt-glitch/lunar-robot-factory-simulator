@@ -14,10 +14,11 @@ import {hardwareFinish} from './finish.mjs'
 import {localLight} from './photo-light.mjs'
 import {stockMetal,tourShell} from './future-metal.mjs'
 import {heavyLight} from './heavy-light.mjs'
+import {orbitReady} from './orbit-atlas.mjs'
 
 // All views can decode while the scene is assembled, including references
 // for equipment that first appears during draw(). Keep file:// self-contained.
-export let photosReady=Promise.resolve()
+export let photosReady=orbitReady
 async function unpackDepth(data){
  const bytes=atob(data),out=new Uint8Array(bytes.length)
  for(let i=0;i<bytes.length;i++)out[i]=bytes.charCodeAt(i)
@@ -217,7 +218,7 @@ export function surfaces(glow,layer,renderer){
  for(const name of Object.keys(__TEXTURES__)){
   photos.set(name,bindPhotos(name,model(name),name==='lander-closed'?1:0))
  }
- photosReady=Promise.all(Array.from(photos.values(),p=>p.done))
+ photosReady=Promise.all([orbitReady,...Array.from(photos.values(),p=>p.done)])
  if(__QA__)photosReady.then(()=>performance.mark('surface images ready'))
  const finish=hardwareFinish(renderer,Array.from(photos.values(),s=>s.map)),rigs=[]
  let rich=true

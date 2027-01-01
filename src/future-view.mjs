@@ -8,7 +8,8 @@ import {boarding,boardSeconds} from './future-board.mjs'
 import {terrainState} from './terrain.mjs'
 import {bounceField} from './future-bounce.mjs'
 import {SENSOR,filmLimit} from './exposure.mjs'
-import {surfaceSky} from './planets.mjs'
+import {surfaceSky,planet,planetFromMoon} from './planets.mjs'
+import {orbitAvailable} from './orbit-atlas.mjs'
 import {skyMatrix} from './stars.mjs'
 import {solarMaps,groundWindow,solarShader} from './shadows.mjs'
 import {tourShadowCache,tourShadowMaterials,anchorSun} from './future-shadow.mjs'
@@ -62,7 +63,6 @@ import {plan as sitePlan,futureGround,cleared} from './future-plan.mjs'
 import {distantPhase,distantGlobe,earthDistance} from './future-sky.mjs'
 import {seenUtc,daylightAt,earthSpin,rideDay} from './future-date.mjs'
 import {cinematicDay,cinematicFov,lookoutStart} from './cinematic.mjs'
-import {planet} from './planets.mjs'
 import {distanceFromTrail,gradedApron} from './future-relief.mjs'
 import {screenedAlbedo} from './future-sun-grid.mjs'
 import {firedRoad} from './future-road.mjs'
@@ -336,7 +336,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const skin=cover(plan.airlock,kit)
  lock.root.add(skin)
  const {earth}=ground
- if(own)distantGlobe(earth,s,SENSOR,earthSpin(rotation,utc),planet,day.lit<.05)
+ if(own)distantGlobe(earth,s,SENSOR,earthSpin(rotation,utc),cinematic&&orbitAvailable?planetFromMoon:planet,day.lit<.05)
  else distantPhase(earth,s,SENSOR)
  // Both the surveyed rock samples and their distant substitutes share
  // the film response of the fines around them on this excursion.

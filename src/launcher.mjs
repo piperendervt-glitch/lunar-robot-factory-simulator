@@ -1,6 +1,7 @@
 // Launcher coordinates in metres. +Z runs from the first-stage exit plane
 // towards the payload. Each rigid piece has one mesh and its own joint.
 import * as T from 'three'
+import {apronFinish} from './cinematic-apron.mjs'
 import {launchStock} from './launcher-stock.mjs'
 import {SENSOR} from './exposure.mjs'
 import {box as B,cyl as C,rod as R,group,along,lathe,withDetail} from './mesh.mjs'
@@ -451,8 +452,8 @@ function stencil(parent,angle,z,r,w,h,serial){
 // Expand the envelope as ambient pressure falls. Every nozzle has its
 // own hot core. Shock bands fade as the exhaust becomes underexpanded.
 export const plumeSpread=air=>9.7+(1.13-9.7)*Math.sqrt(clamp(air))
-export function jets(parent,nozzles,z,r,length,cool,cutoff=z+5.48){
- const uniforms={film:{value:false},radius:{value:r},span:{value:length},air:{value:0},spread:{value:0},clock:{value:0},floorZ:{value:0},
+export function jets(parent,nozzles,z,r,length,cool,cutoff=z+5.48,upperStage=false){
+ const uniforms={film:{value:false},upperStage:{value:upperStage},radius:{value:r},span:{value:length},air:{value:0},spread:{value:0},clock:{value:0},floorZ:{value:0},
   core:{value:new T.Vector3(...(cool?[2,4,8]:[6,4.6,2.8]))},
   edge:{value:new T.Vector3(...(cool?[.13,.32,1.25]:[2.8,.33,.021]))}}
  const material=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
@@ -471,7 +472,7 @@ export function jets(parent,nozzles,z,r,length,cool,cutoff=z+5.48){
    gl_Position=projectionMatrix*eye;
   }`,
   fragmentShader:`uniform float air,clock,floorZ;
-  uniform bool film;
+  uniform bool film,upperStage;
   uniform vec3 core,edge;
   varying float d,depth,front;
   varying vec2 radial;
@@ -493,6 +494,12 @@ export function jets(parent,nozzles,z,r,length,cool,cutoff=z+5.48){
     float luminous=exp(-d*mix(6.,3.,air))*rim;
     c=mix(edge,core,clamp(hot*.65+luminous*.26+shock,0.,1.));
     a*=rim*(.75+.16*streak+.075*sheet)*mix(1.-.78*smoothstep(.025,.67,d),.64,air);
+    // In vacuum the upper plume expands rapidly. Dilute emission away
+    // from the bell, leaving the first 2.4 m intact. No hard tail cut.
+    if(upperStage){
+     float distancePastCore=max(0.,d-.08);
+     a*=exp(-48.*(1.-air)*distancePastCore*distancePastCore);
+    }
    }
    gl_FragColor=vec4(${SENSOR/6}.*c,a);
    #include <tonemapping_fragment>
@@ -571,7 +578,7 @@ function deluge(pad){
  return t=>{time.value=t;steam.visible=t>0&&t<11}
 }
 
-function launcherSkin(){
+function launcherSkin(stack){
  const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.64,metalness:.12})
  const standard=finishMap(128),foil={value:standard},detail={value:true}
  let close
@@ -606,13 +613,15 @@ function launcherSkin(){
      normal=normalize(normal+normalMatrix*vec3(grain.r,grain.r*.79,grain.g)*clear*(.08+.57*blanket));
     }
    `)
+  if(foil.value===close)apronFinish(shader,stack,floods)
  }
  return {paint,detail,stockMap}
 }
 
 export function launcher(){
  const root=new T.Group()
- const {paint,detail,stockMap}=launcherSkin()
+ const stack={value:new T.Vector2(0,1)}
+ const {paint,detail,stockMap}=launcherSkin(stack)
  const piece=fn=>{
   const body=new T.Mesh(withDetail(()=>pack(fn)),paint)
   body.castShadow=body.receiveShadow=true
@@ -658,10 +667,11 @@ export function launcher(){
  stencil(first,0,17.03,2.5,2.48,10.72,false)
  stencil(barrel,0,47.16,2.5,2.73,4.18,true)
  const lowerFire=jets(first,engines,0,.69,43,false)
- const upperFire=jets(barrel,[[0,0]],exit,1.5,30,true)
+ const upperFire=jets(barrel,[[0,0]],exit,1.5,30,true,undefined,true)
  const splitLower=separationFire(first,30.06),splitUpper=separationFire(barrel,51.49)
  const steam=deluge(pad)
  function fire(stage,air,time,height,firstGap=0,upperGap=0,cinematic=false){
+  stack.value.set(height,size)
   lowerFire(stage===1,air,time,(height+5.48)/size-5.48,cinematic)
   upperFire(stage===2,air,time,height,cinematic)
   splitLower(splitPulse(firstGap,2),air,time,height,cinematic)

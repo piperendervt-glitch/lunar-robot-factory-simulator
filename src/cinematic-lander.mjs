@@ -5,8 +5,53 @@ import {RADIUS,LINER,PANELS,facets,NOSE_BASE,NOSE_LENGTH,noseRadius} from './hat
 
 const al='bdc4c8',ti='989491',steel='c3c5c1',seal='292622',brass='e8aa42'
 const sides=[-1,1],origin=[0,0,0]
+const enamel='e4e7e9',handle='ffc12c',graphite='242d38'
+
+// All dimensions here are visual assumptions in metres. The handhold
+// stands off the skin on two insulated feet. A single grip never spans
+// two panels, so a folded door can move with its own tie-downs.
+function grip(x,length){
+ for(const k of sides){
+  const u=x+k*length/2
+  B(u,0,1.49,.105,.102,.061,graphite,.017)
+  R([u,0,1.514],[u-k*.046,0,1.59],.025,steel,8)
+ }
+ R([x-length/2+.033,0,1.59],[x+length/2-.033,0,1.59],.022,handle,10)
+}
+
+// The coolant service fitting seats between the longitudinal stiffeners.
+// A dark gasket separates the machined flange from the cover.
+function serviceCap(){
+ C(0,0,1.478,.251,.059,seal,20)
+ C(0,0,1.512,.235,.024,al,20)
+ C(0,0,1.524,.173,.013,graphite,20)
+ C(0,0,1.533,.148,.015,enamel,20)
+ for(let i=0;i<8;i++){
+  const a=i*Math.PI/4
+  C(.201*Math.cos(a),.201*Math.sin(a),1.527,.019,.013,seal,6)
+ }
+ B(0,0,1.541,.204,.082,.012,graphite,.023)
+ C(-.061,0,1.554,.031,.03,steel,8)
+ B(.008,0,1.569,.175,.032,.028,handle,.009)
+}
+
+function accessLid(){
+ B(0,0,1.479,.657,.36,.044,seal,.053)
+ B(0,0,1.505,.621,.328,.021,al,.045)
+ B(0,0,1.517,.576,.283,.013,enamel,.04)
+ for(const k of sides){
+  for(const j of sides)C(k*.251,j*.097,1.527,.014,.014,graphite,6)
+  B(.206*k,0,1.529,.053,.109,.015,seal,.01)
+  B(.206*k,0,1.54,.024,.074,.012,steel)
+ }
+ B(0,-.042,1.526,.23,.037,.006,'de511b')
+}
 
 export function radiatorFrame(s){
+ tilt([-.97,0,0],-s*1.064,serviceCap)
+ tilt([.30,0,0],-s*.989,accessLid)
+ tilt(origin,-s*.352,()=>grip(-2.71,.834))
+ tilt(origin,-s*2.086,()=>grip(-.979,.96))
  for(const [lo,hi,arc] of PANELS){
   const n=facets(arc),step=arc/n,x=(lo+hi)/2,w=hi-lo
   // Fold the rim over both skins. Keep the same facet count and angular
@@ -66,6 +111,36 @@ export function radiatorFrame(s){
 // Clamp bands seat in the compressed seams of the insulated tank. Split
 // the tensioners across the two sides, outside the paint and service lid.
 export function barrelBands(){
+ for(const s of sides){
+  // Keep the two service latches below the hull number on the fixed
+  // tank. Leave the coolant trunk at 1.29 rad unobstructed.
+  tilt([-4.83,0,1.61],s*1.939,accessLid)
+  tilt([0,0,1.61],s*1.062,()=>grip(-4.827,.69))
+  // Stiffened skid edges flank the two belly access plates. Shoe contact
+  // and the lower thrusters remain outside the .628 rad fixed keel.
+  tilt([0,0,1.61],s*(Math.PI-.417),()=>{
+   B(-1.83,0,1.479,2.92,.138,.037,seal,.022)
+   B(-1.83,0,1.507,2.875,.093,.03,al,.013,.007)
+   for(let j=0;j<=7;j++){
+    const x=-3.157+.38*j
+    B(x,0,1.522,.091,.141,.024,ti)
+    C(x,0,1.536,.02,.022,steel,6)
+   }
+  })
+ }
+ tilt([0,0,1.61],Math.PI,()=>{
+  for(const x of [-2.583,-1.073]){
+   B(x,0,1.471,1.286,.893,.033,seal,.093)
+   B(x,0,1.492,1.246,.849,.037,ti,.072,.01)
+   B(x,0,1.511,1.156,.771,.016,graphite,.061)
+   for(const k of sides){
+    B(x+k*.279,0,1.521,.538,.732,.013,enamel,.035)
+    for(const j of sides)C(x+k*.485,j*.308,1.53,.017,.013,steel,6)
+    B(x+k*.406,0,1.531,.059,.136,.019,graphite,.011)
+    B(x+k*.406,0,1.541,.027,.109,.016,handle)
+   }
+  }
+ })
  along([0,0,1.61],[1,0,1.61],()=>{
   for(const x of [-7.123,-6.111,-5.215,-4.436]){
    lathe([[x-.021,1.47],[x-.019,1.49],[x+.019,1.49],[x+.021,1.47]],seal,40)
@@ -93,20 +168,44 @@ const skin=`
    float bay=6.*chord;
    float lap=(fract((uv.x+chord)/bay+.5)-.5)*bay;
    float span=1.-smoothstep(.08,.28,footprint.x);
-   float jointMask=lineArea(lap,.004,footprint.x)*span;
+   float jointMask=lineArea(lap,.009,footprint.x)*span;
    float tapeMask=lineArea(lap,.043,footprint.x)*span;
    float turned=lineArea(abs(lap)-.018,.007,footprint.x)*span;
-   float headMask=diskArea(length(vec2(abs(lap)-.011,endDist.y-(white?.099:.046))),.006,pixel);
+   float headMask=diskArea(length(vec2(lap,endDist.y-(white?.099:.046))),.009,pixel);
    vec3 stockTone=panelSample(vec2(floor((uv.x+chord)/bay),0.),seed);
+   // On the inner liner the copper pipe runs on chord 1, then every
+   // third chord. On the outside the steel strips start on chord 2.
+   // Reflect the blocked solid angle along the respective contact line.
+   float stepLength=white?3.*chord:bay;
+   float rib=(fract((uv.x-(white?chord:2.*chord))/stepLength+.5)-.5)*stepLength;
+   float bed=lineArea(rib,.068,footprint.x)*span;
+   float edgeSeal=lineArea(endDist.y-(white?.084:.022),.058,footprint.y);
+   float seat=max(bed,edgeSeal);
+   // The repeating washers sit just inboard of the two curved rails.
+   vec2 seatUV=vec2((fract(uv.x/chord)-.5)*chord,endDist.y-(white?.127:.037));
+   float washer=diskArea(length(seatUV),.015,pixel);
+   float bolt=diskArea(length(seatUV),.009,pixel);
    float bareSkin=1.-coating,trim=max(headMask,.59*tapeMask);
    vec3 enamel=white?vec3(.72,.75,.775):vec3(.736,.736,.704);
-   vec3 face=mix(enamel*(1.+span*.083*stockTone.r),vec3(.51,.55,.57),trim);
-   diffuseColor.rgb=mix(diffuseColor.rgb,face*(1.-.78*jointMask),bareSkin);
-   metalnessFactor=mix(metalnessFactor,.91*trim,bareSkin);
-   roughnessFactor=mix(roughnessFactor,mix(.344+.06*stockTone.g,.215,trim),bareSkin);
+   vec3 face=mix(enamel*(1.+span*.132*stockTone.r),vec3(.51,.55,.57),trim);
+   face*=1.-.86*washer+.61*bolt;
+   diffuseColor.rgb=mix(diffuseColor.rgb,face*(1.-.84*jointMask)*(1.-.24*seat),bareSkin);
+   metalnessFactor=mix(metalnessFactor,.91*max(trim,bolt),bareSkin);
+   roughnessFactor=mix(roughnessFactor,mix(.344+.06*stockTone.g,.215,max(trim,bolt)),bareSkin);
    vec3 slope=axisU*(.20*turned*sign(lap)+.009*stockTone.y*span)+axisV*.006*stockTone.z*span;
    normal=normalize(mix(normal,nonPerturbedNormal,.93*bareSkin)+bareSkin*slope);
-   access*=1.-.51*jointMask;
+   access*=(1.-.51*jointMask)*(1.-.43*seat);
+  }
+  // Framed gores have a folded titanium return. Keep the separation
+  // narrow at inspection range and integrate it as the camera recedes.
+  if(white&&valid&&kind==0.&&shortSide>.22&&vFinish.x==6.){
+   float marginBand=lineArea(edge,.044,pixel);
+   float turnedEdge=lineArea(edge,.017,pixel);
+   float support=(1.-coating)*marginBand;
+   diffuseColor.rgb*=1.-.26*support-.35*turnedEdge*(1.-coating);
+   roughnessFactor=mix(roughnessFactor,.29,.56*support);
+   metalnessFactor=mix(metalnessFactor,.47,.45*support);
+   access*=1.-.38*support;
   }
 `
 

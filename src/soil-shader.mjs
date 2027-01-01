@@ -1,4 +1,5 @@
 import {grainSlopes} from './cinematic-soil-shader.mjs'
+import {crater} from './terrain.mjs'
 
 // The same samples control direct light, the colour of the dust, and
 // the slope seen in bounced light. The scene's actual mesh stays put.
@@ -88,6 +89,22 @@ const missionGrains=`
   float lee=smoothstep(.004,.067,-dot(rolling,uSunSoil.xy));
   soilSun*=1.-.49*lee*envelope*(1.-smoothstep(.12,.48,bankRise));
   diffuseColor.rgb*=mix(vec3(1.),vec3(1.106,1.078,1.048),envelope*patchiness);
+  // The analytic bowls have a continuous, nearly level crest even
+  // where both flanks are steep. Locate its neighbourhood on the
+  // original survey, then break the crest with the existing height
+  // and slope samples. Leave contacts, edited cells and tracks alone.
+  if(looseBed>.001 && lunarPitch<.48 && length(p+vec2(2.,0.))<22.){
+   float rimDistance=1.;
+   ${crater.map(([x,y,r])=>`rimDistance=min(rimDistance,abs(length(p-vec2(${x},${y}))/${r.toFixed(3)}-1.));`).join('\n   ')}
+   float slump=clamp(4.*bankSlope.r+2.*b.r+3.*reg.r,-1.,1.);
+   float apron=looseBed*(1.-smoothstep(.12,.48,lunarPitch))
+              *(1.-smoothstep(.08,.32,rimDistance+.074*slump));
+   vec2 fracture=clamp(.58*patchSlope+.71*coarse+.42*small,vec2(-.24),vec2(.24));
+   grit.xy+=fracture*(apron/.34);
+   float exposed=smoothstep(-.062,.124,dot(fracture,sunDir)+.072*slump);
+   soilSun*=1.-apron*mix(.97,.18,exposed)*(1.-smoothstep(.16,.84,uSunSoil.z));
+   diffuseColor.rgb*=mix(vec3(1.),vec3(.825,.823,.84)+.07*slump,apron);
+  }
 `
 
 function relief(mission){

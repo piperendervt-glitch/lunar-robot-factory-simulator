@@ -9,6 +9,17 @@ Terms: src/audio/LICENSE.txt in the source repository.
 
 Third-party credits
 
+Earth Clouds, Earth Daymap and Earth Nightmap — © Solar System Scope / INOVE
+https://www.solarsystemscope.com/textures/
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Re-encoded as WebP for the simulator, 8K clouds and 4K day and night maps.
+
+CGI Moon Kit — visualization by Ernie Wright, NASA/GSFC/SVS
+https://science.nasa.gov/svs/cgi-moon-kit/
+LROC imagery, NASA/GSFC/Arizona State University, re-encoded as 4K WebP.
+LOLA elevation, NASA/GSFC, 16 pixels per degree, requantized in 60 m steps.
+
 Lunar south pole terrain — NASA / LRO / LOLA
 Lunar Reconnaissance Orbiter, Lunar Orbiter Laser Altimeter, PDS data set
 LRO-L-LOLA-4-GDR-V1.0, product LDEM_875S_20M. Public data, resampled for the simulator.

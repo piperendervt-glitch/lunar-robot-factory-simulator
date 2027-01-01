@@ -107,6 +107,10 @@ define.__ROOMS__=JSON.stringify(Object.fromEntries((existsSync('src/rooms')?read
  .map(f=>[f.replace(/\.\w+$/,''),read('src/rooms/'+f).toString('base64')])))
 define.__WHEEL_RUNS__=JSON.stringify((await import('./tools/wheel-survey.mjs')).wheelSurvey())
 define.__GRAIN_LANE__=JSON.stringify(read('src/tex/grain-lane.bin').toString('base64'))
+const orbit=['clouds.webp','lights.webp','earth.webp','lroc.webp','lola.png']
+define.__ORBIT_MAPS__=JSON.stringify(Object.fromEntries(orbit.map(file=>[
+ file,'data:image/'+file.split('.')[1]+';base64,'+read('src/tex/orbit/'+file).toString('base64')
+])))
 for(const prefix of ['','en/'])console.log('Operator',prefix||'ja/',voiceIds.filter(id=>sounds[prefix+id]).length,'of',voiceIds.length,'takes',
  Object.entries(lengths).filter(([k])=>k.startsWith(prefix+'opening-')))
 // The wave lab imports its styles as text. Mount them only on first use.
@@ -121,6 +125,7 @@ mkdirSync('play',{recursive:true});write('play/'+(film?'film':qa?'qa':'LunarRobo
 const size=Buffer.byteLength
 const layers=Object.values(textures).flatMap(Object.values)
 const bytes={photos:layers.reduce((n,t)=>n+t.color.length+(t.rough?.length||0),0),depth:depthBytes,
+ orbit:size(define.__ORBIT_MAPS__),
  scans:size(JSON.stringify(scans)),
  audio:size(JSON.stringify(sounds)),
  visibility:Object.values(visibility).reduce((n,t)=>n+t.length,0),stars:stars.length,

@@ -1,7 +1,7 @@
 // Fabrication details for the close launch camera. All dimensions here
 // are visual assumptions in metres relative to the host frames. Each
 // function emits into the current rigid part, with the same vertex paint.
-import {box as B,cyl as C,rod as R,group,lathe,sheet} from './mesh.mjs'
+import {box as B,cyl as C,rod as R,group,lathe,sheet,facets} from './mesh.mjs'
 
 const pi=Math.PI,both=[-1,1]
 const spin=(angle,draw)=>group([0,0,0],angle,draw)
@@ -421,7 +421,120 @@ export function launchStock({white,light,steel,dark,black,orange,gold,copper,blu
    for(let i=-4;i<=4;i++)B(x+i,y,-4.81,.178,2.978,.143,steel)
   }
  }
+ // Reclaimed ground, in metres above the range lawn. Use a local seed
+ // so rebuilding the launch geometry never touches simulation state.
+ function earthworks(){
+  let seed=7142
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  // Two staggered courses of armour stone follow the sloping sea wall.
+  // The inner toes sink into the grass. Leave the cargo quay clear.
+  const stone=['333739','404348','494b4a','535655','474541','34393a']
+  for(let row=0;row<2;row++)for(let i=0;i<502;i++){
+   const t=(i+.5*row+.37*rand())*2*pi/502
+   if(Math.sin(t)>0&&Math.abs(Math.cos(t))<.165)continue
+   const r=177.75+row*2.57+rand()-.5
+   const high=(row?.74:1.04)+.84*rand()+.22*Math.sin(t*17)
+   const cap=[],toe=[]
+   for(let k=0;k<5;k++){
+    const a=(k+.32*rand())*2*pi/5
+    const u=2.58*Math.cos(a),v=1.96*Math.sin(a)
+    toe.push(polar(r+u,t+v/r,row?-1.46:-.15))
+    cap.push(polar(r+.54*u,t+.61*v/r,high-.27*rand()-.21*u))
+   }
+   facets([cap,...toe.map((p,k)=>[p,toe[(k+1)%5],cap[(k+1)%5],cap[k]])],stone[Math.floor(6*rand())])
+  }
+  // Graded earth banks screen the lower tanks. The shorter, shallower
+  // banks border the drainage swales and stop short of the road.
+  function bank(x,y,angle,length,width,h){
+   group([x,y,0],angle,()=>{
+    const n=Math.ceil(length/2.3),phase=rand()*6.28
+    const rows=Array.from({length:11},()=>[])
+    for(let i=0;i<=n;i++){
+     const u=i/n,d=u*length,run=Math.min(d,length-d)
+     const rise=Math.min(1,run/(width*.7))
+     const crest=rise*rise*(3-2*rise)*h*(.94+.058*Math.sin(.25*d+phase)+.063*rand())
+     const centre=.064*width*Math.sin(.24*d+phase)
+     for(let j=0;j<=10;j++){
+      const v=(j-5)/5
+      rows[j].push([d-length/2,centre+v*width*(.46+.047*rand()),
+       crest*(1-v*v)*(1-.61*v*v)+.09*rand()-.106])
+     }
+    }
+    sheet(rows,'536357')
+   })
+  }
+  for(const s of both){
+   bank(94*s,49,0,85,17,3.35)
+   bank(50*s,76,pi/2,17,13,2.42)
+   bank(49*s,124,pi/2,47,11,1.76)
+   bank(98*s,24,.13*s,74,13,1.27)
+   bank(106*s,-9,-.16*s,85,18,1.11)
+   bank(76*s,-37,-.34*s,56,13,.84)
+   bank(22*s,-76,-.33*s,23,8,.65)
+   bank(12*s,-91,pi/2,66,5,.36)
+   // Insulated feeds from a common valve chest step down into a
+   // covered duct on the near side of the cross road.
+   B(68*s,67,2.224,1.24,2.16,1.081,steel,.13)
+   B(68*s,67,2.792,1.34,2.23,.169,light)
+   B(68*s,67,.858,1.06,1.75,1.726,'6b6a64')
+   for(const y of [66.46,67.49]){
+    const line=(x,z)=>[s*x,y,z]
+    pipe([line(68,2.224),line(66.4,2.224),line(65.3,1.21),line(16,1.21),
+     line(15.38,.59),line(15.38,.06)],.333,light)
+    for(const x of [17,33,49,65])R(line(x-.12,1.21),line(x+.12,1.21),.43,steel)
+   }
+   for(let i=0;i<=8;i++){
+    const x=s*(17+i*6)
+    B(x,67,.37,.54,2.31,.78,'6b6a64')
+    B(x,67,.815,.84,2.36,.19,dark)
+   }
+   B(15.4*s,67,.19,2.38,2.91,.46,steel)
+   // Reflector inserts are paint. The inset marker lights along the
+   // road retain their original positions and brightness.
+   for(let i=-14;i<=14;i++){
+    const y=10*i-4,x=8.31*s
+    if(Math.abs(y)<58||Math.abs(y-92)<10)continue
+    B(x,y,.43,.18,.15,1.04,'c3c1ac')
+    B(x,y,.763,.192,.171,.302,dark)
+    B(x,y-.093,.77,.136,.032,.174,gold)
+   }
+   // Segmented drain and raised kerb around the concrete apron.
+   // Break the channel for both entrances and the deluge pipe.
+   for(let j=-9;j<=9;j++){
+    if(s<0&&j===0)continue
+    const a=(s>0?0:pi)+.147*j-.072
+    lathe([[.014,55.97],[.153,55.97],[.153,55.39],[.07,55.39]],dark,3,a,.144)
+    lathe([[-.06,56.32],[.24,56.32],[.29,56.25],[.29,55.92],[.14,55.87]],
+     j%3?'777972':'88887e',3,a,.144)
+    for(let k=0;k<4;k++)spin(a+.015*k,()=>B(55.674,.02,.167,.61,.141,.064,steel))
+   }
+  }
+  // Small tufts along the drainage channel and unpaved road shoulders.
+  // The clumps are sparse around the dry concrete and fuller in the
+  // swale. Taper each short fan into the lawn instead of using cards.
+  const straw=['44462d','323a23','5f632f','81804a','625d35','7e7743']
+  function tuft(x,y,h){
+   const blades=[]
+   for(let k=0;k<5;k++){
+    const a=rand()*6.28,u=Math.cos(a)*h,v=Math.sin(a)*h
+    const tip=[x+u*.65+.13*h,y+v*.62,h*(.54+.57*rand())]
+    const left=[x+v*.28,y-u*.28,-.026],right=[x-v*.28,y+u*.28,-.026]
+    blades.push([left,right,tip])
+   }
+   facets(blades,straw[Math.floor(rand()*straw.length)])
+  }
+  for(const s of both)for(let i=0;i<192;i++){
+   const t=rand()*1.72-1.382,r=56.68+8.2*rand()**2
+   const road=i<41
+   const x=road?8.2+1.27*rand():r*Math.cos(t)
+   const y=road?-58-57*rand():r*Math.sin(t)
+   if(s<0&&Math.abs(y)<1.9)continue
+   const h=.16+.29*rand()
+   for(let j=0;j<10;j++)tuft(s*(x+rand()-.5),y+1.4*rand()-.7,h*(.54+.54*rand()))
+  }
+ }
  function pad(){
+  group([0,0,-8],0,earthworks)
   for(const s of both)group([92*s,92,-8],0,depot)
   quay()
   group([9.4,9.4,-8],pi/4,gantry)

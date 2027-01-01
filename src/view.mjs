@@ -1531,6 +1531,7 @@ export function view(canvas){
   earth.material.uniforms.uSun.value.copy(direction)
   earth.material.uniforms.uGain.value=SENSOR*.3
   earth.material.uniforms.uLite.value=Q
+  earth.userData.cinematicEarth(film)
   earth.rotation.y=w.t/86164*2*pi
   // Horizontal terminal descent. The four belly bells stay parallel to Z.
   // Each ramp moves a rigid assembly, including when scrubbing the film in QA.

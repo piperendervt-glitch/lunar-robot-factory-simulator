@@ -6,6 +6,10 @@ import {SENSOR} from './exposure.mjs'
 import {EARTH,MOON,SUN_RADIUS} from './physics.mjs'
 import {globeAtlas,mapHeight,mapWidth,rangeLongitude} from './globes.mjs'
 import {cinematicOcean} from './cinematic-ocean.mjs'
+import {cinematicEarth} from './cinematic-earth.mjs'
+import {atmosphere} from './cinematic-air.mjs'
+import {cinematicMoon} from './cinematic-moon.mjs'
+import {orbitUniforms,orbitAvailable} from './orbit-atlas.mjs'
 const longitude=rangeLongitude*Math.PI/180
 
 function generator(seed){
@@ -92,7 +96,7 @@ function craters(){
 
 // Shared by the close views and the Earth in the surface scene. All
 // geography and weather live in the rotating Earth frame (+Z north).
-export const planet=`
+const planetField=`
 uniform highp sampler3D uNoise;
 uniform sampler2D uWisps,uMap;
 uniform vec3 uSun;
@@ -109,6 +113,15 @@ float fbm(vec3 p){
  if(uLite)return f+.055;
  return f+.072*field(8.7*p)+.038*field(18.6*p);
 }
+`
+const planetLight=`
+vec3 light(vec3 n){
+ float mu=dot(n,uSun);
+ vec3 tint=mix(vec3(1.,.22,.064),vec3(1.),smoothstep(-.04,.24,mu));
+ return tint*smoothstep(-.055,.13,mu)*(.14+1.3*max(0.,mu));
+}
+`
+export const planet=planetField+planetLight+`
 vec4 atlas(vec3 p){
  // Preserve the atlas resolution across the longitude wrap.
  vec2 uv=vec2(atan(p.y,p.x)/6.2831853,-asin(clamp(p.z,-1.,1.))/3.14159265)+.5;
@@ -144,11 +157,6 @@ float weather(vec3 p){
  if(!uLite)cover+=.095*(texture2D(uWisps,4.62*strand+arc).r-.5);
  cover-=.066*(1.-smoothstep(.002,.014,length(p-launch)));
  return smoothstep(.433,.638,cover);
-}
-vec3 light(vec3 n){
- float mu=dot(n,uSun);
- vec3 tint=mix(vec3(1.,.22,.064),vec3(1.),smoothstep(-.04,.24,mu));
- return tint*smoothstep(-.055,.13,mu)*(.14+1.3*max(0.,mu));
 }
 vec3 ground(vec3 p,vec3 n,vec3 ray){
  float hills=fbm(93.*p),range=fbm(22.*p);
@@ -190,21 +198,40 @@ vec3 cloud(vec3 c,vec3 p,vec3 n,float path,float shade){
  return mix(c*(1.-.57*shade),white,a*path);
 }
 `
+const earthMaps=`
+uniform sampler2D uTerra,uWeather,uLights;
+vec2 globeUV(vec3 p){
+ float r=length(p.xy);
+ return vec2(r>1.e-7?atan(p.y,p.x)/6.2831853+.5:.5,atan(r,p.z)/3.14159265);
+}
+vec3 globeTex(sampler2D tex,vec3 p){
+ vec2 uv=globeUV(p),dx=dFdx(uv),dy=dFdy(uv);
+ dx.x-=round(dx.x);dy.x-=round(dy.x);
+ return textureGrad(tex,uv,dx,dy).rgb;
+}
+`
+// The same rotating maps fit inside a few dozen pixels from the Moon.
+// Integrate the cloud cover in the mip levels, without resolving cells.
+export const planetFromMoon='uniform vec3 uSun;\n'+planetLight+earthMaps+`
+vec3 ground(vec3 p,vec3 n,vec3 ray){
+ vec3 rgb=globeTex(uTerra,p);
+ float water=smoothstep(.025,.17,rgb.b-rgb.r)*smoothstep(.015,.15,rgb.b-rgb.g);
+ vec3 albedo=mix(pow(rgb,vec3(2.15)),vec3(.004,.022,.075),water);
+ float night=1.-smoothstep(-.13,.025,dot(n,uSun));
+ float lamps=max(0.,globeTex(uLights,p).r-.072);
+ return albedo*light(n)+vec3(.075,.042,.017)*night*lamps*lamps;
+}
+vec3 cloud(vec3 c,vec3 p,vec3 n,float path,float shade){
+ float amount=clamp(1.32*globeTex(uWeather,p).r,0.,1.);
+ return mix(c,vec3(.95,.97,1.)*light(n),amount);
+}
+`
 const finish=`
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`
 export function distantEarth(radius){
- const material=new T.ShaderMaterial({
-  uniforms:{uSun:{value:new T.Vector3()},uNoise:{value:noise()},uWisps:{value:billows()},uMap:{value:geography()},uGain:{value:1},uLite:{value:false}},
-  vertexShader:`varying vec3 n,p,ray;
-  void main(){
-   p=vec3(normal.x,-normal.z,normal.y);
-   n=mat3(modelMatrix)*normal;
-   ray=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
-   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-  }`,
-  fragmentShader:planet+`
+ const fragment=`
   uniform float uGain;
   varying vec3 n,p,ray;
   void main(){
@@ -214,13 +241,32 @@ export function distantEarth(radius){
    c+=vec3(.043,.26,.58)*(.12+edge)*light(a);
    gl_FragColor=vec4(uGain*c,1.);
   `+finish
+ const material=new T.ShaderMaterial({
+  uniforms:{...orbitUniforms,uSun:{value:new T.Vector3()},uNoise:{value:noise()},uWisps:{value:billows()},uMap:{value:geography()},uGain:{value:1},uLite:{value:false}},
+  vertexShader:`varying vec3 n,p,ray;
+  void main(){
+   p=vec3(normal.x,-normal.z,normal.y);
+   n=mat3(modelMatrix)*normal;
+   ray=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
+   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+  }`,
+  fragmentShader:planet+fragment
  })
- return new T.Mesh(new T.SphereGeometry(radius,64,48),material)
+ const mesh=new T.Mesh(new T.SphereGeometry(radius,64,48),material)
+ let film=false
+ mesh.userData.cinematicEarth=enabled=>{
+  const active=enabled&&orbitAvailable
+  if(active===film)return
+  film=active
+  material.fragmentShader=(film?planetFromMoon:planet)+fragment
+  material.needsUpdate=true
+ }
+ return mesh
 }
 
 // Shared, airless background in solar units. The solar core saturates the
 // detector. Its off-axis glare is applied by the optics after occultation.
-const heavens=planet+galaxyShader+`
+const heavens=galaxyShader+`
 uniform sampler2D uStars;
 uniform bool uGalaxy;
 uniform float uVisible;
@@ -252,7 +298,7 @@ function background(uniforms,fragmentShader){
 export function surfaceSky(stars){
  const uniforms={...stars,uVisible:{value:1},uSun:{value:new T.Vector3()},uInverse:{value:new T.Matrix4()},
   uNoise:{value:noise()},uLite:{value:false}}
- const mesh=background(uniforms,heavens+`
+ const mesh=background(uniforms,planet+heavens+`
  void main(){
   vec3 d=normalize(vRay);
   gl_FragColor=vec4(${SENSOR}.*space(d,length(dFdy(d)),1.),1.);
@@ -267,12 +313,12 @@ export function surfaceSky(stars){
  return {mesh,update}
 }
 
-const sky=cinematic=>heavens+`
+const sky=cinematic=>(cinematic?planetField+planetLight:planet)+heavens+`
 uniform vec3 uEarth,uMoon;
 uniform mat3 uSpin,uLunar;
 uniform sampler2D uCraters;
 uniform float uFieldGain;
-${cinematic?cinematicOcean:''}
+${cinematic?earthMaps+'uniform sampler2D uLroc,uLola;\n'+cinematicOcean+cinematicEarth+atmosphere+cinematicMoon:''}
 
 // Dot products of a ray with the planet centre, and closest approach
 // measured perpendicular to that ray. Units are radii of the body.
@@ -282,7 +328,7 @@ vec3 earthSky(vec3 d,float along,float b,vec3 beyond){
  float height=max(0.,(length(uEarth)-1.)*R),mu=dot(d,zenith);
  bool hit=along>0.&&b<1.;
  float range=hit?along-sqrt(max(0.,1.-b*b)):0.;
- #ifdef RANGE_WAVES
+${cinematic?`
  // Subtracting nearly equal radii loses the waterline and makes the
  // ripples crawl. Rationalise the near root using the CPU altitude.
  float overcast=0.;
@@ -293,17 +339,38 @@ vec3 earthSky(vec3 d,float along,float b,vec3 beyond){
   hit=along>0.&&disc>=0.;
   range=hit?delta/(along+sqrt(max(0.,disc))):0.;
  }
- #endif
+`:''}
  vec3 n=hit?normalize(range*d-uEarth):zenith;
- vec3 c=hit?ground(uSpin*n,n,d):beyond;
- #ifdef RANGE_WAVES
+ vec3 c=hit?${cinematic?'earthTerrain':'ground'}(uSpin*n,n,d):beyond;
+${cinematic?`
  if(hit&&height<12000.&&range*R<18000.){
   float offshore=length(uSpin*n-launch)*R;
   float detail=(1.-smoothstep(4500.,13500.,range*R))*(1.-smoothstep(4000.,15000.,offshore));
   c=mix(c,rangeSea(d,range*R),detail);
  }
- #endif
+ c=weatherDeck(c,d,along,b,height,hit,n,overcast);
+ return shotAir(c,d,along,b,height,hit,n,overcast);
+`:legacyAir}
+}
+${cinematic?'':legacyMoon}
+void main(){
+ vec3 d=normalize(vRay);
+ float pixel=length(dFdy(d));
+ float e=dot(d,uEarth),m=dot(d,uMoon);
+ float eb=length(cross(d,uEarth)),mb=length(cross(d,uMoon));
+ vec3 c=6.*space(d,pixel,uFieldGain);
+ float edge=.5*pixel*length(uMoon);
+ bool moon=m>0.&&mb<${cinematic?'1.006':'1.'}+edge;
+ bool earth=(e>0.&&eb<1.04)||length(uEarth)<1.04;
+ bool front=m*${MOON.radius.toFixed(1)}<e*${EARTH.radius.toFixed(1)};
+ float cover=moon?1.-smoothstep(1.-edge,1.+edge,mb):0.;
+ vec3 lunar=moon?${cinematic?'measuredMoon(d,m,mb,edge,cover)':'moonSky(d,m,mb)'}:c;
+ if(earth)c=earthSky(d,e,eb,front?c:mix(c,lunar,cover));
+ if(front||!earth)c=mix(c,lunar,cover);
+ gl_FragColor=vec4(${SENSOR/6}.*c,1.);
+`+finish
 
+const legacyAir=`
  // A thin weather layer at 4 km. Select the forward crossing from below
  // or above, so the clouds have parallax against the land and ocean.
  float layer=1.+4000./R;
@@ -317,11 +384,7 @@ vec3 earthSky(vec3 d,float along,float b,vec3 beyond){
    float rise=sqrt(incidence*incidence+layer*layer-1.)-incidence;
    shade=weather(uSpin*normalize(n+rise*uSun));
   }
-  #ifdef RANGE_WAVES
-  c=cloudBanks(c,uSpin*cn,cn,smoothstep(0.,1200.,t*R),shade,overcast);
-  #else
   c=cloud(c,uSpin*cn,cn,smoothstep(0.,1200.,t*R),shade);
-  #endif
  }
  // Thin high cloud with a different parallax and wind shear. The low
  // quality setting omits this crossing and the displaced shadow lookup.
@@ -333,11 +396,6 @@ vec3 earthSky(vec3 d,float along,float b,vec3 beyond){
   float wind=texture2D(uWisps,uv*3.1).r;
   float feathers=texture2D(uWisps,uv*vec2(12.,38.)+.21*wind).r;
   float thin=.29*smoothstep(.49,.83,.64*wind+.36*feathers)*smoothstep(0.,4300.,t*R);
-  #ifdef RANGE_WAVES
-  vec2 streak=uv*vec2(45.,187.)+vec2(1.1,.32)*wind+feathers*.06;
-  thin*=.32+1.52*texture2D(uWisps,streak).r;
-  overcast=mix(overcast,1.,thin);
-  #endif
   c=mix(c,vec3(.87,.93,1.)*light(cn)+vec3(.002,.005,.012),thin);
  }
 
@@ -365,24 +423,12 @@ vec3 earthSky(vec3 d,float along,float b,vec3 beyond){
  float limb=hit?0.:smoothstep(0.,.09,-mu)*exp(-max(0.,b-1.)*R/14200.);
  limb*=1.-smoothstep(1.016,1.024,b);
  scatter+=(1.-daylight)*(vec3(.003,.016,.051)*(.084+.052*low+.69*haze));
- #ifdef RANGE_WAVES
- // The ray to a cloud top traverses less air than the ray to the
- // ground. Preserve its relief at grazing incidence in orbital shots.
- column*=mix(1.,.49,overcast*smoothstep(4000.,18000.,height));
- vec3 marine=vec3(.018,.030,.050)*(.095+.14*low+.68*haze);
- scatter=mix(marine,vec3(.38,.62,.94)*tint*aerial,daylight);
- #endif
  vec3 extinction=exp(-vec3(.046,.113,.245)*column);
  vec3 rim=vec3(.019,.16,.39)*limb*(.025+daylight*.61);
- #ifdef RANGE_WAVES
- // Marine aerosol layer. At arm's length the path is clear, while
- // distant waves share the air colour at the geometric horizon.
- if(hit)extinction*=exp(-min(1.,column)*low*2.15);
- rim*=vec3(1.65,1.02,.72);
- #endif
  return c*extinction+scatter*(1.-extinction)+rim;
-}
+`
 
+const legacyMoon=`
 vec4 relief(vec3 p,vec3 w){
  vec3 x=texture2D(uCraters,p.yz).rga-.502;
  vec3 y=texture2D(uCraters,p.zx).rga-.502;
@@ -435,38 +481,13 @@ vec3 moonSky(vec3 d,float along,float b){
  if(!uLite)albedo+=.115*rays(p,vec3(.723,-.141,-.676))+.082*rays(p,vec3(.942,-.325,.168));
  float view=max(0.,dot(n,-d));
  float shadow=.003;
- #ifdef RANGE_WAVES
-  // The relief texture carries both slopes and ejecta. Resolve the
-  // slopes in the disc seen from orbit even on its unlit side.
-  vec3 earthDir=normalize(uEarth-uMoon*${(MOON.radius/EARTH.radius).toFixed(8)});
-  vec3 localEarth=uLunar*earthDir;
-  float phase=.5-.5*dot(earthDir,uSun);
-  float facing=max(0.,dot(localEarth,bumped));
-  shadow*=clamp(1.04+.62*r.w+.75*(1.-dot(p,bumped)),.54,1.45);
-  shadow+=.004*phase*facing;
-  albedo*=clamp(1.+.24*r.w,.78,1.3);
- #endif
  return vec3(1.,.96,.90)*albedo*(shadow+direct*(.67+1.26/(incidence+view+.025)));
 }
-void main(){
- vec3 d=normalize(vRay);
- float pixel=length(dFdy(d));
- float e=dot(d,uEarth),m=dot(d,uMoon);
- float eb=length(cross(d,uEarth)),mb=length(cross(d,uMoon));
- vec3 c=6.*space(d,pixel,uFieldGain);
- float edge=.5*pixel*length(uMoon);
- bool moon=m>0.&&mb<1.+edge;
- bool earth=(e>0.&&eb<1.04)||length(uEarth)<1.04;
- bool front=m*${MOON.radius.toFixed(1)}<e*${EARTH.radius.toFixed(1)};
- float cover=moon?1.-smoothstep(1.-edge,1.+edge,mb):0.;
- vec3 lunar=moon?moonSky(d,m,mb):c;
- if(earth)c=earthSky(d,e,eb,front?c:mix(c,lunar,cover));
- if(front||!earth)c=mix(c,lunar,cover);
- gl_FragColor=vec4(${SENSOR/6}.*c,1.);
-`+finish
+`
 
 export function spaceSky(stars){
  const uniforms={
+  ...orbitUniforms,
   uNoise:{value:noise()},uWisps:{value:billows()},uMap:{value:geography()},uCraters:{value:craters()},uLite:{value:false},
   uFieldGain:{value:1},
   uRangeEye:{value:new T.Vector2()},uAltitude:{value:0},uWaveTime:{value:0},
@@ -476,6 +497,7 @@ export function spaceSky(stars){
  const mesh=background({...uniforms,...stars},sky(false))
  let film=false
  function finish(cinematic){
+  cinematic=cinematic&&orbitAvailable
   if(film===cinematic)return
   film=cinematic
   mesh.material.fragmentShader=sky(film)
@@ -492,7 +514,7 @@ export function spaceSky(stars){
   uniforms.uLite.value=lite
   uniforms.uFieldGain.value=fieldGain
   uniforms.uSpin.value.makeRotation(-rotation)
-  if(cinematic){
+  if(film){
    // Resolve the range's east and north offsets in double precision.
    const v=rotatingEye.copy(earth).negate().applyMatrix3(uniforms.uSpin.value)
    uniforms.uRangeEye.value.set(v.y*Math.cos(longitude)-v.x*Math.sin(longitude),v.z)
