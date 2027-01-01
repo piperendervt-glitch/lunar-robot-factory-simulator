@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 // Goods of the crane, the leg carrier, the paver, the large port and the
 // crewed base. Older recordings
 // have neither these bins nor their prices.
-const standard={heavyWinch:165,slewRing:270,legDrive:70,legActuator:55,magnetron:450,cableReel:125,
+const standard={jackKit:36,heavyWinch:165,slewRing:270,legDrive:70,legActuator:55,magnetron:450,cableReel:125,
  cryoStack:900,cryoCold:1100,cryoTank:420,cryoLine:150,padLamp:18,portRadar:700,
  homeAir:900,homeFit:900,homePort:600,homeCool:540,cabGlass:600,
  nukeCore:600,nukeShield:60,nukeConvert:150,nukePanel:60,nukeControl:150,nukeCable:90,nukeBox:180,nukeFrame:40,

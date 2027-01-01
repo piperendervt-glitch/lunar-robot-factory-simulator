@@ -97,6 +97,7 @@ import {industryState,industryInterval,industryStep,tankInterval,storeGas} from 
 import {landingDust,wheelDust,bladeDust,intakeDust,supplyDust,exposed,impactDust} from './deposition.mjs'
 import {EXPOSURE,observe,visibility} from './prospecting.mjs'
 import {flights,freight,fittings,shippingQuote as freightQuote,freightBatch,freightField,landingSite,pickup,cargoSpot,footprint,tooClose,oldLot} from './supply.mjs'
+import {assisted,crateLifts,receiveModules,skidModule,canFitModule,fitModule} from './freight-rig.mjs'
 import {presets,firstQuote,canTrain} from './manifest.mjs'
 import {newAccounts,account,spareMass} from './contracts.mjs'
 export {flights,freight,freightBatch}
@@ -1142,10 +1143,11 @@ export function deposit(w,i){
  if(r.unloading)return true
  w.span=null
  if(w.realism?.battery)r.v=r.w=r.pull=0
- if(w.realism?.arm||r.freight?.pod!=null){
+ const rigging=assisted(r.freight)
+ if(w.realism?.arm||r.freight?.pod!=null||rigging){
   r.goal=r.path=r.grade=null;r.dig=0
   r.v=r.w=r.pull=0;r.watts=60+vehicle(r).pmax
-  r.unloading=PLANT.place*armTime(w)
+  r.unloading=PLANT.place*armTime(w)*(rigging?Math.max(1,crateLifts(r.freight,r.load)):1)
   return true
  }
  return emptyBin(w,r,i)
@@ -1162,6 +1164,10 @@ function emptyBin(w,r,i){
   event(w,'podStored')
  }
  else if(r.freight){
+  if(assisted(r.freight)){
+   if(!canReceive(w,r))return false
+   receiveModules(w,r)
+  }
   r.returned=true
   const {feed=0,core=0,film=0,mirror=0,spares=0,methane=0,tie=0}=r.freight
   w.ties+=tie
@@ -1268,6 +1274,20 @@ function rollOff(w,r,powerShare){
 function loadFreight(w,r,powerShare){
  const work=r.loading
  r.watts=60+vehicle(r).pmax
+ if(work.pod==null&&work.lifts==null){
+  const l=w.landers[work.index]
+  if(assisted(l?.items)){
+   const batch=freightBatch(l.items,vehicle(r).cap)
+   if(assisted(batch.items)){
+    const n=crateLifts(batch.items,batch.mass)
+    if(!n)return
+    work.lifts=n
+   }else{
+    work.lifts=0
+   }
+  }
+ }
+ if(work.lifts&&(r.load||!vehicle(r).arm||near(r,pickup(w.landers[work.index]))>.08))return
  if(work.pod!=null&&!work.p){
   const p=findPod(w,work.pod)
   if(!p||!podOnGround(p)||near(r,p)>pickupReach){
@@ -1279,10 +1299,10 @@ function loadFreight(w,r,powerShare){
   r.a+=clamp(error,-step,step)
   if(Math.abs(error)>step)return
  }
- work.p+=powerShare*DT/(PLANT.grip*armTime(w))
+ work.p+=powerShare*DT/(PLANT.grip*armTime(w)*(work.lifts||1))
  if(work.p<1-1e-12)return
- delete r.loading
  if(work.pod!=null){
+  delete r.loading
   const p=findPod(w,work.pod)
   if(!p||!podOnGround(p)||r.load||near(r,p)>pickupReach||!vehicle(r).arm||podMass(p)>vehicle(r).cap){
    r.watts=60
@@ -1294,6 +1314,11 @@ function loadFreight(w,r,powerShare){
  }else{
   const l=w.landers[work.index]
   const {items,mass}=freightBatch(l.items,vehicle(r).cap)
+  if(assisted(items)){
+   if(crateLifts(items,mass)!==work.lifts)return
+   r.loadedAt=w.t
+  }
+  delete r.loading
   if(!mass)return
   for(const [key,n] of Object.entries(items))l.items[key]-=n
   r.freight=items;r.load=mass
@@ -1385,6 +1410,10 @@ function returnFreight(w,r){
  go(w,r,{...dock,id:-1})
  if(!r.path)stalled(w,r)
 }
+function canReceive(w,r){
+ return near(r,dock)<=1.12&&available(w,'core')&&
+  (r.deck||vehicle(r).arm&&r.load<=vehicle(r).cap)&&crateLifts(r.freight,r.load)>0
+}
 // The arm of the base also reaches a deck or a net that has been set down
 // beside the dock. It takes one crate at a time and seats complete kits.
 function receiveDecks(w,dt){
@@ -1395,9 +1424,12 @@ function receiveDecks(w,dt){
   while(p.arm>=each){
    const {items,mass}=freightBatch(p.items,300)
    if(!mass)break
-   p.arm-=each
+   const crate={x:dock.x,y:dock.y,freight:items,load:mass,spec:w.rovers[0]?.spec,deck:true}
+   if(assisted(items)&&!canReceive(w,crate)){p.arm=0;break}
+   const duration=each*(assisted(items)?crateLifts(items,mass):1)
+   if(p.arm<duration)break
+   p.arm-=duration
    for(const [k,n] of Object.entries(items))p.items[k]-=n
-   const crate={x:dock.x,y:dock.y,freight:items,load:mass,spec:w.rovers[0]?.spec}
    emptyBin(w,crate,0)
    for(const k of crate.installing||[])seatKit(w,k)
   }
@@ -1408,6 +1440,7 @@ function receiveDecks(w,dt){
  }
 }
 function seatKit(w,k){
+ if(!fitModule(w,k))return false
  if(k==='builder'&&w.equipment.builder>=2){
   const c=sidings(w).at(-1)
   if(!c)return false
@@ -1422,13 +1455,16 @@ function seatKit(w,k){
  return true
 }
 // The delivery vehicle's arm seats pre-built hardware in a deck socket.
+// Heavy machinery remains supported on its skids under the dock hoist.
 // It cannot operate while parked without power or away from the dock.
 function fitHardware(w,r,powerShare){
  r.watts=60+vehicle(r).pmax
  if(near(r,dock)>1.12)return
+ const k=r.installing[0]
+ if(skidModule(k)&&(!canFitModule(w,k)||!vehicle(r).arm||!available(w,'core')))return
  r.fitTime+=powerShare*DT/armTime(w)
  if(r.fitTime<PLANT.place-1e-12)return
- if(!seatKit(w,r.installing[0]))return
+ if(!seatKit(w,k))return
  r.installing.shift()
  if(r.installing.length)r.fitTime=0
  else{
@@ -2522,8 +2558,8 @@ function stationaryWork(w,r,powerShare,electrical,until,forecast,lights){
   if(state.kgps)until((state.bucket-r.stroke)/state.kgps)
  }else if(r.unloading){
   state.remaining=r.unloading
-  state.speed=available
-  if(available)until(r.unloading/available)
+  state.speed=assisted(r.freight)&&!canReceive(w,r)?0:available
+  if(state.speed)until(r.unloading/state.speed)
  }
  return state
 }
@@ -3059,7 +3095,7 @@ function fieldSteer(w,keys){
 export function command(w,cmd,args=[],rover=null){
  if(cmd==='eva'&&args[0]==='warp'&&!w.crew?.eva?.unlimited)return 'state'
  if(w.journal)recordInput(w,'cmd',[cmd,args,rover])
- if(cmd==='autoBase')return setAutoBase(w,args[0])
+ if(cmd==='autoBase')return setAutoBase(w,args[0],args[1])
  return dispatchCommand(w,cmd,args,rover)
 }
 // Automated orders are regenerated by playback from the original toggle.

@@ -85,7 +85,7 @@ assert.equal(request(w,0),'builder')
 until(()=>w.equipment.parts)
 assert.deepEqual(w.equipment,{...equipment,reactor:0,cable:0,methane:0,extractor:0,tank:0,rack:0,parcel:0,mast:0,mre:0,extruder:0,ebm:0,lathe:0,anode:0,
  glassworks:0,coater:0,nozzle:0,crucible:0,dopant:0,controller:0,harness:0,rfc:0,gasTank:0,sandBath:0,
- surveyPack:0,rockClaw:0,samplePod:0,launchBrace:0,
+ surveyPack:0,rockClaw:0,samplePod:0,launchBrace:0,jackKit:0,
  earthFeet:0,earthHub:0,earthMast:0,earthWing:0,earthArray:0,
  earthLiner:0,earthRectifier:0,earthRoll:0,earthWelder:0,earthPumps:0,heavyControl:0,heavySeals:0,
  hubDrive:0,drumDrive:0,heavyActuator:0,drumBits:0,
