@@ -74,6 +74,7 @@ function solve(A,b){
 }
 export function problems(recs){
  if(!recs.length)return 'none'
+ if(recs.some(r=>!r.whole))return 'incomplete'
  if(new Set(recs.map(r=>r.kind)).size>1)return 'mixed'
  const [a]=recs;if(recs.some(r=>Object.keys(a.rover).some(k=>Math.abs(r.rover[k]-a.rover[k])>1e-9)))return 'rovers'
  return ''

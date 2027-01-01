@@ -2,7 +2,7 @@
 // never given the mission or its save, and gives nothing back to them.
 import layout from './earth.css'
 import {environment,weathers,conditions,soak} from './earth-env.mjs'
-import {rover as standard,limits,start,advance,attitude,speed,tipping,matrix} from './earth-rover.mjs'
+import {rover as standard,prototype01,limits,start,advance,attitude,speed,tipping,matrix} from './earth-rover.mjs'
 import {places,lanes,ramps,surface} from './earth-yard.mjs'
 import {yardView} from './earth-view.mjs'
 import {recorder,sheet,sum} from './earth-log.mjs'
@@ -57,7 +57,8 @@ export async function mountYard({ja,close,graphics,progress=()=>{},pause=()=>new
    <h3>${D('What the rover meets','いまの条件')}</h3><table data-now></table>
   </div>
   <div class="eyPage" data-page="rover">
-   <p>${D('The real rover has not been designed yet. These are the values of an ordinary four-wheel kit. Change them to those of the one you build.','実機はまだ設計していません。ここの値は、よくある 4 輪キットの仮の値です。作る機体が決まったら、その値に変えてください。')}</p>
+   <div class="eyRow">${b('prototype01',D('Use prototype 01 dimensions and rpm','試作01の寸法と回転数を使う'))}</div>
+   <p>${D('Before connecting or recording, try 80 × 10 mm wheels, 110 mm between axles, 180 mm across wheel centres and 75 rpm. Other settings stay as entered.','接続や記録の前に、直径8 cm・幅1 cmの車輪、前後11 cm・左右18 cmの間隔、毎分75回転を試せます。重さや重心などは元の設定のままです。')}</p>
    ${range('p','mass',D('Mass with battery','重さ（電池こみ）'),limits.mass,'kg')}
    ${range('p','wheel',D('Wheel diameter','車輪の直径'),limits.wheel,'cm')}${range('p','width',D('Wheel width','車輪の幅'),limits.width,'cm')}
    ${range('p','base',D('Front to rear axle','前後の車軸の間隔'),limits.base,'cm')}${range('p','track',D('Left to right wheel','左右の車輪の間隔'),limits.track,'cm')}
@@ -77,6 +78,7 @@ export async function mountYard({ja,close,graphics,progress=()=>{},pause=()=>new
    <h3>${D('How far to trust this','どこまで信じられるか')}</h3><p>${D('Gravity, air and motors follow well-tested formulas. The soil formulas were measured with large vehicles, and are known to be off for wheels under about 50 cm. Until a real rover has been tested, read sand and mud as a tendency, not a prediction.','重力・空気・モーターは、よく確かめられた式です。土の式は大きな車で測ったもので、直径がおよそ 50 cm より小さい車輪ではずれることが知られています。実機で確かめるまで、砂や泥での値は傾向として見てください。')}</p>
   </div><!--real--></aside>`
  const desk=roverDesk({D,names,root,b,view:{ghost:o=>view.ghost(o)},state:()=>({env,p,spot,tuned,active:fits()}),entered:()=>{run=null;if(log.on){log.stop();rows()}view.lift()},left:()=>{view.lift();put()},
+  neutral:()=>!stick?.some(Boolean)&&![...held].some(k=>!k.startsWith('Shift')),
   apply(v){tuned=v;keep({tuned});if(!desk.on)put();else dress()}})
  root.innerHTML=root.innerHTML.replace('<!--real-->',desk.html)
  const $=q=>root.querySelector(q),$$=q=>[...root.querySelectorAll(q)],canvas=$('canvas')
@@ -97,6 +99,9 @@ export async function mountYard({ja,close,graphics,progress=()=>{},pause=()=>new
  const shown={hour:v=>{const m=Math.round(v*60)%1440;return `${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}`},wet:v=>f(v*100)+' %',cover:v=>f(v*100)+' %',humidity:v=>f(v*100)+' %',snow:v=>f(v*100,1)+' cm',
   wheel:v=>f(v*100,1)+' cm',width:v=>f(v*100,1)+' cm',base:v=>f(v*100)+' cm',track:v=>f(v*100)+' cm',cg:v=>f(v*100,1)+' cm'}
  function fill(){
+  const design=$('[data-ey=prototype01]')
+  design.disabled=!!desk.on||log.on
+  design.classList.toggle('sel',Object.entries(prototype01).every(([k,x])=>Math.abs(p[k]-x)<1e-6))
   for(const n of $$('[data-set]')){const [g,k]=n.dataset.set.split('.'),v=(g==='e'?env:p)[k];if(document.activeElement!==n||!n.matches(':active'))n.value=v;$(`[data-out="${g}.${k}"]`).textContent=shown[k]?shown[k](v):+(+v).toFixed(2)+' '+n.dataset.unit}
   for(const n of $$('[data-ey^="weather:"]'))n.classList.toggle('sel',env.place==='earth'&&n.dataset.ey==='weather:'+env.weather)
   for(const n of $$('[data-ey^="on:"]'))n.classList.toggle('sel',n.dataset.ey==='on:'+env.place)
@@ -134,6 +139,7 @@ export async function mountYard({ja,close,graphics,progress=()=>{},pause=()=>new
   if(cmd==='on'){env={...env,place:v};view.smooth();lay();brew();return fill()}
   if(cmd==='hour'){for(let i=0;i<60;i++){env.wet=soak(env,60);env.hour=(env.hour+1/60)%24}env={...env};brew();return fill()}
   if(cmd==='rake')return view.smooth()
+  if(cmd==='prototype01'){if(!desk.on&&!log.on)parts(prototype01);return}
   if(cmd==='standard')return parts(standard)
   if(cmd==='battery'){o.charge=1;say('');return}
   if(cmd==='record'){if(log.on)log.stop();else log.begin(env,p);return rows()}
@@ -223,21 +229,31 @@ export async function mountYard({ja,close,graphics,progress=()=>{},pause=()=>new
   tick=requestAnimationFrame(loop)
  }
  // Input
- let spaced=false
  const heard=e=>{
   if(e.code==='Escape'&&e.type==='keydown'){e.preventDefault();e.stopImmediatePropagation();leave();return}
   e.stopPropagation()
+  // Focus and modifiers can change between keydown and keyup. Space can
+  // always stop a remote rover, never release it or click a focused button.
+  if(e.code==='Space'&&desk.on){e.preventDefault();if(e.type==='keydown')desk.stop();return}
+  if(e.type==='keyup')return held.delete(e.code)
   if(e.target.matches?.('input[type=number],select')||e.ctrlKey||e.metaKey||e.altKey)return
   const drives=/^(Key[WASD]|Arrow|Shift)/.test(e.code)
   if(drives&&e.target.matches?.('input[type=range]')&&e.code.startsWith('Arrow'))return
-  if(e.type==='keyup'){if(e.code==='Space'&&spaced){spaced=false;e.preventDefault()}return held.delete(e.code)}
-  if(drives){if(run&&!e.code.startsWith('Shift')){run=null;log.stop();rows()}held.add(e.code);e.preventDefault()}
+  if(drives&&e.repeat&&!held.has(e.code))return
+  if(drives){
+   held.add(e.code);e.preventDefault()
+   if(!e.code.startsWith('Shift')){
+    if(desk.testing)desk.stop()
+    if(run){run=null;log.stop();rows()}
+   }
+  }
   else if(!e.repeat&&e.code==='KeyR')put()
   else if(!e.repeat&&e.code==='KeyC')act('camera')
-  // Space stops a far rover whatever has the focus.
-  else if(e.code==='Space'&&desk.on){e.preventDefault();if(!e.repeat&&!spaced){spaced=true;act('real:stop')}}
  }
- const loose=()=>held.clear()
+ const releaseStick=()=>{stick=null;knob.style.transform=''}
+ const loose=()=>{held.clear();releaseStick();desk.stop()}
+ const visibility=()=>{if(document.hidden)loose()}
+ document.addEventListener('visibilitychange',visibility)
  window.addEventListener('keydown',heard,true);window.addEventListener('keyup',heard,true);window.addEventListener('blur',loose);window.addEventListener('resize',size)
  root.addEventListener('click',e=>{const n=e.target.closest('button[data-ey]');if(n){act(n.dataset.ey);if(e.detail)n.blur()}})
  root.addEventListener('change',e=>{
@@ -266,11 +282,12 @@ export async function mountYard({ja,close,graphics,progress=()=>{},pause=()=>new
  canvas.addEventListener('wheel',e=>{e.preventDefault();view.look.dist=clamp(view.look.dist*Math.exp(clamp(e.deltaY,-120,120)*.0012),.35,24)},{passive:false})
  const pad=$('.eyStick'),knob=pad.firstElementChild
  const move=e=>{const r=pad.getBoundingClientRect(),R=r.width/2;let x=(e.clientX-r.left-R)/(R*.8),y=(r.top+R-e.clientY)/(R*.8);const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}stick=[Math.abs(x)<.12?0:x,Math.abs(y)<.12?0:y];if(run){run=null;log.stop();rows()}knob.style.transform=`translate(${x*R*.6}px,${-y*R*.6}px)`}
- pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);move(e)});pad.addEventListener('pointermove',e=>{if(stick)move(e)})
- for(const k of ['pointerup','pointercancel'])pad.addEventListener(k,()=>{stick=null;knob.style.transform=''})
+ pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);move(e);if(desk.testing)desk.stop()});pad.addEventListener('pointermove',e=>{if(stick)move(e)})
+ for(const k of ['pointerup','pointercancel','lostpointercapture'])pad.addEventListener(k,releaseStick)
  function leave(){
   if(!alive)return
   alive=false;cancelAnimationFrame(tick)
+  document.removeEventListener('visibilitychange',visibility)
   window.removeEventListener('keydown',heard,true);window.removeEventListener('keyup',heard,true);window.removeEventListener('blur',loose);window.removeEventListener('resize',size)
   desk.dispose();view.dispose();root.remove();close()
  }

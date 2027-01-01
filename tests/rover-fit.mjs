@@ -26,6 +26,9 @@ if(part('sheet')){
  assert.ok(rec.whole&&rec.rows.length>120);assert.deepEqual(back.test,rec.test);assert.deepEqual(back.hand,rec.hand);assert.deepEqual(back.rover,rec.rover);assert.equal(back.rows.length,rec.rows.length)
  assert.ok(Math.abs(F.score(back,{})-F.score(rec,{}))<1e-2)
  const t=Rec.write(rec),bad=(a,b,code)=>assert.throws(()=>Rec.read(t.replace(a,b)),q=>q.code===code,String(a))
+ bad('whole=1','whole=0','incomplete')
+ assert.throws(()=>Rec.read(t.split('\r\n').slice(0,60).join('\r\n')),q=>q.code==='incomplete')
+ await assert.rejects(F.fit([{rec:{...rec,whole:false},use:'fit'}]),q=>q.code==='incomplete')
  bad('# rover-test','# other','format');bad('ground=concrete','ground=lava','test');bad('steps=0.6:','steps=6:','test');bad('mass=2.5','mass=900','rover');bad('time_s','when','columns');bad('\r\n0.','\r\nx.','rows')
  // Nothing in the sheet could say where it was driven.
  assert.ok(!/lat|lon|gps|place|address|memo|note/i.test(t.split('\r\n').slice(0,5).join(' ')))
